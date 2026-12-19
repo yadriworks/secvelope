@@ -4671,7 +4671,15 @@ function analyzeBash(command, context = null) {
   if (command.length > MAX_COMMAND_UNITS) return refuse('GATE_LIMIT_EXCEEDED',true);
   const flat = flattenControlFlow(command);
   if (flat) {
-    const joined = flat.segs.map(s => s.text).join('; ');
+    // Keep each separator as written, so a pipe or && inside if/while/until is
+    // analysed as that operator and not as a plain ';' sequence.
+    let joined = '';
+    let previousSep = ';';
+    for (const s of flat.segs) {
+      if (joined !== '') joined += ` ${['|', '|&', '&&', '||', '&'].includes(previousSep) ? previousSep : ';'} `;
+      joined += s.text;
+      previousSep = s.sep;
+    }
     const res = analyzeWith(joined, context || {}, { known: new Map(), cwds: [''], depth: 0, untracked: false, allexport: false, budget: { globs: 0, processes: 0 } });
     if (res.ok) {
       // Check OWASP ASI08-A4 ONLY on segments that were inside a while/until loop body

@@ -325,3 +325,5 @@ refuses to start with any of them.
 - **Typed argument rules**: Add `toolActions.argumentRules` to constrain numeric bounds (`maxAmount`, `min`, `max`), `allowlist` / `denylist`, `allowedDomains` / `deniedDomains`, `allowedRecordIds`, and regex `pattern` / `denyPattern` on any tool or MCP call argument.
 - **Human approvals (`approval-required`)**: Rules with `"action": "approval-required"` (or top-level `approvals.rules`) exit `3` with `"decision": "approval-required"`, a signed receipt, and an `approvalId`. Approve with `ringwall approve <approvalId>` and re-run `ringwall check --approval-token <token>` (single-use, TTL-bounded).
 - **Subfolder discovery**: When `--project` is omitted, `ringwall check`, `ringwall status`, `ringwall verify`, and other project commands automatically walk up parent directories until `.ringwall/` is found, stopping strictly before `$HOME` and `/`.
+
+Setup for each kind of agent, including Claude Code, other coding agents, local general-purpose agents and backend sidecars: [setup-guides.md](setup-guides.md).

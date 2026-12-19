@@ -39,6 +39,16 @@ Target mitigation for P1 security regressions is a hotfix or documented policy m
 
 ---
 
+## Security Updates: Weekly CVE Fixes and 0-Day Fixes
+
+Every Commercial Support tier (Standard, Enterprise and Dedicated) includes:
+
+- **Weekly CVE fixes:** a scheduled weekly release of fixes for dependency and runtime CVEs that affect Ringwall, with release notes naming each CVE.
+- **Weekly evasion-rule updates:** new rules for newly discovered agent-evasion techniques, shipped with the weekly update.
+- **0-day security and evasion-bypass fixes under domain-standard enterprise SLAs:** a newly disclosed vulnerability or gate bypass that is exploited or exploitable is handled as **P1 — Critical**, with the P1 response times above (Standard 4 business hours, Enterprise 1 hour 24×7, Dedicated 30 minutes 24×7) and an emergency patch or documented policy mitigation targeted within 24 hours for Enterprise and Dedicated.
+
+---
+
 ## 3. Escalation Path
 
 1. **Level 1 — Support Engineering:** Initial triage, reproduction, configuration/policy diagnosis, and receipt/log analysis (`support@yadriworks.ai`).

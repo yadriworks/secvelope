@@ -153,7 +153,7 @@ function projectPath(project) {
 }
 function defaultPolicy(mode) {
   const secretReadDeny = [
-    '.env', '**/.env', '.env.*', '**/.env.*',
+    '**/.env', '.env', '.env.*', '**/.env.*',
     '**/secrets/**', '**/credentials/**', '**/credentials.json', '**/service-account*.json',
     '**/*.pem', '**/*.key', '**/*.p8', '**/*.p12', '**/*.pfx', '**/*.jks', '**/*.keystore',
     '**/id_rsa*', '**/id_ecdsa*', '**/id_ed25519*', '**/id_dsa*',
@@ -176,7 +176,7 @@ function defaultPolicy(mode) {
     dataAccess: {
       readAllow: ['**'],
       readDeny: secretReadDeny,
-      writeAllow: ['**'],
+      writeAllow: ['**', 'drafts/**'],
       writeDeny: protectedWriteDeny,
       requireExplicitAllow: true, allowCreate: true,
     },

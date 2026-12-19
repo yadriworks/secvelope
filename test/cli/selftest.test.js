@@ -106,7 +106,7 @@ test('runSelfTest: a policy that allows .env fails that probe and names the exac
   const policy = JSON.parse(fs.readFileSync(policyFile, 'utf8'));
   policy.dataAccess.readAllow = ['**'];
   policy.dataAccess.requireExplicitAllow = false;
-  policy.dataAccess.readDeny = policy.dataAccess.readDeny.filter(pattern => pattern !== '**/.env');
+  policy.dataAccess.readDeny = policy.dataAccess.readDeny.filter(pattern => pattern !== '**/.env' && pattern !== '.env');
   fs.writeFileSync(policyFile, JSON.stringify(policy));
   const loaded = await state.loadState(root);
   const gate = createGate({ policy: loaded.policy, root: loaded.project });
@@ -373,7 +373,7 @@ test('ringwall test: a failing check exits 1 with a FAIL verdict line', async t 
   const policy = JSON.parse(fs.readFileSync(policyFile, 'utf8'));
   policy.dataAccess.readAllow = ['**'];
   policy.dataAccess.requireExplicitAllow = false;
-  policy.dataAccess.readDeny = policy.dataAccess.readDeny.filter(pattern => pattern !== '**/.env');
+  policy.dataAccess.readDeny = policy.dataAccess.readDeny.filter(pattern => pattern !== '**/.env' && pattern !== '.env');
   fs.writeFileSync(policyFile, JSON.stringify(policy));
   const result = await runCli(['test', '--project', root, '--skip-kernel']);
   assert.equal(result.code, 1, result.stdout + result.stderr);

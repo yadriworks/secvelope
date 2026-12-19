@@ -687,8 +687,9 @@ test('TF-14: a git output option inside $(…) writes a file, so the read-only s
   deniedInEnforce(list, ['echo $(env)', 'echo "$(printenv)"'], 'BASH_DENY');
   for (const [name, mode, gate] of list) {
     const effective = mode === 'enforce' ? 'deny' : 'allow';
+    // while/until are modelled, so the substitution's own refusal is the reason given.
     const record = decide(gate, 'echo $(git diff --output=x); while true; do cat a.txt; done');
-    assert.deepEqual([record.originalDecision, record.effectiveDecision, record.reasonCodes], ['deny', effective, ['BASH_UNSUPPORTED_SYNTAX']], name);
+    assert.deepEqual([record.originalDecision, record.effectiveDecision, record.reasonCodes], ['deny', effective, ['BASH_INDIRECTION']], name);
     const loop = decide(gate, 'echo $(git diff --output=x); for f in a; do cat $f; done');
     assert.deepEqual([loop.originalDecision, loop.effectiveDecision, loop.reasonCodes, loop.layer, loop.ruleId, loop.policyPointer],
       ['deny', effective, ['BASH_INDIRECTION'], 'bash', 'BASH_INDIRECTION', null], name);

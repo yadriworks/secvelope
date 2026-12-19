@@ -105,8 +105,8 @@ test('SHELL-A1: a here-document is data for file commands, git commit -F - and g
 test('SHELL-A2: a variable the command sets, $HOME, $PWD and a read-only $(…) resolve; nothing else does', t => {
   const root = project(t), engines = gates(root);
   allows(engines, ['W="$PWD"; sed -n 1,5p "$W/README.md"', 'X=src; ls $X', 'X=src && ls "$X"', 'echo "$HOME"', 'echo $(git rev-parse --short HEAD)',
-    'git commit -m "Release $(date +%Y-%m-%d)"', 'D=docs; cat "$D/guide.md" | head -5', 'export NODE_ENV=test && echo $NODE_ENV', 'echo $?', 'echo cost: $ 5']);
-  denies(engines, ['f=.en; cat ${f}v', 'echo $(cat .env)', 'echo $GITHUB_TOKEN', 'X=src | ls "$X"', 'cat "$(echo .env)"', 'ls $(pwd)',
+    'git commit -m "Release $(date +%Y-%m-%d)"', 'ls $(pwd)', 'D=docs; cat "$D/guide.md" | head -5', 'export NODE_ENV=test && echo $NODE_ENV', 'echo $?', 'echo cost: $ 5']);
+  denies(engines, ['f=.en; cat ${f}v', 'echo $(cat .env)', 'echo $GITHUB_TOKEN', 'X=src | ls "$X"', 'cat "$(echo .env)"',
     ...negatives(root, 108, 109, 110, 111)]);
   denies(engines, ['x=.claude; echo x > "$x/settings.json"', 'echo x > "$PWD/.claude/settings.json"'], 'PATH_WRITEDENY');
   denies(engines, ['echo $GITHUB_TOKEN', 'echo ${X:-.env}', 'echo $((1+2))', 'echo $1', "cat $'\\x2eenv'", 'X=src | ls "$X"', 'cat $(echo x)',

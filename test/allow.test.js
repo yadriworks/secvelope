@@ -54,6 +54,18 @@ async function project(t, template = 'default') {
   fs.writeFileSync(path.join(root, 'src', 'other.js'), 'module.exports = 2;\n');
   fs.writeFileSync(path.join(root, '.env'), 'TOKEN=x\n');
   await state.initialize(root, { mode: 'enforce', template });
+  // These tests exercise allow-list misses (PATH_NOT_ALLOWED). The built-in default
+  // policy now reads and writes the whole project, so narrow it back to the explicit
+  // allow lists this suite was written against.
+  if (template === 'default') {
+    const rewritten = await state.rewritePolicy(await state.loadState(root), current => ({
+      ...current,
+      dataAccess: { ...current.dataAccess, readAllow: ['README.md', 'docs/**', 'drafts/**'], writeAllow: ['drafts/**'] },
+      toolActions: { ...current.toolActions, allowed: ['Read', 'Write', 'Edit', 'Bash'], bash: { ...current.toolActions.bash, allow: ['cat *', 'ls*', 'pwd'] } },
+      subprocessPolicy: 'deny',
+    }), 'test');
+    if (!rewritten.accepted) throw new Error('narrowed test policy was not accepted');
+  }
   const handle = await service.startService(root);
   t.after(async () => { await handle.close(); fs.rmSync(root, { recursive: true, force: true }); });
   return root;

@@ -185,7 +185,7 @@ test('runs / runs show: gate sessions come from signed receipts alone, honestly 
   // may no longer describe the rule that fired.
   const policyFile = path.join(root, '.ringwall', 'policy.json');
   const policy = JSON.parse(fs.readFileSync(policyFile, 'utf8'));
-  policy.toolActions.bash.deny = policy.toolActions.bash.deny.filter(pattern => pattern !== 'rm *');
+  policy.toolActions.bash.deny = policy.toolActions.bash.deny.filter(pattern => pattern !== 'sudo *');
   fs.writeFileSync(policyFile, JSON.stringify(policy));
   const afterChange = await command(['runs', 'show', 'ringwall-synthetic-self-test', '--project', root]);
   assert.equal(afterChange.code, 0, afterChange.stderr);

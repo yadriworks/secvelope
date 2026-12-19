@@ -1804,3 +1804,17 @@ flowchart LR
 ```
 
 [High-res architecture diagram](docs/ringwall-architecture.svg) (SVG, scales to any resolution)
+
+## Setup guides: four tracks
+
+Ringwall is agent-agnostic: Claude Code is wired natively through its hooks, and every other
+agent reaches the same local gate through `ringwall check`, the in-process server SDK, or the
+multi-tenant HTTP sidecar. Step-by-step, copy-pasteable commands for each track are in
+[docs/setup-guides.md](docs/setup-guides.md).
+
+| Track | One-command start | Then |
+|---|---|---|
+| **1. Claude Code** | `ringwall init` (detects Claude Code and wires its `PreToolUse` hook) | `ringwall status`; installer: `sh scripts/install.sh --profile developer --source .` |
+| **2. Other coding agents** (Cursor, Codex, Aider, Windsurf) | `ringwall init --no-hooks` | `echo '{"tool":"read","path":".env"}' \| ringwall check`; `examples/shell/ringwall-guard.sh -- npm test`; commands run from a subfolder find the project automatically |
+| **3. General-purpose agents running locally** (OpenClaw, Python, Node, shell, MCP) | `ringwall init --template default --no-hooks` | `ringwall check --json` per tool call; typed argument rules and HTTP `POST` rules in the policy; `approval-required` (exit 3) then `ringwall approve APPROVAL_ID` and `ringwall check --approval-token TOKEN` |
+| **4. Third-party, backend and enterprise agents** | `ringwall sidecar --port 8080 --tenants-dir ./tenants` | In-process `server-sdk`; `ringwall fleet keygen` / `sign-policy` / `init --accept-policy`; OTLP SIEM via `RINGWALL_OTLP_ENDPOINT`; `ringwall export --signed` and `ringwall-verify-standalone.cjs` |

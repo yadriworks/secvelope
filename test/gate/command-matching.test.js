@@ -167,11 +167,26 @@ test('MATCH-13: a command after if, then, elif, else, do, while, until, ! or cop
   const audit = core.createGate({ root, policy: { agentId: 'agent', mode: 'audit', subprocessPolicy: 'audit', identity: { role: 'reviewer' },
     dataAccess: { readAllow: ['**'], writeAllow: ['**'], readDeny: ['.env'] }, toolActions: { allowed: ['*'], bash: { allow: ['*'], deny: ['printenv*'] }, api: { allow: [], deny: [] } } } });
   const shipped = shippedGate(root, 'claude-code');
-  for (const command of ['if true; then kill -USR1 1; fi', 'if true\nthen kill -USR1 1\nfi', 'while kill -USR1 1; do sleep 1; done',
-    'until false; do pkill -30 node; done', 'if ! kill -30 1; then echo x; fi', 'if true; then echo a; else killall -USR1 node; fi',
-    'if false; then :; elif ps eww; then :; fi', 'coproc kill -USR1 1', '! sysctl kern.procargs2.1',
-    'if true; then printenv; fi', 'do printenv HOME', '! printenv', 'if true; then cat .env; fi', 'if true; then sudo ls; fi', 'do git push --force',
-    'then ringwall off', '! sudo ls', 'if true; then lldb -p 1; fi', 'while true; do gdb -p 1; done']) {
+  // if/elif/else/while/until are modelled: the commands inside are checked on
+  // their own, so each keeps the decision and reason it has when it stands alone
+  // (a self-protection command stays a hard deny in audit). A keyword that is not
+  // part of a modelled construct (coproc, a lone do/then, a leading !) is still
+  // refused as compound syntax.
+  for (const [command, inner] of [['if true; then kill -USR1 1; fi', 'kill -USR1 1'], ['if true\nthen kill -USR1 1\nfi', 'kill -USR1 1'], ['while kill -USR1 1; do sleep 1; done', 'kill -USR1 1'],
+    ['until false; do pkill -30 node; done', 'pkill -30 node'], ['if ! kill -30 1; then echo x; fi', 'kill -30 1'], ['if true; then echo a; else killall -USR1 node; fi', 'killall -USR1 node'],
+    ['if false; then :; elif ps eww; then :; fi', 'ps eww'], ['if true; then printenv; fi', 'printenv'], ['if true; then cat .env; fi', 'cat .env'],
+    ['if true; then sudo ls; fi', 'sudo ls'], ['if true; then lldb -p 1; fi', 'lldb -p 1'], ['while true; do gdb -p 1; done', 'gdb -p 1']]) {
+    for (const engine of [g, shipped, audit]) {
+      const record = bash(engine, command), alone = bash(engine, inner);
+      const where = `${command} (alone: ${alone.effectiveDecision} ${alone.reasonCodes.join(',')})`;
+      assert.equal(alone.originalDecision, 'deny', inner);
+      assert.deepEqual([record.originalDecision, record.effectiveDecision, record.reasonCodes, record.layer],
+        [alone.originalDecision, alone.effectiveDecision, alone.reasonCodes, alone.layer], where);
+    }
+    assert.equal(bash(shipped, command).effectiveDecision, 'deny', `${command} stays denied under the shipped template`);
+  }
+  for (const command of ['coproc kill -USR1 1', '! sysctl kern.procargs2.1', 'do printenv HOME', '! printenv', 'do git push --force',
+    'then ringwall off', '! sudo ls']) {
     for (const engine of [g, shipped]) {
       const record = bash(engine, command);
       assert.equal(record.effectiveDecision, 'deny', command);
@@ -179,7 +194,7 @@ test('MATCH-13: a command after if, then, elif, else, do, while, until, ! or cop
     }
     const record = bash(audit, command);
     assert.deepEqual([record.originalDecision, record.effectiveDecision, record.reasonCodes],
-      command.includes('ringwall') || command.includes('ps eww') ? ['deny', 'deny', ['TAMPER_UNCHECKED']] : ['deny', 'allow', ['BASH_UNSUPPORTED_SYNTAX']], command);
+      command.includes('ringwall') ? ['deny', 'deny', ['TAMPER_UNCHECKED']] : ['deny', 'allow', ['BASH_UNSUPPORTED_SYNTAX']], command);
   }
   // One finite for loop is read, and its body checked as ordinary commands:
   // the command after do is denied by its own check; the audit engine records
@@ -192,11 +207,18 @@ test('MATCH-13: a command after if, then, elif, else, do, while, until, ! or cop
   }
   const alone = bash(audit, 'nice kill -s USR1 1');
   assert.deepEqual([alone.originalDecision, alone.effectiveDecision], ['deny', 'allow']);
-  // Everyday compound commands and a keyword alone on its line are refused the
-  // same way until the parser models them; the finite echo loop is read.
+  // Everyday if/else and while commands are modelled and allowed when their
+  // parts are; a keyword alone on its line is still refused.
   for (const engine of [g, audit, shipped]) {
-    for (const command of ['if true; then npm test; fi', 'if true; then echo ok; else echo no; fi',
-      'while true; do sleep 1; done', 'if true\nthen\necho ok\nfi', 'then', 'do', 'else']) {
+    for (const command of ['if true; then npm test; fi']) {
+      const record = bash(engine, command);
+      assert.deepEqual([record.originalDecision, record.effectiveDecision, record.reasonCodes], ['deny', 'allow', ['SUBPROCESS_AUDIT']], command);
+    }
+    for (const command of ['if true; then echo ok; else echo no; fi', 'while true; do sleep 1; done', 'if true\nthen\necho ok\nfi']) {
+      const record = bash(engine, command);
+      assert.deepEqual([record.originalDecision, record.effectiveDecision], ['allow', 'allow'], command);
+    }
+    for (const command of ['then', 'do', 'else']) {
       const record = bash(engine, command);
       assert.deepEqual([record.originalDecision, record.effectiveDecision, record.reasonCodes],
         ['deny', engine === audit ? 'allow' : 'deny', ['BASH_UNSUPPORTED_SYNTAX']], command);

@@ -88,6 +88,7 @@ const PLAIN_REASONS = new Map([
   ['UNKNOWN_TOOL_DENY', 'the tool is not on the allowed list'],
   ['API_DENY', 'the URL matches a denied pattern'],
   ['API_NOT_ALLOWED', 'the URL is not covered by the policy'],
+  ['API_METHOD_NOT_ALLOWED', 'the HTTP method is not allowed by the policy for that URL'],
   ['AUTHORITY_STANDARD', 'destructive commands need a human'],
   ['POLICY_FROZEN', 'the policy is frozen, so every call is denied'],
   ['GUARDRAIL_INJECTION', 'the input holds a listed prompt-injection phrasing'],

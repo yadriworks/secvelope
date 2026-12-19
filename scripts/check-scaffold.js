@@ -19,7 +19,7 @@ const WORKFLOWS = Object.fromEntries([
   ],
   [
     "release-npm.yml",
-    "81ed825f27d310d6d29e857b8dda081166cd7828a50c10cd676cf18bf7610e37"
+    "9607c880dfb127806d8e5767029311a342b36567cc09bff565f16c6bf16595a0"
   ],
   [
     "secret-scan.yml",

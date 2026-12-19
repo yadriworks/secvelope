@@ -137,7 +137,7 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
   const bundledCore = path.join(root, 'node_modules', '@yadriworks', 'ringwall-core');
   assert.equal(JSON.parse(fs.readFileSync(path.join(bundledCore, 'package.json'), 'utf8')).version, '0.3.0');
 
-  const allowed = /^(?:package\.json|README\.md|LICENSE|NOTICE|COMMERCIAL-LICENSE\.md|bin\/ringwall\.cjs|lib\/(?:ai\/)?[a-z-]+\.cjs|lib\/build-info\.json|lib\/templates\/[a-z0-9-]+\.json|lib\/standards\/[a-z0-9-]+\.json|native\/landlock\.c|node_modules\/@yadriworks\/ringwall-core\/.+)$/;
+  const allowed = /^(?:package\.json|README\.md|LICENSE|NOTICE|COMMERCIAL-LICENSE\.md|bin\/ringwall\.cjs|bin\/ringwall-verify-standalone\.cjs|lib\/(?:ai\/)?[a-z-]+\.cjs|lib\/build-info\.json|lib\/templates\/[a-z0-9-]+\.json|lib\/standards\/[a-z0-9-]+\.json|native\/landlock\.c|node_modules\/@yadriworks\/ringwall-core\/.+)$/;
   const files = [];
   (function walk(directory) {
     for (const name of fs.readdirSync(directory)) {

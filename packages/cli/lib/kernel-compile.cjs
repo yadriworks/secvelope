@@ -75,6 +75,11 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
   if (allowCreation) {
     if (readOnly) refuse('KERNEL_AUTHORITY_READ_ONLY');
     for (const pattern of writeAllow) {
+      // '**' (the built-in default policy) lets the gate write anywhere in the
+      // project, but it is not a literal subtree, so it grants no creation root:
+      // inside ringwall run new files can be created only under a literal subtree
+      // such as drafts/**, and existing allowed files stay writable.
+      if (pattern === '**') continue;
       const prefix = literalSubtree(pattern);
       if (!prefix || prefix.split('/').includes('.ringwall')) refuse('KERNEL_CREATION_PATTERN_UNSUPPORTED');
       // Ringwall's private state may not be introduced beneath a granted writable tree.

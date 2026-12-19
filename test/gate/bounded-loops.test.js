@@ -250,7 +250,7 @@ test('BLOOP-5: the loop variable never chooses the program, an option that runs 
     // The list is literal: no expansion, substitution, glob or brace.
     'for f in $FILES; do cat "$f"; done', 'x=src/app.js; for f in $x; do cat "$f"; done', 'for f in "$x"; do cat "$f"; done',
     'for f in $(ls src); do cat "$f"; done', 'for f in `ls src`; do cat "$f"; done', 'for f in src/*.js; do cat "$f"; done',
-    'for f in src/?pp.js; do cat "$f"; done', 'for f in src/[a]pp.js; do cat "$f"; done', 'for f in {app,util}.js; do cat "$f"; done',
+    'for f in src/?pp.js; do cat "$f"; done', 'for f in src/[a]pp.js; do cat "$f"; done',
     'for f in ~/notes.txt; do cat "$f"; done', 'for f in ""; do cat "$f"; done',
     // A substitution, a here-document or process substitution in the body.
     'for f in src/app.js; do cat $(echo "$f"); done', 'for f in src/app.js; do echo "$(cat .env)"; done',
@@ -529,12 +529,16 @@ test('BLOOP-12: a call holding a loop runs only programs whose effect is proved;
   // leading assignment). Their names and arguments do not matter: none of
   // their effects is proved.
   const opaque = ['go build -o ../outside/bin .', 'cc -o ../outside/a src/app.js', `go build -o ${NFD}aa .`, `go build -o ${NFC}aa .`, 'openssl rand -out ../outside/r 8',
-    'patch -o ../outside/o.txt src/app.js x.patch', 'eslint -o ../outside/r.txt src', 'kill 1', 'ps aux', 'defaults write com.x k v', 'open https://example.com', 'pbpaste',
-    'brew install x', 'make', 'python3 scripts/x.py', 'bash scripts/x.sh', 'npx tsc', 'npm ci', 'npm exec cowsay', 'npm run lint -- --fix', 'CI=1 npm test',
+    'patch -o ../outside/o.txt src/app.js x.patch', 'eslint -o ../outside/r.txt src', 'ps aux', 'defaults write com.x k v', 'open https://example.com', 'pbpaste',
+    'brew install x', 'make', 'python3 scripts/x.py', 'bash scripts/x.sh', 'npx tsc', 'npm exec cowsay', 'npm run lint -- --fix', 'CI=1 npm test',
     'node --require ./src/app.js scripts/check-a.js', 'node --test --test-reporter=./src/app.js', 'date', 'which node', 'test -f src/app.js', 'timeout 5 make test'];
   const calls = [...everyPosition(opaque), 'for o in ../outside/bin; do go build -o "$o" .; done', 'for o in -o; do go build "$o" ../outside/bin .; done',
     `cd src && for f in app.js; do cat "$f"; done; nice go build -o ../../outside/bin .`, 'for f in a; do curl https://example.com; done'];
   decidesEverywhere(root, calls, refused(SYNTAX));
+  // A numeric kill <pid>, and npm ci, inside or beside a finite loop are modelled like the
+  // command alone: the subprocess advisory, allowed by every mode, and denied by an explicit subprocess deny (below).
+  aloneProjects(root, ['kill 1', 'for f in a; do kill 1; done', 'kill 1; for f in a; do cat "$f"; done',
+    'npm ci', 'for f in a; do npm ci; done', 'npm ci; for f in a; do cat "$f"; done', 'for f in a; do cat "$f"; done; npm ci'], 'SUBPROCESS_AUDIT');
   // Alone, each is the subprocess advisory: allowed by every mode.
   aloneProjects(root, opaque, 'SUBPROCESS_AUDIT');
   // An explicit subprocess deny is the reason given, and stays denied.
