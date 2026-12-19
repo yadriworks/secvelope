@@ -9,6 +9,7 @@ const { performance } = require('node:perf_hooks');
 const { createGate, loadPolicy, receipts } = require('@yadriworks/ringwall-core');
 const { loadState, status, readRuntime, writeRuntime, clearRuntime, policyChanged, rewritePolicy, TALLY, readTallyFile, writeTallyFile, removeTallyFile } = require('./state.cjs');
 const decisionClass = require('./decision-class.cjs');
+const otlpExporter = require('./otlp-exporter.cjs');
 const { buildId } = require('./build-id.cjs');
 const { holderGone, holderProven, holderFields, holderFieldsValid, removeOwnFile } = require('./lock-holder.cjs');
 const { redactErrorText } = require('./redact-error.cjs');
@@ -345,6 +346,7 @@ async function startService(project, { idleMs = SERVE_IDLE_MS_DEFAULT, onIdle, s
     // status()'s extra export/verify pass adds no additional safety here.
     await loadState(project); await writer.check();
     tally = await openTally(state);
+    const otlp = otlpExporter.createOtlpExporter({ env: process.env });
     async function close() {
       if (closePromise) return closePromise;
       closing = true;
@@ -354,6 +356,7 @@ async function startService(project, { idleMs = SERVE_IDLE_MS_DEFAULT, onIdle, s
         const stopped = new Promise(resolve => server.close(resolve));
         server.closeIdleConnections();
         await Promise.allSettled(Array.from(inFlight));
+        await otlp.shutdown().catch(() => {});
         await tally.close();
         await writer.close();
         server.closeAllConnections();
@@ -417,6 +420,23 @@ async function startService(project, { idleMs = SERVE_IDLE_MS_DEFAULT, onIdle, s
           // Best effort: the journal never changes the decision that was just signed.
           try { recordDenial(current.stateDir, journalEntry({ call, record: result.record, ack, policy: current.policy, project: current.project })); } catch (_) { /* not journaled */ }
           tally.record(result.record, ack);
+          if (otlp.enabled) {
+            otlp.enqueue({
+              decision: result.record.effectiveDecision,
+              code: (Array.isArray(result.record.reasonCodes) && result.record.reasonCodes[0]) || null,
+              ruleId: result.record.ruleId || null,
+              receipt: ack.hash,
+              owasp: Array.isArray(result.record.owasp) ? result.record.owasp : [],
+              session: result.record.sessionId || null,
+              agent: result.record.agentId || 'unknown',
+              tool: result.record.toolName || null,
+              layer: result.record.layer || null,
+              mode: result.record.mode || null,
+              project: current.project,
+              decisionId: result.record.decisionId || null,
+              timestamp: result.record.occurredAt || new Date().toISOString(),
+            });
+          }
           if (!closing) reply(response, 200, { record: result.record, reason: result.reason, receipt: ack });
         } catch (error) {
           const code = error.code && /^(RINGWALL_|RECEIPT_|GATE_|POLICY_)[A-Z0-9_]+$/.test(error.code) ? error.code : 'RINGWALL_SERVICE_UNAVAILABLE';

@@ -41,6 +41,10 @@ const allowLib=require('../lib/allow.cjs');
 const hollow=require('../lib/hollow-policy.cjs');
 const uploadLib=require('../lib/upload.cjs');
 const sentinelExport=require('../lib/sentinel-export.cjs');
+const fleetLib=require('../lib/fleet.cjs');
+const evidenceLib=require('../lib/evidence.cjs');
+const sidecarLib=require('../lib/sidecar.cjs');
+const serverSdkLib=require('../lib/server-sdk.cjs');
 // The template init installs when Claude Code is detected; flip to 'owasp-baseline' to make it the default.
 const DEFAULT_CODING_TEMPLATE='claude-code';
 const INIT_TEMPLATES=['default','claude-code','owasp-baseline'];
@@ -76,9 +80,13 @@ async function needsHuman(command,options,preamble){
 }
 function fail(code,message,next) { const error=new Error(message||code); error.code=code; if(message)error.publicMessage=message; if(next)error.publicNext=next; throw error; }
 // Commands and the options each one accepts.
-const COMMANDS=['setup','init','check','enforce','status','run','connect','disconnect','policy','hook','verify','relocate','doctor','serve','stop','test','runs','observe','sync','allow','local','remove','mcp','help','version'];
+const COMMANDS=['setup','init','check','enforce','status','run','connect','disconnect','policy','hook','verify','relocate','doctor','serve','stop','test','runs','observe','sync','allow','local','remove','mcp','fleet','keys','export','sidecar','help','version'];
 const SCOPES=new Map([
-  ['init',['--project','--mode','--template','--no-hooks','--for-image','--json','--help']],
+  ['init',['--project','--mode','--template','--no-hooks','--for-image','--accept-policy','--public-key','--json','--help']],
+  ['fleet',['--project','--policy','--key','--public-key','--bundle','--out','--out-dir','--issuer','--baseline-id','--registry','--agent-id','--token-env','--purge','--json','--help']],
+  ['keys',['--project','--json','--help']],
+  ['export',['--project','--signed','--out','--key-dir','--json','--help']],
+  ['sidecar',['--port','--host','--tenants-dir','--token-env','--store-file','--json','--help']],
   ['policy',['--project','--owasp','--sentinel','--agent-id','--environment','--out','--check-corpus','--json','--help']],
   ['connect',['--project','--url','--tenant','--agent','--token-env','--token-stdin','--developer','--device','--project-label','--allow-loopback-http','--json','--help']],
   ['hook',['--project','--remove','--json','--help']],
@@ -99,7 +107,7 @@ const SCOPES=new Map([
   ['local',localLib.OPTIONS],
 ]);
 const DEFAULT_SCOPE=['--project','--json','--help'];
-const VALUE_HINT=new Map([['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--bundle','DIR'],['--app-image','IMAGE']]);
+const VALUE_HINT=new Map([['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--bundle','DIR'],['--app-image','IMAGE'],['--accept-policy','FILE'],['--public-key','FILE'],['--policy','FILE'],['--key','FILE'],['--out-dir','DIR'],['--issuer','NAME'],['--baseline-id','ID'],['--registry','FILE|URL'],['--key-dir','DIR'],['--port','PORT'],['--host','HOST'],['--tenants-dir','DIR'],['--store-file','FILE']]);
 const ALL_OPTIONS=new Set([...DEFAULT_SCOPE,...Array.from(SCOPES.values()).flat()]);
 const TOP_LEVEL=['--help','-h','--version'];
 // Only option-shaped or word-shaped tokens are ever echoed back: any other value could be a credential.
@@ -135,6 +143,18 @@ function parse(argv) {
   }
   const supported=SCOPES.get(command)||DEFAULT_SCOPE;
   const forms=`Options for ringwall ${command}: ${supported.map(form).join(', ')}.`;
+  if(command==='fleet'){
+    const sub=args.shift();
+    if(!['keygen','sign-policy','verify-policy','enroll','status','repin','uninstall'].includes(sub)){
+      usage('ringwall fleet needs a subcommand: keygen, sign-policy, verify-policy, enroll, status, repin, or uninstall','Run ringwall fleet <subcommand> [--json].');
+    }
+    options.sub=sub;
+  }
+  if(command==='keys'){
+    const sub=args.shift();
+    if(sub!=='rotate')usage('ringwall keys needs a subcommand: rotate','Run ringwall keys rotate [--project DIR] [--json].');
+    options.sub=sub;
+  }
   if(command==='policy'){
     const sub=args.shift();
     if(!['check','explain','test','accept','export'].includes(sub)){
@@ -219,6 +239,7 @@ function parse(argv) {
     if(token==='--exact') {options.exact=true;continue;}
     if(token==='--sentinel') {options.sentinel=true;continue;}
     if(token==='--check-corpus') {options.checkCorpus=true;continue;}
+    if(token==='--signed') {options.signed=true;continue;}
     if(token==='--help') {options.help=true;continue;}
     const value=args.shift(); if(!value || value.startsWith('--')) usage(`${token} needs a value: ringwall ${command} ${form(token)}`,forms);
     if(token==='--project')options.project=path.resolve(value);
@@ -237,6 +258,20 @@ function parse(argv) {
     if(token==='--agent-id')options.exportAgentId=value;
     if(token==='--environment')(options.environments||=[]).push(value);
     if(token==='--out')options.out=value;
+    if(token==='--accept-policy')options.acceptPolicy=value;
+    if(token==='--public-key')options.publicKey=value;
+    if(token==='--policy')options.policyFile=value;
+    if(token==='--key')options.keyFile=value;
+    if(token==='--bundle')options.bundleFile=value;
+    if(token==='--out-dir')options.outDir=value;
+    if(token==='--issuer')options.issuer=value;
+    if(token==='--baseline-id')options.baselineId=value;
+    if(token==='--registry')options.registry=value;
+    if(token==='--key-dir')options.keyDir=value;
+    if(token==='--port')options.port=Number(value);
+    if(token==='--host')options.host=value;
+    if(token==='--tenants-dir')options.tenantsDir=value;
+    if(token==='--store-file')options.storeFile=value;
     if(token==='--for'){if(Number.isNaN(allowLib.parseDuration(value)))usage('--for takes a duration such as 30m, 8h or 2d, at most 30d.','ringwall allow RECEIPT --for 8h');options.forDuration=value;}
   }
   if(command==='policy'){
@@ -743,6 +778,7 @@ function askLabel(options,question,fallback){
   }finally{terminal.close();}
 }
 async function main() {
+  cliVersion.assertSupportedNode();
   // The gate reads its own arguments inside its fail-closed boundary: a usage error must never reach main().catch.
   if(process.argv.at(2)==='gate')return claudeHook.runGate({argv:process.argv.slice(3),ensureService,env:process.env});
   // ringwall check answers one generic tool call inside its own fail-closed boundary, like the gate.
@@ -769,7 +805,7 @@ async function main() {
   }
   if(['--version','version'].includes(command)){const report=cliVersion.versionReport();if(options.json)output(options,report);else console.log(cliVersion.versionLine(report));return;}
   // A --project folder that does not exist is named, not reported as a raw ENOENT (setup and doctor take no project).
-  if(!['setup','doctor'].includes(command)){try{fs.statSync(options.project);}catch(error){if(error.code==='ENOENT'||error.code==='ENOTDIR')fail('E_PROJECT_NOT_FOUND',`There is no folder at ${JSON.stringify(options.project)}.`,'Check the --project path, or run the command from inside the project folder.');}}
+  if(!['setup','doctor','sidecar'].includes(command)&&!(command==='fleet'&&['keygen','sign-policy','verify-policy'].includes(options.sub))){try{fs.statSync(options.project);}catch(error){if(error.code==='ENOENT'||error.code==='ENOTDIR')fail('E_PROJECT_NOT_FOUND',`There is no folder at ${JSON.stringify(options.project)}.`,'Check the --project path, or run the command from inside the project folder.');}}
   if(command==='init') {
     const realProject=claudeHook.assertProjectScope(options.project);
     const existed=fs.existsSync(path.join(realProject,'.ringwall'));
@@ -788,7 +824,20 @@ async function main() {
     const mcp=(template==='owasp-baseline'||template==='claude-code')&&!existed?mcpAllow.configuredServers(realProject):{servers:[],skipped:0};
     // claude-code names the servers it found (or skipped) only when there are some.
     const mcpShown=template==='owasp-baseline'||mcp.servers.length>0||mcp.skipped>0;
+    let fleetAccepted=null;
+    if(options.acceptPolicy){
+      const bundle=JSON.parse(fs.readFileSync(path.resolve(options.acceptPolicy),'utf8'));
+      const trustedPublicKeyPem=options.publicKey?fs.readFileSync(path.resolve(options.publicKey),'utf8'):null;
+      const verified=fleetLib.verifyPolicyBundle(bundle,{trustedPublicKeyPem});
+      if(!verified.valid)fail(verified.error,verified.reason);
+      fleetAccepted={bundle,verified};
+    }
     let initialized=await state.initialize(options.project,{mode,template});
+    if(fleetAccepted){
+      const pinned=fleetLib.writeBaselinePin(realProject,fleetAccepted.bundle,fleetAccepted.verified);
+      await state.acceptPolicy(options.project);
+      initialized={...initialized,fleetBaseline:pinned.pin.baselineId,policySha256:pinned.pin.policySha256};
+    }
     let modeChange;
     // A rerun that changes the mode reports the state after the change: initialized was read before
     // setMode, and setMode returns the same status() shape, so its result replaces initialized and
@@ -1273,6 +1322,74 @@ async function main() {
     const report=connected?await uploadLib.flushNow(loaded.project,{connection:{agentId:connected.agentId,labels:{developer:connected.developer,device:connected.device,project:connected.project}},post:remote.uploader(connected)}):uploadLib.notConnectedReport();
     if(!options.quiet){if(options.json)output(options,report);else console.log(uploadLib.renderSync(report,{color:human.useColor(process.stdout,process.env)}));}
     process.exitCode=uploadLib.syncExitCode(report);return;
+  }
+  if(command==='fleet') {
+    if(options.sub==='keygen'){
+      const outDir=options.outDir||path.join(process.cwd(),'ringwall-fleet-keys');
+      const pair=fleetLib.writeSigningKeyPair(outDir);
+      output(options,{keyId:pair.keyId,privateKeyPath:pair.privateKeyPath,publicKeyPath:pair.publicKeyPath});
+      return;
+    }
+    if(options.sub==='sign-policy'){
+      if(!options.policyFile||!options.keyFile)usage('ringwall fleet sign-policy requires --policy FILE and --key FILE','ringwall fleet sign-policy --policy policy.json --key priv.pem --out bundle.json');
+      const policy=JSON.parse(fs.readFileSync(path.resolve(options.policyFile),'utf8'));
+      const privateKeyPem=fs.readFileSync(path.resolve(options.keyFile),'utf8');
+      const bundle=fleetLib.signPolicyBundle({policy,privateKeyPem,issuer:options.issuer,baselineId:options.baselineId});
+      if(options.out){fs.mkdirSync(path.dirname(path.resolve(options.out)),{recursive:true});fs.writeFileSync(path.resolve(options.out),JSON.stringify(bundle,null,2)+'\n','utf8');}
+      output(options,{signed:true,baselineId:bundle.baselineId,keyId:bundle.keyId,policySha256:bundle.policySha256,out:options.out?path.resolve(options.out):null});
+      return;
+    }
+    if(options.sub==='verify-policy'){
+      if(!options.bundleFile)usage('ringwall fleet verify-policy requires --bundle FILE','ringwall fleet verify-policy --bundle bundle.json [--public-key pub.pem]');
+      const bundle=JSON.parse(fs.readFileSync(path.resolve(options.bundleFile),'utf8'));
+      const trustedPublicKeyPem=options.publicKey?fs.readFileSync(path.resolve(options.publicKey),'utf8'):null;
+      const result=fleetLib.verifyPolicyBundle(bundle,{trustedPublicKeyPem});
+      output(options,result);
+      if(!result.valid)process.exitCode=1;
+      return;
+    }
+    const token=options.tokenEnv?(new Map(Object.entries(process.env)).get(options.tokenEnv)||null):null;
+    if(options.sub==='enroll'){
+      if(!options.registry)usage('ringwall fleet enroll requires --registry FILE|URL','ringwall fleet enroll --registry /path/to/registry.json [--project DIR]');
+      const res=await fleetLib.enrollAgent({projectRoot:options.project,registry:options.registry,agentId:options.exportAgentId,token});
+      output(options,res);return;
+    }
+    if(options.sub==='status'){
+      const res=await fleetLib.fleetStatus({projectRoot:options.project,registry:options.registry||null,agentId:options.exportAgentId,token});
+      output(options,res);return;
+    }
+    if(options.sub==='repin'){
+      if(!options.bundleFile)usage('ringwall fleet repin requires --bundle FILE','ringwall fleet repin --bundle bundle.json [--public-key pub.pem] [--registry FILE|URL]');
+      const bundle=JSON.parse(fs.readFileSync(path.resolve(options.bundleFile),'utf8'));
+      const trustedPublicKeyPem=options.publicKey?fs.readFileSync(path.resolve(options.publicKey),'utf8'):null;
+      const res=await fleetLib.repinPolicy({projectRoot:options.project,bundle,trustedPublicKeyPem,registry:options.registry||null,agentId:options.exportAgentId,token,onAcceptDigest:()=>state.acceptPolicy(options.project)});
+      output(options,res);return;
+    }
+    if(options.sub==='uninstall'){
+      const res=await fleetLib.fleetUninstall({projectRoot:options.project,registry:options.registry||null,agentId:options.exportAgentId,token,purgeReceipts:Boolean(options.purge)});
+      output(options,res);return;
+    }
+  }
+  if(command==='keys'&&options.sub==='rotate') {
+    const loaded=await state.loadState(options.project,{requirePolicy:false});
+    const res=await evidenceLib.rotateSigningKeys(loaded);
+    output(options,res);return;
+  }
+  if(command==='export') {
+    const loaded=await state.loadState(options.project,{requirePolicy:false});
+    const exported=await evidenceLib.exportSignedEvidence(loaded,{keyDir:options.keyDir||null,env:process.env,outPath:options.out||null});
+    if(options.out)output(options,{exported:true,signed:true,out:path.resolve(options.out),streamId:exported.manifest.streamId,recordCount:exported.manifest.recordCount,segmentCount:exported.manifest.segmentCount,signerKeyId:exported.manifest.signerKeyId,keySource:exported.manifest.keySource});
+    else output(options,exported);
+    return;
+  }
+  if(command==='sidecar') {
+    if(!options.tenantsDir)usage('ringwall sidecar requires --tenants-dir DIR','ringwall sidecar --port 8080 --tenants-dir ./tenants');
+    const token=options.tokenEnv?(new Map(Object.entries(process.env)).get(options.tokenEnv)||null):(new Map(Object.entries(process.env)).get('RINGWALL_SIDECAR_TOKEN')||null);
+    const store=options.storeFile?serverSdkLib.createFileStore(options.storeFile):serverSdkLib.createMemoryStore();
+    const started=await sidecarLib.startSidecar({port:Number.isSafeInteger(options.port)?options.port:8080,host:options.host||'127.0.0.1',tenantsDir:options.tenantsDir,token,store});
+    output(options,{ready:true,url:started.url,port:started.port,host:started.host,tenants:started.manager.listTenants(),storeType:store.type});
+    await new Promise(resolve=>{process.once('SIGTERM',()=>started.close().then(resolve));process.once('SIGINT',()=>started.close().then(resolve));});
+    return;
   }
   fail('E_UNKNOWN_COMMAND');
 }

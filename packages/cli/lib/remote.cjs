@@ -26,6 +26,10 @@ const CONNECTION_VERSION = 2;
 // What the file says about where the credential is; informational only: the service is always derived
 // from the project folder and the account from the connection's origin, tenant and agent.
 const CREDENTIAL_STORE = 'keychain';
+const CREDENTIAL_STORE_FILE = 'file';
+const CREDENTIAL_STORE_ENV = 'env';
+const CREDENTIAL_STORES = new Set([CREDENTIAL_STORE, CREDENTIAL_STORE_FILE, CREDENTIAL_STORE_ENV]);
+function credentialFile(projectRoot) { return path.join(projectRoot, '.ringwall', 'remote-credential'); }
 const TENANT = /^[a-zA-Z0-9_-]{1,64}$/;
 const AGENT = /^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}[a-zA-Z0-9]$/;
 const LABEL = /^[A-Za-z0-9._-]{1,32}$/;
@@ -351,7 +355,7 @@ function loadConnectionFile(projectRoot) {
   let saved;
   try { saved = JSON.parse(text); } catch { throw failure('REMOTE_CONNECTION_FILE_INVALID'); }
   if (!plainObject(saved) || saved.v !== CONNECTION_VERSION || Object.keys(saved).some(key => !FILE_KEYS.has(key)) ||
-      saved.credential !== CREDENTIAL_STORE ||
+      !CREDENTIAL_STORES.has(saved.credential) ||
       !validLabel(saved.developer) || !validLabel(saved.device) || !validLabel(saved.project) ||
       (saved.connectedAt !== undefined && (typeof saved.connectedAt !== 'string' || Number.isNaN(Date.parse(saved.connectedAt))))) {
     throw failure('REMOTE_CONNECTION_FILE_INVALID');
@@ -365,22 +369,48 @@ function loadConnectionFile(projectRoot) {
   } catch { throw failure('REMOTE_CONNECTION_FILE_INVALID'); }
   return Object.freeze({ url: conn.url, tenant: conn.tenant, agentId: conn.agentId, allowLoopbackHttp: conn.allowLoopbackHttp,
     timeoutMs: conn.timeoutMs, developer: conn.developer, device: conn.device, project: conn.project,
-    connectedAt: saved.connectedAt ?? null, credential: CREDENTIAL_STORE });
+    connectedAt: saved.connectedAt ?? null, credential: saved.credential });
 }
 
 // The saved connection with its credential from the Keychain, or null when this project is not connected.
-function loadConnection(projectRoot, { keychain: keychainOptions = {} } = {}) {
+function readFileCredential(projectRoot, account) {
+  const text = readPrivate(credentialFile(projectRoot), 16384, 'REMOTE_CREDENTIAL_MISSING');
+  if (text === null) throw failure('REMOTE_CREDENTIAL_MISSING');
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { throw failure('REMOTE_CREDENTIAL_MISSING'); }
+  if (!plainObject(parsed) || parsed.account !== account || typeof parsed.token !== 'string' || !parsed.token.length) {
+    throw failure('REMOTE_CREDENTIAL_MISSING');
+  }
+  return parsed.token;
+}
+function writeFileCredential(projectRoot, account, token) {
+  const file = credentialFile(projectRoot), directory = path.dirname(file);
+  privateDirectory(directory);
+  const temporary = path.join(directory, `.cred-${crypto.randomBytes(12).toString('hex')}`);
+  const fd = fs.openSync(temporary, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+  try { fs.writeFileSync(fd, JSON.stringify({ account, token }) + '\n'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  try { fs.renameSync(temporary, file); } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
+}
+function loadConnection(projectRoot, { keychain: keychainOptions = {}, env = process.env } = {}) {
   const saved = loadConnectionFile(projectRoot);
   if (saved === null) return null;
   const { service, account } = credentialLocation(projectRoot, saved);
   let token;
-  try { token = keychain.read(service, account, keychainOptions); } catch (error) { throw keychainFailure(error); }
+  if (saved.credential === CREDENTIAL_STORE_FILE) {
+    token = readFileCredential(projectRoot, account);
+  } else if (saved.credential === CREDENTIAL_STORE_ENV) {
+    const envMap = new Map(Object.entries(env || {}));
+    token = envMap.get('RINGWALL_SENTINEL_TOKEN') || '';
+    if (!token) throw failure('REMOTE_CREDENTIAL_MISSING');
+  } else {
+    try { token = keychain.read(service, account, keychainOptions); } catch (error) { throw keychainFailure(error); }
+  }
   let conn;
   try {
     conn = connection({ url: saved.url, token, tenant: saved.tenant, agentId: saved.agentId, allowLoopbackHttp: saved.allowLoopbackHttp,
       timeoutMs: saved.timeoutMs, developer: saved.developer, device: saved.device, project: saved.project });
   } catch (error) { throw error.code === 'REMOTE_TENANT_KEY_REFUSED' ? error : failure('REMOTE_CONNECTION_FILE_INVALID'); }
-  return checked(Object.freeze(Object.defineProperties({ ...conn, connectedAt: saved.connectedAt, credential: CREDENTIAL_STORE },
+  return checked(Object.freeze(Object.defineProperties({ ...conn, connectedAt: saved.connectedAt, credential: saved.credential },
     { token: { value: conn.token, enumerable: false } })));
 }
 
@@ -395,7 +425,7 @@ function privateDirectory(directory) {
 
 // Stores the credential in the Keychain, then writes .ringwall/remote.json (mode 0600, no credential) in
 // one rename. A replaced connection's own Keychain item is deleted once the new one is saved.
-function saveConnection(projectRoot, conn, { connectedAt = new Date().toISOString(), keychain: keychainOptions = {} } = {}) {
+function saveConnection(projectRoot, conn, { connectedAt = new Date().toISOString(), keychain: keychainOptions = {}, credentialStore = null } = {}) {
   const checked = connection({ url: conn.url, token: conn.token, tenant: conn.tenant, agentId: conn.agentId,
     allowLoopbackHttp: conn.allowLoopbackHttp, timeoutMs: conn.timeoutMs, developer: conn.developer, device: conn.device, project: conn.project });
   if (!validLabel(checked.developer) || !validLabel(checked.device) || !validLabel(checked.project)) throw failure('REMOTE_LABEL_INVALID');
@@ -403,11 +433,16 @@ function saveConnection(projectRoot, conn, { connectedAt = new Date().toISOStrin
   const before = privateDirectory(directory);
   let previous = null;
   try { previous = loadConnectionFile(projectRoot); } catch { /* an unreadable earlier file is replaced */ }
+  const storeKind = credentialStore && CREDENTIAL_STORES.has(credentialStore) ? credentialStore : CREDENTIAL_STORE;
   const { service, account } = credentialLocation(projectRoot, checked);
-  try { keychain.store(service, account, checked.token, keychainOptions); } catch (error) { throw keychainFailure(error); }
+  if (storeKind === CREDENTIAL_STORE_FILE) {
+    writeFileCredential(projectRoot, account, checked.token);
+  } else if (storeKind !== CREDENTIAL_STORE_ENV) {
+    try { keychain.store(service, account, checked.token, keychainOptions); } catch (error) { throw keychainFailure(error); }
+  }
   const record = { v: CONNECTION_VERSION, url: checked.url, tenant: checked.tenant, agentId: checked.agentId,
     allowLoopbackHttp: checked.allowLoopbackHttp, timeoutMs: checked.timeoutMs,
-    developer: checked.developer, device: checked.device, project: checked.project, connectedAt, credential: CREDENTIAL_STORE };
+    developer: checked.developer, device: checked.device, project: checked.project, connectedAt, credential: storeKind };
   const temporary = path.join(directory, `.publish-${crypto.randomBytes(12).toString('hex')}`);
   const fd = fs.openSync(temporary, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
   try { fs.writeFileSync(fd, JSON.stringify(record) + '\n'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }

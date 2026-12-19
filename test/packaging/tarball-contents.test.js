@@ -95,7 +95,7 @@ test('the repo manifests carry the licence and publishing metadata', () => {
     assert.equal(manifest.homepage, 'https://github.com/yadriworks/ringwall#readme');
     assert.deepEqual(manifest.bugs, { url: 'https://github.com/yadriworks/ringwall/issues' });
     assert.ok(Array.isArray(manifest.keywords) && manifest.keywords.length > 0 && manifest.keywords.includes('ringwall'));
-    assert.deepEqual(manifest.engines, { node: '>=20' });
+    assert.deepEqual(manifest.engines, { node: '>=22.14.0' });
     // Provenance is a flag on the CI publish (docs/publishing.md), not a manifest setting.
     assert.deepEqual(manifest.publishConfig, { access: 'public' });
     for (const rel of REQUIRED) assert.ok(manifest.files.includes(rel), `${dir} files allowlist omits ${rel}`);

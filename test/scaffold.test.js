@@ -62,7 +62,7 @@ test('package.json carries approved branding and no fake product surface', () =>
   assert.equal(pkg.private, true);
   assert.equal(pkg.version, '0.0.0');
   assert.equal(pkg.license, 'AGPL-3.0-only');
-  assert.equal(pkg.engines.node, '>=20');
+  assert.equal(pkg.engines.node, '>=22.14.0');
   assert.equal(pkg.bin, undefined);
   assert.equal(pkg.exports, undefined);
   assert.equal(pkg.dependencies && Object.keys(pkg.dependencies).length, 0);
