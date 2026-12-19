@@ -81,12 +81,13 @@ esac
 
 started=$(date +%s)
 
-command -v node >/dev/null 2>&1 || die "Node.js 20 or newer is required: https://nodejs.org"
+command -v node >/dev/null 2>&1 || die "Node.js 22.14.0 or newer is required (Node 20 is EOL): https://nodejs.org"
 command -v npm >/dev/null 2>&1 || die "npm is required (it comes with Node.js)"
 command -v git >/dev/null 2>&1 || die "git is required"
 command -v tar >/dev/null 2>&1 || die "tar is required"
 node_major=$(node -p 'process.versions.node.split(".")[0]')
-[ "$node_major" -ge 20 ] || die "Node.js 20 or newer is required (found $(node --version))"
+node_minor=$(node -p 'process.versions.node.split(".")[1]')
+[ "$node_major" -gt 22 ] || { [ "$node_major" -eq 22 ] && [ "$node_minor" -ge 14 ]; } || die "Node.js 22.14.0 or newer is required (Node 20 is EOL; found $(node --version))"
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/ringwall-install.XXXXXX")
 cleanup() { rm -rf "$work"; }

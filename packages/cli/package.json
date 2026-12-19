@@ -11,7 +11,7 @@
   "homepage": "https://github.com/yadriworks/ringwall#readme",
   "bugs": {"url": "https://github.com/yadriworks/ringwall/issues"},
   "publishConfig": {"access": "public"},
-  "engines": {"node": ">=20"},
+  "engines": {"node": ">=22.14.0"},
   "dependencies": {"@yadriworks/ringwall-core": "0.3.0"},
   "bundledDependencies": ["@yadriworks/ringwall-core"],
   "files": ["bin", "lib", "native", "LICENSE", "NOTICE", "COMMERCIAL-LICENSE.md", "README.md"]

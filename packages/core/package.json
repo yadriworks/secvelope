@@ -16,7 +16,7 @@
   "bugs": {"url": "https://github.com/yadriworks/ringwall/issues"},
   "publishConfig": {"access": "public"},
   "engines": {
-    "node": ">=20"
+    "node": ">=22.14.0"
   },
   "files": [
     "index.js",

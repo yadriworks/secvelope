@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
+name: Release npm package (manual)
+
+# Strictly manual dispatch only; no automatic push, PR, tag, or scheduled triggers.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run pack, SBOM, and npm publish --dry-run without publishing"
+        required: false
+        type: boolean
+        default: true
+      tag:
+        description: "npm dist-tag (e.g. latest, next)"
+        required: false
+        type: string
+        default: latest
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22.14+
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install devDependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run static verification gates
+        run: |
+          npm run check:identity
+          npm run check:headers
+          npm run check:scaffold
+          npm run check:require-graph
+          node scripts/check-no-leak.js
+
+      - name: Pack CLI tarball
+        env:
+          RINGWALL_RELEASE: "1"
+        run: |
+          mkdir -p dist
+          node scripts/pack-cli.js --out-dir dist
+
+      - name: Generate CycloneDX 1.5 SBOM
+        run: |
+          TARBALL=$(ls dist/yadriworks-ringwall-cli-*.tgz | head -n 1)
+          node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball "$TARBALL"
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ringwall-cli-sbom
+          path: dist/sbom.cdx.json
+
+      - name: Publish @yadriworks/ringwall-cli with npm provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          DIST_TAG: ${{ inputs.tag }}
+        run: |
+          TARBALL=$(ls dist/yadriworks-ringwall-cli-*.tgz | head -n 1)
+          if [ "$DRY_RUN" = "true" ]; then
+            npm publish "$TARBALL" --provenance --access public --tag "$DIST_TAG" --dry-run
+          else
+            npm publish "$TARBALL" --provenance --access public --tag "$DIST_TAG"
+          fi
