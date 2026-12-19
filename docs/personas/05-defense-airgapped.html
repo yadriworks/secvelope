@@ -1,0 +1,104 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Defense, government &amp;amp; critical infrastructure (air-gapped) · Ringwall + Sentinel · YadriWorks</title><style>
+:root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--acc:#0d9488;--acc2:#0f766e;--navy:#0b1f3a;--amber:#b45309;--amberbg:#fef3c7}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--acc2)}
+.wrap{max-width:1060px;margin:0 auto;padding:20px 24px 28px}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--mut);margin-bottom:10px}
+.brand{font-weight:800;letter-spacing:.04em;color:var(--navy)}.brand b{color:var(--acc)}
+header.hero{background:linear-gradient(120deg,var(--navy),#123a5e 60%,var(--acc2));color:#fff;border-radius:14px;padding:18px 22px;margin-bottom:14px}
+.hero .kicker{font-size:11.5px;text-transform:uppercase;letter-spacing:.12em;opacity:.8}
+.hero h1{margin:4px 0 6px;font-size:25px;line-height:1.2}
+.hero p{margin:0;opacity:.92;max-width:900px}
+.hero code{background:rgba(255,255,255,.16);color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1.25fr;gap:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 15px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--acc2);margin:0 0 7px}
+.card p{margin:0 0 6px}
+ul{margin:0;padding-left:18px}li{margin:2px 0}
+ol.steps{margin:0;padding-left:20px}ol.steps li{margin:0 0 7px}
+code{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f1f5f9;border-radius:4px;padding:0 3px}
+pre{font:11.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#0b1220;color:#e2e8f0;border-radius:8px;padding:7px 10px;margin:4px 0 0;white-space:pre-wrap;word-break:break-word}
+pre .c{color:#94a3b8}
+.soon{display:inline-block;font-size:10.5px;font-weight:700;color:var(--amber);background:var(--amberbg);border:1px solid #fcd34d;border-radius:999px;padding:0 7px;margin-left:3px;vertical-align:1px;text-transform:uppercase;letter-spacing:.04em}
+.tiers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tier{border:1px solid var(--line);border-radius:10px;padding:8px 11px}
+.tier h3{margin:0 0 4px;font-size:13px}.tier.free h3{color:var(--acc2)}.tier.paid h3{color:var(--navy)}
+.acc{background:linear-gradient(180deg,#f0fdfa,#fff);border:1px solid #99f6e4}
+.acc .name{font:700 14px ui-monospace,Menlo,Consolas,monospace;color:var(--navy)}
+.kv{font-size:12.5px;color:var(--mut)}
+.col{display:flex;flex-direction:column;gap:14px}
+footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.back{font-weight:600;text-decoration:none}
+/* index */
+.groups{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.group h2{font-size:15px;margin:0 0 8px;color:var(--navy)}
+.pc{display:block;text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:8px;background:#fff;transition:border-color .15s,transform .15s}
+.pc:hover{border-color:var(--acc);transform:translateY(-1px)}
+.pc b{color:var(--navy)}.pc span{display:block;color:var(--mut);font-size:13px}
+.strip{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:14px}
+.qs{margin-top:14px}
+@media screen and (max-width:820px){.grid,.groups,.strip,.tiers{grid-template-columns:1fr}}
+@page{size:Letter;margin:.3in}
+@media print{
+ body{background:#fff;font-size:9.6px;line-height:1.36}
+ .wrap{max-width:none;padding:0}
+ header.hero{-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:9px 13px;margin-bottom:7px;border-radius:8px}
+ .hero h1{font-size:16px;margin:2px 0 3px}.hero .kicker{font-size:8px}
+ .grid,.col{gap:7px}.card{padding:6px 9px;border-radius:7px;break-inside:avoid}
+ .card h2{font-size:9px;margin-bottom:3px}
+ pre{font-size:8px;line-height:1.3;padding:3px 6px;margin-top:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ code{font-size:8.3px}ol.steps li{margin-bottom:3px}li{margin:1px 0}
+ .soon{font-size:7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .top{margin-bottom:5px;font-size:8.5px}footer{margin-top:6px;font-size:8px}
+ .acc .name{font-size:10px}.kv{font-size:8.5px}.tier{padding:4px 7px}.tier h3{font-size:9.5px}
+ .pc{padding:4px 8px;margin-bottom:4px}.pc span{font-size:8.5px}.group h2{font-size:10.5px}
+ a{color:inherit;text-decoration:none}
+ .idx{font-size:8.6px}.idx .groups{gap:7px}.idx .strip{gap:7px;margin-top:7px}.idx .qs{margin-top:7px}
+}
+</style></head><body><div class="wrap">
+<div class="top"><span class="brand">YADRI<b>WORKS</b> · Ringwall + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
+<header class="hero"><div class="kicker">Persona 05 of 10</div><h1>Defense, government &amp; critical infrastructure (air-gapped)</h1><p>Agent guardrails that run with zero outbound network: carried in on media, installed offline, and evidence that never leaves the enclave.</p></header>
+<div class="grid">
+<div class="col">
+<section class="card"><h2>Who you are</h2><p>Programs and operators on classified, sovereign or OT networks where agents are piloted but nothing may call a vendor cloud.</p><p><b>The pain:</b> Most AI-governance tools assume a SaaS control plane, phone-home licensing or public registries, so they are dead on arrival.</p></section>
+<section class="card"><h2>Why Ringwall / Sentinel, not Microsoft AGT</h2><ul><li>Ringwall has no network dependency: the local gate decides and signs receipts on the box; it only talks to a control plane if you run <code>ringwall connect</code>.</li>
+<li>The offline install path is documented today: pack once, then <code>npm install --offline</code> from the tarball.</li>
+<li>Sentinel ships an air-gap bundle (images + Helm chart + policy definitions in one <code>.tar.gz</code>) with <code>configSource: configmap</code>, so there's no git sync or egress.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> your accreditor already approved Microsoft's toolchain and you only need in-process policy checks.</p></section>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Ringwall OSS</h3><ul><li>Offline CLI install, local gate, receipts</li>
+<li>Local gate, policy templates, signed receipts, <code>ringwall verify</code></li>
+<li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Sentinel air-gap bundle + install script, Helm, compliance exports</li>
+<li>Air-gapped license, no phone-home; enterprise support</li></ul></div></div></section>
+<section class="card acc"><h2>Open-source accelerator</h2>
+<div class="name">ringwall-offline-kit</div><p style="margin:2px 0 5px">One script that builds a sneakernet kit: packed CLI tarball, chosen policy template, SHA256SUMS and an install/verify script for the far side.</p>
+<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/offline-kit/</code> in yadriworks/ringwall (not in the repo yet) · <b>Scope:</b> 1 week · <b>License:</b> Apache-2.0</p>
+<pre>accelerators/offline-kit/
+  build-kit.sh  install-kit.sh
+  templates/README-enclave.md  test/kit.bats  LICENSE (Apache-2.0)</pre>
+<p class="kv" style="margin-top:5px"><b>Drives paid:</b> Programs that pilot the offline gate need the enclave control plane and accreditation support, which is the Sentinel air-gap license.</p>
+<p class="kv"><b>Good first issues:</b></p><ul class="kv"><li>Embed Node version check</li>
+<li>Optional GPG detached signatures</li>
+<li>RHEL/UBI test container</li></ul></section>
+</div>
+<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>On the connected build host</b> (<b>Private preview:</b> <code>yadriworks/ringwall</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications).):<pre>gh auth login                <span class="c"># or SSH: git clone git@github.com:yadriworks/ringwall.git</span>
+gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
+npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
+(cd dist &amp;&amp; sha256sum *.tgz) &gt; SHA256SUMS</pre></li>
+<li><b>Transfer</b> both tarballs from <code>dist/</code> (cli and core; <code>SHA256SUMS</code> lists both) plus <code>SHA256SUMS</code> through your cross-domain process.</li>
+<li><b>On the air-gapped host</b> (Node 20+, Linux):<pre>sha256sum -c SHA256SUMS
+npm install --global --offline --ignore-scripts --no-audit --no-fund \
+  ./yadriworks-ringwall-cli-0.3.0.tgz</pre></li>
+<li><b>Enroll in enforce with the stricter template:</b> <code>ringwall init --template owasp-baseline</code></li>
+<li><b>Confine workloads</b> (preview, no network): <code>ringwall run --no-events -- python3 job.py</code>. Needs Docker Engine, a non-root user and <code>ringwall setup</code>, which pulls pinned images, so it does not work on an air-gapped host yet; offline kernel-tier packaging <span class="soon">coming</span>.</li>
+<li><b>Sentinel in the enclave</b>, from the root of the Sentinel commercial distribution (licensed separately by YadriWorks; these files are not in <code>yadriworks/ringwall</code>). Run <code>bundle-airgap.sh</code> outside the enclave on a machine with a running Docker daemon and the Sentinel images already built locally (it <code>docker save</code>s them and stops if one is missing), plus <code>helm</code>. Add <code>--no-images</code> for a chart-and-definitions-only bundle that needs no Docker:<pre>./scripts/bundle-airgap.sh --version 1.2.0 --output-dir /tmp/bundle   <span class="c"># outside; needs Docker + local images</span>
+./scripts/bundle-airgap.sh --version 1.2.0 --output-dir /tmp/bundle --no-images   <span class="c"># chart + definitions only</span>
+./scripts/install-airgap.sh --bundle /tmp/bundle/*-airgap-1.2.0.tar.gz \
+  --namespace sentinel --values site.yaml --image-loader ctr   <span class="c"># add --dry-run first</span></pre></li>
+<li>Signed releases / SBOM <span class="soon">coming</span> · qualified kernel tier <span class="soon">coming</span> · Linux <code>ringwall connect</code> (credential store) <span class="soon">coming</span>.</li></ol></section>
+</div>
+<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/ringwall · Contact: YadriWorks</span></footer>
+</div></body></html>

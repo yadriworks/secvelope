@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "1.0",
+  "agentId": "data-pipeline",
+  "mode": "audit",
+  "identity": {
+    "role": "data-pipeline",
+    "environmentScope": [
+      "development"
+    ],
+    "authorityLevel": "standard"
+  },
+  "dataAccess": {
+    "readAllow": [
+      "input/**"
+    ],
+    "readDeny": [
+      "**/.env*",
+      "**/credentials*",
+      "**/secrets*"
+    ],
+    "writeAllow": [
+      "output/**"
+    ],
+    "writeDeny": [
+      "**/.env*",
+      "**/credentials*",
+      "**/secrets*"
+    ],
+    "requireExplicitAllow": true
+  },
+  "toolActions": {
+    "allowed": [
+      "Read",
+      "Write",
+      "Edit",
+      "Bash"
+    ],
+    "denied": [],
+    "bash": {
+      "allow": [
+        "python process.py"
+      ],
+      "deny": [
+        "rm *",
+        "sudo *",
+        "chmod *",
+        "chown *"
+      ]
+    },
+    "edit": {
+      "allowPaths": [
+        "output/**"
+      ],
+      "denyPaths": [
+        "**/.env*",
+        "**/credentials*",
+        "**/secrets*"
+      ]
+    }
+  },
+  "unknownTools": "deny",
+  "subprocessPolicy": "deny",
+  "contentGuardrails": {
+    "provider": "local",
+    "injection": "deny",
+    "unsafe": "deny",
+    "pii": "egress"
+  }
+}

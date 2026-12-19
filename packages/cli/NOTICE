@@ -1,0 +1,25 @@
+Ringwall
+Copyright 2024-2026 YadriWorks Inc.
+
+The Ringwall engine and command-line interface (the repository root,
+packages/core and packages/cli) are licensed under the GNU Affero General
+Public License, version 3 only (AGPL-3.0-only), or, as an alternative, under
+a commercial license from YadriWorks Inc. See LICENSE and
+COMMERCIAL-LICENSE.md.
+
+The agent adapters under examples/ and the policies under policies/ of the
+Ringwall source repository are licensed under the Apache License, Version 2.0
+(Apache-2.0), not AGPL-3.0-only. The repository carries that license text in
+examples/LICENSE, policies/LICENSE and LICENSES/Apache-2.0.txt.
+
+The policy glob parser and portable program, path normalization, policy
+vocabulary, canonical vectors and parity corpus derive from MIT-licensed
+source. The original copyright and license grant are retained verbatim in
+LICENSES/MIT-derived.txt and packages/core/LICENSES/MIT-derived.txt.
+POLICY-PROVENANCE.md identifies derived portions and transformations.
+The core package includes its own LICENSE and NOTICE for redistribution.
+
+The local receipt HMAC chaining, signing/verification primitives and durable
+store coordination adapt MIT-licensed source under the original grant retained
+in LICENSES/MIT-derived.txt. The closed receipt/bundle format, capability-bound
+key generations, bounded admission and queue are explicit adaptations.

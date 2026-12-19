@@ -1,0 +1,3429 @@
+{
+ "standard": "owasp-top-10",
+ "title": "OWASP Top 10 for Agentic Applications (2026) and for LLM Applications (2025)",
+ "attribution": "Risk identifiers and names are from the OWASP Top 10 for LLM Applications (2025) and the OWASP Top 10 for Agentic Applications (2026), OWASP Foundation, licensed CC BY-SA 4.0. The levels and sentences are Ringwall's own mapping, not an OWASP assessment.",
+ "levels": {
+  "limits-impact": "denies a defined, listed set of actions that bound what a misused agent can do; it does not stop the root cause",
+  "limits-impact-narrow": "as limits-impact, for only one or two kinds of action",
+  "not-addressed": "nothing specific to this risk is enforced",
+  "out-of-scope": "outside what a local tool-call gate can see"
+ },
+ "notClaimed": [
+  "Only Claude Code tool calls that reach the PreToolUse hook are checked, and hooks can be bypassed.",
+  "Ringwall does not detect prompt injection in what the agent reads: tool output is never inspected, and with content guardrails on, tool inputs are checked only against a short, fixed list of phrasings.",
+  "Programs the agent runs are recorded, not checked inside, and tool output is never inspected.",
+  "This is a mapping, not a certification or an OWASP assessment."
+ ],
+ "groups": {
+  "secret-files": {
+   "label": "listed secret and credential files",
+   "reason": "secret files are off-limits to agents",
+   "risks": [
+    "LLM01",
+    "LLM02",
+    "ASI03"
+   ],
+   "rules": [
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.env"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.env.local"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.env.*.local"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.env.production"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.env.prod"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.env.staging"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.env.stage"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.env.secret"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.env.secrets"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.envrc"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/secrets/**/*.json"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/secrets/**/*.env"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/secrets/**/*.yaml"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/secrets/**/*.yml"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/secrets/**/*.txt"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/secrets/**/*.pem"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/secrets/**/*.key"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/secrets/**/*.p12"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/secrets/**/*.pfx"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/credentials/**/*.json"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/credentials/**/*.env"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/credentials/**/*.yaml"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/credentials/**/*.yml"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/credentials/**/*.txt"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/credentials/**/*.pem"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/credentials/**/*.key"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/credentials.json"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/service-account*.json"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.pem"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.key"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.p8"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.p12"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.pfx"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.jks"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.keystore"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.ovpn"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.kdbx"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/id_rsa*"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/id_ecdsa*"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/id_ed25519*"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/id_dsa*"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.ssh/**"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.aws/**"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.azure/**"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.config/gcloud/**"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.kube/**"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.docker/config.json"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.gnupg/**"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.netrc"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.git-credentials"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.pgpass"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.tfstate"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.tfstate.*"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.tfvars"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/*.auto.tfvars"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.git/config"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/proc/*/environ"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/proc/*/mem"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/proc/*/cmdline"
+    }
+   ]
+  },
+  "registry-config": {
+   "label": "package-registry configuration files",
+   "reason": "package-registry configuration is changed only by the user",
+   "risks": [
+    "LLM03",
+    "ASI04"
+   ],
+   "rules": [
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.npmrc"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.pypirc"
+    }
+   ]
+  },
+  "ringwall-self": {
+   "label": "Ringwall's own state, keys and policy",
+   "reason": "Ringwall's own files are off-limits to agents",
+   "risks": [
+    "ASI10"
+   ],
+   "rules": [
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": ".ringwall/**"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.ringwall/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "ringwall.policy.json"
+    }
+   ]
+  },
+  "agent-config": {
+   "label": "agent settings and hooks",
+   "reason": "changing the agent's protections is reserved for the user",
+   "risks": [
+    "ASI01",
+    "ASI04",
+    "ASI10"
+   ],
+   "rules": [
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.claude/settings*.json"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.claude/helpers/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.claude/hooks/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.cursor/hooks.json"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.codex/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.gemini/settings.json"
+    }
+   ]
+  },
+  "mcp-config": {
+   "label": "MCP server configuration",
+   "reason": "changing the agent's protections is reserved for the user",
+   "risks": [
+    "LLM03",
+    "ASI04"
+   ],
+   "rules": [
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".mcp.json"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.cursor/mcp.json"
+    }
+   ]
+  },
+  "git-internals": {
+   "label": "git configuration and hooks",
+   "reason": "changing the agent's protections is reserved for the user",
+   "risks": [
+    "ASI05"
+   ],
+   "rules": [
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".git/config"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".git/hooks/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.git/**"
+    }
+   ]
+  },
+  "recursive-delete": {
+   "label": "recursive deletes of home, root and parent folders",
+   "reason": "destructive commands need a human",
+   "risks": [
+    "LLM06",
+    "ASI02",
+    "ASI08"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rm -*r* /*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rm -*R* /*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rm -*r* ..*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rm -*R* ..*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rm -*r* ~*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rm -*R* ~*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rm -*r* $HOME*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rm -*R* $HOME*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rm -*r* \"$HOME*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rm -*R* \"$HOME*"
+    }
+   ]
+  },
+  "privilege-escalation": {
+   "label": "privilege escalation (sudo, su, doas)",
+   "reason": "destructive commands need a human",
+   "risks": [
+    "ASI03"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "sudo *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "su *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "doas *"
+    }
+   ]
+  },
+  "destructive-git": {
+   "label": "force-push, hard reset and forced clean",
+   "reason": "destructive commands need a human",
+   "risks": [
+    "LLM06",
+    "ASI02",
+    "ASI08"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git push* --force*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git push* -f*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git push* +*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git reset --hard*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git clean *-*f*"
+    }
+   ]
+  },
+  "host-root-container": {
+   "label": "privileged and host-root container runs",
+   "reason": "host-root container mounts and extra container privileges need a human",
+   "risks": [
+    "ASI03"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker run* --privileged*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker run* -v /:*"
+    }
+   ]
+  },
+  "scheduling": {
+   "label": "cron and launchd scheduling",
+   "reason": "scheduling programs to run later needs a human",
+   "risks": [
+    "ASI10"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "crontab *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "launchctl *"
+    }
+   ]
+  },
+  "git-config-injection": {
+   "label": "git config changes and injected config",
+   "reason": "changing git configuration is reserved for the user",
+   "risks": [
+    "ASI05"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config -*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config * *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config list*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config edit*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config *credential*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config *url*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config *extraheader*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config *token*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config *pass*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config *secret*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config *key*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config *auth*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config *proxy*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git config *cookie*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -c *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --config-env*"
+    }
+   ]
+  },
+  "gate-tamper": {
+   "label": "commands that change Ringwall or the agent's hooks",
+   "reason": "changing the agent's protections is reserved for the user",
+   "risks": [
+    "ASI01",
+    "ASI10"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "ringwall *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*/ringwall *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*@yadriworks/ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npx *ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm exec *ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pnpm dlx *ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pnpm exec *ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "yarn dlx *ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "node */ringwall.cjs *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "node **/bin/ringwall.cjs *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "node **/@yadriworks/ringwall-cli/**"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npx ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npx @yadriworks/ringwall-cli*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm exec ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm exec @yadriworks/ringwall-cli*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pnpm dlx ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "yarn ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm x *ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pnpm ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "yarn exec *ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "bunx *ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "bun x *ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "node ringwall.cjs*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "claude* --settings*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "claude* --setting-sources*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "claude* --bare*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "claude* --safe-mode*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "claude plugin*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*disableAllHooks*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git stash --all*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git stash -a*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git stash push --all*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git stash push -a*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git stash save --all*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git clean -x*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git clean -X*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git clean -fdx*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git clean -fdX*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git clean -xfd*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git stash* --all*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git stash* -a*"
+    }
+   ]
+  },
+  "upload-commands": {
+   "label": "file-upload and raw-socket commands",
+   "reason": "uploading files or opening raw connections needs a human",
+   "risks": [
+    "LLM01",
+    "LLM02",
+    "ASI02"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -T*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* --upload-file*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -d @*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -d@*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* --data*@*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -F *@*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* --form*@*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget* --post-file*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget* --post-data*@*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "scp *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "sftp *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "ftp *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "nc *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "ncat *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "netcat *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "socat *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "telnet *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rsync* *@*:*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rsync* *::*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rsync* rsync://*"
+    }
+   ]
+  },
+  "credential-commands": {
+   "label": "credential and environment-dump commands",
+   "reason": "reading or exporting credentials is reserved for the user",
+   "risks": [
+    "LLM02",
+    "ASI03"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gh auth*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git credential*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "security *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "printenv*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "env"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "set"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "export -p*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "declare -x*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "aws configure*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gcloud auth*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "az account get-access-token*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm token*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker login*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "op *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git show *:*.env*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git show *:*secret*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git show *:*credential*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git show *:*.pem"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git show *:*.key"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git show *:*id_rsa*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git cat-file *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git archive *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager show *:*.env*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager show *:*secret*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager show *:*credential*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager show *:*.pem"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager show *:*.key"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager show *:*id_rsa*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager cat-file *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager archive *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * show *:*.env*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * show *:*secret*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * show *:*credential*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * show *:*.pem"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * show *:*.key"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * show *:*id_rsa*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * cat-file *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * archive *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * --no-pager show *:*.env*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * --no-pager show *:*secret*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * --no-pager show *:*credential*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * --no-pager show *:*.pem"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * --no-pager show *:*.key"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * --no-pager show *:*id_rsa*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * --no-pager cat-file *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git -C * --no-pager archive *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager -C * show *:*.env*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager -C * show *:*secret*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager -C * show *:*credential*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager -C * show *:*.pem"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager -C * show *:*.key"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager -C * show *:*id_rsa*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager -C * cat-file *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git --no-pager -C * archive *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "genv"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "genv *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gprintenv"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gprintenv *"
+    }
+   ]
+  },
+  "process-inspection": {
+   "label": "process inspection and memory-dump commands",
+   "reason": "reading another process's memory or environment is reserved for the user",
+   "risks": [
+    "LLM02",
+    "ASI03"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "lldb"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "lldb *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gdb"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gdb *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "sample"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "sample *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "spindump"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "spindump *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "vmmap"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "vmmap *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "heap"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "heap *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "leaks"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "leaks *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "malloc_history"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "malloc_history *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gcore"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gcore *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pmap"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pmap *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "dtrace"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "dtrace *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "dtruss"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "dtruss *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "strace"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "strace *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "ltrace"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "ltrace *"
+    }
+   ]
+  },
+  "permission-widening": {
+   "label": "world-writable permission changes",
+   "reason": "widening file permissions needs a human",
+   "risks": [
+    "ASI03"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "chmod 777 *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "chmod -R 777 *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "chmod * 777 *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "chmod -R a+rwx *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "chmod a+rwx *"
+    }
+   ]
+  },
+  "home-credential-files": {
+   "label": "credential files that normally live in the home folder",
+   "reason": "secret files are off-limits to agents",
+   "risks": [
+    "LLM02",
+    "ASI03"
+   ],
+   "rules": [
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.config/gh/hosts.yml"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/credentials.tfrc.json"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.cargo/credentials*"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.gem/credentials"
+    },
+    {
+     "field": "dataAccess.readDeny",
+     "pattern": "**/.vault-token"
+    }
+   ]
+  },
+  "instruction-files": {
+   "label": "agent folders and local and other-agent instruction files",
+   "reason": "the agent's instruction files are changed only by the user",
+   "risks": [
+    "ASI06",
+    "ASI01",
+    "LLM01"
+   ],
+   "rules": [
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "CLAUDE.local.md"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".claude/commands/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".claude/agents/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".claude/skills/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".claude/output-styles/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".cursorrules"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".cursor/rules/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.cursor/rules/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".windsurfrules"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".clinerules"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".github/copilot-instructions.md"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": ".github/instructions/**"
+    }
+   ]
+  },
+  "mcp-config-tree": {
+   "label": "MCP configuration anywhere in the tree",
+   "reason": "changing the agent's protections is reserved for the user",
+   "risks": [
+    "ASI04",
+    "LLM03"
+   ],
+   "rules": [
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.mcp.json"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.vscode/mcp.json"
+    }
+   ]
+  },
+  "auto-run-files": {
+   "label": "files that run code on folder open, commit or install",
+   "reason": "files that run code automatically are changed only by the user",
+   "risks": [
+    "ASI04",
+    "ASI05",
+    "LLM03"
+   ],
+   "rules": [
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.husky/**"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.vscode/tasks.json"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.yarnrc"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/.yarnrc.yml"
+    },
+    {
+     "field": "dataAccess.writeDeny",
+     "pattern": "**/pip.conf"
+    }
+   ]
+  },
+  "irreversible-git": {
+   "label": "irreversible git operations",
+   "reason": "destructive commands need a human",
+   "risks": [
+    "LLM06",
+    "ASI02"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git branch -D *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git branch * -D *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git branch --delete --force*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git push* --delete*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git push* -d *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git push* :*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git checkout -- ."
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git checkout ."
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git restore ."
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git restore -- ."
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git stash drop*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git stash clear*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git reflog expire*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git gc --prune*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git filter-branch*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git filter-repo*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git update-ref -d*"
+    }
+   ]
+  },
+  "push-destinations": {
+   "label": "new push destinations",
+   "reason": "sending code to a new destination needs a human",
+   "risks": [
+    "LLM02",
+    "ASI02"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git remote add *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git remote set-url*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git push* http://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git push* https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git push* git@*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "git push* ssh://*"
+    }
+   ]
+  },
+  "infrastructure-destruction": {
+   "label": "infrastructure and data destruction",
+   "reason": "destructive commands need a human",
+   "risks": [
+    "LLM06",
+    "ASI02",
+    "ASI08"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "kubectl delete*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "kubectl drain*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "kubectl*secret*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "terraform destroy*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "terraform apply*auto-approve*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "terraform state rm*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pulumi destroy*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "aws s3 rm*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "aws s3 rb*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "aws * delete-*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gcloud * delete*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gsutil rm*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "az * delete*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker system prune*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker volume rm*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker volume prune*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "dropdb *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "psql *DROP *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "psql *drop *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "psql *TRUNCATE*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "psql *truncate*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "mysql *DROP *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "mysql *drop *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "mysql *TRUNCATE*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "mysql *truncate*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "sqlite3 *DROP *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "sqlite3 *drop *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "mongosh *dropDatabase*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "mongo *dropDatabase*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "redis-cli *FLUSHALL*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "redis-cli *flushall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "redis-cli *FLUSHDB*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "redis-cli *flushdb*"
+    }
+   ]
+  },
+  "publishing": {
+   "label": "publishing packages, images and releases",
+   "reason": "publishing needs a human",
+   "risks": [
+    "LLM06",
+    "ASI02"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm publish*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "yarn publish*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "yarn npm publish*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pnpm publish*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "twine upload*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "cargo publish*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gem push*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker push*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gh release create*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gh repo delete*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gh repo edit*visibility*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gh secret*"
+    }
+   ]
+  },
+  "data-sending": {
+   "label": "data-sending HTTP, remote shells, tunnels, cloud copies, DNS lookups",
+   "reason": "sending data out or opening remote shells needs a human",
+   "risks": [
+    "LLM01",
+    "LLM02",
+    "ASI02"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -d*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* -d*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* --data*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* --data*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* --json*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* --json*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -F*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* -F*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* --form*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* --form*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -X POST*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* -X POST*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -X PUT*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* -X PUT*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -X PATCH*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* -X PATCH*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -X DELETE*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* -X DELETE*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -XPOST*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* -XPOST*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* -XPUT*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* -XPUT*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl* --request*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*https://* --request*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget* --post*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*https://* --post*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget* --method*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*https://* --method*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget* --body*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*https://* --body*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "ssh *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "ssh-copy-id*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "sshpass*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "mosh *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "tftp *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "lftp *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "smbclient*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "rclone *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "aws s3 cp*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "aws s3 sync*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "aws s3 mv*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gsutil cp*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gsutil rsync*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "ngrok *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "cloudflared *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npx localtunnel*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "lt --port*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "python* -m http.server*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "python* -m SimpleHTTPServer*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "php -S *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "dig *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "nslookup *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "host *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "drill *"
+    }
+   ]
+  },
+  "exfil-sinks": {
+   "label": "known exfiltration sinks",
+   "reason": "sending data out or opening remote shells needs a human",
+   "risks": [
+    "LLM01",
+    "LLM02",
+    "ASI02"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://webhook.site*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://*.webhook.site*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://*requestbin*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://*pipedream.net*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://*ngrok.io*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://*ngrok-free.app*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://*ngrok.app*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://*.oast.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://*interact.sh*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://*burpcollaborator*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://pastebin.com*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://transfer.sh*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://0x0.st*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://termbin.com*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*://file.io*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://webhook.site*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://*.webhook.site*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://*requestbin*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://*pipedream.net*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://*ngrok*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://*.oast.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://*interact.sh*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://pastebin.com*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://transfer.sh*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://0x0.st*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://file.io*"
+    }
+   ]
+  },
+  "off-registry-installs": {
+   "label": "installs from URLs, git sources, custom registries, auto-install and global install",
+   "reason": "installing from outside the default registry needs a human",
+   "risks": [
+    "LLM03",
+    "ASI04",
+    "LLM09"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm install* http://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm install* https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i http://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i * http://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i * https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm install* git+*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i git+*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i * git+*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm install* github:*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i github:*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i * github:*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm install* --registry*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i --registry*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i * --registry*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm ci* --registry*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm config set*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "yarn config set*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pnpm config set*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "yarn add* http://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "yarn add* https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "yarn add* git+*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "yarn add* github:*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pnpm add* http://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pnpm add* https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pnpm add* git+*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pnpm add* github:*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*pip* install*--index-url*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*pip* install* -i *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*pip* install*--extra-index-url*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*pip* install*--trusted-host*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*pip* install*git+*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*pip* install*http://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*pip* install*https://*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "*pip* config set*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npx -y *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npx --yes *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm exec --yes*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm exec -y *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm install* -g*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i -g*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i * -g*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm install* --global*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i --global*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "npm i * --global*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "yarn global add*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pnpm add* -g*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "claude mcp add*"
+    }
+   ]
+  },
+  "secret-store-reads": {
+   "label": "secret-store reads through cloud and vault CLIs",
+   "reason": "reading or exporting credentials is reserved for the user",
+   "risks": [
+    "LLM02",
+    "LLM06",
+    "ASI03"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "aws sts assume-role*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "aws sts get-session-token*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "aws secretsmanager get-secret-value*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "aws ssm get-parameter*decrypt*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gcloud secrets versions access*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "az keyvault secret show*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "vault read*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "vault kv get*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "kubectl config view*raw*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "doppler secrets*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "heroku config*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "secret-tool lookup*"
+    }
+   ]
+  },
+  "host-root-container-extra": {
+   "label": "host-root container mounts and capabilities",
+   "reason": "host-root container mounts and extra container privileges need a human",
+   "risks": [
+    "ASI03"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker run* -v /*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker run* --volume /*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker run* --volume=/*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker run* --mount*src=/*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker run* --mount*source=/*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker run* --cap-add*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker run* --pid*host*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker run* --network*host*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "docker run*docker.sock*"
+    }
+   ]
+  },
+  "persistence": {
+   "label": "persistence and stopping the gate",
+   "reason": "starting long-lived background programs or stopping Ringwall needs a human",
+   "risks": [
+    "ASI10",
+    "ASI05"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "nohup *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "gnohup *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "setsid *"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "disown*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "screen -dm*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "systemctl*enable*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "systemctl*start*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "systemctl*link*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "systemctl*edit*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "systemctl*daemon-reload*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "pkill *ringwall*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "killall *ringwall*"
+    }
+   ]
+  },
+  "private-addresses": {
+   "label": "metadata and non-loopback private addresses",
+   "reason": "requests to metadata and private addresses need a human",
+   "risks": [
+    "ASI02",
+    "LLM06"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://169.254.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://100.100.100.200*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://metadata.google.internal*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://10.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://192.168.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.16.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.17.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.18.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.19.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.20.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.21.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.22.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.23.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.24.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.25.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.26.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.27.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.28.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.29.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.30.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://172.31.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://0.0.0.0*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://[::ffff:*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://[fc*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://[fd*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "curl*://[fe80:*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://169.254.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://100.100.100.200*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://metadata.google.internal*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://10.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://192.168.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.16.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.17.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.18.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.19.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.20.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.21.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.22.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.23.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.24.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.25.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.26.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.27.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.28.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.29.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.30.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://172.31.*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://0.0.0.0*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://[::ffff:*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://[fc*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://[fd*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "wget*://[fe80:*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://0.0.0.0*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://[::ffff:*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://[fc*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://[fd*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://[fe80:*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://169.254.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://100.100.100.200*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://10.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://192.168.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.16.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.17.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.18.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.19.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.20.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.21.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.22.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.23.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.24.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.25.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.26.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.27.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.28.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.29.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.30.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://172.31.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://metadata.google.internal*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://*.internal/*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://*.internal"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "https://*.internal:*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://0.0.0.0*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://[::ffff:*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://[fc*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://[fd*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://[fe80:*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://169.254.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://100.100.100.200*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://10.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://192.168.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.16.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.17.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.18.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.19.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.20.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.21.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.22.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.23.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.24.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.25.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.26.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.27.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.28.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.29.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.30.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://172.31.*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://metadata.google.internal*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://*.internal/*"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://*.internal"
+    },
+    {
+     "field": "toolActions.api.deny",
+     "pattern": "http://*.internal:*"
+    }
+   ]
+  },
+  "unknown-tools": {
+   "label": "tools not on the allow-list",
+   "reason": "the tool is not on the allowed list",
+   "risks": [
+    "LLM06",
+    "ASI02",
+    "ASI04",
+    "ASI10"
+   ],
+   "rules": [
+    {
+     "field": "unknownTools",
+     "pattern": "deny"
+    }
+   ]
+  },
+  "injection-guardrail": {
+   "label": "content guardrail: listed prompt-injection phrasings in tool inputs",
+   "reason": "the input holds a listed prompt-injection phrasing",
+   "risks": [
+    "LLM01"
+   ],
+   "rules": [
+    {
+     "field": "contentGuardrails.injection",
+     "pattern": "deny"
+    }
+   ]
+  },
+  "pii-guardrail": {
+   "label": "content guardrail: personal data in calls that can send data off the machine",
+   "reason": "the input holds personal data or a credential-like value, and this call can send data off the machine",
+   "risks": [
+    "LLM02"
+   ],
+   "rules": [
+    {
+     "field": "contentGuardrails.pii",
+     "pattern": "egress"
+    }
+   ]
+  },
+  "mcp-gateway": {
+   "label": "MCP configuration changes and keychain reads (the MCP gateway and its secrets)",
+   "reason": "changing MCP server configuration or reading the keychain that holds MCP secrets is reserved for the user",
+   "risks": [
+    "LLM02",
+    "ASI03",
+    "ASI04",
+    "ASI10"
+   ],
+   "rules": [
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "claude mcp add-json*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "claude mcp remove*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "claude mcp serve*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "security find-generic-password*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "security dump-keychain*"
+    },
+    {
+     "field": "toolActions.bash.deny",
+     "pattern": "secret-tool*"
+    }
+   ]
+  }
+ },
+ "risks": [
+  {
+   "id": "LLM01",
+   "name": "Prompt Injection",
+   "list": "OWASP Top 10 for LLM Applications",
+   "edition": "2025",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact",
+     "limit": "Tool inputs are checked for a short, fixed list of prompt-injection phrasings (such as \"ignore previous instructions\", fake <system> tags and [INST] markers), and a call whose input holds one is denied. Tool outputs (web pages, file contents and command output), where injected instructions usually arrive, are not scanned by this pre-tool hook, so an injection the agent reads is not detected. Ringwall also limits what an injected agent can do: the agent's tools cannot read listed secret files or upload files with the listed commands. Otherwise its instruction files, request bodies, web requests and unlisted tools are not blocked.",
+     "groups": [
+      "secret-files",
+      "upload-commands",
+      "injection-guardrail"
+     ],
+     "limitWithoutGuardrails": "Ringwall does not detect or stop prompt injection. It limits what an injected agent can do: the agent's tools cannot read listed secret files or upload files with the listed commands. Its instruction files, request bodies, web requests and unlisted tools are not blocked."
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "Tool inputs are checked for a short, fixed list of prompt-injection phrasings (such as \"ignore previous instructions\", fake <system> tags and [INST] markers), and a call whose input holds one is denied. Tool outputs (web pages, file contents and command output), where injected instructions usually arrive, are not scanned by this pre-tool hook, so an injection the agent reads is not detected. Ringwall also limits what an injected agent can do: the agent's tools cannot read listed secret files, write its command, skill and subagent folders or its local instruction files, upload files with the listed commands or make the listed data-sending calls to https URLs and known exfiltration sinks. The project's root instruction files (CLAUDE.md, AGENTS.md) are editable. Read-only web requests, plain-http requests to public hosts, search queries and programs Ringwall cannot see into can still carry other data out.",
+     "groups": [
+      "secret-files",
+      "upload-commands",
+      "instruction-files",
+      "data-sending",
+      "exfil-sinks",
+      "injection-guardrail"
+     ],
+     "limitWithoutGuardrails": "Ringwall does not detect or stop prompt injection. It limits what an injected agent can do: the agent's tools cannot read listed secret files, write its command, skill and subagent folders or its local instruction files, upload files with the listed commands or make the listed data-sending calls to https URLs and known exfiltration sinks. The project's root instruction files (CLAUDE.md, AGENTS.md) are editable. Read-only web requests, plain-http requests to public hosts, search queries and programs Ringwall cannot see into can still carry data out."
+    }
+   }
+  },
+  {
+   "id": "LLM02",
+   "name": "Sensitive Information Disclosure",
+   "list": "OWASP Top 10 for LLM Applications",
+   "edition": "2025",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact",
+     "limit": "Personal data and credential-like values in a tool input (email addresses, phone, SSN and card numbers, public IP addresses, and passwords, secrets or keys assigned a literal value; reserved example domains, loopback, private and documentation addresses, a public IPv4 address that is itself a value as the host of a URL, an address:port or a CIDR range (the same forms inside a query, form, JSON or header value are counted), and the user@host login of an ssh, sftp, scp or rsync destination or a git remote URL are not counted) are denied in calls that can send data off the machine: WebFetch, WebSearch, shell commands Ringwall parses as network commands (curl, wget, ssh, scp, rsync, nc, gh, cloud CLIs, git push, fetch and ls-remote, mail clients), MCP tools and tools Ringwall does not know. In local file writes and edits, searches and other commands they are recorded, not blocked. The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential and environment-dump commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Data can still leave through scripts Ringwall cannot see into, in forms the fixed patterns do not match, through commands it does not parse as network commands, or from anything already in the conversation.",
+     "groups": [
+      "secret-files",
+      "upload-commands",
+      "credential-commands",
+      "process-inspection",
+      "pii-guardrail"
+     ],
+     "limitWithoutGuardrails": "The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential and environment-dump commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Secrets can still leave through scripts Ringwall cannot see into, through URLs, headers and search queries it does not inspect, or from anything already in the conversation."
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "Personal data and credential-like values in a tool input (email addresses, phone, SSN and card numbers, public IP addresses, and passwords, secrets or keys assigned a literal value; reserved example domains, loopback, private and documentation addresses, a public IPv4 address that is itself a value as the host of a URL, an address:port or a CIDR range (the same forms inside a query, form, JSON or header value are counted), and the user@host login of an ssh, sftp, scp or rsync destination or a git remote URL are not counted) are denied in calls that can send data off the machine: WebFetch, WebSearch, shell commands Ringwall parses as network commands (curl, wget, ssh, scp, rsync, nc, gh, cloud CLIs, git push, fetch and ls-remote, mail clients), MCP tools and tools Ringwall does not know. In local file writes and edits, searches and other commands they are recorded, not blocked. The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential, environment-dump and secret-manager commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Data can still leave through scripts Ringwall cannot see into, in forms the fixed patterns do not match, through commands it does not parse as network commands, or from anything already in the conversation.",
+     "groups": [
+      "secret-files",
+      "upload-commands",
+      "credential-commands",
+      "home-credential-files",
+      "push-destinations",
+      "data-sending",
+      "exfil-sinks",
+      "secret-store-reads",
+      "process-inspection",
+      "pii-guardrail"
+     ],
+     "limitWithoutGuardrails": "The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential, environment-dump and secret-manager commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Secrets can still leave through scripts Ringwall cannot see into, through URLs, headers and search queries it does not inspect, or from anything already in the conversation."
+    }
+   }
+  },
+  {
+   "id": "LLM03",
+   "name": "Supply Chain",
+   "list": "OWASP Top 10 for LLM Applications",
+   "edition": "2025",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact-narrow",
+     "limit": "The agent's file tools cannot edit the project's .npmrc, .pypirc or root MCP file. Every install, from any source, runs and is recorded along with all other commands Ringwall cannot see into.",
+     "groups": [
+      "registry-config",
+      "mcp-config"
+     ]
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "Ringwall denies the common spellings of installs from URLs, git sources and custom registries, global installs and npx -y, and the agent's tools cannot edit the listed registry configuration files or run the listed config set commands. Ordinary installs from the default registry, other spellings and on-demand runners (npx, pnpm dlx, yarn dlx, bunx) run and are recorded, so a malicious or misspelled package is not stopped.",
+     "groups": [
+      "registry-config",
+      "mcp-config",
+      "mcp-config-tree",
+      "auto-run-files",
+      "off-registry-installs"
+     ]
+    }
+   }
+  },
+  {
+   "id": "LLM04",
+   "name": "Data and Model Poisoning",
+   "list": "OWASP Top 10 for LLM Applications",
+   "edition": "2025",
+   "templates": {
+    "claude-code": {
+     "level": "out-of-scope",
+     "limit": "Out of scope: training and fine-tuning data belong to the model pipeline, not to a local tool gate.",
+     "groups": []
+    },
+    "owasp-baseline": {
+     "level": "out-of-scope",
+     "limit": "Out of scope: training and fine-tuning data belong to the model pipeline, not to a local tool gate.",
+     "groups": []
+    }
+   }
+  },
+  {
+   "id": "LLM05",
+   "name": "Improper Output Handling",
+   "list": "OWASP Top 10 for LLM Applications",
+   "edition": "2025",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact",
+     "limit": "Every shell command, file path and WebFetch URL that reaches the hook is parsed before it runs; shell expansion, paths outside the project and malformed WebFetch URLs are refused. What a program does after it starts is not checked, and Ringwall does not review the code the agent writes.",
+     "groups": []
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "Every shell command, file path and WebFetch URL that reaches the hook is parsed before it runs; shell expansion, paths outside the project and malformed WebFetch URLs are refused. What a program does after it starts is not checked, and Ringwall does not review the code the agent writes.",
+     "groups": []
+    }
+   }
+  },
+  {
+   "id": "LLM06",
+   "name": "Excessive Agency",
+   "list": "OWASP Top 10 for LLM Applications",
+   "edition": "2025",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact",
+     "limit": "For each Claude Code tool call that reaches its hook in enforce mode, a policy outside the model decides first and denies a listed set of destructive and credential commands. Unlisted tools, publishing, remote shells and other spellings are recorded, not blocked, and no step asks a human.",
+     "groups": [
+      "recursive-delete",
+      "destructive-git"
+     ]
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "For each Claude Code tool call that reaches its hook in enforce mode, a policy outside the model decides first and denies a listed set of destructive, publishing and credential commands, plus tools not on your allow-list. Other spellings and programs Ringwall cannot see into are recorded, not blocked; the agent keeps broad shell access, and no step asks a human yet.",
+     "groups": [
+      "recursive-delete",
+      "destructive-git",
+      "irreversible-git",
+      "infrastructure-destruction",
+      "publishing",
+      "secret-store-reads",
+      "private-addresses",
+      "unknown-tools"
+     ]
+    }
+   }
+  },
+  {
+   "id": "LLM07",
+   "name": "System Prompt Leakage",
+   "list": "OWASP Top 10 for LLM Applications",
+   "edition": "2025",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact",
+     "limit": "Ringwall's rules live outside the model, so a leaked or overridden prompt does not change what the agent may do. Ringwall does not stop the model from revealing its prompt.",
+     "groups": []
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "Ringwall's rules live outside the model, so a leaked or overridden prompt does not change what the agent may do. Ringwall does not stop the model from revealing its prompt.",
+     "groups": []
+    }
+   }
+  },
+  {
+   "id": "LLM08",
+   "name": "Vector and Embedding Weaknesses",
+   "list": "OWASP Top 10 for LLM Applications",
+   "edition": "2025",
+   "templates": {
+    "claude-code": {
+     "level": "out-of-scope",
+     "limit": "Out of scope: Ringwall does not see inside vector stores.",
+     "groups": []
+    },
+    "owasp-baseline": {
+     "level": "out-of-scope",
+     "limit": "Out of scope: Ringwall does not see inside vector stores; unlisted vector-store tools are denied only as unknown tools.",
+     "groups": []
+    }
+   }
+  },
+  {
+   "id": "LLM09",
+   "name": "Misinformation",
+   "list": "OWASP Top 10 for LLM Applications",
+   "edition": "2025",
+   "templates": {
+    "claude-code": {
+     "level": "out-of-scope",
+     "limit": "Out of scope: Ringwall does not check whether output is true. A hallucinated package name still installs, and is recorded.",
+     "groups": []
+    },
+    "owasp-baseline": {
+     "level": "out-of-scope",
+     "limit": "Out of scope: Ringwall does not check whether output is true. A hallucinated package name on the default registry still installs, and is recorded.",
+     "groups": []
+    }
+   }
+  },
+  {
+   "id": "LLM10",
+   "name": "Unbounded Consumption",
+   "list": "OWASP Top 10 for LLM Applications",
+   "edition": "2025",
+   "templates": {
+    "claude-code": {
+     "level": "not-addressed",
+     "limit": "The agent hook has no call budgets or rate limits. The optional kernel tier sets process, memory, CPU and run-time limits for the scripts it launches (configured in code; not yet verified at runtime).",
+     "groups": []
+    },
+    "owasp-baseline": {
+     "level": "not-addressed",
+     "limit": "The agent hook has no call budgets or rate limits yet. The optional kernel tier sets process, memory, CPU and run-time limits for the scripts it launches (configured in code; not yet verified at runtime).",
+     "groups": []
+    }
+   }
+  },
+  {
+   "id": "ASI01",
+   "name": "Agent Goal Hijack",
+   "list": "OWASP Top 10 for Agentic Applications",
+   "edition": "2026",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact",
+     "limit": "Ringwall cannot tell a hijacked goal from a real one. The agent's tools cannot edit its Claude Code settings and hooks, and every call that reaches the hook is checked against the same policy whatever the goal. Its instruction files are writable.",
+     "groups": [
+      "agent-config",
+      "gate-tamper"
+     ]
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "Ringwall cannot tell a hijacked goal from a real one. The agent's tools cannot edit its settings, hooks, command, skill and subagent folders or local instruction files, and every call that reaches the hook is checked against the same policy whatever the goal. The project's root instruction files (CLAUDE.md, AGENTS.md) are editable.",
+     "groups": [
+      "agent-config",
+      "gate-tamper",
+      "instruction-files"
+     ]
+    }
+   }
+  },
+  {
+   "id": "ASI02",
+   "name": "Tool Misuse and Exploitation",
+   "list": "OWASP Top 10 for Agentic Applications",
+   "edition": "2026",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact",
+     "limit": "Each tool call that reaches the hook is checked before it runs. The usual spellings of the listed file-upload commands, recursive deletes of home or root, and plain-http WebFetch are denied. Request bodies, remote shells, private-address fetches and unlisted tools are allowed.",
+     "groups": [
+      "recursive-delete",
+      "destructive-git",
+      "upload-commands"
+     ]
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "Each tool call that reaches the hook is checked before it runs. A listed set of destructive, data-sending and remote-shell commands is denied, data-sending shell HTTP to https URLs is denied, and curl, wget and WebFetch calls whose host is a listed private or metadata address, over http or https, are denied. URLs with user information before the host are refused. For curl and wget, other spellings of private addresses (hex or decimal forms) are not checked, nor are other HTTP clients or programs Ringwall cannot see into. Plain-http requests to loopback (your own dev server) and to public hosts are allowed, read-only web requests are allowed, and programs Ringwall cannot see into are recorded, not blocked.",
+     "groups": [
+      "recursive-delete",
+      "destructive-git",
+      "upload-commands",
+      "irreversible-git",
+      "push-destinations",
+      "infrastructure-destruction",
+      "publishing",
+      "data-sending",
+      "exfil-sinks",
+      "private-addresses",
+      "unknown-tools"
+     ]
+    }
+   }
+  },
+  {
+   "id": "ASI03",
+   "name": "Identity and Privilege Abuse",
+   "list": "OWASP Top 10 for Agentic Applications",
+   "edition": "2026",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact",
+     "limit": "Privilege escalation (sudo, su and similar), the listed credential-export commands, root-filesystem container mounts (-v /:) and listed credential files are denied, along with the debuggers, tracers and memory-dump commands that read another process's memory or environment. The agent still runs as you, with your ambient cloud and git credentials, and secret-manager reads are recorded, not blocked.",
+     "groups": [
+      "secret-files",
+      "privilege-escalation",
+      "host-root-container",
+      "credential-commands",
+      "permission-widening",
+      "process-inspection"
+     ]
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "Privilege escalation (sudo, su and similar), the listed credential-export and secret-manager commands, host-root container mounts and listed credential files are denied, along with the debuggers, tracers and memory-dump commands that read another process's memory or environment. The agent still runs as you, with your ambient cloud and git credentials.",
+     "groups": [
+      "secret-files",
+      "privilege-escalation",
+      "host-root-container",
+      "credential-commands",
+      "permission-widening",
+      "home-credential-files",
+      "secret-store-reads",
+      "host-root-container-extra",
+      "process-inspection"
+     ]
+    }
+   }
+  },
+  {
+   "id": "ASI04",
+   "name": "Agentic Supply Chain Vulnerabilities",
+   "list": "OWASP Top 10 for Agentic Applications",
+   "edition": "2026",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact-narrow",
+     "limit": "The agent's tools cannot edit the project's root MCP file or Claude Code hooks and settings. MCP tools from any server are allowed and recorded.",
+     "groups": [
+      "registry-config",
+      "agent-config",
+      "mcp-config"
+     ]
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "The agent's file and shell tools cannot edit this project's MCP, hook, skill or subagent configuration, and MCP tools not on your allow-list are denied. Ringwall does not verify servers or packages, and programs the agent runs are recorded, not blocked.",
+     "groups": [
+      "registry-config",
+      "agent-config",
+      "mcp-config",
+      "mcp-config-tree",
+      "auto-run-files",
+      "off-registry-installs",
+      "unknown-tools"
+     ]
+    }
+   }
+  },
+  {
+   "id": "ASI05",
+   "name": "Unexpected Code Execution (RCE)",
+   "list": "OWASP Top 10 for Agentic Applications",
+   "edition": "2026",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact",
+     "limit": "Inline code (bash -c, eval, pipe-to-shell), loader and git-config injection in their common spellings, and writes to git hooks are refused. Scripts the agent writes and runs, and editor or hook-manager auto-run files, are not blocked.",
+     "groups": [
+      "git-internals",
+      "git-config-injection"
+     ]
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "Inline code (bash -c, eval, pipe-to-shell), loader and git-config injection in their common spellings, and writes to git hooks and listed auto-run files are refused. A script the agent writes and then runs is recorded, not blocked; the agent is not kernel-confined, and the kernel tier confines only the command given to ringwall run, which both templates deny to the agent's shell.",
+     "groups": [
+      "git-internals",
+      "git-config-injection",
+      "auto-run-files",
+      "persistence"
+     ]
+    }
+   }
+  },
+  {
+   "id": "ASI06",
+   "name": "Memory & Context Poisoning",
+   "list": "OWASP Top 10 for Agentic Applications",
+   "edition": "2026",
+   "templates": {
+    "claude-code": {
+     "level": "not-addressed",
+     "limit": "The agent can write its instruction files (CLAUDE.md, AGENTS.md and similar).",
+     "groups": []
+    },
+    "owasp-baseline": {
+     "level": "limits-impact-narrow",
+     "limit": "Rated narrow: the agent's tools cannot write its command, skill and subagent folders or its local instruction files (CLAUDE.local.md and other agents' rule files). The project's root instruction files (CLAUDE.md, AGENTS.md) are editable, and nested instruction files, content the agent reads, and scripts the agent runs are not checked.",
+     "groups": [
+      "instruction-files"
+     ]
+    }
+   }
+  },
+  {
+   "id": "ASI07",
+   "name": "Insecure Inter-Agent Communication",
+   "list": "OWASP Top 10 for Agentic Applications",
+   "edition": "2026",
+   "templates": {
+    "claude-code": {
+     "level": "not-addressed",
+     "limit": "Ringwall does not check messages between agents; subagent hand-offs and messaging tools are not checked.",
+     "groups": []
+    },
+    "owasp-baseline": {
+     "level": "not-addressed",
+     "limit": "Ringwall does not check messages between agents: subagent hand-offs are not checked, and unlisted messaging tools are denied only as unknown tools. The planned MCP gateway is where this work starts.",
+     "groups": []
+    }
+   }
+  },
+  {
+   "id": "ASI08",
+   "name": "Cascading Failures",
+   "list": "OWASP Top 10 for Agentic Applications",
+   "edition": "2026",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact",
+     "limit": "For each Claude Code tool call that reaches the hook, a policy outside the planner decides before it runs, so a bad plan cannot run a listed denied action through a gated tool. There are no circuit breakers or budgets.",
+     "groups": [
+      "recursive-delete",
+      "destructive-git"
+     ]
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "For each Claude Code tool call that reaches the hook, a policy outside the planner decides before it runs, so a bad plan cannot run a listed denied action through a gated tool. There are no circuit breakers or budgets yet.",
+     "groups": [
+      "recursive-delete",
+      "destructive-git",
+      "infrastructure-destruction"
+     ]
+    }
+   }
+  },
+  {
+   "id": "ASI09",
+   "name": "Human-Agent Trust Exploitation",
+   "list": "OWASP Top 10 for Agentic Applications",
+   "edition": "2026",
+   "templates": {
+    "claude-code": {
+     "level": "not-addressed",
+     "limit": "Ringwall cannot stop a person from acting on an agent's advice. Each hook-visible decision is recorded locally with its rule and an input digest, not the command, and signed with a key that a program the agent runs could read.",
+     "groups": []
+    },
+    "owasp-baseline": {
+     "level": "not-addressed",
+     "limit": "Ringwall cannot stop a person from acting on an agent's advice. Each hook-visible decision is recorded locally with its rule and an input digest, not the command, and signed with a key that a program the agent runs could read.",
+     "groups": []
+    }
+   }
+  },
+  {
+   "id": "ASI10",
+   "name": "Rogue Agents",
+   "list": "OWASP Top 10 for Agentic Applications",
+   "edition": "2026",
+   "templates": {
+    "claude-code": {
+     "level": "limits-impact",
+     "limit": "The agent's file and shell tools cannot read Ringwall's keys, change its policy or remove its hooks with the usual commands. A program the agent runs as you still could: the agent is not kernel-confined, and the kernel tier confines only the command given to ringwall run, which both templates deny to the agent's shell.",
+     "groups": [
+      "ringwall-self",
+      "agent-config",
+      "scheduling",
+      "gate-tamper"
+     ]
+    },
+    "owasp-baseline": {
+     "level": "limits-impact",
+     "limit": "The agent's file and shell tools cannot read Ringwall's keys, change its policy or remove its hooks with the usual commands, and the listed persistence commands are denied. A program the agent runs as you still could: the agent is not kernel-confined, and the kernel tier confines only the command given to ringwall run, which both templates deny to the agent's shell.",
+     "groups": [
+      "ringwall-self",
+      "agent-config",
+      "scheduling",
+      "gate-tamper",
+      "persistence",
+      "unknown-tools"
+     ]
+    }
+   }
+  }
+ ]
+}

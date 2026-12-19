@@ -1,0 +1,16 @@
+Ringwall core library
+
+Copyright 2024-2026 YadriWorks Inc.
+
+The canonical glob parser/program and path normalization derive from source
+licensed under MIT. The full original grant and copyright notice are retained
+in LICENSES/MIT-derived.txt. Policy validation and inheritance adapt the same
+source policy vocabulary under the retained MIT notice.
+
+This package supplies policy, decision and receipt utilities; it provides no
+working enforcement integration with an agent host.
+
+The local receipt HMAC chaining, signing/verification primitives and durable
+store coordination adapt MIT-licensed source under the original grant retained
+in LICENSES/MIT-derived.txt. The closed receipt/bundle format, capability-bound
+key generations, bounded admission and queue are explicit adaptations.

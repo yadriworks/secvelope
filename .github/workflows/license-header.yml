@@ -1,0 +1,40 @@
+name: License Header
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cost: a newer push to the same validation branch or PR supersedes the older
+# run. main is never cancelled, so every main SHA keeps a complete record.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  headers:
+    name: headers
+    # Cost: skip draft pull requests, and pull requests from validation/**
+    # branches, whose push run already checks the same commit.
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'validation/'))
+    runs-on: ubuntu-latest
+    # Takes about 6 s. Default is 360 min.
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Run license header check
+        run: node scripts/check-headers.js

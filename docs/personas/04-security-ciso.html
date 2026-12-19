@@ -1,0 +1,108 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Security engineers &amp;amp; CISOs in regulated industries · Ringwall + Sentinel · YadriWorks</title><style>
+:root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--acc:#0d9488;--acc2:#0f766e;--navy:#0b1f3a;--amber:#b45309;--amberbg:#fef3c7}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--acc2)}
+.wrap{max-width:1060px;margin:0 auto;padding:20px 24px 28px}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--mut);margin-bottom:10px}
+.brand{font-weight:800;letter-spacing:.04em;color:var(--navy)}.brand b{color:var(--acc)}
+header.hero{background:linear-gradient(120deg,var(--navy),#123a5e 60%,var(--acc2));color:#fff;border-radius:14px;padding:18px 22px;margin-bottom:14px}
+.hero .kicker{font-size:11.5px;text-transform:uppercase;letter-spacing:.12em;opacity:.8}
+.hero h1{margin:4px 0 6px;font-size:25px;line-height:1.2}
+.hero p{margin:0;opacity:.92;max-width:900px}
+.hero code{background:rgba(255,255,255,.16);color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1.25fr;gap:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 15px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--acc2);margin:0 0 7px}
+.card p{margin:0 0 6px}
+ul{margin:0;padding-left:18px}li{margin:2px 0}
+ol.steps{margin:0;padding-left:20px}ol.steps li{margin:0 0 7px}
+code{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f1f5f9;border-radius:4px;padding:0 3px}
+pre{font:11.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#0b1220;color:#e2e8f0;border-radius:8px;padding:7px 10px;margin:4px 0 0;white-space:pre-wrap;word-break:break-word}
+pre .c{color:#94a3b8}
+.soon{display:inline-block;font-size:10.5px;font-weight:700;color:var(--amber);background:var(--amberbg);border:1px solid #fcd34d;border-radius:999px;padding:0 7px;margin-left:3px;vertical-align:1px;text-transform:uppercase;letter-spacing:.04em}
+.tiers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tier{border:1px solid var(--line);border-radius:10px;padding:8px 11px}
+.tier h3{margin:0 0 4px;font-size:13px}.tier.free h3{color:var(--acc2)}.tier.paid h3{color:var(--navy)}
+.acc{background:linear-gradient(180deg,#f0fdfa,#fff);border:1px solid #99f6e4}
+.acc .name{font:700 14px ui-monospace,Menlo,Consolas,monospace;color:var(--navy)}
+.kv{font-size:12.5px;color:var(--mut)}
+.col{display:flex;flex-direction:column;gap:14px}
+footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.back{font-weight:600;text-decoration:none}
+/* index */
+.groups{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.group h2{font-size:15px;margin:0 0 8px;color:var(--navy)}
+.pc{display:block;text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:8px;background:#fff;transition:border-color .15s,transform .15s}
+.pc:hover{border-color:var(--acc);transform:translateY(-1px)}
+.pc b{color:var(--navy)}.pc span{display:block;color:var(--mut);font-size:13px}
+.strip{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:14px}
+.qs{margin-top:14px}
+@media screen and (max-width:820px){.grid,.groups,.strip,.tiers{grid-template-columns:1fr}}
+@page{size:Letter;margin:.3in}
+@media print{
+ body{background:#fff;font-size:9.6px;line-height:1.36}
+ .wrap{max-width:none;padding:0}
+ header.hero{-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:9px 13px;margin-bottom:7px;border-radius:8px}
+ .hero h1{font-size:16px;margin:2px 0 3px}.hero .kicker{font-size:8px}
+ .grid,.col{gap:7px}.card{padding:6px 9px;border-radius:7px;break-inside:avoid}
+ .card h2{font-size:9px;margin-bottom:3px}
+ pre{font-size:8px;line-height:1.3;padding:3px 6px;margin-top:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ code{font-size:8.3px}ol.steps li{margin-bottom:3px}li{margin:1px 0}
+ .soon{font-size:7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .top{margin-bottom:5px;font-size:8.5px}footer{margin-top:6px;font-size:8px}
+ .acc .name{font-size:10px}.kv{font-size:8.5px}.tier{padding:4px 7px}.tier h3{font-size:9.5px}
+ .pc{padding:4px 8px;margin-bottom:4px}.pc span{font-size:8.5px}.group h2{font-size:10.5px}
+ a{color:inherit;text-decoration:none}
+ .idx{font-size:8.6px}.idx .groups{gap:7px}.idx .strip{gap:7px;margin-top:7px}.idx .qs{margin-top:7px}
+}
+</style></head><body><div class="wrap">
+<div class="top"><span class="brand">YADRI<b>WORKS</b> · Ringwall + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
+<header class="hero"><div class="kicker">Persona 04 of 10</div><h1>Security engineers &amp; CISOs in regulated industries</h1><p>Turn “we let engineers use AI agents” into a control you can show: a deny list you approved, and signed evidence of every decision.</p></header>
+<div class="grid">
+<div class="col">
+<section class="card"><h2>Who you are</h2><p>Security engineering, AppSec and CISOs at fintech, health and insurance companies whose developers now run coding and ops agents.</p><p><b>The pain:</b> Agents act with developer credentials; you can't prove what policy applied or what was blocked, and banning agents is a losing fight.</p></section>
+<section class="card"><h2>Why Ringwall / Sentinel, not Microsoft AGT</h2><ul><li>Every decision becomes a signed, hash-chained receipt tied to the <i>accepted</i> policy digest; <code>ringwall verify</code> detects damage or gaps.</li>
+<li>Audit-first rollout: <code>--mode audit</code>, then <code>ringwall enforce</code> shows the 7-day tally before it blocks, so there are no surprise outages.</li>
+<li>Sentinel adds the central view and SOC 2 / OSCAL / STIX exports; Ringwall uploads <i>metadata only</i> (no arguments, paths or commands).</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> you need a vendor with a large existing security org behind it, or Azure-native integration.</p></section>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Ringwall OSS</h3><ul><li>Pilot on any team, with full local evidence</li>
+<li>Local gate, policy templates, signed receipts, <code>ringwall verify</code></li>
+<li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Sentinel: dashboard, RBAC, compliance exports, central evaluate</li>
+<li>Enterprise support and security review pack</li></ul></div></div></section>
+<section class="card acc"><h2>Open-source accelerator</h2>
+<div class="name">ringwall-siem-export</div><p style="margin:2px 0 5px">Turns <code>ringwall observe --json</code> NDJSON into Splunk HEC, Elastic ECS and Microsoft Sentinel (Log Analytics) events, with a verify-before-ship step.</p>
+<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/siem-export/</code> in yadriworks/ringwall (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
+<pre>accelerators/siem-export/
+  bin/ringwall-siem.mjs  mappers/{splunk,ecs,azure-la}.mjs
+  dashboards/{splunk.xml,kibana.ndjson}  test/  LICENSE (Apache-2.0)</pre>
+<p class="kv" style="margin-top:5px"><b>Drives paid:</b> Once decisions land in the SIEM, the ask becomes fleet-wide coverage and attested reports, which is Sentinel.</p>
+<p class="kv"><b>Good first issues:</b></p><ul class="kv"><li>ECS field mapping table</li>
+<li>Batching + retry for HEC</li>
+<li>Sample Splunk dashboard</li></ul></section>
+</div>
+<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/ringwall</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 20+, git, GitHub CLI (gh); macOS or Linux</span>
+cd ~                         <span class="c"># the checkout lands in ~/ringwall</span>
+gh auth login                <span class="c"># once; or use an SSH key (below)</span>
+gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
+<span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
+npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
+npm install --global --offline --ignore-scripts --no-audit --no-fund \
+  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
+ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span></pre></li>
+<li><b>Pilot one team in audit mode</b>, in that team's repo: <code>ringwall init --mode audit --template owasp-baseline</code></li>
+<li><b>Review the mapping:</b> <code>ringwall policy explain --owasp</code> (a mapping, not a certification).</li>
+<li><b>Go enforce:</b> <code>ringwall enforce</code> (shows what would have been blocked, then blocks).</li>
+<li><b>Collect evidence locally:</b><pre>ringwall verify
+ringwall observe --json --since 7d &gt; decisions.ndjson  <span class="c"># replays, then streams; Ctrl-C</span></pre></li>
+<li><b>Connect to Sentinel</b> (macOS Keychain today; Linux <span class="soon">coming</span>):<pre>ringwall connect --url $SENTINEL --tenant acme --agent claude-code --token-stdin
+ringwall sync</pre></li>
+<li><b>Pull reports from Sentinel:</b> <code>GET /v1/compliance/soc2</code>, <code>/v1/compliance/oscal?agentId=…</code>, <code>/v1/compliance/stix?agentId=…</code>, <code>/v1/compliance/audit-log</code>.</li>
+<li>Know the limits: a cooperative gate, not a sandbox; receipts are forgeable by same-user code. Receipt export, standalone verifier &amp; key rotation <span class="soon">coming</span> · SIEM export <span class="soon">coming</span> · SSO/SCIM <span class="soon">coming</span>.</li></ol></section>
+</div>
+<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/ringwall · Contact: YadriWorks</span></footer>
+</div></body></html>

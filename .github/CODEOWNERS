@@ -1,0 +1,5 @@
+# Codeowners for the Ringwall scaffold stage.
+# Account association with support@yadriworks.ai and any branch-protection
+# enforcement is verified by YadriWorks at remote delivery time, not claimed
+# here.
+* support@yadriworks.ai

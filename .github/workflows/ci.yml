@@ -1,0 +1,172 @@
+name: CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cost: a newer push to the same validation branch or PR supersedes the older
+# run. main is never cancelled, so every main SHA keeps a complete record.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Cost plan for the test matrix. Pushes and manual runs always run it. A
+  # pull request skips it while it is a draft, or when a push run of this
+  # workflow already exists for the same head commit (its validation mirror).
+  # macOS (10x Linux cost) runs only on pushes to release/** branches and v*
+  # tags, and on manual runs; pull requests, main and validation/** run Linux.
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run_tests: ${{ steps.plan.outputs.run_tests }}
+      macos: ${{ steps.plan.outputs.macos }}
+    steps:
+      - name: Plan test matrix
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          run_tests=true
+          macos=false
+          case "$EVENT:$REF" in
+            push:refs/heads/release/* | push:refs/tags/v* | workflow_dispatch:*) macos=true ;;
+          esac
+          if [ "$EVENT" = "pull_request" ]; then
+            if [ "$DRAFT" = "true" ]; then
+              run_tests=false
+              echo "Draft pull request: the test matrix runs when it is marked ready for review."
+            else
+              pushed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&head_sha=$HEAD_SHA" \
+                --jq '[.workflow_runs[] | select(.conclusion == null or .conclusion == "success")] | length')
+              if [ "$pushed" -gt 0 ]; then
+                run_tests=false
+                echo "A push run of CI for $HEAD_SHA is queued, running or green; it runs the matrix for this commit."
+              fi
+            fi
+          fi
+          echo "run_tests=$run_tests" >> "$GITHUB_OUTPUT"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
+          echo "run_tests=$run_tests macos=$macos"
+
+  test:
+    name: test (node ${{ matrix.node }}, ${{ matrix.os }})
+    needs: plan
+    if: needs.plan.outputs.run_tests == 'true'
+    runs-on: ${{ matrix.os }}
+    # Slowest passing job in the last 30 days: 55 min (ubuntu). The default
+    # is 360 min, which a hung macOS job bills at 10x.
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ["20", "22"]
+        # Cost: macOS bills 10x Linux. Release branches, v* tags and manual
+        # runs get the full 2x2 matrix; everything else runs ubuntu only.
+        exclude: ${{ fromJSON(needs.plan.outputs.macos == 'true' && '[]' || '[{"os":"macos-latest"}]') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The pull request head, not the merge commit GitHub makes for it.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Run scaffold, policy, gate, receipt and CLI tests
+        env:
+          # Only release refs expect the publishable manifests; main stays private.
+          RINGWALL_RELEASE: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v')) && '1' || '0' }}
+        run: npm test
+
+      - name: Check scaffold contract
+        run: node scripts/check-scaffold.js
+
+      - name: Check commit/author identity
+        run: node scripts/check-identity.js
+
+      - name: Check dependency require-graph
+        run: node scripts/check-require-graph.js
+
+  kernel:
+    name: kernel (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Verify native Linux runner and Docker backend
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          node -e "if (process.platform !== 'linux' || process.arch !== process.env.EXPECTED_ARCH || process.getuid() === 0) process.exit(1)"
+          docker info
+
+      - name: Prepare kernel compiler and workload images
+        run: |
+          uname -r
+          node packages/cli/bin/ringwall.cjs setup --json > "$RUNNER_TEMP/kernel-setup.json"
+          cat "$RUNNER_TEMP/kernel-setup.json"
+          node -e "const r=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8'));if(!Number.isInteger(r.abi))process.exit(1);console.log('kernel '+r.kernel+' '+r.architecture+', Landlock ABI '+r.abi)" "$RUNNER_TEMP/kernel-setup.json"
+
+      - name: Run real kernel syscall, CLI run and self-test tests
+        run: |
+          RINGWALL_KERNEL_TEST=1 node --test --test-concurrency=1 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/kernel-live.tap" \
+            test/kernel.test.js test/cli/events.test.js test/cli/selftest.test.js
+
+      - name: Fail on any skipped, cancelled or failing test
+        run: |
+          tap="$RUNNER_TEMP/kernel-live.tap"
+          tally() { grep -E "^# $1 [0-9]+\$" "$tap" | tail -n 1; }
+          for key in tests pass fail cancelled skipped todo; do tally "$key"; done
+          test -n "$(tally tests)"
+          test "$(tally tests)" != '# tests 0'
+          test "$(tally fail)" = '# fail 0'
+          test "$(tally cancelled)" = '# cancelled 0'
+          test "$(tally skipped)" = '# skipped 0'
+          if grep -nE '^[[:space:]]*not ok ' "$tap"; then exit 1; fi
+          if grep -nE '^[[:space:]]*ok [0-9]+ - (.*[^\\])?# SKIP' "$tap"; then exit 1; fi

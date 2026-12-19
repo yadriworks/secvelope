@@ -1,0 +1,10 @@
+node_modules/
+*.log
+.DS_Store
+# scripts/pack-cli.js output
+/dist/
+*.tgz
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+

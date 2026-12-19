@@ -1,0 +1,51 @@
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-github"
+      ],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "fixture-gh-token-0001",
+        "LOG_LEVEL": "info"
+      }
+    },
+    "postgres": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-postgres",
+        "postgresql://admin:fixture-pg-pass-0002@localhost:5432/app"
+      ]
+    },
+    "search": {
+      "command": "search-mcp",
+      "args": [
+        "--api-key",
+        "fixture-search-key-0003",
+        "--region=eu"
+      ],
+      "cwd": "tools"
+    },
+    "files": {
+      "command": "files-mcp",
+      "args": [
+        "--root",
+        "."
+      ],
+      "env": {
+        "FILES_HOME": "${HOME}",
+        "GITHUB_TOKEN": "${GITHUB_TOKEN}"
+      }
+    },
+    "docs": {
+      "type": "http",
+      "url": "https://docs.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer fixture-docs-header-0005"
+      }
+    }
+  }
+}

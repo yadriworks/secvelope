@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
+'use strict';
+// What the run starts: the named runtimes, the rule plan, and the probe and run container argv.
+const path = require('node:path');
+const { refuse } = require('./kernel-common.cjs');
+const { IMAGES } = require('./kernel-backend.cjs');
+function runtimeFor(command) {
+  const commands = new Map([['node',[IMAGES.node,'/usr/local/bin/node']],['npm',[IMAGES.node,'/usr/local/bin/node','/usr/local/lib/node_modules/npm/bin/npm-cli.js']],
+    ['python3',[IMAGES.python,'/usr/local/bin/python3']],['sh',[IMAGES.node,'/bin/sh']]]);
+  const selected = commands.get(command);
+  if (!selected) refuse('KERNEL_NAMED_RUNTIME_REQUIRED');
+  return selected;
+}
+function planText(rules) {
+  const runtimeRules = ['x\t/usr','x\t/lib','x\t/bin','d\t/etc','d\t/proc','b\t/dev/null','r\t/dev/urandom'];
+  const plan = [...runtimeRules,...rules].join('\n')+'\n';
+  return plan;
+}
+function probeArgs({ name, info, state, runtimeImage }) {
+  return ['run','--rm','--pull=never','--name',name,'--network','none','--cap-drop','ALL',
+      '--security-opt','no-new-privileges','--security-opt','seccomp=unconfined','--user',`${info.uid}:${info.gid}`,
+      '--mount',`type=bind,src=${state},dst=/run/ringwall,ro=true`,runtimeImage,
+      '/run/ringwall/landlock','--probe'];
+}
+function workspaceMountArgs(root, mounts) {
+  // The project root is one mount (read-write only when a write pattern names
+  // it), plus one read-write mount per other write folder or literal write
+  // file, read-only re-mounts of denied files inside writable folders, and an
+  // empty unreadable folder over Ringwall's private state. Landlock decides
+  // which files inside those mounts can be read or written.
+  const rootWritable = mounts.writeDirectories.includes('');
+  const bind = (relative, writable) => ['--mount',`type=bind,src=${relative ? path.join(root,relative) : root},dst=/workspace${relative ? '/' + relative : ''}${writable ? '' : ',ro=true'}`];
+  const layered = [...mounts.writeDirectories.filter(Boolean).map(relative => [relative,true]),...mounts.writeFiles.map(relative => [relative,true]),
+    ...mounts.masks.map(relative => [relative,false])].sort((a,b) => a[0].split('/').length - b[0].split('/').length);
+  const workspaceMounts = [...bind('',rootWritable),...layered.flatMap(([relative,writable]) => bind(relative,writable)),
+    ...mounts.privateMasks.flatMap(relative => ['--tmpfs',`/workspace/${relative}:ro,mode=0000,size=4k`])];
+  return workspaceMounts;
+}
+function runArgs({ name, info, root, mounts, state, runtimeImage, selected, args }) {
+  return ['run','--rm','--pull=never','--name',name,'--network','none','--cap-drop','ALL',
+      '--security-opt','no-new-privileges','--security-opt','seccomp=unconfined','--user',`${info.uid}:${info.gid}`,
+      '--read-only','--pids-limit','128','--memory','512m','--cpus','1','--workdir','/workspace',
+      ...workspaceMountArgs(root, mounts),
+      '--mount',`type=bind,src=${state},dst=/run/ringwall`,runtimeImage,
+      '/run/ringwall/landlock','--plan','/run/ringwall/plan.txt','--report','/run/ringwall/report.json','--',
+      selected.at(1),...selected.slice(2),...args];
+}
+module.exports = { runtimeFor, planText, probeArgs, workspaceMountArgs, runArgs };

@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "algorithm": "NFKC-lowercase, sha256 over codepoint-length window",
+  "entries": [
+    {
+      "length": 6,
+      "sha256": "6ec2f862d8b17ad7d3d0fbc090f812b11c0b04353e66412673204ffeb8960cb0"
+    },
+    {
+      "length": 9,
+      "sha256": "1dab8f2e7bfc1b2913c1824415562b3112ab34d9bf695d1373f960c7d1272028"
+    },
+    {
+      "length": 10,
+      "sha256": "2775d0bfce4161f1f88cdc6ba9112646c23491e8ae3fe6fe73845356aa4a1946"
+    },
+    {
+      "length": 10,
+      "sha256": "b860acf9e277a6a8d80349e5e48df67d1768708e3acdc602cd2e1eeedc250152"
+    },
+    {
+      "length": 10,
+      "sha256": "f6990c25d14f3d7e783ed575de4485ec0c9fe85b7ef5d9b86321634cbd04536d"
+    },
+    {
+      "length": 12,
+      "sha256": "4bdfc6c9589f01075937c08b659673be936b79fcd6e2b7eb40732a0d4f5a0eb0"
+    },
+    {
+      "length": 12,
+      "sha256": "5d8a7874fb46a498bae864b9dadf94fb8b2b7752e81c421736d28dfd0f5f22a9"
+    },
+    {
+      "length": 12,
+      "sha256": "b4302dc0478a8a9c14460e010385a96f736e9fb0a9c6fded1744d26909c7dc0d"
+    },
+    {
+      "length": 14,
+      "sha256": "0ad68f0fc6f9a723daef0439a44db0c40add909e3f88fd4f5f0df9a3b4289fda"
+    },
+    {
+      "length": 16,
+      "sha256": "6f86ae3b7e889ba7b5d61dce1f74a8ed877eb0dde729a338e5411d41fda7b927"
+    },
+    {
+      "length": 17,
+      "sha256": "07157bdf8bfe9ad4911ba6930079b21cf8cac6dfc3db4dcd3ce9cd8559edff3f"
+    },
+    {
+      "length": 17,
+      "sha256": "3e2bd842503c049448c0f764ccd590db266da1e3616be0257709ea494f2443ce"
+    },
+    {
+      "length": 18,
+      "sha256": "139b559d5d5d7cf0bca6bd2a0011aaea535a6104718ba6c132bd2383615166f1"
+    },
+    {
+      "length": 18,
+      "sha256": "68fb50210841de2cafb51e6ea50702255e1363c37f6c1e0edb8f6367ff9d08a3"
+    },
+    {
+      "length": 18,
+      "sha256": "9be9e5efc80c852b8f530f789c1dfbb6f01557ae2d0e12ce99b033c356cf82bd"
+    },
+    {
+      "length": 19,
+      "sha256": "4b3aa7e0be0f9b087c2d660db8b169ca982e5f9f88a9dacac54f4ef20119a022"
+    },
+    {
+      "length": 24,
+      "sha256": "30eea8fc888eacfed05261dd7ed1cfeff4f573655490f74e0498a51252454c37"
+    },
+    {
+      "length": 33,
+      "sha256": "06bf3aebd09a165eee6d3303cc79d68fb30a791f39847144400954e2fd461c04"
+    }
+  ]
+}

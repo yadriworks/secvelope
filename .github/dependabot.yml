@@ -1,0 +1,20 @@
+# Workflow actions are pinned by full commit SHA with the release in a trailing
+# comment (uses: owner/action@<sha> # vX.Y.Z). Container images are pinned in
+# packages/cli/lib/kernel.cjs and updated by hand: see "Updating the pinned images"
+# in docs/kernel.md.
+#
+# Version-update pull requests are off (open-pull-requests-limit: 0): the scaffold check
+# pins the lock file and every workflow by sha256, so a bump needs a reviewed change.
+# Dependabot security updates are configured separately and are not affected by this file.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0

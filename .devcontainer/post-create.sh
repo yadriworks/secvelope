@@ -1,0 +1,34 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
+# GitHub Codespaces setup: installs the ringwall CLI from this checkout (no npm download of
+# Ringwall, never the unrelated `ringwall` npm package), sets up a demo project for the developer
+# profile, runs the short demo, and prints the three starter options.
+set -eu
+repo=$(cd "$(dirname "$0")/.." && pwd)
+prefix="$HOME/.local"
+started=$(date +%s)
+
+sh "$repo/scripts/install.sh" --source "$repo" --prefix "$prefix" --no-setup
+export PATH="$prefix/bin:$PATH"
+grep -qs "$prefix/bin" "$HOME/.bashrc" || echo "export PATH=\"$prefix/bin:\$PATH\"" >> "$HOME/.bashrc"
+
+demo="$HOME/ringwall-demo"
+mkdir -p "$demo/src"
+[ -f "$demo/README.md" ] || printf '# Ringwall demo project\n' > "$demo/README.md"
+[ -f "$demo/src/app.py" ] || printf 'print("hello from the demo project")\n' > "$demo/src/app.py"
+sh "$repo/scripts/install.sh" --source "$repo" --prefix "$prefix" --profile developer --project "$demo"
+cp -R "$repo/starters/." "$demo/" 2>/dev/null || true
+
+elapsed=$(( $(date +%s) - started ))
+cat <<MENU
+
+Ringwall is ready in ${elapsed}s. Demo project: $demo (try: cd ~/ringwall-demo)
+
+Pick your starter (each folder has a README with a quick start under 1 minute):
+  1) Developers and agent builders     sh starters/developer/demo.sh $demo
+  2) Engineering and platform teams    sh starters/team/setup-team.sh $demo
+  3) Enterprise security and compliance sh starters/enterprise-security/setup-enterprise.sh $demo
+
+Any agent whose tool calls you route through 'ringwall check' can use the same gate.
+MENU

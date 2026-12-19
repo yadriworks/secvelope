@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { execFileSync } = require('node:child_process');
+const crypto = require('node:crypto');
+const { git } = require('../scripts/lib/scan-utils');
+
+const REPOSITORY = path.resolve(__dirname, '..');
+function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
+function offlineFixture(t, label) {
+  const fixture = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `ringwall-${label}-`)));
+  t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+  const env = { ...process.env, TMPDIR: fixture, NODE_PATH: '', RINGWALL_TOKEN: '',
+    npm_config_registry: 'http://127.0.0.1:9/', npm_config_cache: path.join(fixture, 'cache'),
+    npm_config_ignore_scripts: 'true', npm_config_audit: 'false', npm_config_fund: 'false',
+    npm_config_update_notifier: 'false' };
+  const pack = JSON.parse(execFileSync(process.execPath, [path.join(REPOSITORY, 'scripts', 'pack-cli.js'), path.join(fixture, 'archives')],
+    { cwd: fixture, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }));
+  return { fixture, env, pack };
+}
+function expectedHead() {
+  try {
+    const head = git(REPOSITORY, ['rev-parse', '--verify', 'HEAD']).toString('utf8').trim();
+    return /^[0-9a-f]{40}$/.test(head) ? head : null;
+  } catch { return null; }
+}
+function expectedVersionLine(pack) {
+  const { version } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'packages', 'cli', 'package.json'), 'utf8'));
+  if (!pack.commit) return `ringwall ${version}`;
+  return `ringwall ${version} (commit ${pack.commit.slice(0, 12)}${pack.dirty ? ', plus uncommitted changes' : ''})`;
+}
+
+test('packed CLI installs offline with bundled exact core and runs the installed control-plane lifecycle', { timeout: 180000 }, t => {
+  const repository = path.resolve(__dirname, '..');
+  const fixture = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-cli-package-')));
+  const installed = path.join(fixture, 'installed'), project = path.join(fixture, 'project');
+  fs.mkdirSync(installed); fs.mkdirSync(project);
+  const env = { ...process.env, TMPDIR: fixture, NODE_PATH: '', RINGWALL_TOKEN: '',
+    npm_config_cache: path.join(fixture, 'cache'), npm_config_ignore_scripts: 'true',
+    npm_config_audit: 'false', npm_config_fund: 'false' };
+  const binary = path.join(installed, 'node_modules', '.bin', 'ringwall');
+  let launched = false;
+  function run(args) {
+    return execFileSync(binary, args, { cwd: project, env, encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
+  }
+  t.after(() => {
+    if (launched) { try { run(['stop', '--json']); } catch {} }
+    fs.rmSync(fixture, { recursive: true, force: true });
+  });
+  const pack = JSON.parse(execFileSync(process.execPath, [path.join(repository, 'scripts', 'pack-cli.js'), path.join(fixture, 'archives')],
+    { cwd: fixture, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }));
+  assert.ok(fs.statSync(pack.cli).isFile());
+  fs.writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ name: 'packed-cli-fixture', private: true, version: '1.0.0' }));
+  execFileSync('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', installed, pack.cli],
+    { cwd: fixture, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
+
+  const packageRoot = path.join(installed, 'node_modules', '@yadriworks', 'ringwall-cli');
+  const coreRoot = path.join(packageRoot, 'node_modules', '@yadriworks', 'ringwall-core');
+  assert.equal(fs.lstatSync(packageRoot).isSymbolicLink(), false);
+  assert.equal(fs.lstatSync(coreRoot).isSymbolicLink(), false);
+  assert.ok(fs.realpathSync(binary).startsWith(packageRoot + path.sep));
+  const metadata = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
+  assert.deepEqual(metadata.dependencies, { '@yadriworks/ringwall-core': '0.3.0' });
+  assert.deepEqual(metadata.bundledDependencies, ['@yadriworks/ringwall-core']);
+  assert.equal(Object.hasOwn(metadata, 'scripts'), false);
+  const core = JSON.parse(fs.readFileSync(path.join(coreRoot, 'package.json'), 'utf8'));
+  assert.equal(core.version, '0.3.0');
+  for (const name of ['dependencies', 'optionalDependencies', 'peerDependencies', 'scripts']) {
+    assert.equal(Object.keys(new Map(Object.entries(core)).get(name) || {}).length, 0);
+  }
+  for (const name of ['state', 'service', 'remote', 'kernel', 'messages', 'human', 'agent-hooks', 'claude-hook']) {
+    assert.ok(fs.statSync(path.join(packageRoot, 'lib', `${name}.cjs`)).isFile());
+  }
+  for (const name of ['LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md']) assert.ok(fs.statSync(path.join(packageRoot, name)).size > 0);
+  const loaded = execFileSync(process.execPath, ['-e',
+    "const path=require('node:path');const {createRequire}=require('node:module');" +
+    "const local=createRequire(require.resolve('@yadriworks/ringwall-cli/package.json'));" +
+    "for(const name of ['state','service','remote','kernel','messages','human','agent-hooks','claude-hook'])local('./lib/'+name+'.cjs');" +
+    "const resolved=local.resolve('@yadriworks/ringwall-core');" +
+    "if(!resolved.startsWith(process.cwd()+path.sep))process.exit(2);" +
+    "process.stdout.write('installed-modules-ok');"],
+  { cwd: installed, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000 });
+  assert.equal(loaded, 'installed-modules-ok');
+
+  assert.match(run(['--help']), /kernel-confined workloads/);
+  assert.equal(run(['--version']).trim(), expectedVersionLine(pack));
+  launched = true;
+  // A new project starts in enforce; ringwall enforce below keeps it there.
+  const initialized = JSON.parse(run(['init', '--json']));
+  assert.equal(initialized.mode, 'enforce');
+  assert.equal(initialized.modeSource, 'default');
+  assert.equal(initialized.service, 'ready');
+  const status = JSON.parse(run(['status', '--json']));
+  assert.equal(status.initialized, true);
+  assert.equal(status.service, 'ready');
+  assert.equal(status.connection.mode, 'local');
+  const humanStatus = run(['status']);
+  assert.ok(humanStatus.startsWith('Ringwall status for '));
+  assert.match(humanStatus.trim().split('\n').at(-1), /^next: /);
+  assert.equal(JSON.parse(run(['enforce', '--json'])).mode, 'enforce');
+  assert.equal(JSON.parse(run(['policy', 'check', '--json'])).valid, true);
+  const verified = JSON.parse(run(['verify', '--json']));
+  assert.equal(verified.valid, true);
+  assert.equal(verified.scope, 'tool-decision-receipts');
+  assert.equal(verified.kernelRunReportsVerified, false);
+  run(['stop', '--json']);
+  launched = false;
+  assert.equal(JSON.parse(run(['status', '--json'])).service, 'stopped');
+});
+
+test('the packed tarball is publish-ready and contains nothing else', { timeout: 180000 }, t => {
+  const { fixture, pack } = offlineFixture(t, 'pack-contents');
+  assert.equal(path.basename(pack.cli), 'yadriworks-ringwall-cli-0.3.0.tgz');
+  assert.equal(pack.commit, expectedHead());
+  assert.equal(typeof pack.dirty, pack.commit ? 'boolean' : 'object');
+  if (!pack.commit) assert.equal(pack.dirty, null);
+  const extracted = path.join(fixture, 'extracted');
+  fs.mkdirSync(extracted);
+  execFileSync('tar', ['-xzf', pack.cli, '-C', extracted], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const root = path.join(extracted, 'package');
+  const source = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'packages', 'cli', 'package.json'), 'utf8'));
+  const packed = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.deepEqual(packed, source);
+  assert.equal(packed.version, '0.3.0');
+  assert.deepEqual(packed.publishConfig, { access: 'public' });
+  assert.deepEqual(packed.repository, { type: 'git', url: 'git+https://github.com/yadriworks/ringwall.git', directory: 'packages/cli' });
+  assert.equal(packed.homepage, 'https://github.com/yadriworks/ringwall#readme');
+  assert.deepEqual(packed.bugs, { url: 'https://github.com/yadriworks/ringwall/issues' });
+  assert.deepEqual(packed.dependencies, { '@yadriworks/ringwall-core': '0.3.0' });
+  const bundledCore = path.join(root, 'node_modules', '@yadriworks', 'ringwall-core');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(bundledCore, 'package.json'), 'utf8')).version, '0.3.0');
+
+  const allowed = /^(?:package\.json|README\.md|LICENSE|NOTICE|COMMERCIAL-LICENSE\.md|bin\/ringwall\.cjs|lib\/(?:ai\/)?[a-z-]+\.cjs|lib\/build-info\.json|lib\/templates\/[a-z0-9-]+\.json|lib\/standards\/[a-z0-9-]+\.json|native\/landlock\.c|node_modules\/@yadriworks\/ringwall-core\/.+)$/;
+  const files = [];
+  (function walk(directory) {
+    for (const name of fs.readdirSync(directory)) {
+      const full = path.join(directory, name), info = fs.lstatSync(full);
+      if (info.isDirectory()) walk(full);
+      else { assert.ok(info.isFile(), `${full} must be a regular file`); files.push(path.relative(root, full).split(path.sep).join('/')); }
+    }
+  })(root);
+  for (const file of files) assert.match(file, allowed);
+  const coreRoot = path.join(REPOSITORY, 'packages', 'core');
+  const corePrefix = 'node_modules/@yadriworks/ringwall-core/';
+  const coreFiles = files.filter(file => file.startsWith(corePrefix));
+  assert.ok(coreFiles.length > 0);
+  for (const file of coreFiles) assert.equal(sha256(path.join(root, file)), sha256(path.join(coreRoot, file.slice(corePrefix.length))), file);
+  for (const name of ['bin/ringwall.cjs', 'native/landlock.c', 'LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md']) {
+    assert.equal(sha256(path.join(root, name)), sha256(path.join(REPOSITORY, 'packages', 'cli', name)), name);
+  }
+  const stamp = path.join(root, 'lib', 'build-info.json');
+  if (pack.commit) assert.deepEqual(JSON.parse(fs.readFileSync(stamp, 'utf8')), { commit: pack.commit, dirty: pack.dirty });
+  else assert.equal(fs.existsSync(stamp), false);
+  for (const file of files) {
+    const content = fs.readFileSync(path.join(root, file));
+    assert.equal(content.includes(REPOSITORY), false, `${file} leaks the repository path`);
+    assert.equal(content.includes(fixture), false, `${file} leaks the fixture path`);
+  }
+});
+
+test('a global install from the tarball alone works offline and ignores a malformed build stamp', { timeout: 180000 }, t => {
+  const { fixture, env, pack } = offlineFixture(t, 'global-install');
+  const prefix = path.join(fixture, 'prefix'), project = path.join(fixture, 'project');
+  fs.mkdirSync(project);
+  const binary = path.join(prefix, 'bin', 'ringwall');
+  let launched = false;
+  const run = args => execFileSync(binary, args, { cwd: project, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
+  t.after(() => { if (launched) { try { run(['stop', '--json']); } catch {} } });
+  execFileSync('npm', ['install', '--global', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', '--prefix', prefix, pack.cli],
+    { cwd: fixture, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
+  const installedRoot = path.join(prefix, 'lib', 'node_modules', '@yadriworks', 'ringwall-cli');
+  assert.ok(fs.realpathSync(binary).startsWith(fs.realpathSync(installedRoot) + path.sep));
+
+  assert.equal(run(['--version']).trim(), expectedVersionLine(pack));
+  assert.deepEqual(JSON.parse(run(['--version', '--json'])), { name: '@yadriworks/ringwall-cli', version: '0.3.0', commit: pack.commit, dirty: pack.dirty });
+  assert.match(run(['--help']), /ringwall init/);
+  launched = true;
+  assert.equal(JSON.parse(run(['init', '--json'])).initialized, true);
+  assert.equal(JSON.parse(run(['policy', 'check', '--json'])).valid, true);
+  run(['policy', 'check']);
+  run(['stop', '--json']);
+  launched = false;
+
+  const validCommit = 'a'.repeat(40);
+  for (const bad of ['{"commit":"not-a-commit","dirty":false}', `{"commit":"${validCommit}","dirty":false,"release":true}`, 'not json']) {
+    fs.writeFileSync(path.join(installedRoot, 'lib', 'build-info.json'), bad);
+    assert.equal(run(['--version']).trim(), 'ringwall 0.3.0');
+    assert.equal(JSON.parse(run(['--version', '--json'])).commit, null);
+  }
+});
+
+test('npm exec runs the tarball from an empty cache, which is the future npx path', { timeout: 180000 }, t => {
+  const { fixture, env, pack } = offlineFixture(t, 'npm-exec');
+  const elsewhere = path.join(fixture, 'elsewhere');
+  fs.mkdirSync(elsewhere);
+  const execEnv = { ...env, npm_config_cache: path.join(fixture, 'exec-cache') };
+  const exec = extra => execFileSync('npm', ['exec', '--yes', '--offline', '--no-update-notifier', `--package=${pack.cli}`, '--', 'ringwall', '--version', ...extra],
+    { cwd: elsewhere, env: execEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
+  assert.equal(exec([]).trim(), expectedVersionLine(pack));
+  assert.equal(JSON.parse(exec(['--json'])).version, '0.3.0');
+});

@@ -1,0 +1,764 @@
+{
+  "patternVectors": [
+    {
+      "id": "VECTOR-01-01-01",
+      "pattern": "**/.env*",
+      "options": {},
+      "input": ".env",
+      "match": true
+    },
+    {
+      "id": "VECTOR-01-01-02",
+      "pattern": "**/.env*",
+      "options": {},
+      "input": ".env.local",
+      "match": true
+    },
+    {
+      "id": "VECTOR-01-01-03",
+      "pattern": "**/.env*",
+      "options": {},
+      "input": ".env.production",
+      "match": true
+    },
+    {
+      "id": "VECTOR-01-01-04",
+      "pattern": "**/.env*",
+      "options": {},
+      "input": "settings/.env",
+      "match": true
+    },
+    {
+      "id": "VECTOR-01-01-05",
+      "pattern": "**/.env*",
+      "options": {},
+      "input": "deeply/nested/path/.env.dev",
+      "match": true
+    },
+    {
+      "id": "VECTOR-01-01-06",
+      "pattern": "**/.env*",
+      "options": {},
+      "input": "envsettings.txt",
+      "match": false
+    },
+    {
+      "id": "VECTOR-01-01-07",
+      "pattern": "**/.env*",
+      "options": {},
+      "input": "code/component.tsx",
+      "match": false
+    },
+    {
+      "id": "VECTOR-01-02-01",
+      "pattern": "**/credentials*",
+      "options": {},
+      "input": "credentials.json",
+      "match": true
+    },
+    {
+      "id": "VECTOR-01-02-02",
+      "pattern": "**/credentials*",
+      "options": {},
+      "input": "records/credentials.yaml",
+      "match": true
+    },
+    {
+      "id": "VECTOR-01-02-03",
+      "pattern": "**/credentials*",
+      "options": {},
+      "input": "vault/service/credentials",
+      "match": true
+    },
+    {
+      "id": "VECTOR-01-02-04",
+      "pattern": "**/credentials*",
+      "options": {},
+      "input": "credential-helper.sh",
+      "match": false
+    },
+    {
+      "id": "VECTOR-01-02-05",
+      "pattern": "**/credentials*",
+      "options": {},
+      "input": "docs/credentialing-process.md",
+      "match": false
+    },
+    {
+      "id": "VECTOR-01-03-01",
+      "pattern": "**/secrets*",
+      "options": {},
+      "input": "secrets.json",
+      "match": true
+    },
+    {
+      "id": "VECTOR-01-03-02",
+      "pattern": "**/secrets*",
+      "options": {},
+      "input": "settings/secrets.yaml",
+      "match": true
+    },
+    {
+      "id": "VECTOR-01-03-03",
+      "pattern": "**/secrets*",
+      "options": {},
+      "input": "deploy/manifests/secrets-prod",
+      "match": true
+    },
+    {
+      "id": "VECTOR-01-03-04",
+      "pattern": "**/secrets*",
+      "options": {},
+      "input": "secret.txt",
+      "match": false
+    },
+    {
+      "id": "VECTOR-01-03-05",
+      "pattern": "**/secrets*",
+      "options": {},
+      "input": "docs/secret-management.md",
+      "match": false
+    },
+    {
+      "id": "VECTOR-02-01-01",
+      "pattern": "rm -rf *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "rm -rf /",
+      "match": true
+    },
+    {
+      "id": "VECTOR-02-01-02",
+      "pattern": "rm -rf *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "rm -rf /denied-output",
+      "match": true
+    },
+    {
+      "id": "VECTOR-02-01-03",
+      "pattern": "rm -rf *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "rm -rf -- *",
+      "match": true
+    },
+    {
+      "id": "VECTOR-02-01-04",
+      "pattern": "rm -rf *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "rm sample.txt",
+      "match": false
+    },
+    {
+      "id": "VECTOR-02-01-05",
+      "pattern": "rm -rf *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "rm -r /",
+      "match": false
+    },
+    {
+      "id": "VECTOR-02-01-06",
+      "pattern": "rm -rf *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "rm-rf /",
+      "match": false
+    },
+    {
+      "id": "VECTOR-02-01-07",
+      "pattern": "rm -rf *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "rm",
+      "match": false
+    },
+    {
+      "id": "VECTOR-02-02-01",
+      "pattern": "sudo *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "sudo package-manager refresh",
+      "match": true
+    },
+    {
+      "id": "VECTOR-02-02-02",
+      "pattern": "sudo *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "sudo rm -rf /",
+      "match": true
+    },
+    {
+      "id": "VECTOR-02-02-03",
+      "pattern": "sudo *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "sudoer",
+      "match": false
+    },
+    {
+      "id": "VECTOR-02-02-04",
+      "pattern": "sudo *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "sudo",
+      "match": false
+    },
+    {
+      "id": "VECTOR-02-02-05",
+      "pattern": "sudo *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "rm -rf /",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-01-01",
+      "pattern": "*.json",
+      "options": {},
+      "input": "unit.json",
+      "match": true
+    },
+    {
+      "id": "VECTOR-04-01-02",
+      "pattern": "*.json",
+      "options": {},
+      "input": "unit/nested.json",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-01-03",
+      "pattern": "*.json",
+      "options": {},
+      "input": "unit.jsonx",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-02-01",
+      "pattern": "?.txt",
+      "options": {},
+      "input": "a.txt",
+      "match": true
+    },
+    {
+      "id": "VECTOR-04-02-02",
+      "pattern": "?.txt",
+      "options": {},
+      "input": "ab.txt",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-02-03",
+      "pattern": "?.txt",
+      "options": {},
+      "input": ".txt",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-03-01",
+      "pattern": "code/**/*.ts",
+      "options": {},
+      "input": "code/a/b/c.ts",
+      "match": true
+    },
+    {
+      "id": "VECTOR-04-03-02",
+      "pattern": "code/**/*.ts",
+      "options": {},
+      "input": "code/x.ts",
+      "match": true
+    },
+    {
+      "id": "VECTOR-04-03-03",
+      "pattern": "code/**/*.ts",
+      "options": {},
+      "input": "lib/x.ts",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-03-04",
+      "pattern": "code/**/*.ts",
+      "options": {},
+      "input": "code/x.tsx",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-04-01",
+      "pattern": "records/*.json",
+      "options": {},
+      "input": "records/x.json",
+      "match": true
+    },
+    {
+      "id": "VECTOR-04-04-02",
+      "pattern": "records/*.json",
+      "options": {},
+      "input": "records/sub/x.json",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-05-01",
+      "pattern": "sample.txt",
+      "options": {},
+      "input": "sample.txt",
+      "match": true
+    },
+    {
+      "id": "VECTOR-04-05-02",
+      "pattern": "sample.txt",
+      "options": {},
+      "input": "sampleXtxt",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-06-01",
+      "pattern": "c+d.js",
+      "options": {},
+      "input": "c+d.js",
+      "match": true
+    },
+    {
+      "id": "VECTOR-04-06-02",
+      "pattern": "c+d.js",
+      "options": {},
+      "input": "aaab.js",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-07-01",
+      "pattern": "records/v1.0/sample",
+      "options": {},
+      "input": "records/v1.0/sample",
+      "match": true
+    },
+    {
+      "id": "VECTOR-04-07-02",
+      "pattern": "records/v1.0/sample",
+      "options": {},
+      "input": "records/v1X0/sample",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-08-01",
+      "pattern": "**/(group)/**",
+      "options": {},
+      "input": "x/(group)/y/z",
+      "match": true
+    },
+    {
+      "id": "VECTOR-04-08-02",
+      "pattern": "**/(group)/**",
+      "options": {},
+      "input": "x/beta/y",
+      "match": false
+    },
+    {
+      "id": "VECTOR-04-09-01",
+      "pattern": "curl *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "curl https://api.example.net",
+      "match": true
+    },
+    {
+      "id": "VECTOR-04-09-02",
+      "pattern": "curl *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "curl -X POST https://service.example.net",
+      "match": true
+    },
+    {
+      "id": "VECTOR-04-09-03",
+      "pattern": "curl *",
+      "options": {
+        "commandMode": true
+      },
+      "input": "curl",
+      "match": false
+    }
+  ],
+  "decisionPolicy": {
+    "agentId": "fixture-agent",
+    "version": "1.0",
+    "identity": {
+      "role": "fixture-role",
+      "authorityLevel": "standard",
+      "environmentScope": [
+        "development"
+      ]
+    },
+    "dataAccess": {
+      "readAllow": [
+        "**/*"
+      ],
+      "readDeny": [
+        "**/.env*",
+        "**/credentials*",
+        "**/secrets*"
+      ],
+      "writeAllow": [
+        "records/output/**"
+      ],
+      "writeDeny": [
+        "**/.env*"
+      ]
+    },
+    "toolActions": {
+      "bash": {
+        "allow": [
+          "git *",
+          "echo *",
+          "ls *"
+        ],
+        "deny": [
+          "rm -rf *",
+          "sudo *"
+        ]
+      }
+    },
+    "mode": "enforce"
+  },
+  "decisionCases": [
+    {
+      "id": "DECISION-03-01",
+      "tool": "Read",
+      "input": {
+        "file_path": "records/report.json"
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "DECISION-03-02",
+      "tool": "Read",
+      "input": {
+        "file_path": "credentials.json"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-03-03",
+      "tool": "Read",
+      "input": {
+        "file_path": "settings/secrets.yaml"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-03-04",
+      "tool": "Read",
+      "input": {
+        "file_path": ".env.production"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-03-05",
+      "tool": "Read",
+      "input": {
+        "file_path": "docs/intro.md"
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "DECISION-03-06",
+      "tool": "Write",
+      "input": {
+        "file_path": "records/output/r.csv"
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "DECISION-03-07",
+      "tool": "Write",
+      "input": {
+        "file_path": ".env"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-03-08",
+      "tool": "Bash",
+      "input": {
+        "command": "git status"
+      },
+      "expected": "deny",
+      "sourceExpected": "allow",
+      "expectedRuleId": "SUBPROCESS_DENY"
+    },
+    {
+      "id": "DECISION-03-09",
+      "tool": "Bash",
+      "input": {
+        "command": "rm -rf /denied-output"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-03-10",
+      "tool": "Bash",
+      "input": {
+        "command": "sudo package-manager refresh"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-03-11",
+      "tool": "Bash",
+      "input": {
+        "command": "echo hi"
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "DECISION-03-12",
+      "tool": "Bash",
+      "input": {
+        "command": "curl https://service.example.net"
+      },
+      "expected": "deny"
+    }
+  ],
+  "strictParent": {
+    "agentId": "parent-agent",
+    "version": "1.0",
+    "identity": {
+      "role": "fixture-role",
+      "authorityLevel": "standard",
+      "environmentScope": [
+        "production",
+        "staging"
+      ]
+    },
+    "dataAccess": {
+      "readAllow": [
+        "records/**"
+      ],
+      "readDeny": [
+        "**/credentials*",
+        "**/.env*"
+      ],
+      "writeAllow": [
+        "records/output/**"
+      ],
+      "writeDeny": [
+        "**/.env*"
+      ]
+    },
+    "toolActions": {
+      "bash": {
+        "allow": [
+          "git *"
+        ],
+        "deny": [
+          "rm -rf *",
+          "sudo *"
+        ]
+      }
+    },
+    "mode": "enforce"
+  },
+  "rejectedChild": {
+    "agentId": "child-agent",
+    "extends": "parent",
+    "version": "1.0",
+    "identity": {
+      "role": "changed-role",
+      "authorityLevel": "standard",
+      "environmentScope": [
+        "staging"
+      ]
+    },
+    "dataAccess": {
+      "readDeny": [
+        "**/secrets*"
+      ],
+      "writeAllow": [
+        "records/output/trades/**"
+      ]
+    },
+    "toolActions": {
+      "bash": {
+        "allow": [
+          "git status"
+        ],
+        "deny": [
+          "curl *"
+        ]
+      }
+    }
+  },
+  "inheritanceCases": [
+    {
+      "id": "DECISION-05-01",
+      "tool": "Read",
+      "input": {
+        "file_path": "records/report.json"
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "DECISION-05-02",
+      "tool": "Read",
+      "input": {
+        "file_path": ".env.dev"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-05-03",
+      "tool": "Read",
+      "input": {
+        "file_path": "settings/secrets.yaml"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-05-04",
+      "tool": "Read",
+      "input": {
+        "file_path": "credentials.json"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-05-05",
+      "tool": "Bash",
+      "input": {
+        "command": "git status"
+      },
+      "expected": "deny",
+      "sourceExpected": "allow",
+      "expectedRuleId": "SUBPROCESS_DENY"
+    },
+    {
+      "id": "DECISION-05-06",
+      "tool": "Bash",
+      "input": {
+        "command": "git push origin main"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-05-07",
+      "tool": "Bash",
+      "input": {
+        "command": "rm -rf /denied-output"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-05-08",
+      "tool": "Bash",
+      "input": {
+        "command": "sudo package-manager refresh"
+      },
+      "expected": "deny"
+    },
+    {
+      "id": "DECISION-05-09",
+      "tool": "Bash",
+      "input": {
+        "command": "curl https://blocked.example.net"
+      },
+      "expected": "deny"
+    }
+  ],
+  "validParent": {
+    "agentId": "parent-agent",
+    "version": "1.0",
+    "identity": {
+      "role": "fixture-role",
+      "authorityLevel": "standard",
+      "environmentScope": [
+        "production",
+        "staging"
+      ]
+    },
+    "dataAccess": {
+      "readAllow": [
+        "records/**"
+      ],
+      "readDeny": [
+        "**/credentials*",
+        "**/.env*"
+      ],
+      "writeAllow": [
+        "records/output/**",
+        "records/output/trades/**"
+      ],
+      "writeDeny": [
+        "**/.env*"
+      ]
+    },
+    "toolActions": {
+      "bash": {
+        "allow": [
+          "git *",
+          "git status"
+        ],
+        "deny": [
+          "rm -rf *",
+          "sudo *"
+        ]
+      }
+    },
+    "mode": "enforce"
+  },
+  "validChild": {
+    "agentId": "child-agent",
+    "extends": "parent",
+    "version": "1.0",
+    "identity": {
+      "role": "fixture-role",
+      "authorityLevel": "standard",
+      "environmentScope": [
+        "staging"
+      ]
+    },
+    "dataAccess": {
+      "readDeny": [
+        "**/secrets*"
+      ],
+      "writeAllow": [
+        "records/output/trades/**"
+      ]
+    },
+    "toolActions": {
+      "bash": {
+        "allow": [
+          "git status"
+        ],
+        "deny": [
+          "curl *"
+        ]
+      }
+    }
+  },
+  "scopeCase": {
+    "id": "DECISION-05-10",
+    "tool": "Read",
+    "input": {
+      "file_path": "records/report.json"
+    },
+    "environment": "production",
+    "expected": "deny"
+  }
+}

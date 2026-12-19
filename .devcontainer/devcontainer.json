@@ -1,0 +1,10 @@
+{
+  "name": "Ringwall quick start",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:20",
+  "postCreateCommand": "sh .devcontainer/post-create.sh",
+  "customizations": {
+    "codespaces": {
+      "openFiles": ["README.md", "starters/developer/README.md"]
+    }
+  }
+}

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif">
+  <title>Ringwall: local enforcement flow</title>
+  <desc>Any AI Agent sends tool calls to the Ringwall Local Gate (ringwall check plus policy.json, 100% local, zero cloud dependency), which evaluates shell commands, package runners, exec wrappers, file reads and writes, network and metadata targets, and MCP calls. Allow executes the tool call; Deny blocks it and redacts secrets before logging. Both decisions go to the Signed Receipt Journal (.ringwall/receipts, tamper-evident hash chain), then to ringwall verify and compliance and SIEM export.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#33405a"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e9d5b"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d0463b"/></marker>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a5cd0"/></marker>
+    <marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b7f8f"/></marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#f7f8fb"/>
+  <text x="960" y="100" text-anchor="middle" font-size="52" font-weight="700" fill="#1b2333">Ringwall: local enforcement flow</text>
+  <text x="960" y="150" text-anchor="middle" font-size="26" fill="#4b5670">Every tool call is checked against a local policy before it runs. No account, no cloud, no phone-home.</text>
+
+  <rect x="70" y="300" width="400" height="560" rx="20" fill="#ffffff" stroke="#3b6fd8" stroke-width="3"/>
+  <text x="102" y="372" font-size="32" font-weight="700" fill="#1b2333">Any AI Agent</text>
+  <text x="102" y="410" font-size="22" fill="#4b5670">Agents that route tool calls</text>
+  <text x="102" y="440" font-size="22" fill="#4b5670">through Ringwall</text>
+  <g font-size="24" fill="#1b2333">
+    <circle cx="114" cy="486" r="6" fill="#3b6fd8"/><text x="136" y="494">Claude Code (hook)</text>
+    <circle cx="114" cy="526" r="6" fill="#3b6fd8"/><text x="136" y="534">Python agents</text>
+    <circle cx="114" cy="566" r="6" fill="#3b6fd8"/><text x="136" y="574">Node agents</text>
+    <circle cx="114" cy="606" r="6" fill="#3b6fd8"/><text x="136" y="614">Shell agents</text>
+    <circle cx="114" cy="646" r="6" fill="#3b6fd8"/><text x="136" y="654">OpenAI Agents SDK</text>
+    <circle cx="114" cy="686" r="6" fill="#3b6fd8"/><text x="136" y="694">MCP tools</text>
+  </g>
+
+  <rect x="640" y="250" width="560" height="660" rx="20" fill="#ffffff" stroke="#1f3f8f" stroke-width="4"/>
+  <text x="672" y="322" font-size="32" font-weight="700" fill="#1f3f8f">Ringwall Local Gate</text>
+  <text x="672" y="362" font-size="22" fill="#4b5670"><tspan font-weight="700">ringwall check</tspan> + <tspan font-weight="700">policy.json</tspan></text>
+  <rect x="672" y="384" width="440" height="44" rx="22" fill="#e8eefc"/>
+  <text x="892" y="414" text-anchor="middle" font-size="21" font-weight="600" fill="#1f3f8f">100% local &#183; zero cloud dependency</text>
+  <text x="672" y="474" font-size="22" font-weight="600" fill="#1b2333">Evaluates</text>
+  <g font-size="24" fill="#1b2333">
+    <circle cx="684" cy="510" r="6" fill="#3b6fd8"/><text x="706" y="518">Shell commands</text>
+    <circle cx="684" cy="550" r="6" fill="#3b6fd8"/><text x="706" y="558">Package runners</text>
+    <circle cx="684" cy="590" r="6" fill="#3b6fd8"/><text x="706" y="598">Exec wrappers</text>
+    <circle cx="684" cy="630" r="6" fill="#3b6fd8"/><text x="706" y="638">File reads and writes</text>
+    <circle cx="684" cy="670" r="6" fill="#3b6fd8"/><text x="706" y="678">Network and metadata targets</text>
+    <circle cx="684" cy="710" r="6" fill="#3b6fd8"/><text x="706" y="718">MCP calls</text>
+  </g>
+
+  <rect x="1330" y="230" width="520" height="170" rx="20" fill="#f1fbf4" stroke="#2e9d5b" stroke-width="3"/>
+  <text x="1362" y="300" font-size="32" font-weight="700" fill="#1f7a43">Allow</text>
+  <text x="1362" y="342" font-size="22" fill="#4b5670">Execute the tool call</text>
+
+  <rect x="1330" y="440" width="520" height="190" rx="20" fill="#fdf3f2" stroke="#d0463b" stroke-width="3"/>
+  <text x="1362" y="510" font-size="32" font-weight="700" fill="#b1332a">Deny</text>
+  <text x="1362" y="552" font-size="22" fill="#4b5670">Block the call and redact secrets</text>
+  <text x="1362" y="582" font-size="22" fill="#4b5670">before logging</text>
+
+  <rect x="1330" y="690" width="520" height="180" rx="20" fill="#f6f3fd" stroke="#7a5cd0" stroke-width="3"/>
+  <text x="1362" y="748" font-size="32" font-weight="700" fill="#5a3fb0">Signed Receipt Journal</text>
+  <text x="1362" y="784" font-size="22" fill="#4b5670"><tspan font-weight="700">.ringwall/receipts</tspan></text>
+  <text x="1362" y="814" font-size="22" fill="#4b5670">Tamper-evident hash chain,</text>
+  <text x="1362" y="844" font-size="22" fill="#4b5670">one signed receipt per decision</text>
+
+  <rect x="1330" y="905" width="520" height="130" rx="20" fill="#f0fafb" stroke="#2b7f8f" stroke-width="3"/>
+  <text x="1362" y="960" font-size="29" font-weight="700" fill="#1f6473">ringwall verify /</text>
+  <text x="1362" y="998" font-size="29" font-weight="700" fill="#1f6473">Compliance &#38; SIEM Export</text>
+
+  <line x1="470" y1="580" x2="632" y2="580" stroke="#33405a" stroke-width="5" marker-end="url(#a)"/>
+  <text x="551" y="562" text-anchor="middle" font-size="21" font-weight="600" fill="#33405a">tool calls</text>
+
+  <path d="M1200,470 L1250,470 L1250,315 L1322,315" fill="none" stroke="#2e9d5b" stroke-width="5" marker-end="url(#g)"/>
+  <text x="1266" y="398" font-size="21" font-weight="600" fill="#1f7a43">allow</text>
+  <line x1="1200" y1="535" x2="1322" y2="535" stroke="#d0463b" stroke-width="5" marker-end="url(#r)"/>
+  <text x="1226" y="572" font-size="21" font-weight="600" fill="#b1332a">deny</text>
+
+  <path d="M1850,315 L1885,315 L1885,780 L1858,780" fill="none" stroke="#7a5cd0" stroke-width="5" marker-end="url(#p)"/>
+  <line x1="1850" y1="535" x2="1885" y2="535" stroke="#7a5cd0" stroke-width="5"/>
+  <line x1="1590" y1="860" x2="1590" y2="899" stroke="#2b7f8f" stroke-width="5" marker-end="url(#t)"/>
+
+  <text x="70" y="1044" font-size="20" fill="#6a748c">Ringwall &#183; AGPL-3.0 &#183; YadriWorks</text>
+</svg>
