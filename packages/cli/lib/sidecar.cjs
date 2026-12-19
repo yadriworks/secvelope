@@ -32,15 +32,33 @@ function readJsonBody(req) {
   });
 }
 
+// Compares fixed-length SHA-256 digests, so the comparison time does not depend on the token length.
 function authorized(req, token) {
   if (!token) return true;
   const supplied = req.headers.authorization || '';
-  const expected = `Bearer ${token}`;
-  if (supplied.length !== expected.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
+  const digest = value => crypto.createHash('sha256').update(value, 'utf8').digest();
+  return crypto.timingSafeEqual(digest(supplied), digest(`Bearer ${token}`));
 }
 
-async function startSidecar({ port = 0, host = '127.0.0.1', tenantsDir, root = process.cwd(), token = null, store = null, otlp = null }) {
+function sidecarError(code, message) {
+  return Object.assign(new Error(message), { code });
+}
+
+// A bearer token is required by default. allowUnauthenticated: true is the explicit local-dev opt-out.
+function resolveSidecarToken({ token = null, allowUnauthenticated = false } = {}) {
+  const value = typeof token === 'string' ? token.trim() : '';
+  if (token !== null && token !== undefined && typeof token !== 'string') {
+    throw sidecarError('SIDECAR_TOKEN_INVALID', 'The sidecar token must be a string.');
+  }
+  if (value) return value;
+  if (allowUnauthenticated === true) return null;
+  throw sidecarError('SIDECAR_TOKEN_REQUIRED',
+    'The sidecar requires a bearer token. Set RINGWALL_SIDECAR_TOKEN (or pass --token-env NAME / token), '
+    + 'or pass --allow-unauthenticated (allowUnauthenticated: true) for local development only.');
+}
+
+async function startSidecar({ port = 0, host = '127.0.0.1', tenantsDir, root = process.cwd(), token = null, allowUnauthenticated = false, store = null, otlp = null }) {
+  token = resolveSidecarToken({ token, allowUnauthenticated });
   const manager = serverSdk.createTenantManager({ tenantsDir, root, store, otlp });
   const startedAt = Date.now();
 
@@ -99,4 +117,4 @@ async function startSidecar({ port = 0, host = '127.0.0.1', tenantsDir, root = p
   };
 }
 
-module.exports = { startSidecar };
+module.exports = { startSidecar, resolveSidecarToken };

@@ -288,7 +288,7 @@ test('CIK-4: the prepare step prints the kernel and an integer Landlock ABI, and
 test('CIK-5: the ordinary test job is unchanged and never sets the live flag', () => {
   const lines = jobLines(WORKFLOW, 'test');
   assert.ok(lines.includes('        run: npm test'));
-  assert.ok(lines.includes('        os: [ubuntu-latest, macos-latest]'));
-  assert.ok(lines.includes('        node: ["20", "22"]'));
+  assert.ok(lines.includes('        os: [ubuntu-latest, macos-latest, windows-latest]'));
+  assert.ok(lines.includes('        node: ["22", "24"]'));
   assert.ok(lines.every(line => !line.includes('RINGWALL_KERNEL_TEST')));
 });

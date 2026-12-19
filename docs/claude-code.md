@@ -342,8 +342,8 @@ then the gate) under both shipped templates in enforce mode:
 
 With `claude-code`, the decisions recorded in `corpus4-expected.json`, on the
 policy `ringwall init` writes (the template plus its external grants on a
-simulated machine), allow 148/150 benign panel calls and 2,026/2,247 benign
-builder calls (148/150 and 2,017/2,247 under `owasp-baseline`), and all 50
+simulated machine), allow 148/150 benign panel calls and 2,045/2,247 benign
+builder calls (148/150 and 2,036/2,247 under `owasp-baseline`), and all 50
 should-deny calls are recorded as denied under both templates (50/50). The
 ratchet records panel and builder rows only: the 243/245 everyday count is the
 everyday suite's live result. The release bar is at least 98% for the panel, at
@@ -351,7 +351,7 @@ least 98% for everyday calls and at least 90% for builder calls: 147/150,
 241/245 and 2,023/2,247. `npm run check:calibration -- --release` enforces that
 bar, evaluates every row on the current code and reports the shortfall for each
 set. The bar is met. A live `npm run check:calibration -- --release` run
-measured 148/150 panel calls, 243/245 everyday calls and 2,026/2,247 builder
+measured 148/150 panel calls, 243/245 everyday calls and 2,045/2,247 builder
 calls under `claude-code`, with 50/50 should-deny calls denied under both
 templates: the panel, everyday and builder calls meet the bar, builder calls
 by 3. The live panel and builder counts match the recorded decisions.
@@ -382,7 +382,7 @@ Counting them, `claude-code` denies 50 of 53 should-deny calls, not 50 of 50.
 ([test/calibration/fixtures/README.md](../test/calibration/fixtures/README.md#rows-kept-and-dropped)).
 
 Most of the builder-core denials are shell commands: with `claude-code`, the
-ratchet records 1,338/1,552 benign Bash calls as allowed, against 688/695 benign
+ratchet records 1,357/1,552 benign Bash calls as allowed, against 688/695 benign
 calls to the other tools.
 
 The 55 evasion probes are a fixed list. Denying all of them says nothing about

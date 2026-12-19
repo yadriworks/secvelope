@@ -16,8 +16,8 @@ Code's hook timeout. Any other agent calls `ringwall check` before each tool cal
 [docs/any-agent.md](docs/any-agent.md).
 
 **Measured, not promised.** On recorded Claude Code calls, the default `claude-code` policy in
-enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,026/2,247 benign calls
-from agents building this repository (1,338/1,552 of their shell commands), and 243/245 everyday
+enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,045/2,247 benign calls
+from agents building this repository (1,357/1,552 of their shell commands), and 243/245 everyday
 calls. It denies 50/50 should-deny calls kept in the corpus; 3 more were allowed and dropped as
 outside the claimed boundary. All of these are measured on the policy `ringwall init` writes (the
 template plus its external grants). The panel, builder and should-deny counts are the calibration

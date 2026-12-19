@@ -51,7 +51,7 @@ signed with a key on the same machine, so `ringwall verify` detects damage, not 
 key holder.
 
 **Measured, not promised.** On recorded Claude Code calls, the default `claude-code` policy in
-enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,026/2,247 benign calls
+enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,045/2,247 benign calls
 from agents building this repository, and 243/245 everyday calls. It denies 50/50 should-deny calls
 kept in the corpus (3 more allowed should-deny calls were dropped as outside the claimed boundary). 243/245 is the everyday suite's live result, which the ratchet does not record.
 Method: [docs/claude-code.md](docs/claude-code.md#real-sessions-and-evasion). Limits:
@@ -81,8 +81,8 @@ Code's hook timeout. Any other agent calls `ringwall check` before each tool cal
 [docs/any-agent.md](docs/any-agent.md).
 
 **Measured, not promised.** On recorded Claude Code calls, the default `claude-code` policy in
-enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,026/2,247 benign calls
-from agents building this repository (1,338/1,552 of their shell commands), and 243/245 everyday
+enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,045/2,247 benign calls
+from agents building this repository (1,357/1,552 of their shell commands), and 243/245 everyday
 calls. It denies 50/50 should-deny calls kept in the corpus; 3 more were allowed and dropped as
 outside the claimed boundary. All of these are measured on the policy `ringwall init` writes (the
 template plus its external grants). The panel, builder and should-deny counts are the calibration
@@ -1817,4 +1817,4 @@ multi-tenant HTTP sidecar. Step-by-step, copy-pasteable commands for each track 
 | **1. Claude Code** | `ringwall init` (detects Claude Code and wires its `PreToolUse` hook) | `ringwall status`; installer: `sh scripts/install.sh --profile developer --source .` |
 | **2. Other coding agents** (Cursor, Codex, Aider, Windsurf) | `ringwall init --no-hooks` | `echo '{"tool":"read","path":".env"}' \| ringwall check`; `examples/shell/ringwall-guard.sh -- npm test`; commands run from a subfolder find the project automatically |
 | **3. General-purpose agents running locally** (OpenClaw, Python, Node, shell, MCP) | `ringwall init --template default --no-hooks` | `ringwall check --json` per tool call; typed argument rules and HTTP `POST` rules in the policy; `approval-required` (exit 3) then `ringwall approve APPROVAL_ID` and `ringwall check --approval-token TOKEN` |
-| **4. Third-party, backend and enterprise agents** | `ringwall sidecar --port 8080 --tenants-dir ./tenants` | Local control plane: `ringwall setup && ringwall init && ringwall enforce`, `ringwall local up\|status\|stop\|demo --bundle DIR`; In-process `server-sdk`; `ringwall fleet keygen` / `sign-policy` / `init --accept-policy`; OTLP SIEM via `RINGWALL_OTLP_ENDPOINT`; `ringwall export --signed` and `ringwall-verify-standalone.cjs` |
+| **4. Third-party, backend and enterprise agents** | `RINGWALL_SIDECAR_TOKEN=... ringwall sidecar --port 8080 --tenants-dir ./tenants` (a bearer token is required) | Local control plane: `ringwall setup && ringwall init && ringwall enforce`, `ringwall local up\|status\|stop\|demo --bundle DIR`; In-process `server-sdk`; `ringwall fleet keygen` / `sign-policy` / `init --accept-policy`; OTLP SIEM via `RINGWALL_OTLP_ENDPOINT`; `ringwall export --signed` and `ringwall-verify-standalone.cjs` |

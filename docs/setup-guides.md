@@ -140,6 +140,7 @@ Each tenant has its own policy: `tenants/<tenant>/policy.json` or `tenants/<tena
 ```sh
 mkdir -p tenants/acme
 cp packages/cli/lib/templates/owasp-baseline.json tenants/acme/policy.json
+export RINGWALL_SIDECAR_TOKEN="$(openssl rand -hex 32)"           # required: the sidecar refuses to start without a token
 ringwall sidecar --port 8080 --tenants-dir ./tenants          # listens on 127.0.0.1:8080
 ```
 
@@ -147,11 +148,17 @@ Send a tool call for a tenant:
 
 ```sh
 curl -s -X POST http://127.0.0.1:8080/v1/tenants/acme/evaluate \
+  -H "authorization: Bearer $RINGWALL_SIDECAR_TOKEN" \
   -H 'content-type: application/json' \
   -d '{"toolName":"Read","toolInput":{"file_path":".env"}}'
 ```
 
-Set `RINGWALL_SIDECAR_TOKEN` (or `--token-env NAME`) to require `Authorization: Bearer <token>`.
+The sidecar requires a bearer token by default. Give it the token in `RINGWALL_SIDECAR_TOKEN`,
+in the variable named by `--token-env NAME`, or with `--token TOKEN` (an environment variable keeps
+the token out of the process list). Every request, `/health` included, must then send
+`Authorization: Bearer <token>`; a missing or wrong token gets HTTP 401. Without a token the sidecar
+exits with `SIDECAR_TOKEN_REQUIRED`. `--allow-unauthenticated` starts it without a token, for local
+development only.
 `--store-file FILE` shares decision counters across processes.
 
 ### In-process server SDK

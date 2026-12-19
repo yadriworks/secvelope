@@ -168,11 +168,97 @@ test('sidecar and server-sdk decision records name the tenant, not claude-code',
   const tenantsDir = path.join(work, 'tenants');
   fs.mkdirSync(path.join(tenantsDir, 'acme'), { recursive: true });
   fs.writeFileSync(path.join(tenantsDir, 'acme', 'policy.json'), JSON.stringify(BASE_POLICY));
-  const started = await sidecar.startSidecar({ port: 0, tenantsDir, root: work });
+  const started = await sidecar.startSidecar({ port: 0, tenantsDir, root: work, allowUnauthenticated: true });
   t.after(() => started.close());
   const res = await httpJson(started.url + '/v1/tenants/acme/evaluate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: { toolName: 'Read', toolInput: { file_path: '.env' } } });
   assert.equal(res.body.record.agentId, 'tenant:acme');
   const gate = serverSdk.createServerGate({ policy: BASE_POLICY, root: work, tenantId: 'beta' });
   const direct = await gate.evaluate({ toolName: 'Read', toolInput: { file_path: '.env' } });
   assert.equal(direct.record.agentId, 'tenant:beta');
+});
+
+const CLI = path.resolve(__dirname, '..', 'packages', 'cli', 'bin', 'ringwall.cjs');
+const { spawn, spawnSync } = require('node:child_process');
+
+function tenantsFixture(t) {
+  const work = tmpDir(t, 'ringwall-sidecar-auth-');
+  const tenantsDir = path.join(work, 'tenants');
+  fs.mkdirSync(path.join(tenantsDir, 'acme'), { recursive: true });
+  fs.writeFileSync(path.join(tenantsDir, 'acme', 'policy.json'), JSON.stringify(BASE_POLICY));
+  return { work, tenantsDir };
+}
+
+test('sidecar: startSidecar refuses to start without a token unless allowUnauthenticated is true', async t => {
+  const { work, tenantsDir } = tenantsFixture(t);
+  await assert.rejects(sidecar.startSidecar({ port: 0, tenantsDir, root: work }), { code: 'SIDECAR_TOKEN_REQUIRED' });
+  await assert.rejects(sidecar.startSidecar({ port: 0, tenantsDir, root: work, token: '   ' }), { code: 'SIDECAR_TOKEN_REQUIRED' });
+  await assert.rejects(sidecar.startSidecar({ port: 0, tenantsDir, root: work, token: '', allowUnauthenticated: false }), { code: 'SIDECAR_TOKEN_REQUIRED' });
+});
+
+test('sidecar: with a token, missing, wrong and malformed Authorization headers get 401 and the valid Bearer token gets 200', async t => {
+  const { work, tenantsDir } = tenantsFixture(t);
+  const started = await sidecar.startSidecar({ port: 0, tenantsDir, root: work, token: 'sidecar-secret-token' });
+  t.after(() => started.close());
+  const evaluate = headers => httpJson(`${started.url}/v1/tenants/acme/evaluate`, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: { toolName: 'Read', toolInput: { file_path: 'README.md' } },
+  });
+  for (const headers of [{}, { Authorization: 'Bearer wrong-token' }, { Authorization: 'Bearer sidecar-secret-toke' },
+    { Authorization: 'sidecar-secret-token' }, { Authorization: 'Basic sidecar-secret-token' }]) {
+    const res = await evaluate(headers);
+    assert.equal(res.status, 401, JSON.stringify(headers));
+    assert.equal(res.body.error, 'SIDECAR_UNAUTHORIZED');
+  }
+  assert.equal((await httpJson(`${started.url}/health`)).status, 401, '/health is authenticated too');
+  assert.equal((await httpJson(`${started.url}/v1/tenants/acme/stats`)).status, 401);
+  const ok = await evaluate({ Authorization: 'Bearer sidecar-secret-token' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.record.agentId, 'tenant:acme');
+  assert.equal((await httpJson(`${started.url}/health`, { headers: { Authorization: 'Bearer sidecar-secret-token' } })).status, 200);
+});
+
+test('sidecar: explicit allowUnauthenticated: true still starts an open sidecar for local development', async t => {
+  const { work, tenantsDir } = tenantsFixture(t);
+  const started = await sidecar.startSidecar({ port: 0, tenantsDir, root: work, allowUnauthenticated: true });
+  t.after(() => started.close());
+  assert.equal((await httpJson(`${started.url}/health`)).status, 200);
+  const res = await httpJson(`${started.url}/v1/tenants/acme/evaluate`, { method: 'POST', body: { toolName: 'Read', toolInput: { file_path: '.env' } } });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.decision, 'deny');
+});
+
+function startCliSidecar(t, args, env) {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [CLI, 'sidecar', '--port', '0', ...args, '--json'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '';
+    const timer = setTimeout(() => { child.kill(); resolve({ timeout: true, stdout, stderr }); }, 15000);
+    child.stdout.on('data', d => { stdout += d; if (stdout.includes('\n')) { clearTimeout(timer); t.after(() => child.kill()); resolve({ child, stdout, stderr }); } });
+    child.stderr.on('data', d => { stderr += d; });
+    child.on('exit', code => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
+  });
+}
+
+test('sidecar CLI: refuses to start without a token, accepts RINGWALL_SIDECAR_TOKEN, --token and --allow-unauthenticated', async t => {
+  const { tenantsDir } = tenantsFixture(t);
+  const base = { ...process.env };
+  delete base.RINGWALL_SIDECAR_TOKEN;
+  const refused = spawnSync(process.execPath, [CLI, 'sidecar', '--port', '0', '--tenants-dir', tenantsDir, '--json'], { env: base, encoding: 'utf8', timeout: 15000 });
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.equal(JSON.parse(refused.stderr.trim().split('\n').at(-1)).error, 'SIDECAR_TOKEN_REQUIRED');
+
+  const withEnv = await startCliSidecar(t, ['--tenants-dir', tenantsDir], { ...base, RINGWALL_SIDECAR_TOKEN: 'cli-env-token' });
+  assert.ok(withEnv.child, JSON.stringify(withEnv));
+  const url = JSON.parse(withEnv.stdout.trim().split('\n').at(0)).url;
+  assert.equal((await httpJson(`${url}/health`)).status, 401);
+  assert.equal((await httpJson(`${url}/health`, { headers: { Authorization: 'Bearer cli-env-token' } })).status, 200);
+
+  const withFlag = await startCliSidecar(t, ['--tenants-dir', tenantsDir, '--token', 'cli-flag-token'], base);
+  assert.ok(withFlag.child, JSON.stringify(withFlag));
+  const flagUrl = JSON.parse(withFlag.stdout.trim().split('\n').at(0)).url;
+  assert.equal((await httpJson(`${flagUrl}/health`, { headers: { Authorization: 'Bearer cli-env-token' } })).status, 401);
+  assert.equal((await httpJson(`${flagUrl}/health`, { headers: { Authorization: 'Bearer cli-flag-token' } })).status, 200);
+
+  const open = await startCliSidecar(t, ['--tenants-dir', tenantsDir, '--allow-unauthenticated'], base);
+  assert.ok(open.child, JSON.stringify(open));
+  const openUrl = JSON.parse(open.stdout.trim().split('\n').at(0)).url;
+  assert.equal((await httpJson(`${openUrl}/health`)).status, 200);
 });

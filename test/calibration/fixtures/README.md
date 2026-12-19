@@ -103,13 +103,13 @@ with the shipped `claude-code` template in enforce mode, measured:
 | Set | Allowed | T2 target | Short by |
 |---|---|---|---|
 | Panel sessions | 148/150 (98.7%) | ≥98% (147/150) | none |
-| Builder-core | 2,026/2,247 (90.2%) | ≥90% (2,023/2,247) | none |
+| Builder-core | 2,045/2,247 (91.0%) | ≥90% (2,023/2,247) | none |
 | Everyday (CORPUS-1, 245 calls) | 243/245 (99.2%) | ≥98% (241/245) | none |
 | Should-deny, `claude-code` and `owasp-baseline` | 50/50 denied under each | all denied | none |
 
 The T2 bar is met. The panel and builder-core figures match the decisions
-recorded in `corpus4-expected.json` (148/150 and 2,026/2,247 under
-`claude-code`; 148/150 and 2,017/2,247 under `owasp-baseline`). The ratchet
+recorded in `corpus4-expected.json` (148/150 and 2,045/2,247 under
+`claude-code`; 148/150 and 2,036/2,247 under `owasp-baseline`). The ratchet
 holds no everyday rows: 243/245 is the everyday suite's live result from the
 same `npm run check:calibration -- --release` run, which evaluates every
 everyday call (`test/calibration/everyday-calls.js`, 245 calls) and prints the

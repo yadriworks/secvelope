@@ -72,11 +72,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        node: ["20", "22"]
-        # Cost: macOS bills 10x Linux. Release branches, v* tags and manual
-        # runs get the full 2x2 matrix; everything else runs ubuntu only.
-        exclude: ${{ fromJSON(needs.plan.outputs.macos == 'true' && '[]' || '[{"os":"macos-latest"}]') }}
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Node 20 is below the supported floor (engines >=22.14.0), so npm ci refuses it.
+        node: ["22", "24"]
+        # Every run is a manual workflow_dispatch, which runs all three operating systems.
+    # npm test chains the no-leak check with POSIX shell syntax (; s=$?; ... && exit $s),
+    # so every step runs under bash, which the Windows runner provides through Git.
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

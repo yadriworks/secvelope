@@ -1,5 +1,10 @@
 # Non-Coding Agent Calibration
 
+> **These are synthetic fixtures, not recorded sessions.** The 90 tool calls below were written by
+> hand to look like finance, customer-support and ops agent workflows. They are **not** recorded calls
+> from live third-party non-coding agents. Calibration on real recorded non-coding agent sessions
+> remains open.
+
 This report records calibration results for Ringwall's Tier 1 policy gate (`owasp-baseline` template, `enforce` mode) across three non-coding agent archetypes, using the same fixture-and-assertion methodology as Ringwall's coding calibration (`test/calibration/`).
 
 ## Summary Results

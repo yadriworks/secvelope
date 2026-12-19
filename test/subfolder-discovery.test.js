@@ -87,7 +87,7 @@ test('ringwall check, status, and verify work from nested subfolders and --proje
   assert.notEqual(override.code, 0, 'explicit --project pointing to uninitialized folder must not walk up');
 });
 
-test('examples/shell/ringwall-guard.sh from a nested subfolder discovers the project root without --project', async t => {
+test('examples/shell/ringwall-guard.sh from a nested subfolder discovers the project root without --project', { skip: process.platform === 'win32' && 'ringwall-guard.sh is a POSIX /bin/sh script' }, async t => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-guard-sub-')));
   t.after(async () => {
     await runCli(['stop', '--project', project, '--json']).catch(() => {});
