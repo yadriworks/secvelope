@@ -36,6 +36,22 @@ case "${npm_config_offline:-}" in true|1|yes) offline=1 ;; esac
 usage() { sed -n '4,17p' "$0" 2>/dev/null || echo "usage: install.sh [--profile developer|team|enterprise] [--project DIR] [--source PATH] [--prefix DIR] [--ref REF] [--no-setup] [--no-demo]"; }
 die() { echo "ringwall install: $*" >&2; exit 1; }
 
+# The real path of a folder, or of a file through any symbolic links (macOS and Linux).
+canonical() {
+  target=$1; hops=0
+  while [ -L "$target" ] && [ "$hops" -lt 40 ]; do
+    link=$(readlink "$target") || return 1
+    case "$link" in /*) target=$link ;; *) target=$(dirname "$target")/$link ;; esac
+    hops=$((hops + 1))
+  done
+  if [ -d "$target" ]; then (cd "$target" 2>/dev/null && pwd -P)
+  else
+    dir=$(cd "$(dirname "$target")" 2>/dev/null && pwd -P) || return 1
+    case "$dir" in */) ;; *) dir="$dir/" ;; esac
+    printf '%s%s\n' "$dir" "$(basename "$target")"
+  fi
+}
+
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --profile) [ "$#" -ge 2 ] || die "--profile needs a value"; profile="$2"; shift 2 ;;
@@ -183,12 +199,84 @@ case ":$PATH:" in
   *":$prefix/bin:"*) ;;
   *) echo "Note: $prefix/bin is not on your PATH. Add it:  export PATH=\"$prefix/bin:\$PATH\"" ;;
 esac
+# Another ringwall earlier on PATH (for example an older global install) would answer instead of this one.
+found=$(command -v ringwall 2>/dev/null || true)
+if [ -n "$found" ]; then
+  found_real=$(canonical "$found" || true)
+  bin_real=$(canonical "$bin" || true)
+  if [ -n "$found_real" ] && [ "$found_real" != "$bin_real" ]; then
+    echo "Warning: 'ringwall' on your PATH runs $found ($("$found" --version 2>/dev/null || echo "version unknown")), not the $version just installed at $bin."
+    echo "         Until that is fixed, '$bin' is the one this installer set up. Put $prefix/bin first on your PATH, or remove $found."
+  fi
+fi
 
 [ "$setup" -eq 1 ] || exit 0
 
 # 4. Set up the project with the profile's template, in enforce mode, keeping any existing policy.
 [ -d "$project" ] || die "--project $project is not a folder"
-project=$(cd "$project" && pwd)
+project=$(cd "$project" && pwd -P)
+home_real=$(canonical "$HOME" 2>/dev/null || printf '%s' "$HOME")
+
+# Run the four demo calls and the receipt check against one project. Sets demo_state=1 when a call
+# was refused because the project's Ringwall state could not be read (RINGWALL_STATE_*), so the
+# installer never reports success over a broken setup.
+run_demo() {
+  demo_dir=$1; demo_label=$2; demo_state=0; demo_code=""
+  [ "$demo" -eq 1 ] || return 0
+  echo
+  echo "$demo_label"
+  for call in '{"tool":"read","path":"README.md"}' '{"tool":"shell","command":"git status"}' '{"tool":"read","path":".env"}' '{"tool":"shell","command":"rm -rf /"}'; do
+    out=$(printf '%s' "$call" | "$bin" check --project "$demo_dir" --agent install-demo --json 2>/dev/null || true)
+    decision=$(printf '%s' "$out" | node -p 'try { const d = JSON.parse(require("fs").readFileSync(0, "utf8")); d.decision + (d.code ? " (" + d.code + ")" : "") } catch { "no answer" }')
+    code=$(printf '%s' "$out" | node -p 'try { String(JSON.parse(require("fs").readFileSync(0, "utf8")).code || "") } catch { "" }')
+    case "$code" in RINGWALL_STATE_*) demo_state=1; demo_code=$code ;; esac
+    printf '  %-52s %s\n' "$call" "$decision"
+  done
+  "$bin" verify --project "$demo_dir" > "$work/verify.txt" 2>&1 || true
+  grep -E '^ok ' "$work/verify.txt" | sed 's/^/  /' || true
+  if grep -q 'RINGWALL_STATE_' "$work/verify.txt"; then
+    demo_state=1
+    [ -n "$demo_code" ] || demo_code=$(grep -o 'RINGWALL_STATE_[A-Z_]*' "$work/verify.txt" | head -n 1)
+  fi
+}
+
+# Your home folder and / are never a project: ~/.ringwall holds Ringwall's own user-level runtime
+# files (native/, kernel-vm-owner.json, kernel-tests/), so a project .ringwall there would collide
+# with them. Install the CLI only, change nothing in the home folder, and show the demo in a
+# throwaway sample project.
+if [ "$project" = "$home_real" ] || [ "$project" = / ]; then
+  if [ "$project" = / ]; then where="/ is the top of the disk"; else where="$project is your home directory"; fi
+  echo
+  echo "Note: $where, not a project folder, so no project was set up here."
+  echo "      Nothing was created or changed in $project (no .git, no project .ringwall, no .ringwall-starter)."
+  if [ "$project" = "$home_real" ]; then
+    echo "      Ringwall keeps its own user-level runtime files in ~/.ringwall; leave that folder as it is."
+  fi
+  sample="$work/demo-project"
+  mkdir -p "$sample"
+  git -C "$sample" init -q
+  printf '# Sample project\n' > "$sample/README.md"
+  if ! "$bin" init --project "$sample" --template "$template" --mode enforce > "$work/sample-init.txt" 2>&1; then
+    echo "ringwall install: the CLI is installed, but the sample project for the demo could not be set up:" >&2
+    cat "$work/sample-init.txt" >&2
+    exit 1
+  fi
+  run_demo "$sample" "Demo ($profile profile, sample project):"
+  if [ "$demo_state" -eq 1 ]; then
+    echo
+    echo "ringwall install: the CLI is installed, but the demo in the sample project failed with $demo_code." >&2
+    "$bin" status --project "$sample" > /dev/null 2>"$work/sample-status.txt" || true
+    cat "$work/sample-status.txt" >&2
+    exit 1
+  fi
+  elapsed=$(( $(date +%s) - started ))
+  echo
+  echo "$version is installed in ${elapsed}s. The $profile profile is ready to use in a project."
+  echo "Next: cd into a project folder and run:  ringwall init --template $template --mode enforce"
+  echo "      Starter packs are in $share/starters."
+  exit 0
+fi
+
 if [ ! -d "$project/.git" ] && ! git -C "$project" rev-parse --show-toplevel >/dev/null 2>&1; then
   git -C "$project" init -q
 fi
@@ -205,16 +293,15 @@ if [ -d "$share/starters/$starter" ] && [ ! -e "$project/.ringwall-starter" ]; t
 fi
 
 # 5. Short demo: one ordinary call allowed, one secret-file read denied, receipts verified.
-if [ "$demo" -eq 1 ]; then
+run_demo "$project" "Demo ($profile profile):"
+if [ "$demo_state" -eq 1 ]; then
   echo
-  echo "Demo ($profile profile):"
-  for call in '{"tool":"read","path":"README.md"}' '{"tool":"shell","command":"git status"}' '{"tool":"read","path":".env"}' '{"tool":"shell","command":"rm -rf /"}'; do
-    out=$(printf '%s' "$call" | "$bin" check --project "$project" --agent install-demo --json 2>/dev/null || true)
-    decision=$(printf '%s' "$out" | node -p 'try { const d = JSON.parse(require("fs").readFileSync(0, "utf8")); d.decision + (d.code ? " (" + d.code + ")" : "") } catch { "no answer" }')
-    printf '  %-52s %s\n' "$call" "$decision"
-  done
-  "$bin" verify --project "$project" > "$work/verify.txt" 2>&1 || true
-  grep -E '^ok ' "$work/verify.txt" | sed 's/^/  /' || true
+  echo "ringwall install: Ringwall is installed, but the project $project is not working: its checks failed with $demo_code." >&2
+  "$bin" status --project "$project" > /dev/null 2>"$work/status.txt" || true
+  if [ -s "$work/status.txt" ]; then sed 's/^/  /' "$work/status.txt" >&2; fi
+  if [ -d "$project/.ringwall" ]; then ls -A "$project/.ringwall" 2>/dev/null | sed 's/^/  in .ringwall: /' >&2; fi
+  printf '  Fix the problem above, then run:  ringwall status --project "%s"\n' "$project" >&2
+  exit 1
 fi
 
 elapsed=$(( $(date +%s) - started ))

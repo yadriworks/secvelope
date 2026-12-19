@@ -5,6 +5,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
 const { describeError, MESSAGE_CODES } = require('../packages/cli/lib/messages.cjs');
 const { describeKernelError, KERNEL_MESSAGE_CODES } = require('../packages/cli/lib/kernel-messages.cjs');
 
@@ -94,4 +96,134 @@ test('every content-guardrail reason code has a sentence: a denial says denied, 
   }
   assert.match(describeError('GUARDRAIL_LIMIT_EXCEEDED').message, /denied in every mode/);
   assert.match(describeError('GUARDRAIL_PII').message, /calls that can send data off the machine/);
+});
+
+// Regression: the one-line installer run from the home folder (a fresh terminal starts there), and
+// ringwall init run in the home folder. ~/.ringwall holds Ringwall's own user-level runtime files,
+// so the home folder is never set up as a project.
+const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const installer = path.join(root, 'scripts/install.sh');
+
+// The installer's demo checks start the project's local `ringwall serve` service, which outlives
+// the installer; stop every service whose install or project lives under the fixture before removing it.
+function stopServicesUnder(dir) {
+  for (const name of fs.readdirSync('/proc')) {
+    if (!/^[0-9]+$/.test(name)) continue;
+    let args;
+    try { args = fs.readFileSync('/proc/' + name + '/cmdline', 'utf8').split('\0'); } catch { continue; }
+    const at = args.indexOf('serve');
+    if (at < 0 || !args.some(a => a.endsWith('ringwall.cjs'))) continue;
+    const pi = args.indexOf('--project', at), project = pi >= 0 ? args.at(pi + 1) || '' : '';
+    if (args.some(a => a.startsWith(dir + '/')) || project.startsWith(dir + '/')) { try { process.kill(Number(name), 'SIGTERM'); } catch {} }
+  }
+}
+function tmp(t, prefix) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  t.after(() => { stopServicesUnder(dir); fs.rmSync(dir, { recursive: true, force: true }); });
+  return dir;
+}
+function install(cwd, home, prefix, extraPath) {
+  const env = { ...process.env, HOME: home, PATH: (extraPath ? extraPath + ':' : '') + process.env.PATH };
+  delete env.RINGWALL_PROJECT;
+  return spawnSync('sh', [installer, '--source', root, '--profile', 'developer', '--prefix', prefix], { cwd, env, encoding: 'utf8', timeout: 300000 });
+}
+function userRuntimeHome(t) {
+  const home = tmp(t, 'ringwall-home-');
+  fs.chmodSync(home, 0o700);
+  for (const d of ['.ringwall', '.ringwall/native', '.ringwall/kernel-tests']) { fs.mkdirSync(path.join(home, d)); fs.chmodSync(path.join(home, d), 0o700); }
+  fs.writeFileSync(path.join(home, '.ringwall/kernel-vm-owner.json'), '{}\n', { mode: 0o600 });
+  return home;
+}
+function listing(dir) { return fs.readdirSync(dir).sort(); }
+
+for (const preexisting of [true, false]) {
+  test('installer run from the home folder ' + (preexisting ? 'with' : 'without') + ' ~/.ringwall sets up no project there and demos a sample project', t => {
+    const home = preexisting ? userRuntimeHome(t) : tmp(t, 'ringwall-home-');
+    const before = listing(home);
+    const beforeState = preexisting ? listing(path.join(home, '.ringwall')) : null;
+    const result = install(home, home, path.join(home, '.local'));
+    const out = result.stdout + result.stderr;
+    assert.equal(result.status, 0, out);
+    assert.ok(fs.existsSync(path.join(home, '.local/bin/ringwall')), 'CLI installed');
+    assert.ok(fs.existsSync(path.join(home, '.local/share/ringwall/starters')), 'starters copied');
+    assert.equal(fs.existsSync(path.join(home, '.git')), false, 'no ~/.git');
+    assert.equal(fs.existsSync(path.join(home, '.ringwall-starter')), false, 'no ~/.ringwall-starter');
+    if (preexisting) assert.deepEqual(listing(path.join(home, '.ringwall')), beforeState, '~/.ringwall untouched');
+    else assert.equal(fs.existsSync(path.join(home, '.ringwall')), false, 'no ~/.ringwall created');
+    assert.deepEqual(listing(home).filter(n => n !== '.local' && n !== '.npm'), before, 'nothing else created in the home folder');
+    assert.match(out, /is your home directory, not a project folder/);
+    assert.match(out, /Demo \(developer profile, sample project\):/);
+    assert.match(out, /"path":"README\.md"\}\s+allow/);
+    assert.match(out, /"command":"git status"\}\s+allow/);
+    assert.match(out, /"path":"\.env"\}\s+deny/);
+    assert.match(out, /"command":"rm -rf \/"\}\s+deny/);
+    assert.match(out, /ok \d+ receipts verified offline/);
+    assert.doesNotMatch(out, /RINGWALL_STATE_/);
+    assert.match(out, /cd into a project folder and run:\s+ringwall init --template claude-code --mode enforce/);
+    assert.doesNotMatch(out, /Ringwall is set up for the/);
+  });
+}
+
+test('installer run in a project folder initializes it and the demo shows allow, deny and verify ok', t => {
+  const home = tmp(t, 'ringwall-home-');
+  const project = tmp(t, 'ringwall-proj-');
+  fs.writeFileSync(path.join(project, 'README.md'), '# app\n');
+  const result = install(project, home, path.join(home, '.local'));
+  const out = result.stdout + result.stderr;
+  assert.equal(result.status, 0, out);
+  assert.ok(fs.existsSync(path.join(project, '.ringwall/policy.json')));
+  assert.match(out, /Demo \(developer profile\):/);
+  assert.match(out, /"path":"README\.md"\}\s+allow/);
+  assert.match(out, /"path":"\.env"\}\s+deny/);
+  assert.match(out, /ok \d+ receipts verified offline/);
+  assert.match(out, /Ringwall is set up for the developer profile/);
+});
+
+test('installer in a project whose .ringwall cannot be read reports the state error and exits non-zero', t => {
+  const home = tmp(t, 'ringwall-home-');
+  const project = tmp(t, 'ringwall-proj-');
+  fs.mkdirSync(path.join(project, '.ringwall'), { mode: 0o700 });
+  fs.writeFileSync(path.join(project, '.ringwall/stray.txt'), 'x', { mode: 0o600 });
+  const result = install(project, home, path.join(home, '.local'));
+  const out = result.stdout + result.stderr;
+  assert.notEqual(result.status, 0, out);
+  assert.match(out, /RINGWALL_STATE_UNKNOWN/);
+  assert.match(out, /stray\.txt/);
+  assert.doesNotMatch(out, /Ringwall is set up for the/);
+});
+
+test('installer warns when another ringwall earlier on PATH shadows the installed one', t => {
+  const home = tmp(t, 'ringwall-home-');
+  const other = tmp(t, 'ringwall-other-');
+  fs.writeFileSync(path.join(other, 'ringwall'), '#!/bin/sh\necho 0.0.0\n', { mode: 0o755 });
+  const project = tmp(t, 'ringwall-proj-');
+  const result = install(project, home, path.join(home, '.local'), other);
+  const out = result.stdout + result.stderr;
+  assert.equal(result.status, 0, out);
+  assert.match(out, /Warning: 'ringwall' on your PATH runs .*ringwall-other-.*not the ringwall 0\.3\.0/);
+});
+
+test('ringwall init in the home folder gives a clear, actionable error', t => {
+  for (const preexisting of [true, false]) {
+    const home = preexisting ? userRuntimeHome(t) : tmp(t, 'ringwall-home-');
+    const result = spawnSync(process.execPath, [cli, 'init'], { cwd: home, env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 60000 });
+    assert.notEqual(result.status, 0);
+    const body = JSON.parse(result.stderr);
+    assert.equal(body.error, 'E_PROJECT_SCOPE');
+    assert.match(body.message, /home folder/);
+    assert.match(body.message, /~\/\.ringwall/);
+    assert.match(body.next, /cd into a project folder/);
+    assert.doesNotMatch(result.stderr, /could not complete the operation/);
+    if (!preexisting) assert.equal(fs.existsSync(path.join(home, '.ringwall')), false);
+    else assert.deepEqual(listing(path.join(home, '.ringwall')), ['kernel-tests', 'kernel-vm-owner.json', 'native']);
+  }
+});
+
+test('a state error naming a user-level runtime entry points to a project folder', () => {
+  const { describeError } = require('../packages/cli/lib/messages.cjs');
+  const d = describeError('RINGWALL_STATE_UNKNOWN', { name: 'native' });
+  assert.match(d.message, /user-level runtime/);
+  assert.match(d.next, /cd into a project folder/);
+  const other = describeError('RINGWALL_STATE_UNKNOWN', { name: 'stray.txt' });
+  assert.match(other.next, /Move "stray\.txt" out of \.ringwall/);
 });

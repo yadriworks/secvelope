@@ -228,7 +228,7 @@ const MESSAGES = new Map([
   ['RINGWALL_GATE_RESPONSE_INVALID', ['The gate answered with something Ringwall does not accept, so the call was blocked.', 'Run ringwall stop, then ringwall init; if it repeats, read .ringwall/service.log.']],
   // ringwall hook claude and ringwall init (lib/claude-hook.cjs)
   ['E_PROJECT_NOT_FOUND', ['There is no folder at the project path.', 'Check the --project path, or run the command from inside the project folder.']],
-  ['E_PROJECT_SCOPE', ['That folder is your home folder or /, not a project.', 'Run this inside a project folder, not your home folder or /.']],
+  ['E_PROJECT_SCOPE', ['That folder is your home folder or /, not a project. Your home folder is where Ringwall keeps its own user-level runtime files (~/.ringwall: native, kernel-vm-owner.json, kernel-tests), so it is never set up as a project.', 'cd into a project folder, then run ringwall init --mode enforce there (or pass --project DIR pointing at the project).']],
   ['E_NOT_INITIALIZED', ['This project has no Ringwall state yet, so there is nothing to wire Claude Code to.', 'Run ringwall init; it wires Claude Code for you.']],
   ['RINGWALL_HOOK_PLATFORM', ['The Claude Code hook is not supported on Windows.', 'Use ringwall run for kernel-confined workloads on Linux or macOS.']],
   ['RINGWALL_HOOK_BINARY_IN_PROJECT', ['Ringwall or the node that runs it is inside this project, so the agent could edit the gate it is checked by.', 'Install Ringwall outside the project (npm install --global), then run ringwall init again.']],
@@ -284,6 +284,7 @@ const MESSAGES = new Map([
   ['POLICY_LOAD_FAILED', ['The policy file could not be read as a regular UTF-8 JSON file of at most 1 MiB inside the project.', 'Check the file, then run ringwall policy check.']],
 ]);
 const STATE_NAMES = 'config.json, policy.json, policy-accepted.json, store, runs, reports, mcp, runtime.json, service.lock, service.log, remote.json, policy.lock, upload, .gitignore, .ignore and agent-hooks.json';
+const HOME_LEVEL_NAMES = new Set(['native', 'kernel-vm-owner.json', 'kernel-tests']);
 function describeError(code, detail) {
   const kernel = describeKernelError(code, detail);
   if (kernel) return kernel;
@@ -294,6 +295,11 @@ function describeError(code, detail) {
     const name = JSON.stringify(detail.name.slice(0, 255));
     message = `The .ringwall directory contains ${name}, which Ringwall did not create.`;
     next = `Move ${name} out of .ringwall. Only ${STATE_NAMES} belong there.`;
+    // ~/.ringwall is Ringwall's own user-level folder (kernel runtime files), not a project state.
+    if (HOME_LEVEL_NAMES.has(detail.name)) {
+      message = `The .ringwall directory contains ${name}, which is one of Ringwall's own user-level runtime entries, not project state. If this folder is your home directory, it is not a project: Ringwall stores those files in ~/.ringwall.`;
+      next = 'cd into a project folder, then run ringwall init there. Do not delete ~/.ringwall in your home directory.';
+    }
   }
   if (code === 'RINGWALL_PROJECT_MOVED' && detail && typeof detail === 'object') {
     const recorded = shownFolder(detail.recorded), current = shownFolder(detail.current);
