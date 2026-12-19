@@ -118,6 +118,21 @@ An optional `approvals.webhookUrl` in the policy notifies a webhook when an appr
 
 ## Track 4: Third-party, backend and enterprise agents
 
+### Local control plane
+
+On one machine, the local control plane prepares the kernel runtime, initializes the project and
+turns on enforcement:
+
+```sh
+ringwall setup      # prepares the owned kernel runtime (Colima on macOS, Docker on Linux)
+ringwall init       # initializes .ringwall in the project
+ringwall enforce    # blocks what the policy denies
+```
+
+`ringwall local up|status|stop|demo --bundle DIR` runs a trusted Ringwall local bundle that is
+already on this machine (`DIR` holds `bundle.json`); starting a stack is not protection by itself.
+
+
 ### Multi-tenant HTTP sidecar
 
 Each tenant has its own policy: `tenants/<tenant>/policy.json` or `tenants/<tenant>.json`.
@@ -175,8 +190,11 @@ node packages/cli/bin/ringwall-verify-standalone.cjs evidence.json
 ringwall retention status                                     # disk use of .ringwall/
 ```
 
-`RINGWALL_KEY_DIR` keeps the receipt signing keys outside the project, and `ringwall keys rotate`
-rotates them while keeping the chain continuous.
+`ringwall keys rotate` rotates the project receipt signing keys, which live in
+`.ringwall/store/keys`, while keeping the chain continuous. `RINGWALL_KEY_DIR` (or
+`ringwall export --signed --key-dir DIR`) names a separate directory holding an external Ed25519
+key pair (`ed25519-private.pem`, `ed25519-public.pem`) that signs the exported evidence bundle;
+it does not move or replace the project receipt keys.
 
 ## Honest limits
 

@@ -172,14 +172,15 @@ test('--json init output is unaffected by the addendum: same keys, same next val
   assert.equal(body.selfTest, undefined);
 });
 
-test('--no-hooks skips wiring and points at ringwall hook claude', async t => {
+test('--no-hooks skips wiring and points at ringwall status, not the Claude hook', async t => {
   const project = tmp(t);
   fs.mkdirSync(path.join(project, '.claude'));
   const result = await run(['init', '--project', project, '--no-hooks'], { env: { PATH: '/usr/bin:/bin' } });
   assert.equal(fs.existsSync(path.join(project, '.claude', 'settings.local.json')), false);
   const json = await run(['init', '--project', project, '--no-hooks', '--json'], { env: { PATH: '/usr/bin:/bin' } });
   assert.equal(JSON.parse(json.stdout).hooks.action, 'skipped');
-  assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'next: ringwall hook claude');
+  assert.doesNotMatch(result.stdout, /ringwall hook claude/);
+  assert.match(result.stdout.trimEnd().split('\n').at(-1), /^next: ringwall status/);
 });
 
 test('--mode audit records the audit consequence in the summary', async t => {

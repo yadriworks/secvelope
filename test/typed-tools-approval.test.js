@@ -14,9 +14,11 @@ const state = require('../packages/cli/lib/state.cjs');
 const root = path.resolve(__dirname, '..');
 const bin = path.join(root, 'packages', 'cli', 'bin', 'ringwall.cjs');
 
-function runCli(args, { cwd = root, input = null, env = process.env } = {}) {
+const HUMAN_PRESENT = path.join(root, 'test', 'helpers', 'human-present.cjs');
+// ringwall approve is a person's decision (lib/presence.cjs); the test-only preload stands in for a person at a terminal.
+function runCli(args, { cwd = root, input = null, env = process.env, extraNodeArgs = args[0] === 'approve' ? ['--require', HUMAN_PRESENT] : [] } = {}) {
   return new Promise(resolve => {
-    const child = spawn(process.execPath, [bin, ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [...(extraNodeArgs||[]), bin, ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', d => { stdout += d; });
     child.stderr.on('data', d => { stderr += d; });
@@ -199,4 +201,44 @@ test('Item 9: approval-required outcome exits 3, signs receipt, notifies webhook
   const verifyJson = JSON.parse(verify.stdout);
   assert.equal(verifyJson.valid, true);
   assert.equal(verifyJson.chainVerified, true);
+});
+
+test('ringwall approve refuses without a person at a terminal: non-TTY stdin and CURSOR_AGENT=1', async t => {
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-apr-human-')));
+  t.after(async () => {
+    await runCli(['stop', '--project', project, '--json']).catch(() => {});
+    fs.rmSync(project, { recursive: true, force: true });
+  });
+  const init = await runCli(['init', '--project', project, '--template', 'default', '--mode', 'enforce', '--no-hooks', '--json']);
+  assert.equal(init.code, 0, init.stderr);
+  await state.rewritePolicy(await state.loadState(project), current => ({
+    ...current,
+    toolActions: {
+      ...current.toolActions,
+      allowed: [...current.toolActions.allowed, 'mcp__payments__charge'],
+      argumentRules: [{ tool: 'mcp__payments__charge', argument: 'amount', action: 'approval-required', maxAmount: 500, reason: 'Charges above $500 require human approval' }],
+    },
+  }), 'test');
+  const largeCall = { tool: 'mcp', server: 'payments', name: 'charge', arguments: { amount: 750 } };
+  const pending = await runCli(['check', '--project', project, '--json'], { input: largeCall });
+  assert.equal(pending.code, 3, pending.stderr);
+  const { approvalId } = JSON.parse(pending.stdout);
+  assert.match(approvalId, /^apr-[0-9a-f]{12}$/);
+
+  // stdin from /dev/null (pipes, not a terminal), no test preload.
+  const noTty = await runCli(['approve', approvalId, '--project', project, '--json'], { extraNodeArgs: [] });
+  assert.notEqual(noTty.code, 0, 'approve must refuse when stdin is not a terminal');
+  assert.equal(noTty.code, 3, noTty.stderr);
+  assert.doesNotMatch(noTty.stdout, /rwa_[0-9a-f]{48}/);
+
+  // An agent environment marker refuses too.
+  const agent = await runCli(['approve', approvalId, '--project', project, '--json'], { extraNodeArgs: [], env: { ...process.env, CURSOR_AGENT: '1' } });
+  assert.equal(agent.code, 3, agent.stderr);
+  assert.doesNotMatch(agent.stdout, /rwa_[0-9a-f]{48}/);
+
+  // Nothing was approved: the store still has the request pending and the call stays approval-required.
+  const store = JSON.parse(fs.readFileSync(path.join(project, '.ringwall', 'approvals.json'), 'utf8'));
+  assert.equal(store.items.find(item => item.approvalId === approvalId).status, 'pending');
+  const still = await runCli(['check', '--project', project, '--json'], { input: largeCall });
+  assert.equal(still.code, 3, still.stderr);
 });

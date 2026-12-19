@@ -162,3 +162,17 @@ test('Item 10: Sentinel upload works on Linux via file-backed and env credential
   assert.equal(postRes.accepted, 1);
   assert.equal(uploaded.length, 1);
 });
+
+test('sidecar and server-sdk decision records name the tenant, not claude-code', async t => {
+  const work = tmpDir(t, 'ringwall-sidecar-agent-');
+  const tenantsDir = path.join(work, 'tenants');
+  fs.mkdirSync(path.join(tenantsDir, 'acme'), { recursive: true });
+  fs.writeFileSync(path.join(tenantsDir, 'acme', 'policy.json'), JSON.stringify(BASE_POLICY));
+  const started = await sidecar.startSidecar({ port: 0, tenantsDir, root: work });
+  t.after(() => started.close());
+  const res = await httpJson(started.url + '/v1/tenants/acme/evaluate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: { toolName: 'Read', toolInput: { file_path: '.env' } } });
+  assert.equal(res.body.record.agentId, 'tenant:acme');
+  const gate = serverSdk.createServerGate({ policy: BASE_POLICY, root: work, tenantId: 'beta' });
+  const direct = await gate.evaluate({ toolName: 'Read', toolInput: { file_path: '.env' } });
+  assert.equal(direct.record.agentId, 'tenant:beta');
+});

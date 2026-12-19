@@ -218,16 +218,19 @@ function createServerGate({ policy, root = process.cwd(), tenantId = 'default', 
       exporter.enqueue({
         ...entry,
         owasp: Array.isArray(res.record.owasp) ? res.record.owasp : [],
-        agent: res.record.agentId || 'server-sdk',
+        agent: 'tenant:' + tenantId,
       });
     }
+    // The tenant policy is usually a template whose agentId is "claude-code"; a server-side decision
+    // record names the tenant instead, so records are attributed to the tenant that was evaluated.
+    const record = Object.freeze({ ...res.record, agentId: 'tenant:' + tenantId });
     return {
       tenantId,
       decision: res.record.effectiveDecision,
       code: (Array.isArray(res.record.reasonCodes) && res.record.reasonCodes[0]) || null,
       ruleId: res.record.ruleId || null,
       reason: res.reason || null,
-      record: res.record,
+      record,
       latencyMs,
     };
   }

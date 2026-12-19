@@ -277,7 +277,8 @@ test('Cursor: no line when the Claude hook is not wired, since Cursor then has n
   const init = await fx.run(['init', '--project', fx.project, '--no-hooks']);
   assert.equal(init.code, 0, init.stdout + init.stderr);
   assert.doesNotMatch(init.stdout, /! cursor|no live decision/);
-  assert.equal(lastLine(init.stdout), 'next: ringwall hook claude');
+  assert.doesNotMatch(init.stdout, /ringwall hook claude/);
+  assert.match(lastLine(init.stdout), /^next: ringwall status/);
 });
 
 test('docs/any-agent.md states the Cursor behaviour and its route', () => {

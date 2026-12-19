@@ -90,3 +90,40 @@ test('Item 6: external read-only RINGWALL_KEY_DIR signs exports without requirin
     fs.chmodSync(keyDir, 0o700);
   }
 });
+
+test('ringwall keys rotate stops the running service so the next check signs with the rotated key', async t => {
+  const project = tmpDir(t, 'ringwall-rotate-live-');
+  const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
+  const check = () => spawnSync(process.execPath, [CLI, 'check', '--project', project, '--json'], { encoding: 'utf8', input: '{"tool":"shell","command":"ls"}' });
+  t.after(() => { cli('stop', '--project', project, '--json'); });
+
+  assert.equal(cli('init', '--project', project, '--no-hooks', '--json').status, 0);
+  const first = check();
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(JSON.parse(first.stdout).decision, 'allow');
+
+  const rotated = cli('keys', 'rotate', '--project', project, '--json');
+  assert.equal(rotated.status, 0, rotated.stderr);
+  const rotation = JSON.parse(rotated.stdout);
+  assert.equal(rotation.rotated, true);
+  assert.equal(rotation.currentGeneration, rotation.previousGeneration + 1);
+  assert.equal(rotation.serviceStopped, true, 'rotation stops the service that cached the previous key');
+
+  // No manual ringwall stop: the next check restarts the service on the rotated key.
+  const second = check();
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  const decision = JSON.parse(second.stdout);
+  assert.equal(decision.decision, 'allow');
+  assert.notEqual(decision.code, 'RECEIPT_KEY_INCOHERENT');
+  assert.ok(decision.receipt, 'the decision after rotation is signed');
+
+  const verified = cli('verify', '--project', project, '--json');
+  assert.equal(verified.status, 0, verified.stderr);
+  assert.equal(JSON.parse(verified.stdout).valid, true);
+
+  // Rotating while no service runs is fine and reports that nothing was stopped.
+  cli('stop', '--project', project, '--json');
+  const idle = JSON.parse(cli('keys', 'rotate', '--project', project, '--json').stdout);
+  assert.equal(idle.rotated, true);
+  assert.equal(idle.serviceStopped, false);
+});

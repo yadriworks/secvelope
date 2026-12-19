@@ -28,7 +28,7 @@ included yet ([KNOWN-ISSUES.md](KNOWN-ISSUES.md), AGT-1).
 
 **Three ways to start, each under a minute.** Click the Codespaces badge to get a browser
 workspace with Ringwall installed and a demo project ready, or run the one-line installer in a
-project on your machine (Node.js 20 or newer, git).
+project on your machine (Node.js 22.14 or newer, git).
 
 | | 1. Developers and agent builders | 2. Engineering and platform teams | 3. Enterprise security and compliance |
 |---|---|---|---|
@@ -157,7 +157,7 @@ core package so a locally built tarball can be installed without registry lookup
 
 ## Install and start
 
-After publication (not yet available), with Node 20 or newer:
+After publication (not yet available), with Node 22.14 or newer:
 
 ```sh
 npm i -g @yadriworks/ringwall-cli
@@ -165,7 +165,7 @@ npm i -g @yadriworks/ringwall-cli
 
 or, without installing, `npx @yadriworks/ringwall-cli --version`. Then: [MVP-1 quick start](#mvp-1-quick-start).
 
-From this checkout today, with Node 20 or newer:
+From this checkout today, with Node 22.14 or newer:
 
 ```sh
 npm ci --ignore-scripts
@@ -1042,7 +1042,7 @@ lifted.
 
 ## Policy utilities
 
-Use Node.js 20 or newer. From this checkout, run `npm ci --ignore-scripts`
+Use Node.js 22.14 or newer. From this checkout, run `npm ci --ignore-scripts`
 and `npm test`. After the whole test run, whether it passed or failed, `npm test`
 runs `scripts/check-no-leak.js` as its own step: it fails, naming the pids, if a
 `ringwall serve` started for a test fixture under `TMPDIR` is still running; otherwise
@@ -1606,7 +1606,7 @@ machine. It has not been published yet; until it is, build and install the tarba
 
 ### Install with npm
 
-After publication, with Node 20 or newer:
+After publication, with Node 22.14 or newer:
 
 ```sh
 npm i -g @yadriworks/ringwall-cli
@@ -1817,4 +1817,4 @@ multi-tenant HTTP sidecar. Step-by-step, copy-pasteable commands for each track 
 | **1. Claude Code** | `ringwall init` (detects Claude Code and wires its `PreToolUse` hook) | `ringwall status`; installer: `sh scripts/install.sh --profile developer --source .` |
 | **2. Other coding agents** (Cursor, Codex, Aider, Windsurf) | `ringwall init --no-hooks` | `echo '{"tool":"read","path":".env"}' \| ringwall check`; `examples/shell/ringwall-guard.sh -- npm test`; commands run from a subfolder find the project automatically |
 | **3. General-purpose agents running locally** (OpenClaw, Python, Node, shell, MCP) | `ringwall init --template default --no-hooks` | `ringwall check --json` per tool call; typed argument rules and HTTP `POST` rules in the policy; `approval-required` (exit 3) then `ringwall approve APPROVAL_ID` and `ringwall check --approval-token TOKEN` |
-| **4. Third-party, backend and enterprise agents** | `ringwall sidecar --port 8080 --tenants-dir ./tenants` | In-process `server-sdk`; `ringwall fleet keygen` / `sign-policy` / `init --accept-policy`; OTLP SIEM via `RINGWALL_OTLP_ENDPOINT`; `ringwall export --signed` and `ringwall-verify-standalone.cjs` |
+| **4. Third-party, backend and enterprise agents** | `ringwall sidecar --port 8080 --tenants-dir ./tenants` | Local control plane: `ringwall setup && ringwall init && ringwall enforce`, `ringwall local up\|status\|stop\|demo --bundle DIR`; In-process `server-sdk`; `ringwall fleet keygen` / `sign-policy` / `init --accept-policy`; OTLP SIEM via `RINGWALL_OTLP_ENDPOINT`; `ringwall export --signed` and `ringwall-verify-standalone.cjs` |
