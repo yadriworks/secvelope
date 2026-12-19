@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const state = require('../packages/cli/lib/state.cjs');
+
+const root = path.resolve(__dirname, '..');
+const bin = path.join(root, 'packages', 'cli', 'bin', 'ringwall.cjs');
+
+function runCli(args, { cwd = root, input = null, env = process.env } = {}) {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [bin, ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '';
+    child.stdout.on('data', d => { stdout += d; });
+    child.stderr.on('data', d => { stderr += d; });
+    if (input !== null) child.stdin.end(typeof input === 'string' ? input : JSON.stringify(input));
+    else child.stdin.end();
+    child.on('close', code => resolve({ code, stdout, stderr }));
+  });
+}
+
+test('discoverProjectRoot walks upward to .ringwall/ and stops before $HOME and /', t => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-sub-')));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const fakeHome = path.join(tmp, 'home');
+  const proj = path.join(fakeHome, 'work', 'repo');
+  const nested = path.join(proj, 'src', 'api', 'v1');
+  fs.mkdirSync(nested, { recursive: true });
+  fs.mkdirSync(path.join(proj, '.ringwall'), { recursive: true });
+  fs.writeFileSync(path.join(proj, '.ringwall', 'policy.json'), '{}');
+
+  assert.equal(state.discoverProjectRoot(nested, fakeHome), proj);
+  assert.equal(state.discoverProjectRoot(proj, fakeHome), proj);
+
+  // A stray .ringwall/ directly in $HOME (like ~/.ringwall/native) must NEVER be discovered as a project root.
+  const other = path.join(fakeHome, 'uninitialized', 'sub');
+  fs.mkdirSync(other, { recursive: true });
+  fs.mkdirSync(path.join(fakeHome, '.ringwall'), { recursive: true });
+  fs.writeFileSync(path.join(fakeHome, '.ringwall', 'config.json'), '{}');
+  assert.equal(state.discoverProjectRoot(other, fakeHome), other);
+  assert.equal(state.discoverProjectRoot(fakeHome, fakeHome), fakeHome);
+});
+
+test('ringwall check, status, and verify work from nested subfolders and --project overrides discovery', async t => {
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-subcli-')));
+  const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-other-')));
+  t.after(async () => {
+    await runCli(['stop', '--project', project, '--json']).catch(() => {});
+    fs.rmSync(project, { recursive: true, force: true });
+    fs.rmSync(other, { recursive: true, force: true });
+  });
+  fs.mkdirSync(path.join(project, 'src', 'nested'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'src', 'nested', 'index.js'), 'module.exports = 1;\n');
+  fs.writeFileSync(path.join(project, '.env'), 'SECRET=1\n');
+
+  const init = await runCli(['init', '--project', project, '--template', 'default', '--mode', 'enforce', '--no-hooks', '--json']);
+  assert.equal(init.code, 0, init.stderr);
+
+  const subDir = path.join(project, 'src', 'nested');
+
+  // status from nested subfolder discovers project root
+  const st = await runCli(['status', '--json'], { cwd: subDir });
+  assert.equal(st.code, 0, st.stderr);
+  assert.equal(JSON.parse(st.stdout).project, project);
+
+  // verify from nested subfolder discovers project root
+  const ver = await runCli(['verify', '--json'], { cwd: subDir });
+  assert.equal(ver.code, 0, ver.stderr);
+  assert.equal(JSON.parse(ver.stdout).valid, true);
+
+  // check from nested subfolder allows relative project file and denies ../../.env
+  const allowRead = await runCli(['check', '--json'], { cwd: subDir, input: { tool: 'read', path: 'index.js' } });
+  assert.equal(allowRead.code, 0, allowRead.stderr);
+  assert.equal(JSON.parse(allowRead.stdout).decision, 'allow');
+
+  const denyEnv = await runCli(['check', '--json'], { cwd: subDir, input: { tool: 'read', path: '../../.env' } });
+  assert.equal(denyEnv.code, 2, denyEnv.stderr);
+  assert.equal(JSON.parse(denyEnv.stdout).code, 'PATH_READDENY');
+
+  // --project explicitly overrides upward discovery
+  const override = await runCli(['status', '--project', other, '--json'], { cwd: subDir });
+  assert.notEqual(override.code, 0, 'explicit --project pointing to uninitialized folder must not walk up');
+});

@@ -140,11 +140,11 @@ function parseInnerEvent(innerBytes) {
   if (![event.id, event.eventId, event.decisionId].every(value => value === event.id)) return invalidResult('inner-shape');
   if (!admission.isDecisionIdGrammar(event.id) || !admission.isDecisionIdGrammar(event.sessionId)) return invalidResult('inner-shape');
   if (!admission.isBoundedIdentityField(event.agentId) || !admission.isBoundedIdentityField(event.toolName)) return invalidResult('inner-shape');
-  if (!['allow', 'deny'].includes(event.originalDecision) || !['allow', 'deny'].includes(event.effectiveDecision)) return invalidResult('inner-shape');
+  if (!['allow', 'deny', 'approval-required'].includes(event.originalDecision) || !['allow', 'deny', 'approval-required'].includes(event.effectiveDecision)) return invalidResult('inner-shape');
   if (!['frozen', 'enforce', 'audit', 'shadow', 'dry-run'].includes(event.mode)) return invalidResult('inner-shape');
   if (!admission.isDecisionIdGrammar(event.layer)) return invalidResult('inner-shape');
   if (event.ruleId !== null && !admission.isDecisionIdGrammar(event.ruleId)) return invalidResult('inner-shape');
-  if (event.ruleId === null && (event.originalDecision === 'deny' || event.effectiveDecision === 'deny')) return invalidResult('inner-shape');
+  if (event.ruleId === null && (event.originalDecision === 'deny' || event.effectiveDecision === 'deny' || event.originalDecision === 'approval-required' || event.effectiveDecision === 'approval-required')) return invalidResult('inner-shape');
   if (!admission.isPolicyPointer(event.policyPointer)) return invalidResult('inner-shape');
   if (!admission.isBoundedIdentityField(event.policyRevision)) return invalidResult('inner-shape');
   if (!admission.isSha256Hex(event.policyDigest) || !admission.isSha256Hex(event.inputDigest)) return invalidResult('inner-shape');

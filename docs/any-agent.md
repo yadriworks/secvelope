@@ -318,3 +318,10 @@ guardrail, are checked. Calls that do not, such as hosted tools (web search, fil
 search, code interpreter, a hosted shell), which run on OpenAI's servers, and
 handoffs to agents whose tools are not wrapped, are not checked. The example
 refuses to start with any of them.
+
+## HTTP methods, typed argument rules, and human approvals
+
+- **HTTP methods (`fetch`)**: `GET` and `HEAD` are permitted by default when the URL matches `toolActions.api.allow`. Other methods (`POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`) are denied with `API_METHOD_NOT_ALLOWED` unless explicitly permitted by `toolActions.api.allowedMethods` or a method-prefixed rule such as `"POST https://api.example.com/*"` in `toolActions.api.allow` (with optional `allowedDomains` / `deniedDomains`).
+- **Typed argument rules**: Add `toolActions.argumentRules` to constrain numeric bounds (`maxAmount`, `min`, `max`), `allowlist` / `denylist`, `allowedDomains` / `deniedDomains`, `allowedRecordIds`, and regex `pattern` / `denyPattern` on any tool or MCP call argument.
+- **Human approvals (`approval-required`)**: Rules with `"action": "approval-required"` (or top-level `approvals.rules`) exit `3` with `"decision": "approval-required"`, a signed receipt, and an `approvalId`. Approve with `ringwall approve <approvalId>` and re-run `ringwall check --approval-token <token>` (single-use, TTL-bounded).
+- **Subfolder discovery**: When `--project` is omitted, `ringwall check`, `ringwall status`, `ringwall verify`, and other project commands automatically walk up parent directories until `.ringwall/` is found, stopping strictly before `$HOME` and `/`.

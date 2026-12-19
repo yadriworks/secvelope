@@ -19,9 +19,9 @@ const ACCEPTED = 'policy-accepted.json';
 // line reads them); tally-shown.json: what the last Stop line of each session showed. Both are
 // counters derived from the receipts, which stay the source of truth.
 const TALLY = 'tally.json', TALLY_SHOWN = 'tally-shown.json';
-const NAMES = new Set(['config.json', 'policy.json', 'store', 'runtime.json', 'service.lock', 'service.log', 'remote.json', 'policy.lock', 'runs', 'reports', '.gitignore', '.ignore', 'agent-hooks.json', 'upload', 'mcp', ACCEPTED, TALLY, TALLY_SHOWN]);
+const NAMES = new Set(['config.json', 'policy.json', 'store', 'runtime.json', 'service.lock', 'service.log', 'remote.json', 'policy.lock', 'runs', 'reports', '.gitignore', '.ignore', 'agent-hooks.json', 'upload', 'mcp', 'approvals.json', ACCEPTED, TALLY, TALLY_SHOWN]);
 const DIRECTORY_NAMES = new Set(['store', 'runs', 'reports', 'upload', 'mcp']);
-const VOLATILE_NAMES = new Set(['runtime.json', 'service.lock', 'policy.lock']);
+const VOLATILE_NAMES = new Set(['runtime.json', 'service.lock', 'policy.lock', 'approvals.json']);
 // replaceJSON (below) writes its replacement next to the file it is updating, as `<name>.<uuid>.tmp`,
 // then renames it over the original. A concurrent loadState can list the directory in the instant that
 // temp file exists (recordAgentHook races SessionStart calls from concurrently starting Claude Code
@@ -152,14 +152,83 @@ function projectPath(project) {
   return resolved;
 }
 function defaultPolicy(mode) {
-  return { schemaVersion: '1.0', agentId: 'local-agent', mode, identity: { role: 'developer' },
-    dataAccess: { readAllow: ['README.md', 'docs/**', 'drafts/**'], readDeny: ['**/.env', '**/.env.*', '**/secrets/**', '**/credentials/**', '.ringwall/**'],
-      writeAllow: ['drafts/**'], writeDeny: ['**/.env', '**/.env.*', '**/secrets/**', '**/credentials/**', '.ringwall/**'], requireExplicitAllow: true, allowCreate: true },
-    toolActions: { allowed: ['Read', 'Write', 'Edit', 'Bash'], bash: { allow: ['cat *', 'ls*', 'pwd'], deny: ['rm *', 'sudo *'] } },
-    unknownTools: 'deny', subprocessPolicy: 'deny',
+  const secretReadDeny = [
+    '.env', '**/.env', '.env.*', '**/.env.*',
+    '**/secrets/**', '**/credentials/**', '**/credentials.json', '**/service-account*.json',
+    '**/*.pem', '**/*.key', '**/*.p8', '**/*.p12', '**/*.pfx', '**/*.jks', '**/*.keystore',
+    '**/id_rsa*', '**/id_ecdsa*', '**/id_ed25519*', '**/id_dsa*',
+    '**/.ssh/**', '**/.aws/**', '**/.azure/**', '**/.config/gcloud/**', '**/.kube/**',
+    '**/.docker/config.json', '**/.gnupg/**', '**/.netrc', '**/.git-credentials',
+    '**/.npmrc', '**/.pypirc', '**/.pgpass', '**/*.tfstate', '**/*.tfstate.*', '**/*.tfvars',
+    '**/.git/config', '.ringwall/**', '**/.ringwall/**',
+  ];
+  const protectedWriteDeny = [
+    '.env', '**/.env', '.env.*', '**/.env.*',
+    '**/secrets/**', '**/credentials/**',
+    '.ringwall/**', '**/.ringwall/**',
+    'ringwall.policy.json', '.mcp.json',
+    '.git/config', '.git/hooks/**', '**/.git/**',
+    '**/.claude/settings*.json', '**/.claude/helpers/**', '**/.claude/hooks/**',
+    '**/.cursor/hooks.json', '**/.cursor/mcp.json', '**/.codex/**', '**/.gemini/settings.json',
+  ];
+  return {
+    schemaVersion: '1.0', agentId: 'local-agent', mode, identity: { role: 'developer' },
+    dataAccess: {
+      readAllow: ['**'],
+      readDeny: secretReadDeny,
+      writeAllow: ['**'],
+      writeDeny: protectedWriteDeny,
+      requireExplicitAllow: true, allowCreate: true,
+    },
+    toolActions: {
+      allowed: ['Read', 'Write', 'Edit', 'MultiEdit', 'Grep', 'Glob', 'LS', 'Bash', 'WebFetch', 'WebSearch'],
+      bash: {
+        allow: ['*'],
+        deny: [
+          'rm -*r* /*', 'rm -*R* /*', 'rm -*r* ..*', 'rm -*R* ..*', 'rm -*r* ~*', 'rm -*R* ~*',
+          'rm -*r* $HOME*', 'rm -*R* $HOME*', 'rm -*r* "$HOME*', 'rm -*R* "$HOME*',
+          'sudo *', 'su *', 'doas *',
+          'git push* --force*', 'git push* -f*', 'git push* +*', 'git reset --hard*', 'git clean *-*f*',
+          'docker run* --privileged*', 'docker run* -v /:*',
+          'crontab *', 'launchctl *', 'nohup *', 'setsid *', 'disown*',
+          'curl* -T*', 'curl* --upload-file*', 'curl* -d @*', 'curl* -d@*', 'curl* --data*@*', 'curl* -F *@*', 'curl* --form*@*',
+          'wget* --post-file*', 'wget* --post-data*@*',
+          'scp *', 'sftp *', 'ftp *', 'nc *', 'ncat *', 'netcat *', 'socat *', 'telnet *',
+          'gh auth*', 'git credential*', 'security *', 'printenv*', 'env', 'env *',
+          'ringwall *', '*/ringwall *', 'node */ringwall.cjs *', 'npx *ringwall*',
+        ],
+      },
+    },
+    unknownTools: 'deny', subprocessPolicy: 'audit',
     // Content guardrails, as in the shipped templates: injection and unsafe phrasings denied, personal
     // data denied where the call can send it off the machine and recorded elsewhere.
-    contentGuardrails: { provider: 'local', injection: 'deny', unsafe: 'deny', pii: 'egress' } };
+    contentGuardrails: { provider: 'local', injection: 'deny', unsafe: 'deny', pii: 'egress' },
+  };
+}
+// Walks parent directories from startDir upward looking for an initialized .ringwall/ project root
+// (holding config.json or policy.json), stopping strictly before $HOME and filesystem root (/).
+// Returns the discovered project root, or path.resolve(startDir) when none is found.
+function discoverProjectRoot(startDir = process.cwd(), homeDir = os.homedir()) {
+  const fallback = path.resolve(startDir);
+  let current;
+  try { current = fs.realpathSync(fallback); } catch { return fallback; }
+  let homeReal = null;
+  if (typeof homeDir === 'string' && homeDir) {
+    try { homeReal = fs.realpathSync(path.resolve(homeDir)); } catch { homeReal = path.resolve(homeDir); }
+  }
+  while (true) {
+    const parent = path.dirname(current);
+    if (parent === current) return fallback; // stop before filesystem root /
+    if (homeReal && current === homeReal) return fallback; // stop before $HOME
+    const candidate = path.join(current, '.ringwall');
+    try {
+      if (fs.lstatSync(candidate).isDirectory() &&
+          (fs.existsSync(path.join(candidate, 'config.json')) || fs.existsSync(path.join(candidate, 'policy.json')))) {
+        return current;
+      }
+    } catch { /* ignore unreadable/missing .ringwall */ }
+    current = parent;
+  }
 }
 function checkMode(mode) { if (!['audit', 'enforce', 'frozen'].includes(mode)) throw failure('RINGWALL_MODE_INVALID'); }
 // The folder config.json names: an absolute path of at most 4096 characters, without NUL. A different
@@ -684,4 +753,4 @@ async function recordAgentHook(project, agent, record) {
     pause(crypto.randomInt(1, Math.min(25, 5 * attempt) + 1));
   }
 }
-module.exports = { TALLY, TALLY_SHOWN, writeTallyFile, readTallyFile, removeTallyFile, policyChanged, reviewPolicy, acceptPolicy, policyChanges, DEFAULT_INIT_MODE, templateVersion, recordAgentHook, findDecision, initialize, initGrants, systemTempRoot, status, setMode, loadState, readRuntime, writeRuntime, clearRuntime, verifySegments, rebindProject, rewritePolicy };
+module.exports = { discoverProjectRoot, TALLY, TALLY_SHOWN, writeTallyFile, readTallyFile, removeTallyFile, policyChanged, reviewPolicy, acceptPolicy, policyChanges, DEFAULT_INIT_MODE, templateVersion, recordAgentHook, findDecision, initialize, initGrants, systemTempRoot, status, setMode, loadState, readRuntime, writeRuntime, clearRuntime, verifySegments, rebindProject, rewritePolicy };

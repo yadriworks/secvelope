@@ -17,7 +17,7 @@
 // The effective decision comes first so a refusal that blocks in audit (a hard refusal today)
 // and one that is recorded (the owner-chosen audit behaviour) are both counted as what happened.
 
-const CLASSES = Object.freeze(['allow', 'advisory', 'would-deny', 'ran-unchecked', 'blocked']);
+const CLASSES = Object.freeze(['allow', 'advisory', 'would-deny', 'ran-unchecked', 'blocked', 'approval-required']);
 
 // Advisory codes: core records them as a deny and allows the call in enforce too (mode.js,
 // `advisory`). SUBPROCESS_AUDIT and UNKNOWN_TOOL_AUDIT come from evaluate.js; the content
@@ -36,7 +36,7 @@ const REFUSAL_CODES = Object.freeze(['BASH_INDIRECTION', 'BASH_UNSUPPORTED_SYNTA
 const REFUSAL_PATTERN = /^BASH_PARSE_[A-Z0-9_]+$/;
 // Rule codes: a policy rule (or the frozen mode) denied the call. Listed so the classifier test
 // can tell a new core code apart from one already placed; an unknown code is read as a rule.
-const RULE_CODES = Object.freeze(['API_DENY', 'API_NOT_ALLOWED', 'AUTHORITY_ADVISORY_ONLY', 'AUTHORITY_ANALYST', 'AUTHORITY_DEPLOY_UAT_ONLY',
+const RULE_CODES = Object.freeze(['API_DENY', 'API_METHOD_NOT_ALLOWED', 'API_NOT_ALLOWED', 'APPROVAL_REQUIRED', 'ARGUMENT_DENY', 'AUTHORITY_ADVISORY_ONLY', 'AUTHORITY_ANALYST', 'AUTHORITY_DEPLOY_UAT_ONLY',
   'AUTHORITY_MONITOR_ONLY', 'AUTHORITY_READ_ONLY', 'AUTHORITY_STANDARD', 'BASH_DENY', 'BASH_NOT_ALLOWED', 'ENV_DUMP', 'GIT_CONFIG_WRITE',
   'GUARDRAIL_CONTENT_UNSAFE', 'GUARDRAIL_INJECTION', 'GUARDRAIL_PII', 'IDENTITY_CLASSIFICATION', 'IDENTITY_CLASSIFICATION_INVALID',
   'IDENTITY_ENVIRONMENT_SCOPE', 'IDENTITY_PERSONA', 'INLINE_ENV', 'KILL_USR1', 'PATH_HARDLINK_ALIAS', 'PATH_LINKED_IN_CALL', 'PATH_NOT_ALLOWED',
@@ -51,9 +51,10 @@ function firstCode(record) {
 }
 // The class of one decision record, or null when it is not one.
 function classify(record) {
-  if (!record || typeof record !== 'object' || !['allow', 'deny'].includes(record.effectiveDecision)) return null;
+  if (!record || typeof record !== 'object' || !['allow', 'deny', 'approval-required'].includes(record.effectiveDecision)) return null;
+  if (record.effectiveDecision === 'approval-required') return 'approval-required';
   if (record.effectiveDecision === 'deny') return 'blocked';
-  if (record.originalDecision !== 'deny') return 'allow';
+  if (record.originalDecision !== 'deny' && record.originalDecision !== 'approval-required') return 'allow';
   const code = firstCode(record);
   if (isAdvisory(code)) return 'advisory';
   // An observation the gate could not make is a refusal whatever its code (observation.js passes
@@ -85,14 +86,15 @@ const PROFILE_TOOL_PREFIX = 'ringwall-profile__';
 const PAIR_WINDOW_MS = 5000;
 const RECENT_LIMIT = 256;
 const SESSION_LIMIT = 500;
-const RANK = new Map([['allow', 0], ['advisory', 0], ['would-deny', 1], ['ran-unchecked', 2], ['blocked', 3]]);
+const RANK = new Map([['allow', 0], ['advisory', 0], ['would-deny', 1], ['ran-unchecked', 2], ['blocked', 3], ['approval-required', 3]]);
 function addClass(counts, cls, by) {
   switch (cls) {
     case 'allow': counts.allowed += by; break;
     case 'advisory': counts.advisory += by; break;
     case 'would-deny': counts.wouldDeny += by; break;
     case 'ran-unchecked': counts.ranUnchecked += by; break;
-    case 'blocked': counts.blocked += by; break;
+    case 'blocked':
+    case 'approval-required': counts.blocked += by; break;
     default: break;
   }
 }

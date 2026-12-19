@@ -21,11 +21,11 @@ const FIELDS = new Map([
   ['edit', { required: ['path'], optional: ['old', 'new'] }],
   ['search', { required: ['pattern'], optional: ['path'] }],
   ['list', { required: ['path'], optional: [] }],
-  ['fetch', { required: ['url'], optional: ['method'] }],
+  ['fetch', { required: ['url'], optional: ['method', 'body', 'headers'] }],
   ['mcp', { required: ['server', 'name'], optional: ['arguments'] }],
 ]);
 const MCP_PART = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-const FETCH_METHODS = new Set(['GET', 'HEAD']);
+const FETCH_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 
 function failure(code) { const error = new Error(code); error.code = code; return error; }
 function isObject(value) { return Boolean(value) && typeof value === 'object' && !Array.isArray(value); }
@@ -59,7 +59,7 @@ function readCall(value) {
   for (const key of spec.optional) {
     if (!entries.has(key)) continue;
     const field = entries.get(key);
-    if (key === 'arguments' ? !isObject(field) : typeof field !== 'string') throw failure('RINGWALL_CHECK_INPUT_INVALID');
+    if (key === 'arguments' || key === 'headers' ? !isObject(field) : typeof field !== 'string') throw failure('RINGWALL_CHECK_INPUT_INVALID');
   }
   if (kind === 'mcp' && (!MCP_PART.test(entries.get('server')) || !MCP_PART.test(entries.get('name')) || entries.get('server').includes('__') || entries.get('name').includes('__'))) {
     throw failure('RINGWALL_CHECK_INPUT_INVALID');
@@ -72,8 +72,9 @@ function readCall(value) {
 // Maps a validated call onto the gate's { toolName, toolInput }. Relative paths are anchored at the
 // project root, the directory the policy's patterns are written for. Paths are never normalized
 // lexically: the gate resolves each component physically, so 'link/..' is checked where the OS opens it.
-function toGateTool({ kind, fields }, root) {
-  const file = value => (path.isAbsolute(value) ? value : `${root}${root.endsWith(path.sep) ? '' : path.sep}${value}`);
+function toGateTool({ kind, fields }, root, baseDir = root) {
+  const anchor = baseDir || root;
+  const file = value => (path.isAbsolute(value) ? value : `${anchor}${anchor.endsWith(path.sep) ? '' : path.sep}${value}`);
   switch (kind) {
     case 'shell': return { toolName: 'Bash', toolInput: { command: fields.command } };
     case 'read': return { toolName: 'Read', toolInput: { file_path: file(fields.path) } };
@@ -81,7 +82,7 @@ function toGateTool({ kind, fields }, root) {
     case 'edit': return { toolName: 'Edit', toolInput: { file_path: file(fields.path), old_string: typeof fields.old === 'string' ? fields.old : '', new_string: typeof fields.new === 'string' ? fields.new : '' } };
     case 'search': return { toolName: 'Grep', toolInput: { pattern: fields.pattern, ...(typeof fields.path === 'string' ? { path: file(fields.path) } : {}) } };
     case 'list': return { toolName: 'Glob', toolInput: { pattern: '*', path: file(fields.path) } };
-    case 'fetch': return { toolName: 'WebFetch', toolInput: { url: fields.url, prompt: '' } };
+    case 'fetch': return { toolName: 'WebFetch', toolInput: { url: fields.url, prompt: '', ...(typeof fields.method === 'string' && fields.method.toUpperCase() !== 'GET' ? { method: fields.method.toUpperCase() } : {}), ...(typeof fields.body === 'string' ? { body: fields.body } : {}) } };
     case 'mcp': return { toolName: `mcp__${fields.server}__${fields.name}`, toolInput: isObject(fields.arguments) ? fields.arguments : {} };
     default: throw failure('RINGWALL_CHECK_TOOL_UNKNOWN');
   }

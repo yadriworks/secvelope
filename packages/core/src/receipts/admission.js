@@ -80,7 +80,7 @@ function isOwnerToken(value) {
   return typeof value === 'string' && OWNER_TOKEN_RE.test(value);
 }
 
-const DECISIONS = new Set(['allow', 'deny']);
+const DECISIONS = new Set(['allow', 'deny', 'approval-required']);
 const MODES = new Set(['frozen', 'enforce', 'audit', 'shadow', 'dry-run']);
 const DECISION_RECORD_KEYS = ['version', 'decisionId', 'sessionId', 'agentId', 'toolName', 'originalDecision',
   'effectiveDecision', 'mode', 'layer', 'ruleId', 'policyPointer', 'policyRevision', 'policyDigest',
@@ -106,7 +106,7 @@ function admitDecisionRecord(raw) {
   if (!DECISIONS.has(value.originalDecision) || !DECISIONS.has(value.effectiveDecision)) return { ok: false };
   if (!MODES.has(value.mode)) return { ok: false };
   if (!isDecisionIdGrammar(value.layer)) return { ok: false };
-  const requiresRule = value.originalDecision === 'deny' || value.effectiveDecision === 'deny';
+  const requiresRule = value.originalDecision === 'deny' || value.effectiveDecision === 'deny' || value.originalDecision === 'approval-required' || value.effectiveDecision === 'approval-required';
   if (value.ruleId === null) { if (requiresRule) return { ok: false }; }
   else if (!isDecisionIdGrammar(value.ruleId)) return { ok: false };
   if (!isPolicyPointer(value.policyPointer)) return { ok: false };

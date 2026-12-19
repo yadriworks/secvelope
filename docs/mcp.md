@@ -316,3 +316,28 @@ For callers: `pinUpstream(record, { npmView, now, cwd })` resolves the pin and r
   integrity is kept for audit but is not re-checked at start. The pinned version's contents are
   trusted to the registry.
 - `kind: "none"` servers are not pinned at all.
+
+## Typed tool argument rules and human approvals
+
+Beyond path and content-guardrail checks, policies can constrain individual MCP and tool argument values with `toolActions.argumentRules`:
+
+```json
+{
+  "toolActions": {
+    "allowed": ["mcp__payments__charge", "mcp__crm__update"],
+    "argumentRules": [
+      { "tool": "mcp__payments__charge", "argument": "amount", "min": 1, "maxAmount": 1000, "required": true },
+      { "tool": "mcp__payments__charge", "argument": "currency", "allowlist": ["USD", "EUR"] },
+      { "tool": "mcp__payments__charge", "argument": "recipient.email", "allowedDomains": ["*.company.com"] },
+      { "tool": "mcp__crm__update", "argument": "recordId", "allowedRecordIds": ["rec_*", "ord_*"] },
+      { "tool": "mcp__payments__charge", "argument": "amount", "action": "approval-required", "maxAmount": 500, "reason": "Charges above $500 require human approval" }
+    ]
+  },
+  "approvals": {
+    "webhookUrl": "https://approvals.internal/ringwall",
+    "ttlSeconds": 300
+  }
+}
+```
+
+Supported constraints: `maxAmount` / `min` / `max`, `allowlist` / `denylist`, `allowedDomains` / `deniedDomains`, `allowedRecordIds` (glob), `pattern` / `denyPattern` (regex), and `required`. Set `"action": "approval-required"` (or configure `approvals.rules`) to return exit code `3` with `"decision": "approval-required"` and an `approvalId`. A human approves the call with `ringwall approve <approvalId>`, which issues a single-use `--approval-token` for `ringwall check`.

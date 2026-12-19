@@ -85,7 +85,7 @@ test('the tool-name map sends every generic kind to the gate tool it names', () 
   assert.equal(code({ tool: 'read' }), 'RINGWALL_CHECK_INPUT_INVALID');
   assert.equal(code({ tool: 'read', path: 'a', extra: 1 }), 'RINGWALL_CHECK_INPUT_INVALID');
   assert.equal(code({ tool: 'mcp', server: 'a__b', name: 'c' }), 'RINGWALL_CHECK_INPUT_INVALID');
-  assert.equal(code({ tool: 'fetch', url: 'https://x.test/', method: 'POST' }), 'RINGWALL_CHECK_INPUT_UNSUPPORTED');
+  assert.equal(code({ tool: 'fetch', url: 'https://x.test/', method: 'TRACE' }), 'RINGWALL_CHECK_INPUT_UNSUPPORTED');
   assert.equal(genericGate.defaultSession('agent', '/work/p'), genericGate.defaultSession('agent', '/work/p'));
   assert.match(genericGate.defaultSession('agent', '/work/p'), /^agent-[0-9a-f]{12}$/);
 });
@@ -125,16 +125,18 @@ test('claude-code template: content guardrails through ringwall check deny perso
   allowed(await check(project, { tool: 'fetch', url: 'http://127.0.0.1:3000/health' }));
 });
 
-test('default template: its narrower allow list decides the same generic calls', async t => {
+test('default template: usable general-agent policy allows project work and blocks secrets, destructive commands, and unlisted MCP', async t => {
   const project = await makeProject(t, 'default');
   allowed(await check(project, { tool: 'read', path: 'README.md' }));
-  assert.match(deniedLine(await check(project, { tool: 'read', path: '.env' })), FINAL('read', '\\.env', 'PATH_READDENY'));
-  assert.match(deniedLine(await check(project, { tool: 'read', path: 'src/app.py' })), FINAL('read', 'src/app\\.py', 'PATH_NOT_ALLOWED'));
-  assert.match(deniedLine(await check(project, { tool: 'shell', command: 'cat .env' })), /^ringwall denied shell `cat \.env`: /);
-  assert.match(deniedLine(await check(project, { tool: 'shell', command: 'git status' })), FINAL('shell', '`git status`', '(?:BASH_NOT_ALLOWED|SUBPROCESS_DENY)'));
+  allowed(await check(project, { tool: 'read', path: 'src/app.py' }));
   allowed(await check(project, { tool: 'write', path: 'drafts/new.md', content: 'x' }));
+  allowed(await check(project, { tool: 'write', path: 'src/app.py', content: 'print(1)\n' }));
+  allowed(await check(project, { tool: 'shell', command: 'git status' }));
+  allowed(await check(project, { tool: 'shell', command: 'ls -la' }));
+  assert.match(deniedLine(await check(project, { tool: 'read', path: '.env' })), FINAL('read', '\\.env', 'PATH_READDENY'));
+  assert.match(deniedLine(await check(project, { tool: 'shell', command: 'cat .env' })), /^ringwall denied shell `cat \.env`: /);
+  assert.match(deniedLine(await check(project, { tool: 'shell', command: 'rm -rf /' })), /^ringwall denied shell `rm -rf \/`: /);
   assert.match(deniedLine(await check(project, { tool: 'write', path: '.env', content: 'x' })), /^ringwall denied write \.env: /);
-  assert.match(deniedLine(await check(project, { tool: 'fetch', url: 'http://example.com/' })), FINAL('fetch', 'http://example\\.com/', 'API_NOT_ALLOWED'));
   assert.match(deniedLine(await check(project, { tool: 'mcp', server: 'github', name: 'create_issue' })), FINAL('mcp', 'github/create_issue', 'UNKNOWN_TOOL_DENY'));
 });
 
@@ -204,7 +206,10 @@ test('fails closed: malformed input, unknown tools, bad options, no project stat
   blocked(await check(project, 'not json'), 'RINGWALL_CHECK_INPUT_INVALID');
   blocked(await check(project, '[1]'), 'RINGWALL_CHECK_INPUT_INVALID');
   blocked(await check(project, { tool: 'read', path: 'a', sneaky: true }), 'RINGWALL_CHECK_INPUT_INVALID');
-  blocked(await check(project, { tool: 'fetch', url: 'https://example.com/', method: 'POST' }), 'RINGWALL_CHECK_INPUT_UNSUPPORTED');
+  blocked(await check(project, { tool: 'fetch', url: 'https://example.com/', method: 'TRACE' }), 'RINGWALL_CHECK_INPUT_UNSUPPORTED');
+  const postDenied = await check(project, { tool: 'fetch', url: 'https://example.com/', method: 'POST' }, ['--json']);
+  assert.equal(postDenied.code, 2, postDenied.stderr);
+  assert.equal(JSON.parse(postDenied.stdout).code, 'API_METHOD_NOT_ALLOWED');
   blocked(await check(project, { tool: 'read', path: 'a' }, ['--bogus']), 'RINGWALL_CHECK_ARGS_INVALID');
   blocked(await check(project, { tool: 'read', path: 'a' }, ['--session', 'bad session']), 'RINGWALL_CHECK_ARGS_INVALID');
   const unknown = await check(project, { tool: 'teleport', to: 'mars' }, ['--json']);
@@ -601,7 +606,7 @@ test('openai-agents selftest passes in a fresh repo without src/', async t => {
   // Plain `ringwall init` (repro a) picks the default template here, where no Claude Code is on PATH.
   const LISTED = /^ok {4}list_dir \.: allowed \(\d+ entr(y|ies)\)$/;
   const SKIPPED = /^skip {2}list_dir \.: no src\/ in this project; not counted: ringwall denied list \.: .*\(PATH_NOT_ALLOWED, /;
-  for (const [template, listing, summary] of [[null, SKIPPED, 'self-test passed: 3 of 3'], ['default', SKIPPED, 'self-test passed: 3 of 3'],
+  for (const [template, listing, summary] of [[null, LISTED, 'self-test passed: 4 of 4'], ['default', LISTED, 'self-test passed: 4 of 4'],
     ['owasp-baseline', LISTED, 'self-test passed: 4 of 4'], ['claude-code', LISTED, 'self-test passed: 4 of 4']]) {
     const project = await fresh(template);
     const before = porcelain(project);
