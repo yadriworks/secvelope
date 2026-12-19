@@ -106,15 +106,31 @@ const installer = path.join(root, 'scripts/install.sh');
 
 // The installer's demo checks start the project's local `ringwall serve` service, which outlives
 // the installer; stop every service whose install or project lives under the fixture before removing it.
+// Linux lists processes and their argv under /proc; macOS has no /proc, so ps lists them there.
+function listProcesses() {
+  if (fs.existsSync('/proc')) {
+    const out = [];
+    for (const name of fs.readdirSync('/proc')) {
+      if (!/^[0-9]+$/.test(name)) continue;
+      try { out.push({ pid: Number(name), args: fs.readFileSync('/proc/' + name + '/cmdline', 'utf8').split('\0') }); } catch { /* exited */ }
+    }
+    return out;
+  }
+  const { spawnSync } = require('node:child_process');
+  const ps = spawnSync('ps', ['-Aww', '-o', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (ps.status !== 0) return [];
+  return ps.stdout.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
+    const m = /^(\d+)\s+(.*)$/.exec(line);
+    return m ? { pid: Number(m[1]), args: m[2].split(/\s+/) } : null;
+  }).filter(Boolean);
+}
 function stopServicesUnder(dir) {
-  for (const name of fs.readdirSync('/proc')) {
-    if (!/^[0-9]+$/.test(name)) continue;
-    let args;
-    try { args = fs.readFileSync('/proc/' + name + '/cmdline', 'utf8').split('\0'); } catch { continue; }
+  for (const { pid, args } of listProcesses()) {
+    const name = String(pid);
     const at = args.indexOf('serve');
     if (at < 0 || !args.some(a => a.endsWith('ringwall.cjs'))) continue;
     const pi = args.indexOf('--project', at), project = pi >= 0 ? args.at(pi + 1) || '' : '';
-    if (args.some(a => a.startsWith(dir + '/')) || project.startsWith(dir + '/')) { try { process.kill(Number(name), 'SIGTERM'); } catch {} }
+    if (args.some(a => a.startsWith(dir + '/')) || project.startsWith(dir + '/')) { try { process.kill(pid, 'SIGTERM'); } catch {} }
   }
 }
 function tmp(t, prefix) {

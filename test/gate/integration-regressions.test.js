@@ -29,7 +29,12 @@ const HOOK_CONFIG = '.claude/settings.local.json';
 // The everyday project, plus the files these vectors name. Synthetic content only.
 function project(t, extra = () => {}) {
   const root = buildProject(os.tmpdir());
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => {
+    // A test may leave a folder unreadable (mode 000); make every folder removable before deleting.
+    const unlock = dir => { try { fs.chmodSync(dir, 0o700); } catch (_) { return; } let entries = []; try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; } for (const e of entries) if (e.isDirectory()) unlock(path.join(dir, e.name)); };
+    unlock(root);
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
   const write = (rel, text = 'synthetic\n') => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
   write('.mcp.json', '{}\n'); write('.gemini/settings.json', '{}\n'); write('payload.txt', 'a\nb\nc\n'); write('f', 'a\nb\n');
   write('ten.txt', '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n'); write('x.patch', ''); write('src/.env', 'SYNTHETIC=1\n');
