@@ -25,10 +25,11 @@ cat <<MENU
 
 Ringwall is ready in ${elapsed}s. Demo project: $demo (try: cd ~/ringwall-demo)
 
-Pick your starter (each folder has a README with a quick start under 1 minute):
-  1) Developers and agent builders     sh starters/developer/demo.sh $demo
-  2) Engineering and platform teams    sh starters/team/setup-team.sh $demo
-  3) Enterprise security and compliance sh starters/enterprise-security/setup-enterprise.sh $demo
+The starter packs are copied into the demo project ($demo/developer, $demo/team,
+$demo/enterprise-security). Pick your starter (each folder has a README with a quick start under 1 minute):
+  1) Developers and agent builders     sh $demo/developer/demo.sh $demo
+  2) Engineering and platform teams    sh $demo/team/setup-team.sh $demo
+  3) Enterprise security and compliance sh $demo/enterprise-security/setup-enterprise.sh $demo
 
 Any agent whose tool calls you route through 'ringwall check' can use the same gate.
 MENU
