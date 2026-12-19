@@ -11,7 +11,7 @@ hook call is: the same policy (`.ringwall/policy.json`), the same rules, the sam
 signed receipts.
 
 ```sh
-ringwall init                     # once per project: policy, keys, local gate
+ringwall init --template claude-code  # once per project: policy, keys, local gate (claude-code template on any machine)
 echo '{"tool":"read","path":"src/app.py"}' | ringwall check    # exit 0: allowed
 echo '{"tool":"read","path":".env"}' | ringwall check          # exit 2: denied
 # ringwall denied read .env: secret files are off-limits to agents (PATH_READDENY, rule R-readDeny-…, receipt 1f2e3d4c). This is final; tell the user.

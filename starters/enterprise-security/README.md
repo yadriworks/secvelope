@@ -19,7 +19,7 @@ export PATH="$HOME/.local/bin:$PATH"
 sh .ringwall-starter/setup-enterprise.sh
 ```
 
-Or with the one-line installer, once the repository is public:
+Or with the one-line installer:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh | sh -s -- --profile enterprise
