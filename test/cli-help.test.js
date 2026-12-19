@@ -14,7 +14,7 @@ const state = require('../packages/cli/lib/state.cjs');
 const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
 const GLOBAL = /policy controls and kernel-confined workloads/;
 // Every command a person can ask help for (ringwall help COMMAND).
-const COMMANDS = ['setup', 'init', 'check', 'enforce', 'status', 'run', 'connect', 'disconnect', 'policy', 'hook', 'verify', 'relocate',
+const COMMANDS = ['setup', 'init', 'check', 'enforce', 'status', 'run', 'connect', 'disconnect', 'policy', 'hook', 'verify', 'retention', 'relocate',
   'doctor', 'serve', 'stop', 'test', 'runs', 'observe', 'sync', 'allow', 'local', 'remove', 'mcp', 'version'];
 function ringwall(args, { cwd } = {}) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', cwd, input: '', env: { ...process.env, RINGWALL_TOKEN: '' } });

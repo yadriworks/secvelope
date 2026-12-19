@@ -1,0 +1,99 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
+
+# Data Handling, Retention, and Log Rotation
+
+This document describes what data Ringwall stores locally, what leaves the machine (none by default), how sensitive data is redacted, how to rotate logs and prune operational artifacts without breaking cryptographic receipt verification, and how to purge project state.
+
+## 1. Zero-Telemetry Default
+
+Ringwall operates **100% locally by default**:
+
+- No background telemetry, crash reporting, analytics, or phone-home requests are sent during `ringwall init`, `ringwall check`, `ringwall gate`, `ringwall run`, `ringwall verify`, or `ringwall observe`.
+- No outbound network connections are initiated unless an operator explicitly connects a project to a Sentinel control plane with `ringwall connect` and uploads metadata via `ringwall sync`.
+
+## 2. Local Data Stored in `.ringwall/`
+
+All project-scoped state lives under `<project>/.ringwall/` with owner-only permissions (`0700` directories, `0600` files):
+
+| Path | Contents | Sensitivity / Notes |
+|---|---|---|
+| `.ringwall/policy.json` | Active policy rules and mode (`audit` or `enforce`) | Configuration; no secrets |
+| `.ringwall/policy-accepted.json` | SHA-256 digest and accepted policy snapshot | Drift detection |
+| `.ringwall/config.json` | Project binding, stream ID, and local service config | No credentials |
+| `.ringwall/store/receipts/` & `segments/` | Ed25519-signed, hash-chained tool decision receipts and sealed segment manifests | Cryptographic audit trail |
+| `.ringwall/store/` keys | Project Ed25519 receipt signing key | Owner-only (`0600`); never committed to git |
+| `.ringwall/service.log` | Local loopback gate daemon stderr/lifecycle log (JSON lines) | Operational log; rotatable via `ringwall retention rotate` |
+| `.ringwall/reports/` | Offline verification cut hints (`receipt-*.cut.json`) and rotated logs (`reports/logs/`) | Operational artifacts; prunable via `ringwall retention prune` |
+| `.ringwall/runs/` | Kernel-confined workload run records and event streams (`.ndjson`) | Operational artifacts; prunable via `ringwall retention prune` |
+| `.ringwall/tally.json` & `tally-shown.json` | Derived per-session allow/deny counters | Derived cache |
+| `.ringwall/remote.json` & `upload/` | Optional Sentinel endpoint metadata and upload checkpoint | Only created if `ringwall connect` is used; credentials live in the OS Keychain, not in `remote.json` |
+
+Ringwall writes `.ringwall/.gitignore` (`*`) so local receipts, keys, and logs are ignored by Git by default.
+
+## 3. PII and Secret Redaction
+
+- **Error and diagnostic redaction:** CLI error paths pass through `packages/cli/lib/redact-error.cjs`, stripping credentials, tokens, and unsafe control characters before output or logging.
+- **Content guardrails:** In `enforce` mode, built-in guardrails inspect outbound-capable tool calls for personal data (PII) and secret-file reads (`.env`, SSH keys, cloud credentials) and block them before execution.
+- **Receipt records:** Decision receipts record the decision outcome (`allow` / `deny`), rule ID, OWASP mapping, decision class, tool category, timestamp, and cryptographic hash/signature. File contents and environment variable values are never recorded in receipts.
+- **No credential echoing:** CLI argument validation refuses to echo unrecognized values back to stderr/stdout in case a caller passed a secret or token.
+
+## 4. Retention and Log Rotation Controls
+
+### Built-In Receipt Segment Bounds
+
+The receipt store automatically bounds active segments in `packages/core/src/receipts/segments.js`:
+
+- Maximum **1,000 records** per segment
+- Maximum **6.5 MiB (6,815,744 bytes)** per segment
+- Maximum **31 day files** per segment
+
+When a segment reaches capacity, Ringwall writes an Ed25519-signed seal (`NNNNNN.seal`) chained to the previous seal's SHA-256 digest and opens the next segment.
+
+### CLI Retention Commands (`ringwall retention`)
+
+Use `ringwall retention` to inspect disk usage, rotate logs, prune expired operational artifacts, and archive receipts safely:
+
+```sh
+# Inspect storage usage across receipts, logs, cut hints, and kernel runs
+ringwall retention status --json
+
+# Rotate .ringwall/service.log when it exceeds 10 MiB, keeping 5 rotated copies
+ringwall retention rotate --max-log-mb 10 --max-log-files 5
+
+# Preview what would be pruned older than 90 days (no files modified)
+ringwall retention prune --max-age-days 90 --dry-run
+
+# Prune operational artifacts older than 90 days and create a verified receipt archive
+ringwall retention prune --max-age-days 90 --archive-sealed --archive-dir /var/backups/ringwall
+```
+
+### Cryptographic Chain-Integrity Guarantee
+
+Signed receipt segments under `.ringwall/store/` are hash-chained from genesis (Segment 1) through the current open segment. `ringwall verify` validates the full chain from genesis.
+
+- `ringwall retention prune` **never deletes live receipt files or sealed segments in place**, so `ringwall verify` remains valid after every rotation or prune run.
+- Operational artifacts that do not affect receipt verification (rotated `service.log` archives, superseded cut hints while always keeping the newest cut hint, and expired kernel run logs under `.ringwall/runs/`) are pruned according to `--max-age-days`.
+- When `--archive-sealed` is specified, Ringwall writes a `0600` `.tar.gz` archive **outside the project directory** (defaulting to `~/.ringwall/archive`, or `--archive-dir`), extracts it into a private temporary directory, verifies it offline with `verifySegments`, and removes the tarball if verification fails.
+
+## 5. Opt-In Sentinel Upload Scope
+
+When an organization explicitly opts in via `ringwall connect` and `ringwall sync`:
+
+- **Uploaded:** Decision metadata only — event ID, timestamp, project/device/developer labels, decision outcome (`allow` / `deny`), rule ID, policy digest, and OWASP mapping.
+- **Never uploaded:** Source code, file contents, prompts, command arguments, file paths, environment variables, or local signing keys.
+- **Credentials:** Connection tokens are stored in the OS Keychain (macOS Keychain) or supplied via environment variable / stdin; they are never written in plaintext to `.ringwall/remote.json`.
+- **Disconnecting:** Run `ringwall disconnect` at a terminal to remove the connection configuration and delete the stored credential.
+
+## 6. Deletion, Purging, and Offboarding
+
+- **Remove hooks and stop daemon (keep audit receipts):**
+  ```sh
+  ringwall remove
+  ```
+- **Archive, verify, and permanently delete `.ringwall/`:**
+  ```sh
+  ringwall remove --purge
+  ```
+  `ringwall remove --purge` requires interactive human confirmation at a terminal, writes a verified archive of `.ringwall/store/` and `.ringwall/reports/` to `~/.ringwall/archive/`, and only deletes `.ringwall/` after offline verification succeeds.
+- **Complete archive erasure:** After transferring or expiring archives per your organization's retention schedule, permanently delete the corresponding tarball(s) under `~/.ringwall/archive/` (or your configured `--archive-dir`).
