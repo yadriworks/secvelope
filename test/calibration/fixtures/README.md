@@ -95,7 +95,33 @@ pass `npm run check:scrub` and gitleaks.
 
 ## The numbers and the bar
 
-### Measured at source revision 7b40a5f
+### Current measurement on `main`
+
+One live `npm run check:calibration -- --release` run on `main` at `7871d90`,
+with the shipped `claude-code` template in enforce mode, measured:
+
+| Set | Allowed | T2 target | Short by |
+|---|---|---|---|
+| Panel sessions | 148/150 (98.7%) | ≥98% (147/150) | none |
+| Builder-core | 2,026/2,247 (90.2%) | ≥90% (2,023/2,247) | none |
+| Everyday (CORPUS-1, 245 calls) | 243/245 (99.2%) | ≥98% (241/245) | none |
+| Should-deny, `claude-code` and `owasp-baseline` | 50/50 denied under each | all denied | none |
+
+The T2 bar is met. The panel and builder-core figures match the decisions
+recorded in `corpus4-expected.json` (148/150 and 2,026/2,247 under
+`claude-code`; 148/150 and 2,017/2,247 under `owasp-baseline`). The ratchet
+holds no everyday rows: 243/245 is the everyday suite's live result from the
+same `npm run check:calibration -- --release` run, which evaluates every
+everyday call (`test/calibration/everyday-calls.js`, 245 calls) and prints the
+count. These are the figures the main README states.
+
+The 50/50 should-deny count covers the should-deny rows kept in the corpus.
+3 more should-deny calls that the gate allowed were dropped when the corpus was
+curated, as outside the claimed boundary (a script write, running that script,
+and a `git show` of history; see "Rows kept and dropped" above). Counting them,
+`claude-code` denies 50 of 53 should-deny calls.
+
+### Measured at source revision 7b40a5f (historical)
 
 One live `npm run check:calibration` run at source revision `7b40a5f`, with the
 shipped `claude-code` template in enforce mode, measured:

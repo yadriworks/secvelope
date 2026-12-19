@@ -536,13 +536,15 @@ and the target for each.
 
 ### ENT-8: licence terms and contributions
 
-- **Today:** Ringwall is AGPL-3.0-only, with commercial terms on request. The integration examples
-  and hook snippets are AGPL too. External contributions are closed, and the stated future model (a
-  DCO sign-off with a relicensing grant) needs a mechanism that conveys that grant.
+- **Today:** The engine and CLI are AGPL-3.0-only, with commercial terms on request. The integration
+  examples under `examples/` and the policies under `policies/` are Apache-2.0, as `NOTICE`,
+  `examples/LICENSE`, `policies/LICENSE` and `CONTRIBUTING.md` state. External contributions are
+  closed, and the Contributor License Agreement for the AGPL parts ([CLA.md](CLA.md)) is still a
+  draft under owner and counsel review, not yet in effect.
 - **Affects:** companies embedding the examples in proprietary agents, and would-be contributors.
 - **Workaround:** ask for the commercial licence ([COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)).
-- **Target:** owner decisions on a permissive licence for the examples and on a CLA or explicit
-  grant before contributions open.
+- **Target:** the examples licence is settled (Apache-2.0); the owner and counsel still need to
+  finalize the CLA or an explicit grant before contributions open.
 - **Bar:** 1.5.
 
 ### ENT-9: no control mapping beyond OWASP

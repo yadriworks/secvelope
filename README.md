@@ -1,7 +1,7 @@
 # Ringwall
 
 <p align="center">
-  <img src="docs/ringwall-architecture.svg" alt="Ringwall local enforcement flow: any AI agent sends tool calls to the Ringwall Local Gate (ringwall check + policy.json, 100% local, zero cloud dependency); Allow executes the call, Deny blocks it and redacts secrets before logging; every decision is written to the signed, hash-chained receipt journal, which ringwall verify checks and exports." width="100%">
+  <img src="docs/ringwall-architecture.svg" alt="Ringwall local enforcement flow: an AI agent sends tool calls to the Ringwall Local Gate (ringwall check + policy.json, local, no cloud dependency by default; the optional Sentinel upload is off until you connect); Allow executes the call, Deny blocks it and redacts secrets before logging; every decision is written to the signed, hash-chained receipt journal, which ringwall verify checks and exports." width="100%">
 </p>
 
 ### How Ringwall compares
@@ -10,18 +10,20 @@
 |---|:---:|:---:|:---:|:---:|:---:|
 | **Blocks shell, file & MCP tool calls** | ✅ | ⚠️ App actions | ❌ | ❌ | ⚠️ Coarse OS |
 | **Deterministic & fail-closed** | ✅ | ⚠️ Mixed | ⚠️ Mixed | ❌ | ✅ |
-| **100% local (no cloud / no LLM)** | ✅ | ❌ | ⚠️ Varies | ❌ | ✅ |
+| **Runs without a cloud service** | ✅ *(local by default; see note below)* | ✅ *(open source, self-hostable)* | ⚠️ Varies | Llama Guard ✅ *(open weights, self-hostable)* / Lakera ⚠️ *(hosted API)* | ✅ |
+| **No LLM in the decision** | ✅ *(deterministic rules)* | ❌ *(rails can call an LLM)* | ⚠️ Varies | ❌ *(LLM classifiers)* | ✅ |
 | **Secret redaction in action logs** | ✅ | ❌ | ❌ | ❌ | ❌ |
 | **Hash-chained signed receipts** | ✅ | ❌ | ❌ | ❌ | ❌ |
 | **Prompt & text moderation** | ❌ *(pairs well)* | ✅ | ✅ | ✅ | ❌ |
 
-Ringwall complements prompt and text guardrails such as NeMo Guardrails by deterministically gating what the agent actually executes on the machine, and recording each decision in a signed local receipt.
+Ringwall complements prompt and text guardrails such as NeMo Guardrails by deterministically gating what the agent actually executes on the machine, and recording each decision in a signed local receipt. Coding agents also have their own controls, not listed above: Claude Code, for example, has permission rules (allow, ask and deny lists) and an optional OS-level sandbox for Bash commands; Ringwall adds a separate policy check on routed tool calls and signed receipts, and does not replace them. ("Local by default": enforcement decisions are made on your machine; the optional Sentinel upload (`ringwall connect` / `ringwall sync`) is opt-in and off until you connect; [details](#connect-to-the-sentinel-control-plane).)
 
-**Any AI agent, any framework.** Ringwall checks an AI agent's tool calls against a local policy
-before they run, blocks destructive commands and secret-file reads, and signs a receipt for every
-decision. It works with Claude Code through its hook, and with any agent you build or wrap
-(Python, Node, shell, the OpenAI Agents SDK) by routing each tool call through `ringwall check`.
-It runs locally: no account and no cloud. Native adapters for Cursor, Codex and Gemini CLI are not
+**Built for AI agents; Claude Code integrated natively.** Ringwall checks an AI agent's tool calls
+against a local policy before they run, blocks destructive commands and secret-file reads, and signs
+a receipt for every decision. Claude Code is the only agent integrated natively, through its hook.
+Any other agent (Python, Node, shell, the OpenAI Agents SDK) works only if you wrap its tool
+executor so each tool call goes through `ringwall check`; it runs locally, with no account and no
+cloud by default (the optional Sentinel upload is opt-in, off until you run `ringwall connect`). Native adapters for Cursor, Codex and Gemini CLI are not
 included yet ([KNOWN-ISSUES.md](KNOWN-ISSUES.md), AGT-1).
 
 **Three ways to start, each under a minute.** Click the Codespaces badge to get a browser
@@ -37,11 +39,9 @@ project on your machine (Node.js 20 or newer, git).
 | **You get** | Coding-agent policy in enforce mode, demo, wrappers for Python, Node, shell and OpenAI Agents | Shared policy for review, manual-only CI workflow, container recipe, action-log collector | Strict OWASP baseline policy, offline setup guide, one-command receipt verification and export |
 
 From a clone, offline: `sh scripts/install.sh --profile developer --source .` (or `team`, `enterprise`).
-The installer builds the CLI from this repository. Do not use `npx ringwall`: that name on npm
-belongs to an unrelated package.
+The installer builds the CLI from this repository. Do not use `npx ringwall`: that name on npm belongs to an unrelated package.
 
-Source and docs: [github.com/yadriworks/ringwall](https://github.com/yadriworks/ringwall). Ringwall is open source under AGPL-3.0 (see [`LICENSE`](LICENSE)). Commercial licensing (including proprietary or closed-source integration) and commercial support require YadriWorks Inc. — reach out to `support@yadriworks.ai`.
-The full command reference is below, starting at [Install and start](#install-and-start).
+Source and docs: [github.com/yadriworks/ringwall](https://github.com/yadriworks/ringwall). Ringwall is open source under AGPL-3.0 (see [`LICENSE`](LICENSE)). Commercial licensing (including proprietary or closed-source integration) and commercial support require YadriWorks Inc. — reach out to `support@yadriworks.ai`. The full command reference is below, starting at [Install and start](#install-and-start).
 
 **Honest limits.** Ringwall checks the calls an agent routes through it. Scripts an agent writes
 and runs are recorded, not contained. The package-runner and exec-wrapper bypasses (FQ-4, FQ-5) are
@@ -53,7 +53,7 @@ key holder.
 **Measured, not promised.** On recorded Claude Code calls, the default `claude-code` policy in
 enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,026/2,247 benign calls
 from agents building this repository, and 243/245 everyday calls. It denies 50/50 should-deny calls
-kept in the corpus. 243/245 is the everyday suite's live result, which the ratchet does not record.
+kept in the corpus (3 more allowed should-deny calls were dropped as outside the claimed boundary). 243/245 is the everyday suite's live result, which the ratchet does not record.
 Method: [docs/claude-code.md](docs/claude-code.md#real-sessions-and-evasion). Limits:
 [docs/threat-model.md](docs/threat-model.md). To try it without blocking, start with
 `ringwall init --mode audit`.
@@ -87,7 +87,7 @@ calls. It denies 50/50 should-deny calls kept in the corpus; 3 more were allowed
 outside the claimed boundary. All of these are measured on the policy `ringwall init` writes (the
 template plus its external grants). The panel, builder and should-deny counts are the calibration
 ratchet's recorded decisions, which a live `npm run check:calibration -- --release` matches;
-243/245 is the everyday suite's live result, which the ratchet does not record. Builder calls are
+243/245 is the everyday suite's live result (from `npm run check:calibration -- --release`; recorded in `test/calibration/fixtures/README.md`), which the ratchet does not record. Builder calls are
 above the builder release bar (2,023) by 3; 221 are still false denies (KNOWN-ISSUES.md, DEV-1). A new project starts in enforce,
 so those false denies of ordinary shell commands block the call on a new project. To try Ringwall first without blocking, start with `ringwall init --mode audit`: audit records what would be denied and lets the call run (a call it cannot check runs unchecked, unless it names Ringwall's own controls), each Claude Code session ends with a would-deny tally, and `ringwall enforce`
 turns blocking on. An existing project keeps its mode when `ringwall init` runs again. Method, curation and the release bar these numbers meet:
@@ -1790,7 +1790,7 @@ How Ringwall checks an agent's tool calls locally, records each decision, and le
 ```mermaid
 flowchart LR
   agent["Any AI Agent<br/>Claude Code, Python / Node / Shell agents,<br/>OpenAI Agents SDK, MCP tools"]
-  gate["Ringwall Local Gate<br/>ringwall check + policy.json<br/>100% local, zero cloud dependency<br/><br/>Evaluates shell commands, package runners,<br/>exec wrappers, file reads/writes,<br/>network/metadata targets, MCP calls"]
+  gate["Ringwall Local Gate<br/>ringwall check + policy.json<br/>local by default; optional Sentinel upload off until connected<br/><br/>Evaluates shell commands, package runners,<br/>exec wrappers, file reads/writes,<br/>network/metadata targets, MCP calls"]
   allow["Allow<br/>execute tool call"]
   deny["Deny<br/>block + redact secrets before logging"]
   journal["Signed Receipt Journal<br/>.ringwall/receipts<br/>tamper-evident hash chain"]

@@ -22,7 +22,7 @@ calls. It denies 50/50 should-deny calls kept in the corpus; 3 more were allowed
 outside the claimed boundary. All of these are measured on the policy `ringwall init` writes (the
 template plus its external grants). The panel, builder and should-deny counts are the calibration
 ratchet's recorded decisions, which a live `npm run check:calibration -- --release` matches;
-243/245 is the everyday suite's live result, which the ratchet does not record. Builder calls are
+243/245 is the everyday suite's live result (from `npm run check:calibration -- --release`; recorded in `test/calibration/fixtures/README.md`), which the ratchet does not record. Builder calls are
 above the builder release bar (2,023) by 3; 221 are still false denies (KNOWN-ISSUES.md, DEV-1). A new project starts in enforce,
 so those false denies of ordinary shell commands block the call on a new project. To try Ringwall first without blocking, start with `ringwall init --mode audit`: audit records what would be denied and lets the call run (a call it cannot check runs unchecked, unless it names Ringwall's own controls), each Claude Code session ends with a would-deny tally, and `ringwall enforce`
 turns blocking on. An existing project keeps its mode when `ringwall init` runs again. Method, curation and the release bar these numbers meet:

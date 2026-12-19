@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif">
   <title>Ringwall: local enforcement flow</title>
-  <desc>Any AI Agent sends tool calls to the Ringwall Local Gate (ringwall check plus policy.json, 100% local, zero cloud dependency), which evaluates shell commands, package runners, exec wrappers, file reads and writes, network and metadata targets, and MCP calls. Allow executes the tool call; Deny blocks it and redacts secrets before logging. Both decisions go to the Signed Receipt Journal (.ringwall/receipts, tamper-evident hash chain), then to ringwall verify and compliance and SIEM export.</desc>
+  <desc>Any AI Agent sends tool calls to the Ringwall Local Gate (ringwall check plus policy.json, local, no cloud dependency by default; the optional Sentinel upload is off until you connect), which evaluates shell commands, package runners, exec wrappers, file reads and writes, network and metadata targets, and MCP calls. Allow executes the tool call; Deny blocks it and redacts secrets before logging. Both decisions go to the Signed Receipt Journal (.ringwall/receipts, tamper-evident hash chain), then to ringwall verify and compliance and SIEM export.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#33405a"/></marker>
     <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e9d5b"/></marker>
@@ -10,7 +10,7 @@
   </defs>
   <rect width="1920" height="1080" fill="#f7f8fb"/>
   <text x="960" y="100" text-anchor="middle" font-size="52" font-weight="700" fill="#1b2333">Ringwall: local enforcement flow</text>
-  <text x="960" y="150" text-anchor="middle" font-size="26" fill="#4b5670">Every tool call is checked against a local policy before it runs. No account, no cloud, no phone-home.</text>
+  <text x="960" y="150" text-anchor="middle" font-size="26" fill="#4b5670">Every tool call is checked against a local policy before it runs. No account and no cloud by default; the optional Sentinel upload is off until you connect.</text>
 
   <rect x="70" y="300" width="400" height="560" rx="20" fill="#ffffff" stroke="#3b6fd8" stroke-width="3"/>
   <text x="102" y="372" font-size="32" font-weight="700" fill="#1b2333">Any AI Agent</text>
@@ -29,7 +29,7 @@
   <text x="672" y="322" font-size="32" font-weight="700" fill="#1f3f8f">Ringwall Local Gate</text>
   <text x="672" y="362" font-size="22" fill="#4b5670"><tspan font-weight="700">ringwall check</tspan> + <tspan font-weight="700">policy.json</tspan></text>
   <rect x="672" y="384" width="440" height="44" rx="22" fill="#e8eefc"/>
-  <text x="892" y="414" text-anchor="middle" font-size="21" font-weight="600" fill="#1f3f8f">100% local &#183; zero cloud dependency</text>
+  <text x="892" y="414" text-anchor="middle" font-size="21" font-weight="600" fill="#1f3f8f">local by default &#183; optional upload off</text>
   <text x="672" y="474" font-size="22" font-weight="600" fill="#1b2333">Evaluates</text>
   <g font-size="24" fill="#1b2333">
     <circle cx="684" cy="510" r="6" fill="#3b6fd8"/><text x="706" y="518">Shell commands</text>
