@@ -1,12 +1,41 @@
 # Commercial License
 
-Ringwall is published under **AGPL-3.0-only** (see `LICENSE`). AGPL-3.0-only
-requires that anyone who runs a modified version of Ringwall as a network
-service also make their modified source available to users of that service.
+Ringwall is published under **AGPL-3.0-only** (see `LICENSE`). Policy definitions
+under `policies/` and example adapters under `examples/` are licensed under
+**Apache-2.0** (see `policies/LICENSE`, `examples/LICENSE`, and `NOTICE`).
 
-For organizations that need to embed or extend Ringwall in a product without
-that source-disclosure obligation, YadriWorks offers a separate commercial
-license.
+## Written Confirmation: Unmodified Internal Use Under AGPL-3.0
+
+**YadriWorks Inc. confirms that internal, unmodified use of Ringwall under
+AGPL-3.0-only requires no commercial license.**
+
+Specifically, an organization may deploy and run unmodified Ringwall across any
+number of internal developer workstations, CI runners, build servers, or
+internal agent fleets (including 1,000+ employee deployments) at no license fee
+under AGPL-3.0-only, provided it complies with the standard license and
+copyright notice terms of AGPL-3.0-only.
+
+Running unmodified Ringwall internally does **not** trigger AGPL-3.0's source
+disclosure obligation for your own repositories, prompts, agent code, or
+internal applications that invoke the `ringwall` CLI over stdin/stdout or hooks.
+See [docs/licensing-faq.md](docs/licensing-faq.md) for detailed scenarios.
+
+## Uses That Require a Commercial License
+
+A separate commercial license from YadriWorks Inc. is required only if you want
+rights beyond AGPL-3.0-only, including:
+
+- **Proprietary / closed-source distribution or OEM embedding:** Embedding,
+  bundling, or redistributing Ringwall (or derivative works) inside a
+  closed-source commercial product, appliance, or SDK without AGPL-3.0-only
+  copyleft obligations.
+- **Modified networked / SaaS offerings without AGPL source disclosure:**
+  Running a **modified** version of Ringwall as a network service or SaaS
+  offering for external users without making the modified corresponding source
+  code available under AGPL-3.0-only (AGPL-3.0 Section 13).
+- **Commercial warranties, indemnification, SLAs, and escrow:** Contractual
+  enterprise support SLAs, IP indemnification, LTS maintenance guarantees, and
+  source-code escrow (see [COMMERCIAL-SUPPORT.md](COMMERCIAL-SUPPORT.md)).
 
 ## What the commercial license covers
 
@@ -14,6 +43,8 @@ license.
   network services without AGPL-3.0-only's network source-disclosure
   requirement.
 - Redistribution terms suited to OEM and embedded use.
+- Optional commercial support SLAs, LTS windows, and source-code escrow per
+  [COMMERCIAL-SUPPORT.md](COMMERCIAL-SUPPORT.md).
 
 ## What is available to license today
 
@@ -27,4 +58,4 @@ commercial agreement made before release qualification should say so.
 
 ## Contact
 
-Commercial licensing inquiries: `support@yadriworks.ai`
+Commercial licensing and support inquiries: `support@yadriworks.ai`
