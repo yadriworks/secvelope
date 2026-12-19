@@ -38,6 +38,7 @@ const mcpConfig=require('../lib/mcp-config.cjs');
 const mcpProxy=require('../lib/mcp-proxy.cjs');
 const mcpTest=require('../lib/mcp-test.cjs');
 const allowLib=require('../lib/allow.cjs');
+const approvalsLib=require('../lib/approvals.cjs');
 const hollow=require('../lib/hollow-policy.cjs');
 const uploadLib=require('../lib/upload.cjs');
 const sentinelExport=require('../lib/sentinel-export.cjs');
@@ -77,13 +78,14 @@ async function needsHuman(command,options,preamble){
 }
 function fail(code,message,next) { const error=new Error(message||code); error.code=code; if(message)error.publicMessage=message; if(next)error.publicNext=next; throw error; }
 // Commands and the options each one accepts.
-const COMMANDS=['setup','init','check','enforce','status','run','connect','disconnect','policy','hook','verify','retention','relocate','doctor','serve','stop','test','runs','observe','sync','allow','local','remove','mcp','help','version'];
+const COMMANDS=['setup','init','check','enforce','status','run','connect','disconnect','policy','hook','verify','retention','relocate','doctor','serve','stop','test','runs','observe','sync','allow','approve','local','remove','mcp','help','version'];
 const SCOPES=new Map([
   ['init',['--project','--mode','--template','--no-hooks','--for-image','--json','--help']],
   ['policy',['--project','--owasp','--sentinel','--agent-id','--environment','--out','--check-corpus','--json','--help']],
   ['connect',['--project','--url','--tenant','--agent','--token-env','--token-stdin','--developer','--device','--project-label','--allow-loopback-http','--json','--help']],
   ['hook',['--project','--remove','--json','--help']],
-  ['check',['--project','--session','--agent','--json','--help']],
+  ['check',['--project','--session','--agent','--approval-token','--json','--help']],
+  ['approve',['--project','--json','--help']],
   ['run',['--project','--events','--no-events','--json','--help']],
   ['setup',['--json','--help']],
   ['doctor',['--json','--help']],
@@ -101,7 +103,7 @@ const SCOPES=new Map([
   ['local',localLib.OPTIONS],
 ]);
 const DEFAULT_SCOPE=['--project','--json','--help'];
-const VALUE_HINT=new Map([['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--bundle','DIR'],['--app-image','IMAGE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR']]);
+const VALUE_HINT=new Map([['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--approval-token','TOKEN'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--bundle','DIR'],['--app-image','IMAGE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR']]);
 const ALL_OPTIONS=new Set([...DEFAULT_SCOPE,...Array.from(SCOPES.values()).flat()]);
 const TOP_LEVEL=['--help','-h','--version'];
 // Only option-shaped or word-shaped tokens are ever echoed back: any other value could be a credential.
@@ -111,7 +113,7 @@ function form(option){return VALUE_HINT.has(option)?`${option} ${VALUE_HINT.get(
 function usage(message,next){fail('E_USAGE',message,next);}
 function parse(argv) {
   const args=argv.slice(); const command=args.shift() || 'help';
-  const options={json:false,project:process.cwd(),rest:[]};
+  const options={json:false,project:process.cwd(),projectExplicit:false,rest:[]};
   if(command.startsWith('-')&&!TOP_LEVEL.includes(command)){
     const name=optionName(command);
     if(!name||!ALL_OPTIONS.has(name))usage(`${name||'That option'} is not a Ringwall option.`,'Run ringwall --help for the commands and their options.');
@@ -198,6 +200,11 @@ function parse(argv) {
   }
   // ringwall allow RECEIPT: the receipt id comes first. There is deliberately no --yes: a person reads
   // the proposed change and confirms it at the terminal.
+  if(command==='approve'){
+    const approveForms='ringwall approve APPROVAL_ID [--project DIR] [--json]';
+    if(args.length&&!args[0].startsWith('-'))options.approvalId=args.shift();
+    else if(!args.includes('--help'))usage('ringwall approve needs the approval id: ringwall approve APPROVAL_ID',approveForms);
+  }
   if(command==='allow'){
     const allowForms='ringwall allow RECEIPT [--exact] [--for DURATION] [--project DIR] [--json]';
     if(args.some(token=>['--yes','-y'].includes(token)||token.startsWith('--yes=')))usage('ringwall allow has no --yes: a person reads the proposed change and confirms it at the terminal.',allowForms);
@@ -235,7 +242,7 @@ function parse(argv) {
     if(token==='--dry-run') {options.dryRun=true;continue;}
     if(token==='--help') {options.help=true;continue;}
     const value=args.shift(); if(!value || value.startsWith('--')) usage(`${token} needs a value: ringwall ${command} ${form(token)}`,forms);
-    if(token==='--project')options.project=path.resolve(value);
+    if(token==='--project'){options.project=path.resolve(value);options.projectExplicit=true;}
     if(token==='--mode')options.mode=value;
     if(token==='--template'){if(!INIT_TEMPLATES.includes(value))usage(`${wordName(value)||'That'} is not a policy template; the templates are default, claude-code and owasp-baseline.`,'ringwall init --template default|claude-code|owasp-baseline');options.template=value;}
     if(token==='--url')options.url=value;
@@ -268,6 +275,9 @@ function parse(argv) {
     }
   }
   if(options.rest.length && command!=='run')usage('A command after -- is accepted only by ringwall run.','ringwall run -- COMMAND [ARGS...]');
+  if(!options.projectExplicit && !['init','remove','help','--help','-h','--version','-v','local','check','gate','mcp-proxy'].includes(command)) {
+    options.project=state.discoverProjectRoot(options.project);
+  }
   return {command,options};
 }
 function privateJsonOrPlain(file) {
@@ -1279,6 +1289,13 @@ async function main() {
     return;
   }
   if(command==='remove'){await removeCommand(options);return;}
+  if(command==='approve'){
+    const loaded=await state.loadState(options.project,{requirePolicy:false});
+    const approved=approvalsLib.approvePending(loaded.stateDir,options.approvalId);
+    if(options.json)console.log(JSON.stringify(approved,null,2));
+    else console.log(`ok approved ${approved.approvalId} for ${approved.gateTool || 'tool'} (expires ${approved.expiresAt})\napproval token: ${approved.approvalToken}\nre-run check with: ringwall check --approval-token ${approved.approvalToken}`);
+    return;
+  }
   if(command==='allow'){
     process.exitCode=await allowLib.runAllow({project:options.project,receipt:options.receiptId,exact:options.exact===true,forDuration:options.forDuration,json:options.json});
     return;

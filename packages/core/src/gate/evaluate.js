@@ -21,6 +21,7 @@ const { validateClassification, authorityDeny, identityDeny, classificationDeny 
 const { runLayers } = require('./layers');
 const { evaluateGuardrails, guardrailActions, decideGuardrails } = require('./guardrails');
 const { projectDecision } = require('./mode');
+const { evaluateArgumentRules, extractHost, domainMatches } = require('./argument-rules');
 const { canonicalJSON, sha256Hex, isValidId, buildRecord, isValidTimestamp, freezeDeep } = require('./decision');
 const { LAYER: SELF_PROTECTION, TAMPER_UNCHECKED, bashChecks, protectedToken, isUnchecked } = require('./self-protection');
 const { protectedRule, commandExcepted } = require('./exceptions');
@@ -257,7 +258,7 @@ function createGate(config) {
     uid: typeof process.getuid === 'function' ? String(process.getuid()) : null }) : null;
   const instance = { policy, rootPath: value.root, root, rules, externalGrants, agentState, environment, policyRevision, policyDigest,
     layers: value.layers || {}, resolvePath: value.resolvePath };
-  return Object.freeze({ evaluate: call => evaluateCall(instance, call) });
+  return Object.freeze({ evaluate: (call, options) => evaluateCall(instance, call, options) });
 }
 // A deny-only candidate that cannot be a path (over-long, undecodable) is
 // matched lexically instead of observed, so prose cannot become a hard deny.
@@ -1275,10 +1276,31 @@ function evaluatePolicy(instance, call, profile, targets, fact, admitted = []) {
     }
   }
   if (profile.kind === 'api') {
-    const deny = firstCommandRule(rules.get('apiDeny'), urlCandidates(call.toolInput.url), { deny: true });
+    const apiCfg = policy.toolActions && policy.toolActions.api ? policy.toolActions.api : {};
+    const method = typeof call.toolInput.method === 'string' && call.toolInput.method.trim() ? call.toolInput.method.trim().toUpperCase() : 'GET';
+    const urlStr = call.toolInput.url;
+    const host = extractHost(urlStr);
+    const methodCandidates = [`${method} ${urlStr}`, ...urlCandidates(urlStr)];
+    const deny = firstCommandRule(rules.get('apiDeny'), methodCandidates, { deny: true });
     if (deny) return patternDenied(deny, 'API_DENY', 'policy');
-    if (!firstCommandRule(rules.get('apiAllow'), [call.toolInput.url]) &&
-        (policy.dataAccess.requireExplicitAllow || rules.get('apiAllow').length)) return denied('API_NOT_ALLOWED', 'policy', '/toolActions/api/allow');
+    if (Array.isArray(apiCfg.deniedDomains) && host && apiCfg.deniedDomains.some(d => domainMatches(host, d))) {
+      return denied('API_DENY', 'policy', '/toolActions/api/deniedDomains');
+    }
+    const allowedMethods = Array.isArray(apiCfg.allowedMethods) && apiCfg.allowedMethods.length ? apiCfg.allowedMethods : ['GET', 'HEAD'];
+    const methodPrefixedAllow = rules.get('apiAllow').find(r => typeof r.pattern === 'string' && r.pattern.toUpperCase().startsWith(`${method} `) && firstCommandRule([r], [`${method} ${urlStr}`]));
+    if (!allowedMethods.includes(method) && !methodPrefixedAllow) {
+      return denied('API_METHOD_NOT_ALLOWED', 'policy', '/toolActions/api/allowedMethods');
+    }
+    if (Array.isArray(apiCfg.allowedDomains) && apiCfg.allowedDomains.length) {
+      if (!host || !apiCfg.allowedDomains.some(d => domainMatches(host, d))) {
+        return denied('API_NOT_ALLOWED', 'policy', '/toolActions/api/allowedDomains');
+      }
+    }
+    const urlAllowed = Boolean(methodPrefixedAllow) || Boolean(firstCommandRule(rules.get('apiAllow'), [`${method} ${urlStr}`, urlStr]));
+    if (!urlAllowed && !(Array.isArray(apiCfg.allowedDomains) && apiCfg.allowedDomains.length) &&
+        (policy.dataAccess.requireExplicitAllow || rules.get('apiAllow').length)) {
+      return denied('API_NOT_ALLOWED', 'policy', '/toolActions/api/allow');
+    }
   }
   if (profile.kind === 'generic' && !firstCommandRule(rules.get('toolAllow'), [call.toolName])) {
     // The object form sets MCP tools (mcp__server__tool) and other tools apart.
@@ -1338,7 +1360,7 @@ function recordedUnchecked(result) {
   if (!result.loopRefusal && !result.refusalCode && !isUnchecked(result.reasonCode)) return result;
   return { ...result, hard: false, unchecked: true };
 }
-function evaluateCall(instance, rawCall) {
+function evaluateCall(instance, rawCall, evalOptions = {}) {
   const admitted = admitCall(rawCall);
   if (!admitted.ok) throw configError('GATE_INPUT_INVALID');
   const call = admitted.value;
@@ -1373,6 +1395,10 @@ function evaluateCall(instance, rawCall) {
   // stays only when every command of the call has an effect bash.js proves
   // (loopAdmits): one that does not is refused hard as before, unless another
   // refusal already names the call.
+  if (!result || result.advisory) {
+    const argResult = evaluateArgumentRules(instance.policy, call, { approvalGranted: Boolean(evalOptions && evalOptions.approvalGranted) });
+    if (argResult) result = argResult;
+  }
   const loop = profile.kind === 'bash' && profile.analysis && profile.analysis.ok && profile.analysis.loop;
   if (loop && (!result || result.advisory) && profile.analysis.unproved !== undefined) result = denied('BASH_UNSUPPORTED_SYNTAX', 'bash', null, true);
   if (result && !result.hard && !result.advisory && loop) result = { ...result, hard: true, loopRefusal: true };
@@ -1398,7 +1424,7 @@ function evaluateCall(instance, rawCall) {
       protectedToken(call.toolInput.command, [instance.rootPath, instance.root.resolved])) result = TAMPER_UNCHECKED;
     if (result && result.selfProtection && mode !== 'enforce') result = { ...result, layer: SELF_PROTECTION };
   }
-  const originalDecision = result ? 'deny' : 'allow';
+  const originalDecision = !result ? 'allow' : (result.decision === 'approval-required' ? 'approval-required' : 'deny');
   const effectiveDecision = projectDecision(instance.policy.mode, originalDecision, result || {});
   // An allow the agent-state profile decided names its kind; a deny or an
   // advisory keeps its own rule and reason.
@@ -1409,6 +1435,10 @@ function evaluateCall(instance, rawCall) {
     policyPointer: source ? source.policyPointer : null, policyRevision: instance.policyRevision, policyDigest: instance.policyDigest,
     inputDigest, occurredAt: call.occurredAt, reasonCodes: result ? [result.reasonCode, ...(result.advisory && result.alsoCodes ? result.alsoCodes : []),
       ...(result.unchecked && result.refusalCode ? [result.refusalCode] : [])] : [] });
-  return Object.freeze({ record, reason: !result ? 'Allowed by policy.' : effectiveDecision === 'allow' ? 'Policy would deny; configured advisory mode permits this call.' : 'Denied by policy or required integrity checks.' });
+  const reasonText = !result ? 'Allowed by policy.'
+    : effectiveDecision === 'approval-required' ? (result.reason || 'Human approval required by policy.')
+    : effectiveDecision === 'allow' ? 'Policy would deny; configured advisory mode permits this call.'
+    : (result.reason || 'Denied by policy or required integrity checks.');
+  return Object.freeze({ record, reason: reasonText });
 }
 module.exports = { createGate };

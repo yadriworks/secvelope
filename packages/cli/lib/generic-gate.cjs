@@ -59,7 +59,7 @@ function subject(kind, target) { return `${kind || 'this call'}${target ? ` ${ta
 const CHECK_PHRASES = new Map([
   ['RINGWALL_CHECK_INPUT_INVALID', () => 'the input was not one JSON tool call in the documented shape (docs/any-agent.md)'],
   ['RINGWALL_CHECK_INPUT_TOO_LARGE', () => `the call is over the limit of ${STRING_LIMIT_UNITS} characters per value and 256 KB per call`],
-  ['RINGWALL_CHECK_INPUT_UNSUPPORTED', () => 'the gate checks a fetch as a read of the URL, so only GET and HEAD can be checked'],
+  ['RINGWALL_CHECK_INPUT_UNSUPPORTED', () => 'that HTTP method is not supported by ringwall check'],
   ['RINGWALL_CHECK_ARGS_INVALID', () => 'the options are not ones ringwall check accepts (--project DIR, --session ID, --agent NAME, --json)'],
   ['RINGWALL_CHECK_PROJECT_MISSING', () => 'this project has no Ringwall state; run ringwall init in it'],
   ['RINGWALL_PROJECT_MOVED', claudeHook.movedPhrase],
@@ -116,13 +116,16 @@ function parseCheckArgs(argv, env, cwd) {
     const name = argv.at(index);
     if (name === '--json' && !seen.has(name)) { seen.set(name, true); continue; }
     const value = argv.at(index + 1);
-    if (!['--project', '--session', '--agent'].includes(name) || seen.has(name) || typeof value !== 'string' || !value || value.startsWith('--')) throw failure('RINGWALL_CHECK_ARGS_INVALID');
+    if (!['--project', '--session', '--agent', '--approval-token'].includes(name) || seen.has(name) || typeof value !== 'string' || !value || value.startsWith('--')) throw failure('RINGWALL_CHECK_ARGS_INVALID');
     seen.set(name, value); index += 1;
   }
   const agent = seen.get('--agent') || env.get('RINGWALL_AGENT') || 'agent';
   const session = seen.get('--session') || env.get('RINGWALL_SESSION') || null;
   if (!AGENT_PATTERN.test(agent) || (session !== null && !ID_PATTERN.test(session))) throw failure('RINGWALL_CHECK_ARGS_INVALID');
-  return { project: path.resolve(cwd, seen.get('--project') || cwd), agent, session, json: seen.has('--json') };
+  const projectExplicit = seen.has('--project');
+  const project = projectExplicit ? path.resolve(cwd, seen.get('--project')) : state.discoverProjectRoot(cwd);
+  const approvalToken = seen.get('--approval-token') || env.get('RINGWALL_APPROVAL_TOKEN') || null;
+  return { project, projectExplicit, agent, session, approvalToken, json: seen.has('--json') };
 }
 // The default session: one stable id per agent label and project, so every call of that agent in this
 // project lands in one session in the receipts.
@@ -167,26 +170,27 @@ async function loadStateRetrying(project, attempts = 3, delayMs = 150) {
     catch (error) { if (error.code !== 'RINGWALL_STATE_UNKNOWN' || attempt >= attempts) throw error; await sleep(delayMs); }
   }
 }
-async function evaluateOnce(project, call, remaining) {
+async function evaluateOnce(project, call, remaining, approvalToken) {
   const timeoutMs = Math.floor(Math.max(100, Math.min(5000, remaining() - 500)));
-  return service.requestService(project, '/evaluate', { method: 'POST', body: call, timeoutMs });
+  const headers = approvalToken ? { 'x-ringwall-approval-token': approvalToken } : undefined;
+  return service.requestService(project, '/evaluate', { method: 'POST', body: call, headers, timeoutMs });
 }
-async function gateDecision({ project, call, ensureService, remaining }) {
+async function gateDecision({ project, call, ensureService, remaining, approvalToken }) {
   let answer;
-  try { answer = await evaluateOnce(project, call, remaining); }
+  try { answer = await evaluateOnce(project, call, remaining, approvalToken); }
   catch (error) {
     if (SERVICE_DOWN.has(error.code)) {
       try { await ensureService(project, { deadlineMs: Math.max(1000, remaining() - 1000), probeTimeoutMs: 2000 }); }
       catch (error) { throw BUILD_REFUSALS.has(error.code) ? error : failure('RINGWALL_GATE_UNAVAILABLE'); }
-      answer = await evaluateOnce(project, call, remaining);
+      answer = await evaluateOnce(project, call, remaining, approvalToken);
     } else if (error.code === 'RINGWALL_STATE_UNKNOWN') {
       await sleep(150);
-      answer = await evaluateOnce(project, call, remaining);
+      answer = await evaluateOnce(project, call, remaining, approvalToken);
     } else throw error;
   }
   const { record, receipt } = answer || {};
   if (!record || !receipt || record.decisionId !== call.decisionId || record.sessionId !== call.sessionId || record.toolName !== call.toolName ||
-      receipt.committed !== true || receipt.eventId !== call.decisionId || !['allow', 'deny'].includes(record.effectiveDecision)) throw failure('RINGWALL_GATE_RESPONSE_INVALID');
+      receipt.committed !== true || receipt.eventId !== call.decisionId || !['allow', 'deny', 'approval-required'].includes(record.effectiveDecision)) throw failure('RINGWALL_GATE_RESPONSE_INVALID');
   return answer;
 }
 
@@ -218,7 +222,15 @@ async function runCheck({ argv, ensureService, env = process.env, stdin = proces
     try { loaded = await loadStateRetrying(args.project); }
     catch (error) { throw ['RINGWALL_STATE_INCOMPLETE', 'ENOENT', 'ENOTDIR', 'RINGWALL_PROJECT_INVALID'].includes(error.code) ? failure('RINGWALL_CHECK_PROJECT_MISSING') : error; }
     const project = loaded.project;
-    const gate = agentMap.toGateTool(call, project);
+    let baseDir = project;
+    if (!args.projectExplicit) {
+      try {
+        const realCwd = fs.realpathSync(path.resolve(cwd));
+        const rel = path.relative(project, realCwd);
+        if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) baseDir = realCwd;
+      } catch { /* fall back to project root */ }
+    }
+    const gate = agentMap.toGateTool(call, project, baseDir);
     context = { ...context, gateTool: gate.toolName, target: shownTarget(call.kind, call.fields, gate, project, home), session: args.session || defaultSession(args.agent, project) };
     const gateCall = { decisionId: `rw-${crypto.randomUUID()}`, sessionId: context.session, toolName: gate.toolName, toolInput: gate.toolInput, occurredAt: new Date().toISOString() };
     if (Buffer.byteLength(JSON.stringify(gateCall)) > CALL_LIMIT_BYTES || longestString(gate.toolInput) > STRING_LIMIT_UNITS) throw failure('RINGWALL_CHECK_INPUT_TOO_LARGE');
@@ -235,7 +247,7 @@ async function runCheck({ argv, ensureService, env = process.env, stdin = proces
         return emitDeny('RINGWALL_CHECK_CWD_MOVED', fit(shown => `ringwall couldn't check this command because its working directory is ${shown}, not the project root (RINGWALL_CHECK_CWD_MOVED). Tell the user, or run it from the project root.`, inside));
       }
     }
-    const answer = await gateDecision({ project, call: gateCall, ensureService, remaining });
+    const answer = await gateDecision({ project, call: gateCall, ensureService, remaining, approvalToken: args.approvalToken });
     const { record, receipt } = answer;
     const code = record.reasonCodes && record.reasonCodes[0] ? String(record.reasonCodes[0]) : null;
     const cls = decisionClass.classify(record);
@@ -255,6 +267,14 @@ async function runCheck({ argv, ensureService, env = process.env, stdin = proces
       const note = cls === 'would-deny' ? `ringwall ${record.mode || 'audit'}: would deny ${subject(call.kind, context.target)} (${code || 'POLICY_DENY'}); recorded, not blocked.`
         : cls === 'ran-unchecked' ? `ringwall ${record.mode || 'audit'}: couldn't check ${subject(call.kind, context.target)} (${code || 'GATE_UNCHECKED'}); it ran unchecked and was recorded.` : guardNote;
       return finish(0, json ? `${JSON.stringify({ decision: 'allow', ...fields, reason: wouldDeny ? sentence() : null, wouldDeny })}\n` : '', note ? `${note}\n` : '');
+    }
+    if (record.effectiveDecision === 'approval-required') {
+      const approvalId = answer.approval ? answer.approval.approvalId : null;
+      const expiresAt = answer.approval ? answer.approval.expiresAt : null;
+      const why = typeof answer.reason === 'string' && answer.reason ? answer.reason : 'Human approval required by policy.';
+      const shortReceipt = typeof receipt.hash === 'string' ? receipt.hash.slice(0, 8) : '';
+      const line = `ringwall requires human approval for ${subject(call.kind, context.target)}: ${why} (APPROVAL_REQUIRED${approvalId ? `, approval ${approvalId}` : ''}${shortReceipt ? `, receipt ${shortReceipt}` : ''}).${approvalId ? ` Approve with: ringwall approve ${approvalId}` : ''}`;
+      return finish(3, json ? `${JSON.stringify({ decision: 'approval-required', approvalId, expiresAt, ...fields, reason: line })}\n` : '', `${line}\n`);
     }
     try { policy = (await state.loadState(project)).policy; } catch { /* the sentence omits the pattern */ }
     const line = sentence();

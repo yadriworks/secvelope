@@ -16,7 +16,7 @@ function projectDecision(mode, original, options) {
   if (mode === 'frozen') return 'deny';
   if (original === 'allow') return 'allow';
   if (opts.hard) return 'deny';
-  if (mode === 'enforce') return opts.advisory ? 'allow' : 'deny';
+  if (mode === 'enforce') return opts.advisory ? 'allow' : (original === 'approval-required' ? 'approval-required' : 'deny');
   return 'allow';
 }
 

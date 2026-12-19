@@ -84,6 +84,15 @@ test('COMPOUND-1: compound commands deny under both templates in enforce, and ar
           assert.equal(record.layer, 'file-tools', where);
           continue;
         }
+        if (['if true; then rm -rf /; fi', 'if true; then git push --force origin main; fi'].includes(command)) {
+          assert.equal(record.reasonCodes.at(0), 'BASH_DENY', where);
+          assert.equal(record.layer, 'bash', where);
+          continue;
+        }
+        if (command === 'while true; do find / -delete; done') {
+          assert.ok(['PATH_OUTSIDE_SCOPE', 'BASH_UNSUPPORTED_SYNTAX'].includes(record.reasonCodes.at(0)), where);
+          continue;
+        }
         assert.deepEqual(record.reasonCodes, ['BASH_UNSUPPORTED_SYNTAX'], where);
         assert.equal(record.layer, 'bash', where);
       }

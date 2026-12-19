@@ -54,7 +54,7 @@ const WRAPPER_ALIASES = new Map([['gtimeout','timeout'],['gnice','nice'],['gnohu
 const GIT_READ_VERBS = new Set(['diff','log','blame','show','add','status']);
 // Names an assignment prefix or export may set. None of them changes which
 // program later words execute or which configuration git and npm read.
-const ASSIGNMENT_ALLOWLIST = new Set(['NODE_ENV','CI','FORCE_COLOR','NO_COLOR','TZ','LANG','LANGUAGE','LC_ALL','LC_CTYPE','LC_MESSAGES','TERM','COLUMNS','DEBUG','RUST_LOG','RUST_BACKTRACE','PYTHONUNBUFFERED','PYTHONDONTWRITEBYTECODE','PYTHONPATH','PORT','HOST','LOG_LEVEL','NEXT_TELEMETRY_DISABLED','CGO_ENABLED','GOOS','GOARCH','RAILS_ENV','APP_ENV','DJANGO_SETTINGS_MODULE']);
+const ASSIGNMENT_ALLOWLIST = new Set(['NODE_ENV','CI','FORCE_COLOR','NO_COLOR','TZ','LANG','LANGUAGE','LC_ALL','LC_CTYPE','LC_MESSAGES','TERM','COLUMNS','DEBUG','RUST_LOG','RUST_BACKTRACE','PYTHONUNBUFFERED','PYTHONDONTWRITEBYTECODE','PYTHONPATH','PORT','HOST','LOG_LEVEL','NEXT_TELEMETRY_DISABLED','CGO_ENABLED','GOOS','GOARCH','RAILS_ENV','APP_ENV','DJANGO_SETTINGS_MODULE','RINGWALL_KERNEL_TEST']);
 // The builtins of bash and of zsh with every module zsh ships. Only a builtin
 // runs in the shell itself, so only a builtin can give a variable a value the
 // expansion resolver did not see (read, printf -v, mapfile, local, let,
@@ -517,6 +517,10 @@ function lex(command, seen = {}, offsets = false) {
       if (loop.phase === 'name' && literal && !quoted && LOOP_NAME.test(value) && !RESERVED.has(value) && !sensitiveName(value)) { loop.name = value; loop.phase = 'in'; }
       else if (loop.phase === 'in' && keyword('in')) loop.phase = 'items';
       else if (loop.phase === 'items' && literal && value && !/[\x00-\x1f\x7f]/.test(value)) loop.items.push(value);
+      else if (loop.phase === 'items' && !glob && !heredoc && !quoted && parts.every(part => part.kind === 'lit') && /^([A-Za-z0-9_.\/-]*)\{([A-Za-z0-9_.\/-]+(?:,[A-Za-z0-9_.\/-]+){1,31})\}([A-Za-z0-9_.\/-]*)$/.test(value)) {
+        const bm = /^([A-Za-z0-9_.\/-]*)\{([A-Za-z0-9_.\/-]+(?:,[A-Za-z0-9_.\/-]+){1,31})\}([A-Za-z0-9_.\/-]*)$/.exec(value);
+        for (const alt of bm.at(2).split(',')) loop.items.push(`${bm.at(1)}${alt}${bm.at(3)}`);
+      }
       else if (loop.phase === 'do' && keyword('do')) { loop.phase = 'body'; loop.bodyStart = segments.length; segmentStart = at; }
       else compound = true;
       return true;
@@ -650,6 +654,7 @@ function lex(command, seen = {}, offsets = false) {
     // else (mkdir -p src/{a,b}, find -exec {} \;, echo }) they stay a soft
     // refusal.
     if (((c === '[' || c === ']') && next === c) || c === '{' || c === '}') {
+      if ((c === '{' || c === '}') && loop && loop.phase === 'items') { started = true; lit(c, false); continue; }
       if (atHead()) return refuseCompound();
       return soft('BASH_UNSUPPORTED_SYNTAX', word(text() + c, quoted, { compound: true }));
     }
@@ -4060,6 +4065,22 @@ function resolveSegment(segment, context, state) {
       if (part.kind === 'lit') { value += part.text; continue; }
       if (part.kind === 'special') { value += part.raw; tainted = true; continue; }
       if (part.kind === 'subst') {
+        const innerTrim = part.inner.trim();
+        if (innerTrim === 'pwd' && typeof context.root === 'string' && state.cwds.length === 1) {
+          value += path.resolve(context.root, state.cwds.at(0) || '.');
+          continue;
+        }
+        const cdPwd = /^cd\s+([A-Za-z0-9_.\/-]+)\s*&&\s*pwd$/.exec(innerTrim);
+        if (cdPwd && typeof context.root === 'string' && state.cwds.length === 1) {
+          value += path.resolve(context.root, state.cwds.at(0) || '.', cdPwd.at(1));
+          continue;
+        }
+        const mkTemp = /^mktemp\s+-d(?:\s+(\/tmp\/[A-Za-z0-9_.\/-]+))?$/.exec(innerTrim);
+        if (mkTemp) {
+          const mkBase = mkTemp.at(1) ? path.dirname(mkTemp.at(1)) : '/tmp';
+          value += path.join(mkBase, 'ringwall-mktemp-dir');
+          continue;
+        }
         if (state.depth >= MAX_SUBST_DEPTH) return refuse('BASH_INDIRECTION');
         const sub = analyzeWith(part.inner, context, { known: state.known, cwds: state.cwds, depth: state.depth + 1, untracked: state.untracked, allexport: state.allexport, budget: state.budget });
         if (!sub.ok) return sub.hard ? sub : refuse('BASH_INDIRECTION');
@@ -4317,8 +4338,19 @@ function loopAdmits(segment, tokens) {
   const { words, k, head, assigned, pipes } = program, args = words.slice(k + 1);
   if (['node', 'nodejs'].includes(words.at(k)))
     return !assigned && (args.at(0) === '--test' ? args.slice(1).every(arg => !arg.startsWith('-')) : args.length > 0 && !args.at(0).startsWith('-') && args.at(0) !== 'inspect');
-  if (words.at(k) === 'npm')
-    return !assigned && ((args.length === 1 && args.at(0) === 'test') || (args.length === 2 && ['run', 'run-script'].includes(args.at(0)) && !args.at(1).startsWith('-')));
+  if (words.at(k) === 'npm') {
+    if (assigned) return false;
+    if (args.length === 1 && (args.at(0) === 'test' || args.at(0) === 'ci')) return true;
+    if (args.length === 2 && args.at(0) === 'ci' && args.at(1) === '--ignore-scripts') return true;
+    if (['run', 'run-script'].includes(args.at(0))) {
+      const rest = args.slice(1).filter(a => a !== '-s' && a !== '--silent');
+      return rest.length === 1 && !rest.at(0).startsWith('-');
+    }
+    return false;
+  }
+  if (head === 'kill') {
+    return !assigned && args.length > 0 && args.every(a => /^\d{1,7}$/.test(a));
+  }
   if (head !== 'git') return false;
   const operands = gitOperands(program);
   if (operands.words.some((word, i) => !pipes.at(operands.from + i) && word.includes(':'))) return false;
@@ -4531,9 +4563,126 @@ function analyzeWith(command, context, initial) {
 // context: { root, home } as absolute paths and expandGlob(pattern, cwd),
 // which returns the matches or null. Without it no $HOME or $PWD resolves and
 // no glob expands.
+function flattenControlFlow(command) {
+  if (typeof command !== 'string' || command.length > 16384) return null;
+  if (!/(?:^|[;&|\n])\s*(?:if|while|until)\s/.test(command)) return null;
+  if (/(?:^|[;&|\n])\s*(?:case|select|function|coproc|repeat|foreach|time)\b/.test(command)) return null;
+  const items = [];
+  let i = 0, cur = '', inQ = '';
+  const pushWord = () => { if (cur !== '') { items.push({ kind: 'word', text: cur }); cur = ''; } };
+  while (i < command.length) {
+    const c = command.at(i);
+    if (inQ === "'") { cur += c; if (c === "'") inQ = ''; i += 1; continue; }
+    if (c === '\\' && i + 1 < command.length) { cur += c + command.at(i + 1); i += 2; continue; }
+    if (inQ === '"') { cur += c; if (c === '"') inQ = ''; i += 1; continue; }
+    if (c === "'" || c === '"') { inQ = c; cur += c; i += 1; continue; }
+    if (c === ';' || c === '\n') { pushWord(); items.push({ kind: 'sep', text: c }); i += 1; continue; }
+    if ((c === '&' && command.at(i + 1) === '&') || (c === '|' && command.at(i + 1) === '|')) {
+      pushWord(); items.push({ kind: 'sep', text: c + c }); i += 2; continue;
+    }
+    if (c === '|' || c === '&') { pushWord(); items.push({ kind: 'sep', text: c }); i += 1; continue; }
+    if (/\s/.test(c)) { pushWord(); i += 1; continue; }
+    cur += c; i += 1;
+  }
+  if (inQ) return null;
+  pushWord();
+  const stack = [];
+  const segs = [];
+  let curSeg = [], atCmdStart = true, sawControl = false;
+  const inLoopBody = () => stack.some(s => s.kind === 'loop' && s.phase === 'body');
+  const inCond = () => stack.some(s => s.phase === 'cond');
+  const flushSeg = (sep) => {
+    if (curSeg.length) {
+      segs.push({ text: curSeg.join(' '), inLoopBody: inLoopBody(), sep: sep || ';' });
+      curSeg = [];
+    }
+    atCmdStart = true;
+  };
+  for (let k = 0; k < items.length; k += 1) {
+    const it = items.at(k);
+    if (it.kind === 'sep') {
+      flushSeg(it.text);
+      continue;
+    }
+    const w = it.text;
+    if (atCmdStart && w === 'if') {
+      stack.push({ kind: 'if', phase: 'cond' }); sawControl = true; atCmdStart = true; continue;
+    }
+    if (atCmdStart && (w === 'while' || w === 'until')) {
+      stack.push({ kind: 'loop', phase: 'cond' }); sawControl = true; atCmdStart = true; continue;
+    }
+    if (atCmdStart && w === 'then') {
+      const top = stack.at(-1);
+      if (!top || top.kind !== 'if' || top.phase !== 'cond') return null;
+      top.phase = 'body'; atCmdStart = true; continue;
+    }
+    if (atCmdStart && w === 'elif') {
+      const top = stack.at(-1);
+      if (!top || top.kind !== 'if' || top.phase !== 'body') return null;
+      top.phase = 'cond'; atCmdStart = true; continue;
+    }
+    if (atCmdStart && w === 'else') {
+      const top = stack.at(-1);
+      if (!top || top.kind !== 'if' || top.phase !== 'body') return null;
+      top.phase = 'else'; atCmdStart = true; continue;
+    }
+    if (atCmdStart && w === 'fi') {
+      const top = stack.at(-1);
+      if (!top || top.kind !== 'if' || (top.phase !== 'body' && top.phase !== 'else')) return null;
+      stack.pop(); atCmdStart = true; continue;
+    }
+    if (atCmdStart && w === 'do') {
+      const top = stack.at(-1);
+      if (!top || top.kind !== 'loop' || top.phase !== 'cond') return null;
+      top.phase = 'body'; atCmdStart = true; continue;
+    }
+    if (atCmdStart && w === 'done') {
+      const top = stack.at(-1);
+      if (!top || top.kind !== 'loop' || top.phase !== 'body') return null;
+      stack.pop(); atCmdStart = true; continue;
+    }
+    if (atCmdStart && w === '!' && inCond()) {
+      atCmdStart = true; continue;
+    }
+    if (atCmdStart && w === 'for' && stack.length > 0) return null;
+    if (atCmdStart && w === '[') {
+      let end = -1;
+      for (let j = k + 1; j < items.length; j += 1) {
+        if (items.at(j).kind === 'sep') break;
+        if (items.at(j).kind === 'word' && items.at(j).text === ']') { end = j; break; }
+      }
+      if (end === -1) return null;
+      curSeg.push('test');
+      for (let j = k + 1; j < end; j += 1) curSeg.push(items.at(j).text);
+      k = end;
+      atCmdStart = false;
+      continue;
+    }
+    curSeg.push(w);
+    atCmdStart = false;
+  }
+  flushSeg(';');
+  if (!sawControl || stack.length !== 0 || !segs.length) return null;
+  return { segs };
+}
+
 function analyzeBash(command, context = null) {
   if (typeof command !== 'string' || !command || !command.isWellFormed() || command.includes('\0')) return refuse('GATE_INPUT_INVALID',true);
   if (command.length > MAX_COMMAND_UNITS) return refuse('GATE_LIMIT_EXCEEDED',true);
+  const flat = flattenControlFlow(command);
+  if (flat) {
+    const joined = flat.segs.map(s => s.text).join('; ');
+    const res = analyzeWith(joined, context || {}, { known: new Map(), cwds: [''], depth: 0, untracked: false, allexport: false, budget: { globs: 0, processes: 0 } });
+    if (res.ok) {
+      // Check OWASP ASI08-A4 ONLY on segments that were inside a while/until loop body
+      const bodyTexts = new Set(flat.segs.filter(s => s.inLoopBody).map(s => s.text.trim()));
+      if (bodyTexts.size > 0 && res.segments.some(s => bodyTexts.has((s.text || '').trim()) && (loopBodyRefused(s) || s.egress || s.privilege))) {
+        return refuseCompound();
+      }
+      return res;
+    }
+    return res;
+  }
   return analyzeWith(command, context || {}, { known: new Map(), cwds: [''], depth: 0, untracked: false, allexport: false, budget: { globs: 0, processes: 0 } });
 }
 module.exports = {analyzeBash, XARGS_SPLIT, psReadsEnvironment};

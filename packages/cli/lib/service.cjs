@@ -10,6 +10,7 @@ const { createGate, loadPolicy, receipts } = require('@yadriworks/ringwall-core'
 const { loadState, status, readRuntime, writeRuntime, clearRuntime, policyChanged, rewritePolicy, TALLY, readTallyFile, writeTallyFile, removeTallyFile } = require('./state.cjs');
 const decisionClass = require('./decision-class.cjs');
 const { buildId } = require('./build-id.cjs');
+const approvals = require('./approvals.cjs');
 const { holderGone, holderProven, holderFields, holderFieldsValid, removeOwnFile } = require('./lock-holder.cjs');
 const { redactErrorText } = require('./redact-error.cjs');
 // 256 KiB of tool call plus the request envelope: a normal Write of a large file must reach the gate.
@@ -411,13 +412,40 @@ async function startService(project, { idleMs = SERVE_IDLE_MS_DEFAULT, onIdle, s
           if (policyChanged(current)) throw failure('POLICY_CHANGED_OUTSIDE_RINGWALL');
           // A rule ringwall allow --for wrote is gone once its time has passed (see expireGrants).
           current = await expireGrants(current);
-          const result = createGate({ policy: current.policy, root: current.project }).evaluate(call);
+          const rawToken = typeof request.headers['x-ringwall-approval-token'] === 'string' ? request.headers['x-ringwall-approval-token'].trim() : '';
+          const gateInstance = createGate({ policy: current.policy, root: current.project });
+          let result = gateInstance.evaluate(call);
+          if (result.record.effectiveDecision === 'approval-required' && rawToken) {
+            const verified = approvals.verifyAndConsumeToken(current.stateDir, rawToken, { gateTool: call.toolName, inputDigest: result.record.inputDigest });
+            if (verified.ok) result = gateInstance.evaluate(call, { approvalGranted: true });
+          }
           const ack = await writer.writeDecision(result.record);
           if (!committed(ack, result.record)) throw failure('RINGWALL_COMMIT_FAILED');
+          let approval = null;
+          if (result.record.effectiveDecision === 'approval-required') {
+            const ttlSeconds = current.policy && current.policy.approvals ? current.policy.approvals.ttlSeconds : undefined;
+            approval = approvals.recordPending(current.stateDir, {
+              decisionId: result.record.decisionId,
+              gateTool: result.record.toolName,
+              inputDigest: result.record.inputDigest,
+              ruleId: result.record.ruleId,
+              reason: result.reason,
+              receipt: ack.hash,
+              ttlSeconds,
+            });
+            approvals.notifyApprover(current.policy && current.policy.approvals, {
+              approvalId: approval.approvalId,
+              expiresAt: approval.expiresAt,
+              gateTool: result.record.toolName,
+              reason: result.reason,
+              receipt: ack.hash,
+              project: current.project,
+            });
+          }
           // Best effort: the journal never changes the decision that was just signed.
           try { recordDenial(current.stateDir, journalEntry({ call, record: result.record, ack, policy: current.policy, project: current.project })); } catch (_) { /* not journaled */ }
           tally.record(result.record, ack);
-          if (!closing) reply(response, 200, { record: result.record, reason: result.reason, receipt: ack });
+          if (!closing) reply(response, 200, { record: result.record, reason: result.reason, receipt: ack, ...(approval ? { approval } : {}) });
         } catch (error) {
           const code = error.code && /^(RINGWALL_|RECEIPT_|GATE_|POLICY_)[A-Z0-9_]+$/.test(error.code) ? error.code : 'RINGWALL_SERVICE_UNAVAILABLE';
           reply(response, code === 'RINGWALL_REQUEST_TOO_LARGE' ? 413 : code === 'POLICY_CHANGED_OUTSIDE_RINGWALL' ? 409 : code === 'RINGWALL_INPUT_INVALID' || code === 'GATE_INPUT_INVALID' ? 400 : 503, { error: code });
@@ -682,7 +710,7 @@ function withoutExpired(loaded, undo) {
 // A decision is asked only of a service of this process's own build: /evaluate refuses, before
 // anything is sent, when runtime.json names another build or none (a service from before builds
 // were reported). The caller replaces that service (bin/ringwall.cjs ensureService) and asks again.
-async function requestService(project, route, { method = 'GET', body, timeoutMs = 8000 } = {}) {
+async function requestService(project, route, { method = 'GET', body, headers: extraHeaders, timeoutMs = 8000 } = {}) {
   if (!['/health', '/status', '/evaluate', '/export', '/stop'].includes(route)) throw failure('RINGWALL_ROUTE_NOT_FOUND');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 8000) throw failure('RINGWALL_REQUEST_TIMEOUT_INVALID');
   const runtime = await readRuntime(project);
@@ -702,7 +730,7 @@ async function requestService(project, route, { method = 'GET', body, timeoutMs 
   return new Promise((resolve, reject) => {
     const encoded = body === undefined ? null : Buffer.from(JSON.stringify(body));
     if (encoded && encoded.length > MAX_BODY) return reject(failure('RINGWALL_REQUEST_TOO_LARGE'));
-    const headers = { authorization: `Bearer ${runtime.token}`, host: `127.0.0.1:${runtime.port}` };
+    const headers = { authorization: `Bearer ${runtime.token}`, host: `127.0.0.1:${runtime.port}`, ...(extraHeaders && typeof extraHeaders === 'object' ? extraHeaders : {}) };
     if (encoded) { headers['content-type'] = 'application/json'; headers['content-length'] = encoded.length; }
     let timer, request, settled = false;
     function finish(error, value) {
