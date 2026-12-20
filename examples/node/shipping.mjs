@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { disableDemoTracing } from './demo-env.mjs';
 import { guardedTools } from './guarded-tools.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
@@ -43,7 +44,7 @@ delete process.env.NODE_TEST_CONTEXT;
 delete process.env.NODE_PATH;
 delete process.env.NODE_OPTIONS;
 delete process.env.RINGWALL_TOKEN;
-process.env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:RINGWALL_OTLP_|PATH$)/i.test(key)));
+disableDemoTracing();
 process.env.PATH = path.dirname(process.execPath);
 
 const trustViews = {};

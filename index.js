@@ -57,7 +57,8 @@ function replay(progress, check) {
       stage(path.join(__dirname, 'packages/core', name), path.join(temp, 'node_modules/@yadriworks/ringwall-core', name));
     }
     const examples = check === 'draft' ? ['check-draft', 'delegation'] :
-      check ? ['check-route', 'client-fixture', 'guarded-tools'] : ['shipping', 'guarded-tools', 'agent-trust', 'delegation', 'check-draft'];
+      check ? ['check-route', 'client-fixture', 'guarded-tools', 'demo-env'] :
+        ['shipping', 'guarded-tools', 'agent-trust', 'delegation', 'check-draft', 'demo-env'];
     for (const name of ['packages/cli/bin/ringwall.cjs', 'packages/cli/package.json', 'packages/cli/lib',
       ...examples.map(name => 'examples/node/' + name + '.mjs')]) {
       stage(path.join(__dirname, name), path.join(temp, name));

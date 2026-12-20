@@ -721,7 +721,9 @@ test('trust-view separates test traffic, decisions and outcomes across labels an
   assert.equal(JSON.parse(filtered.stdout).review, 'no-evidence');
   assert.equal(JSON.parse(filtered.stdout).externalCutVerified, true);
   assert.notEqual((await run(['trust-view', '--session', 'unsafe\nname'])).code, 0);
-  assert.notEqual((await command(['trust-view', '--project', root, '--local-model', 'model:cloud'])).code, 0);
+  // A remote model can be identified by the name or the model tag.
+  for (const localModel of ['cloud-preview', ['model', 'cloud'].join(':')])
+    assert.notEqual((await command(['trust-view', '--project', root, '--local-model', localModel])).code, 0);
   const failed = await command(['trust-view', '--project', other, '--expected-cut', checkpoint, '--json']);
   assert.equal(failed.code, 1, failed.stderr);
   const bad = JSON.parse(failed.stdout);

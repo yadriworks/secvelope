@@ -8,6 +8,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { disableDemoTracing } from './demo-env.mjs';
 import { guardedTools } from './guarded-tools.mjs';
 
 const dir = import.meta.dirname;
@@ -152,6 +153,6 @@ function printReport(result) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // Also isolate children launched by the built-in reader or a client fixture.
-  process.env = demoEnv();
+  disableDemoTracing();
   main(process.argv.slice(2)).then(printReport);
 }
