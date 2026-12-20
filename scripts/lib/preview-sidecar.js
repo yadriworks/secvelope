@@ -8,6 +8,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { randomBytes, randomUUID } = require('node:crypto');
 const { startSidecar } = require('../../packages/cli/lib/sidecar.cjs');
+const { createOtlpExporter } = require('../../packages/cli/lib/otlp-exporter.cjs');
 
 async function verifySidecar() {
   const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-sidecar-check-')));
@@ -23,7 +24,7 @@ async function verifySidecar() {
     fs.writeFileSync(path.join(root, 'README.md'), 'public sample');
     fs.writeFileSync(path.join(root, '.env'), 'dummy only');
     fs.copyFileSync(path.join(__dirname, '../../packages/cli/lib/templates/owasp-baseline.json'), path.join(tenantsDir, tenantId + '.json'));
-    sidecar = await startSidecar({ root, tenantsDir, token, host: '127.0.0.1', port: 0 });
+    sidecar = await startSidecar({ root, tenantsDir, token, host: '127.0.0.1', port: 0, otlp: createOtlpExporter({ env: {} }) });
     const endpoint = sidecar.url + '/v1/tenants/' + tenantId;
     const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
     async function checkedRead(file, auth = headers) {

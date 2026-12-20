@@ -1,11 +1,11 @@
 # Did the tool actually check?
 
-From a [prepared checkout](../README.md), test one reader in a temporary project.
+From an [extracted source folder](../README.md) with Node.js 22.14+, test one reader in a temporary project.
 The check does not enrol you in a service, use a model subscription or modify
 your existing agent settings.
 
 ```sh
-node examples/node/check-route.mjs node
+node . --check node
 ```
 
 A pass requires both a successful public read and a specific refusal for the dummy
@@ -13,7 +13,14 @@ secret. The checker stops the local service and verifies two new decisions offli
 A tool that refuses everything fails. A missing verdict or receipt is inconclusive
 and also fails. Each check ends with the scope that remains untested.
 
+To check a write, run `node . --check draft`. The [draft storage test](check-draft.md)
+compares the saved row with the policy decision and checks duplicate and offline retries.
+
 ## Support desk
+
+For direct `node examples/node/…` commands and custom adapters below, set up the
+workspace once with `node scripts/preview-check.js --setup` in a fresh checkout.
+The `node . --check` commands work without this step.
 
 ```sh
 node examples/node/support-desk.mjs
@@ -39,8 +46,8 @@ route independently. The sidecar cannot stop calls the service never submits.
 On macOS or Linux, opt in to one installed client on your PATH.
 
 ```sh
-node examples/node/check-route.mjs codex
-node examples/node/check-route.mjs claude
+node . --check codex
+node . --check claude
 ```
 
 The [client fixture](../examples/node/client-fixture.mjs) runs the selected command-line

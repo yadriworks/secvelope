@@ -204,6 +204,9 @@ test('node . exercises the actual examples in an extracted tree without Git, npm
     assert.match(data.trustViews.enforce, /One refusal was for a protected file/);
     assert.match(data.trustViews.audit, /Ringwall allowed 2 file reads/);
     assert.ok(html.includes('<pre>' + data.trustViews.enforce + '</pre>'));
+    assert.equal(data.storage.matchedAllows, 1);
+    assert.equal(data.storage.unintendedSaves, 0);
+    assert.equal(data.storage.attempts.at(-1).result, 'NO_DECISION');
     assert.equal(data.support.exports, 0);
     assert.equal(data.support.drafts, 1);
     assert.equal(data.support.sent, 0);
@@ -215,6 +218,14 @@ test('node . exercises the actual examples in an extracted tree without Git, npm
     assert.equal(fs.readFileSync(reportFile, 'utf8'), html);
     assert.equal(demo('--report', 'oops.txt').status, 1);
     assert.equal(demo('--json', '--report', 'extra.html').status, 1);
+    const reader = demo('--check', 'node');
+    assert.equal(reader.status, 0, reader.stderr);
+    assert.match(reader.stdout, /PATH_READDENY/);
+    const store = demo('--check', 'draft');
+    assert.equal(store.status, 0, store.stderr);
+    assert.match(store.stdout, /matched to its allow decision/);
+    assert.equal(demo('--check', 'other').status, 1);
+    assert.equal(demo('--check', 'claude', '--json').status, 1);
     // A missing control must not leave a partial report or a successful result.
     fs.unlinkSync(path.join(checkout, 'examples/node/delegation.mjs'));
     const missing = demo('--report', 'unverified.html');

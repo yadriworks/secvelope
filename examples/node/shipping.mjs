@@ -38,11 +38,12 @@ const testArgs = ['--test', '--test-reporter=tap', 'shipping.test.cjs'];
 const command = ['node', ...testArgs].join(' ');
 
 // Limit the child tools to the current Node installation, even inside a test worker.
-process.env.PATH = path.dirname(process.execPath);
 delete process.env.NODE_TEST_CONTEXT;
 delete process.env.NODE_PATH;
 delete process.env.NODE_OPTIONS;
 delete process.env.RINGWALL_TOKEN;
+process.env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:RINGWALL_OTLP_|PATH$)/i.test(key)));
+process.env.PATH = path.dirname(process.execPath);
 
 const trustViews = {};
 function replay(root, mode) {

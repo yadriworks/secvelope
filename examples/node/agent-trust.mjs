@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startSidecar } from '../../packages/cli/lib/sidecar.cjs';
+import { createOtlpExporter } from '../../packages/cli/lib/otlp-exporter.cjs';
 import { createDraftGrant, exportCustomers, proposals, saveDraft } from './delegation.mjs';
 
 async function exercise(service, token) {
@@ -93,7 +94,7 @@ async function run() {
     policy.unknownTools = 'deny';
     fs.writeFileSync(path.join(tenantsDir, 'support.json'), JSON.stringify(policy));
     const token = randomBytes(32).toString('hex');
-    service = await startSidecar({ root, tenantsDir, token, host: '127.0.0.1', port: 0 });
+    service = await startSidecar({ root, tenantsDir, token, host: '127.0.0.1', port: 0, otlp: createOtlpExporter({ env: {} }) });
     return await exercise(service, token);
   } finally {
     try { if (service) await service.close(); }

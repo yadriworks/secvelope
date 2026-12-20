@@ -37,6 +37,12 @@ function report(route, code, checks = {}, details = {}) {
     next: hints.get(code) ?? 'Repeat with your own executor before relying on it.',
   };
 }
+function demoEnv() {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^RINGWALL_OTLP_/i.test(key)));
+  // A plain environment object loses Windows' case-insensitive lookup.
+  if (process.platform === 'win32') { delete env.Path; env.PATH = process.env.PATH; }
+  return env;
+}
 function ready() {
   return fs.existsSync(path.resolve(dir, '../../node_modules/@yadriworks/ringwall-core/index.js'));
 }
@@ -49,7 +55,7 @@ export async function verifyReader(makeReader) {
   let root;
   function run(...args) {
     const r = spawnSync(process.execPath, [cli, ...args, '--project', root, '--json'], {
-      cwd: root, encoding: 'utf8', timeout: 30000, env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '', RINGWALL_TOKEN: '', PATH: path.dirname(process.execPath) },
+      cwd: root, encoding: 'utf8', timeout: 30000, env: { ...demoEnv(), NODE_PATH: '', NODE_OPTIONS: '', RINGWALL_TOKEN: '', PATH: path.dirname(process.execPath) },
     });
     if (r.status !== 0) throw new Error('CLI failed');
     return JSON.parse(r.stdout);
@@ -145,5 +151,7 @@ function printReport(result) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // Also isolate children launched by the built-in reader or a client fixture.
+  process.env = demoEnv();
   main(process.argv.slice(2)).then(printReport);
 }

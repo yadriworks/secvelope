@@ -500,3 +500,37 @@ test('agent trust rechecks the live grant after the evidence lookup', async () =
     assert.deepEqual(grant.actions(), []);
   }
 });
+
+test('local demos ignore inherited Ringwall OTLP settings', { timeout: 480000 }, async t => {
+  const { createOtlpExporter } = require('../packages/cli/lib/otlp-exporter.cjs');
+  const run = require('node:util').promisify(require('node:child_process').execFile);
+  let requests = 0;
+  const collector = require('node:http').createServer((req, res) => {
+    requests++;
+    req.resume();
+    res.end('{}');
+  });
+  await new Promise(resolve => collector.listen(0, '127.0.0.1', resolve));
+  t.after(() => collector.close());
+  const settings = {
+    RINGWALL_OTLP_ENDPOINT: 'http://127.0.0.1:' + collector.address().port + '/v1/logs',
+    RINGWALL_OTLP_BEARER_TOKEN: 'demo-test-only', RINGWALL_OTLP_BATCH_SIZE: '1',
+    RINGWALL_OTLP_FLUSH_MS: '50', RINGWALL_OTLP_MAX_RETRIES: '0',
+  };
+  // Positive control makes a broken or disabled collector fail this test.
+  const control = createOtlpExporter({ env: settings });
+  control.enqueue({ decision: 'allow' });
+  await control.shutdown();
+  assert.equal(requests, 1);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^RINGWALL_OTLP_/i.test(key)));
+  Object.assign(env, settings);
+  for (const args of [
+    ['.'], ['examples/node/check-draft.mjs'],
+    ['scripts/preview-check.js'], ['scripts/preview-check.js', '--sidecar'],
+    ['examples/node/support-desk.mjs'], ['examples/node/agent-trust.mjs'],
+    ['examples/node/check-route.mjs', 'node'], ['examples/node/shipping.mjs', '--enforce'],
+  ]) {
+    await run(process.execPath, args, { cwd: REPOSITORY, env, timeout: 180000 });
+    assert.equal(requests, 1, args.join(' ') + ' exported demo activity');
+  }
+});

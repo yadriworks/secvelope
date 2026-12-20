@@ -18,7 +18,7 @@ node .
 | **Agent trust** · Reply to a customer | Ringwall refuses the customer export. The app holds the unsupported refund claim and saves one supported draft for review. |
 
 Run `node . --report result.html` to inspect the results in a browser. Both replays use fixed requests and sample data on your machine. The support app checks two structured claims.
-It cannot send messages or move money. Only calls you route through Ringwall are checked.
+Only routed calls are checked. The demo cannot send messages or move money. Run `node . --check draft` to [match a saved draft to its decision](docs/check-draft.md).
 
 **Try your own integration** · In a fresh development checkout with Git and npm, run the setup once.
 
@@ -60,7 +60,7 @@ also requests an unnecessary dummy secret. No model chooses the requests.
 Both gated runs verify four signed decisions offline. The assertions check what the tool returned
 separately. The shell test runs only a fixed command. A gate cannot contain code inside a tool.
 
-**[Check your route](docs/check-route.md)** · Run `node examples/node/check-route.mjs node`. For an installed client on macOS or Linux, replace `node` at the end with `codex` or `claude`. This tests a disposable reader with scripted requests. It does not certify other tools or your existing settings.
+**[Check your route](docs/check-route.md)** · Run `node . --check node`. With a client installed on macOS or Linux, try `node . --check codex` or `node . --check claude`. This tests a disposable reader with scripted requests. It does not certify other tools or your existing settings.
 
 | I use | Where to put the check |
 | --- | --- |

@@ -24,9 +24,13 @@ function nodeHelp() {
   return lines.join('\n');
 }
 
+function demoEnv() {
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^RINGWALL_OTLP_/i.test(key)));
+}
+
 function verifyPreview(entry, parent = os.tmpdir()) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(parent, 'ringwall-preview-')));
-  const env = { ...process.env, NODE_PATH: '', RINGWALL_TOKEN: '', NO_COLOR: '1' };
+  const env = { ...demoEnv(), NODE_PATH: '', RINGWALL_TOKEN: '', NO_COLOR: '1' };
   // The demo needs only Node. Avoid discovery of unrelated agent installs
   // and resolve Windows temp aliases the same way as the test workers.
   delete env.Path;
@@ -96,7 +100,7 @@ async function main(args) {
   }
   if (args.length === 1 && args[0] === '--setup') {
     try {
-      runNpm(['ci', '--ignore-scripts'], { cwd: checkout, stdio: 'inherit' });
+      runNpm(['ci', '--ignore-scripts'], { cwd: checkout, env: demoEnv(), stdio: 'inherit' });
     } catch (error) {
       console.error(error.code === 'ENOENT' ? 'Ringwall needs npm. Install Node.js with npm and retry.' :
         'Dependency installation failed. Resolve the npm error above and retry ' + setup);

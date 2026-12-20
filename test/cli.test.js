@@ -6,6 +6,7 @@ require('./service.test.js');
 require('./state-lifecycle.test.js');
 require('./cli-command.test.js');
 require('./cli-package.test.js');
+require('./check-draft.test.js');
 require('./kernel.test.js');
 require('./redact-error.test.js');
 require('./cli/events.test.js');
