@@ -640,6 +640,31 @@ test('C9: an unsafe lock file is refused and left in place', t => {
   }
 });
 
+test('C9: transient Windows lock delete contention is bounded and rechecks ownership', t => {
+  const dir = path.join(tempRoot(t), 'ai');
+  seed(dir, NOW);
+  const original = fs.openSync;
+  let attempts = 0;
+  t.mock.method(fs, 'openSync', (file, flags, mode) => {
+    if (path.basename(String(file)) === 'cost.lock' && (flags & fs.constants.O_EXCL) && ++attempts === 1) {
+      throw Object.assign(new Error('pending deletion'), { code: 'EPERM' });
+    }
+    return original(file, flags, mode);
+  });
+  const ledger = createCostLedger({ dir, now: clock().now });
+  if (process.platform === 'win32') {
+    reserveOk(ledger, 1);
+    assert.equal(attempts, 2);
+  } else {
+    assertCap(ledger.reserve({ usdMicros: 1 }), 'AI_COST_LEDGER_UNSAFE');
+    assert.equal(attempts, 1);
+  }
+  attempts = 0;
+  assertCap(createCostLedger({ dir, now: clock().now, lockWaitMs: 0 }).reserve({ usdMicros: 1 }), 'AI_COST_LEDGER_UNSAFE');
+  assert.equal(attempts, 1);
+  assert.deepEqual(leftovers(dir), []);
+});
+
 // C10: cross-process.
 test('C10: two processes share one ledger with no lost update and no overshoot', async t => {
   // Registered before the temp directory, so a failed run kills the children before removing it.

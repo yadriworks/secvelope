@@ -103,7 +103,7 @@ function useColor(stream, env) {
 function paint(on, code, text) { return on ? ESC + '[' + code + 'm' + text + ESC + '[0m' : text; }
 function shown(file, cwd) {
   const relative = path.relative(cwd, file);
-  return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative.split(path.sep).join('/') : file.split(path.sep).join('/');
+  return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative.split(path.sep).join('/') : file;
 }
 // An otlp URL can carry credentials; it is never printed.
 function eventsLabel(target, cwd) {
@@ -441,7 +441,7 @@ function reviewList(label, items) {
   return `${label} ${items.length}: ${listed}${items.length > REVIEW_ITEMS ? `, and ${items.length - REVIEW_ITEMS} more` : ''}`;
 }
 function policyReviewText(review, { cwd = process.cwd() } = {}) {
-  const file = shown(review.policyPath, cwd), short = digest => digest ? digest.slice(0, 12) : 'none';
+  const file = shown(review.policyPath, cwd).split(path.sep).join('/'), short = digest => digest ? digest.slice(0, 12) : 'none';
   if (review.unchanged) return `${file} is the policy already recorded (sha256 ${short(review.sha256)}); nothing changed.`;
   if (review.recordedSha256 === null) return `${file} has no usable record of an accepted policy; recording the current file (sha256 ${short(review.sha256)}) without a comparison.`;
   const lines = [`${file} changed since it was recorded (sha256 ${short(review.recordedSha256)} -> ${short(review.sha256)}):`];

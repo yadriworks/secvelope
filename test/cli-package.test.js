@@ -41,6 +41,16 @@ function offlineFixture(t, label) {
     { cwd: fixture, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }));
   return { fixture, env, pack };
 }
+test('the preview reports the original init failure and cleans up a partial project', t => {
+  const { verifyPreview } = require('../scripts/preview-check');
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-preview-test-'));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const entry = path.join(parent, 'fixture.cjs');
+  fs.writeFileSync(entry, "console.error(process.argv[2] === 'init' ? 'fixture startup error' : 'unexpected cleanup'); process.exitCode = 1;");
+  assert.throws(() => verifyPreview(entry, parent), /ringwall init failed: fixture startup error/);
+  assert.deepEqual(fs.readdirSync(parent), ['fixture.cjs']);
+});
+
 function expectedHead() {
   try {
     const head = git(REPOSITORY, ['rev-parse', '--verify', 'HEAD']).toString('utf8').trim();

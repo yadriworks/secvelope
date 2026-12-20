@@ -352,20 +352,29 @@ function createCostLedger({ dir, caps = DEFAULT_CAPS, now = Date.now, lockWaitMs
   }
   function acquireLock(directory) {
     const file = path.join(directory, LOCK_NAME), id = crypto.randomUUID();
-    // Windows has no O_NOFOLLOW. Check the lock entry itself before an
-    // exclusive create can reach a dangling reparse point.
-    if (process.platform === 'win32') {
-      try {
-        const entry = fs.lstatSync(file);
-        if (fileVerdict(entry) === 'unsafe' || entry.size > MAX_LOCK_BYTES) throw failure('AI_COST_LEDGER_UNSAFE');
-      } catch (error) { if (error.code !== 'ENOENT') throw error; }
-    }
     const deadline = performance.now() + lockWaitMs;
     let breaks = 0, quickRetries = 0;
     for (;;) {
-      let fd = null;
-      try { fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600); }
-      catch (error) { if (error.code !== 'EEXIST') throw error; }
+      let fd = null, lock;
+      try {
+        // Windows has no O_NOFOLLOW. Check the entry before each exclusive create.
+        if (process.platform === 'win32') {
+          const entry = fs.lstatSync(file, { throwIfNoEntry: false });
+          if (entry && (fileVerdict(entry) === 'unsafe' || entry.size > MAX_LOCK_BYTES)) throw failure('AI_COST_LEDGER_UNSAFE');
+        }
+        try { fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600); }
+        catch (error) {
+          if (error.code !== 'EEXIST') throw error;
+          lock = inspectLock(file);
+        }
+      } catch (error) {
+        // A Windows lock pending deletion can temporarily reject a competing
+        // open or lstat. Retry only before ownership, within the original wait.
+        const remaining = deadline - performance.now();
+        if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || remaining <= 0) throw error;
+        pause(Math.min(LOCK_PAUSE_MS, remaining));
+        continue;
+      }
       if (fd !== null) {
         let created = null;
         try {
@@ -382,7 +391,6 @@ function createCostLedger({ dir, caps = DEFAULT_CAPS, now = Date.now, lockWaitMs
         try { fs.closeSync(fd); } catch (error) { releaseLock(lock); throw error; }
         return lock;
       }
-      const lock = inspectLock(file);
       if (lock.state === 'stale' && breaks < STALE_BREAKS) {
         breaks += 1;
         breakStale(file, lock);

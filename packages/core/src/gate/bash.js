@@ -4481,7 +4481,7 @@ function analyzeWith(command, context, initial) {
     const noop = s.cwdChange !== undefined && typeof context.root === 'string' && state.cwds.length === 1 &&
       path.resolve(context.root, state.cwds.at(0) || '.', s.cwdChange) === path.resolve(context.root, state.cwds.at(0) || '.');
     if (s.cwdChange !== undefined && !noop) {
-      const change = s.cwdChange, moved = state.cwds.map(c => change.startsWith('/') || !c ? change : `${c}/${change}`);
+      const change = s.cwdChange, moved = state.cwds.map(c => path.isAbsolute(change) || !c ? change : `${c}/${change}`);
       const subshell = following === '|' || following === '&' || segment.preceding === '|';
       const replaces = chainClean && !subshell;
       const next = new Set(replaces ? moved : [...state.cwds, ...moved]), fallback = new Set([...state.fallback, ...moved]);
