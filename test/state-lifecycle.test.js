@@ -64,7 +64,7 @@ for (const name of ['config.json', 'policy.json', 'store']) {
   });
 }
 
-for (const replacement of ['malformed', 'symlink', 'unsafe-mode']) {
+for (const replacement of ['malformed', 'symlink', process.platform === 'win32' ? 'hardlink' : 'unsafe-mode']) {
   test(`runtime ${replacement} replacement is not treated as a stopped service`, async t => {
     const item = await fixture(t), readdir = fs.readdirSync;
     let replaced = false;
@@ -73,6 +73,7 @@ for (const replacement of ['malformed', 'symlink', 'unsafe-mode']) {
       if (!replaced && file === item.directory) {
         replaced = true;
         if (replacement === 'malformed') fs.writeFileSync(item.runtime, '{');
+        else if (replacement === 'hardlink') fs.linkSync(item.runtime, path.join(item.project, 'alias'));
         else if (replacement === 'unsafe-mode') fs.chmodSync(item.runtime, 0o644);
         else { fs.unlinkSync(item.runtime); fs.symlinkSync('config.json', item.runtime); }
       }

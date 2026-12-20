@@ -26,9 +26,11 @@ tool call passes through one function that asks first. For commands whose file
 access must be contained regardless of the agent, use kernel confinement
 (`ringwall run -- COMMAND`, see [kernel.md](kernel.md)).
 
-Native adapters for Codex, Gemini CLI and Cursor, and an MCP gateway, are planned
-and not included. Until then, those agents are covered only where their tool calls
-are routed through `ringwall check` by code you run.
+For a local stdio MCP server in Claude Code, the [MCP proxy](mcp.md) checks calls
+routed through that server. Other built-in client tools require a separate integration.
+Native adapters for Codex, Gemini CLI and Cursor are still planned. For a tool runner
+you control, use the contract below. For a long-running service see the
+[HTTP sidecar setup](setup-guides.md).
 
 ## Cursor in a Claude Code project
 

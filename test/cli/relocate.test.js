@@ -61,9 +61,9 @@ function json(result) {
 // ---------------------------------------------------------------- fixtures
 
 function servePids(root) {
-  const lines = execFileSync('ps', ['-Aww', '-o', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n');
-  return lines.map(line => line.trim()).filter(line => /ringwall\.cjs serve --project /.test(line) && line.includes(` --project ${root}${path.sep}`))
-    .map(line => Number(line.split(' ').at(0))).filter(pid => Number.isInteger(pid) && pid > 0);
+  const { listProcesses, leakedServeLines } = require('../../scripts/check-no-leak');
+  return leakedServeLines(listProcesses(), [root]).map(line => Number(line.split(' ').at(0)))
+    .filter(pid => Number.isInteger(pid) && pid > 0);
 }
 function alive(pid) { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } }
 // Stops every service a fixture started (at whatever path it now lives), then removes the fixture.
@@ -74,7 +74,7 @@ async function cleanup(root) {
   const pids = servePids(root);
   for (const pid of pids) { try { process.kill(pid, 'SIGTERM'); } catch (_) { /* already gone */ } }
   for (let waited = 0; waited < 5000 && pids.some(alive); waited += 100) await pause(100);
-  for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch (_) { /* already gone */ } }
+  for (const pid of pids.length ? servePids(root).filter(id => pids.includes(id)) : []) { try { process.kill(pid, 'SIGKILL'); } catch (_) { /* already gone */ } }
   fs.rmSync(root, { recursive: true, force: true });
 }
 function fixture(t) {

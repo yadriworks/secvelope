@@ -44,7 +44,17 @@ test('a policy path pattern holding U+2028 or U+2029 is refused as unsupported',
 
 test('the characters refused before are still refused, and neighbouring code points still compile', t => {
   for (const code of [0x0a, 0x0d, 0x202e, 0x2066]) {
-    assert.throws(() => compileRules(project(t, [`docs/a${char(code)}b.txt`]), policy()), { code: 'KERNEL_PATH_INVALID' }, `U+${code.toString(16)} file`);
+    // Win32 rejects CR and LF when creating the fixture. Exercise the compiler
+    // with a simulated listing there, and real entries everywhere else.
+    const name = `a${char(code)}b.txt`;
+    if (process.platform === 'win32' && code < 32) {
+      const root = project(t);
+      const read = fs.readdirSync;
+      const listing = t.mock.method(fs, 'readdirSync', (dir, ...args) =>
+        dir === path.join(root, 'docs') ? [...read(dir, ...args), { name }] : read(dir, ...args));
+      try { assert.throws(() => compileRules(root, policy()), { code: 'KERNEL_PATH_INVALID' }); }
+      finally { listing.mock.restore(); }
+    } else assert.throws(() => compileRules(project(t, [`docs/${name}`]), policy()), { code: 'KERNEL_PATH_INVALID' }, `U+${code.toString(16)} file`);
     const p = policy();
     p.dataAccess.readDeny.push(`docs/a${char(code)}b.txt`);
     assert.throws(() => compileRules(project(t), p), { code: 'KERNEL_POLICY_PATH_UNSUPPORTED' }, `U+${code.toString(16)} pattern`);

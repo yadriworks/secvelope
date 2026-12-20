@@ -126,6 +126,7 @@ async function removeOwned(name) {
   if (insistSuccess(remaining,'KERNEL_CLEANUP_UNPROVEN') !== '') refuse('KERNEL_CLEANUP_UNPROVEN');
 }
 async function runtimeInfo() {
+  if (!['linux', 'darwin'].includes(process.platform)) refuse('KERNEL_PLATFORM_UNSUPPORTED');
   if (process.platform === 'linux') {
     if (!process.getuid() || !process.getgid()) refuse('KERNEL_UNPRIVILEGED_CALLER_REQUIRED');
     return {uid:process.getuid(),gid:process.getgid(),kernel:os.release(),architecture:os.arch()};

@@ -27,9 +27,11 @@ test('STORE-1: root must already be canonical owned 0700 and no missing root is 
   const target = ownedRoot(t), link = path.join(parent, 'alias'); fs.symlinkSync(target, link);
   await assert.rejects(core.receipts.keys.enroll(options(link)));
   assert.deepEqual(fs.readdirSync(target), []);
-  fs.chmodSync(target, 0o755);
-  await assert.rejects(core.receipts.keys.enroll(options(target)));
-  fs.chmodSync(target, 0o700);
+  if (process.platform !== 'win32') {
+    fs.chmodSync(target, 0o755);
+    await assert.rejects(core.receipts.keys.enroll(options(target)));
+    fs.chmodSync(target, 0o700);
+  }
   await core.receipts.keys.enroll(options(target));
 });
 
@@ -51,9 +53,12 @@ test('STORE-3: every owned metadata/key file rejects hardlink aliases and unsafe
     const file = path.join(root, relative), alias = path.join(outside, 'alias');
     fs.linkSync(file, alias);
     await assert.rejects(core.receipts.keys.open(options(root)), recovery);
-    fs.unlinkSync(alias); fs.chmodSync(file, 0o644);
-    await assert.rejects(core.receipts.keys.open(options(root)), recovery);
-    fs.chmodSync(file, 0o600);
+    fs.unlinkSync(alias);
+    if (process.platform !== 'win32') {
+      fs.chmodSync(file, 0o644);
+      await assert.rejects(core.receipts.keys.open(options(root)), recovery);
+      fs.chmodSync(file, 0o600);
+    }
     await core.receipts.keys.open(options(root));
   }
 });
@@ -113,7 +118,7 @@ test('STORE-6: only a validated same-host dead child owner is reclaimed', async 
 });
 
 test('STORE-7: FIFO, hardlinked and oversized lock owners fail before content read', async t => {
-  for (const kind of ['fifo', 'hardlink', 'oversize', 'extra']) {
+  for (const kind of [...(process.platform === 'win32' ? [] : ['fifo']), 'hardlink', 'oversize', 'extra']) {
     const root = ownedRoot(t), outside = ownedRoot(t);
     await core.receipts.keys.enroll(options(root));
     const dir = path.join(root, '.receipt-writer.lock'); fs.mkdirSync(dir, { mode: 0o700 });

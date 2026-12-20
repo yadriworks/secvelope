@@ -112,7 +112,8 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
   // What must be refused is a link the run cannot follow at all: an absolute
   // target (a host path) or a relative one that leaves the project.
   function checkLink(rel, full) {
-    const target = fs.readlinkSync(full);
+    const raw = fs.readlinkSync(full);
+    const target = process.platform === 'win32' ? raw.replaceAll('\\', '/') : raw;
     const venv = rel.split('/').some(part => /^\.?venv$/.test(part));
     const next = venv
       ? `A .venv created on macOS cannot run inside the Linux sandbox; create it inside ringwall run (for example ringwall run -- python3 -m venv .venv), or remove ${JSON.stringify(rel)}.`

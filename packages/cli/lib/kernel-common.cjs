@@ -8,7 +8,7 @@ function refuse(code, detail, publicMessage, publicNext) {
   throw Object.assign(new Error(code), {code}, detail ? {detail} : {}, publicMessage ? {publicMessage} : {}, publicNext ? {publicNext} : {});
 }
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
-function beneath(value,root) { return value === root || value.startsWith(root + '/'); }
+function beneath(value,root) { return value === root || value.startsWith(root + '/') || (process.platform === 'win32' && value.startsWith(root + '\\')); }
 function insistSuccess(result, code) { if (result.exitCode !== 0) refuse(code); return result.stdout.trim(); }
 const under =(rel, prefix) => prefix === '' || beneath(rel,prefix);
 const collapse = list => [...new Set(list)].sort((a,b) => a.length - b.length).reduce((kept,prefix) => kept.some(outer => under(prefix,outer)) ? kept : [...kept,prefix],[]);

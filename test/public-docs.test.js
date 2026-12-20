@@ -269,7 +269,7 @@ test('PD-6: neither the checklist nor its status file ships in an npm tarball', 
   const pack = JSON.parse(execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'pack-cli.js'), path.join(fixture, 'archives')],
     { cwd: fixture, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }));
   for (const tarball of [pack.core, pack.cli]) {
-    const listing = execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' }).split('\n').filter(Boolean);
+    const listing = execFileSync(process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar', ['-tzf', tarball], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
     assert.ok(listing.length > 0, `${path.basename(tarball)} lists entries`);
     assert.deepEqual(forbiddenEntries(listing), [], `${path.basename(tarball)} holds no pre-public file`);
   }
@@ -342,16 +342,16 @@ test('PD-9: docs/kernel.md and the README state each run limit while the code ha
 // Every docs/kernel.md and README.md line the threat model cites, with a keyword the cited lines must hold.
 const CITED = new Map([
   ['docs/kernel.md:194-198', 'hostile container runtime'],
-  ['README.md:141-142', 'prompt injection'],
-  ['README.md:136', 'reading listed secret files'],
-  ['README.md:877-884', 'policy_changed_outside_ringwall'],
+  ['README.md:168-169', 'prompt injection'],
+  ['README.md:163', 'reading listed secret files'],
+  ['README.md:904-911', 'policy_changed_outside_ringwall'],
   ['docs/kernel.md:15-18', 'landlock filesystem restrictions'],
   ['docs/kernel.md:116-117', 'no external network'],
   ['docs/kernel.md:17-18', 'qualified:false'],
-  ['README.md:476-477', 'never the path'],
-  ['README.md:905', 'record is not signed'],
+  ['README.md:503-504', 'never the path'],
+  ['README.md:932', 'record is not signed'],
   ['docs/kernel.md:116', 'no external network'],
-  ['README.md:683-686', 'plan mode'],
+  ['README.md:710-713', 'plan mode'],
   ['docs/kernel.md:15-17', 'refuses launch if the boundary cannot be established'],
   ['docs/kernel.md:298', 'inherited by descendants'],
   ['docs/kernel.md:154-166', 'mounted read-write when it holds no denied or withheld file'],
@@ -362,17 +362,17 @@ const CITED = new Map([
   ['docs/kernel.md:71-73', 'pinned by the digest'],
   ['docs/kernel.md:20-22', 'not kernel-confined'],
   ['docs/kernel.md:30', 'native macos processes outside the launched guest are not confined'],
-  ['README.md:275-276', 'does not isolate native macos'],
+  ['README.md:302-303', 'does not isolate native macos'],
   ['docs/kernel.md:194-196', 'must not be concurrently modified'],
   ['docs/kernel.md:298-302', 'fdimportfilter:false'],
   ['docs/kernel.md:240-251', "workload's own output"],
   ['docs/kernel.md:253-256', 'reports are plain json files and are not signed'],
-  ['README.md:902-903', 'a script that starts the cli'],
+  ['README.md:929-930', 'a script that starts the cli'],
   ['docs/kernel.md:118-121', 'seccomp=unconfined'],
   ['docs/kernel.md:157-166', 'read-only parent'],
   ['docs/kernel.md:31-33', 'whole home folder'],
-  ['README.md:907-908', 'does not check the accepted record'],
-  ['README.md:760-761', 'fresh authenticated policy'],
+  ['README.md:934-935', 'does not check the accepted record'],
+  ['README.md:787-788', 'fresh authenticated policy'],
   ['docs/kernel.md:178-190', 'kernel_mount_limit'],
   ['docs/kernel.md:125-128', '30 seconds'],
   ['docs/kernel.md:130-139', 'cannot delete'],

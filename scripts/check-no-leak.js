@@ -101,4 +101,4 @@ async function main() {
   return 1;
 }
 if (require.main === module) main().then(code => { process.exitCode = code; });
-module.exports = { leakedServeLines, tempRoots };
+module.exports = { leakedServeLines, tempRoots, listProcesses };

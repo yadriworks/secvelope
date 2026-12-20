@@ -278,7 +278,7 @@ test('remove --purge refuses without the typed folder name, and deletes .ringwal
   assert.equal(shell.code, 0, shell.stdout + shell.stderr);
   assert.equal(JSON.parse(shell.stdout).valid, true);
   const check = tempDir(t, 'ringwall-archive-');
-  execFileSync('tar', ['-xzf', archivePath, '-C', check]);
+  execFileSync(process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar', ['-xzf', archivePath, '-C', check]);
   const verified = await fx.run(['verify', '--project', check]);
   assert.equal(verified.code, 0, verified.stdout + verified.stderr);
   assert.equal(JSON.parse(verified.stdout).valid, true);

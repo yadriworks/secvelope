@@ -116,3 +116,27 @@ test('Windows service scan recognizes quoted paths, drive case and temp boundari
   const service = '42 "C:\\Program Files\\node.exe" "C:\\App Files\\ringwall.cjs" serve --project "c:\\Temp Root\\fixture"';
   assert.deepEqual(leakedServeLines([service, service.replace('Root', 'Root2'), service.replace('serve', 'status')], [root], 'win32'), [service]);
 });
+
+test('Windows rejects a relative Git Bash setting even if a matching program exists on PATH', () => {
+  const hooks = require('../packages/cli/lib/claude-hook.cjs');
+  assert.throws(() => hooks.hookShell('win32', { CLAUDE_CODE_GIT_BASH_PATH: 'bash.exe' }),
+    { code: 'RINGWALL_HOOK_PLATFORM' });
+});
+
+test('native PowerShell installation runs the gate, verifies its decisions and leaves the working directory untouched',
+  { skip: process.platform !== 'win32' && 'PowerShell installer targets native Windows', timeout: 120000 }, t => {
+    const { execFileSync } = require('node:child_process');
+    const { verifyPreview } = require('../scripts/preview-check');
+    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-install-')));
+    t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
+    const prefix = path.join(tmp, "developer's tools");
+    const ps = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File'];
+    const options = { cwd: tmp, encoding: 'utf8', timeout: 60000 };
+    execFileSync('powershell.exe', [...ps, path.join(ROOT, 'scripts', 'install.ps1'),
+      '-Source', ROOT, '-Prefix', prefix, '-NoSetup'], options);
+    assert.deepEqual(fs.readdirSync(tmp), [path.basename(prefix)]);
+    assert.match(execFileSync('powershell.exe', [...ps, path.join(prefix, 'bin', 'ringwall.ps1'), '--version'], options), /ringwall 0\./);
+    assert.match(execFileSync('cmd.exe', ['/d', '/c', 'ringwall.cmd', '--version'], { ...options, cwd: path.join(prefix, 'bin') }), /ringwall 0\./);
+    assert.deepEqual(verifyPreview(path.join(prefix, 'app', 'bin', 'ringwall.cjs'), tmp),
+      { read: ['README.md'], blocked: 'PATH_READDENY', verified: 2 });
+  });

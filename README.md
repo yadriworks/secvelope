@@ -1,22 +1,31 @@
 # Ringwall
 
-<p align="center">
-  <img src="docs/ringwall-architecture.svg" alt="Ringwall local enforcement flow: an AI agent sends tool calls to the Ringwall Local Gate (ringwall check + policy.json, local, no cloud dependency by default; the optional Sentinel upload is off until you connect); Allow executes the call, Deny blocks it and redacts secrets before logging; every decision is written to the signed, hash-chained receipt journal, which ringwall verify checks and exports." width="100%">
-</p>
+**Let your agent read the README. Block a read of your `.env` file. Verify both decisions offline.**
 
-### How Ringwall compares
+Ringwall checks tool calls against a local policy before they run. Try it with Git,
+Node.js 22.14+ and npm in a fresh checkout. No agent account or API key is required.
 
-| Capability | **Ringwall** | NeMo Guardrails | Guardrails AI | Llama Guard / Lakera | Docker / gVisor |
-|---|:---:|:---:|:---:|:---:|:---:|
-| **Blocks shell, file & MCP tool calls** | ✅ | ⚠️ App actions | ❌ | ❌ | ⚠️ Coarse OS |
-| **Deterministic & fail-closed** | ✅ | ⚠️ Mixed | ⚠️ Mixed | ❌ | ✅ |
-| **Runs without a cloud service** | ✅ *(local by default; see note below)* | ✅ *(open source, self-hostable)* | ⚠️ Varies | Llama Guard ✅ *(open weights, self-hostable)* / Lakera ⚠️ *(hosted API)* | ✅ |
-| **No LLM in the decision** | ✅ *(deterministic rules)* | ❌ *(rails can call an LLM)* | ⚠️ Varies | ❌ *(LLM classifiers)* | ✅ |
-| **Secret redaction in action logs** | ✅ | ❌ | ❌ | ❌ | ❌ |
-| **Hash-chained signed receipts** | ✅ | ❌ | ❌ | ❌ | ❌ |
-| **Prompt & text moderation** | ❌ *(pairs well)* | ✅ | ✅ | ✅ | ❌ |
+```sh
+git clone https://github.com/yadriworks/ringwall.git
+cd ringwall
+npm ci --ignore-scripts
+node scripts/preview-check.js
+```
 
-Ringwall complements prompt and text guardrails such as NeMo Guardrails by deterministically gating what the agent actually executes on the machine, and recording each decision in a signed local receipt. Coding agents also have their own controls, not listed above: Claude Code, for example, has permission rules (allow, ask and deny lists) and an optional OS-level sandbox for Bash commands; Ringwall adds a separate policy check on routed tool calls and signed receipts, and does not replace them. ("Local by default": enforcement decisions are made on your machine; the optional Sentinel upload (`ringwall connect` / `ringwall sync`) is opt-in and off until you connect; [details](#connect-to-the-sentinel-control-plane).)
+```text
+ALLOWED   read README.md and checked its contents
+BLOCKED   read .env before execution (PATH_READDENY)
+VERIFIED  2 new signed decisions offline after stopping the service
+```
+
+The [example tool runner](scripts/preview-check.js) creates its own temporary project with
+a dummy secret, reads the allowed file, stops the service, checks the receipts and removes
+the project. It leaves your agent settings alone.
+
+To check calls on a real task, [install the Claude Code hook](docs/claude-code.md),
+[wrap your own executor](docs/any-agent.md) or [route a local MCP server](docs/mcp.md).
+The [HTTP sidecar](docs/setup-guides.md) evaluates submitted requests. Your service must
+check the decision before dispatch. Calls outside a configured route are outside its coverage.
 
 **Built for AI agents; Claude Code integrated natively.** Ringwall checks an AI agent's tool calls
 against a local policy before they run, blocks destructive commands and secret-file reads, and signs
@@ -57,6 +66,24 @@ kept in the corpus (3 more allowed should-deny calls were dropped as outside the
 Method: [docs/claude-code.md](docs/claude-code.md#real-sessions-and-evasion). Limits:
 [docs/threat-model.md](docs/threat-model.md). To try it without blocking, start with
 `ringwall init --mode audit`.
+
+<p align="center">
+  <img src="docs/ringwall-architecture.svg" alt="Ringwall local enforcement flow: an AI agent sends tool calls to the Ringwall Local Gate (ringwall check + policy.json, local, no cloud dependency by default; the optional Sentinel upload is off until you connect); Allow executes the call, Deny blocks it and redacts secrets before logging; every decision is written to the signed, hash-chained receipt journal, which ringwall verify checks and exports." width="100%">
+</p>
+
+### How Ringwall compares
+
+| Capability | **Ringwall** | NeMo Guardrails | Guardrails AI | Llama Guard / Lakera | Docker / gVisor |
+|---|:---:|:---:|:---:|:---:|:---:|
+| **Blocks shell, file & MCP tool calls** | ✅ | ⚠️ App actions | ❌ | ❌ | ⚠️ Coarse OS |
+| **Deterministic & fail-closed** | ✅ | ⚠️ Mixed | ⚠️ Mixed | ❌ | ✅ |
+| **Runs without a cloud service** | ✅ *(local by default; see note below)* | ✅ *(open source, self-hostable)* | ⚠️ Varies | Llama Guard ✅ *(open weights, self-hostable)* / Lakera ⚠️ *(hosted API)* | ✅ |
+| **No LLM in the decision** | ✅ *(deterministic rules)* | ❌ *(rails can call an LLM)* | ⚠️ Varies | ❌ *(LLM classifiers)* | ✅ |
+| **Secret redaction in action logs** | ✅ | ❌ | ❌ | ❌ | ❌ |
+| **Hash-chained signed receipts** | ✅ | ❌ | ❌ | ❌ | ❌ |
+| **Prompt & text moderation** | ❌ *(pairs well)* | ✅ | ✅ | ✅ | ❌ |
+
+Ringwall complements prompt and text guardrails such as NeMo Guardrails by deterministically gating what the agent actually executes on the machine, and recording each decision in a signed local receipt. Coding agents also have their own controls, not listed above: Claude Code, for example, has permission rules (allow, ask and deny lists) and an optional OS-level sandbox for Bash commands; Ringwall adds a separate policy check on routed tool calls and signed receipts, and does not replace them. ("Local by default": enforcement decisions are made on your machine; the optional Sentinel upload (`ringwall connect` / `ringwall sync`) is opt-in and off until you connect; [details](#connect-to-the-sentinel-control-plane).)
 
 ## Command reference
 

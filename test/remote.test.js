@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+require('./helpers/keychain-fixture');
 const { assertPrivatePath } = require('./private-path');
 // The upload-only connection to the Sentinel control plane: transport rules, the audit batch contract,
 // the saved connection, and the CLI's connect, disconnect, status and run behaviour against a local fixture.

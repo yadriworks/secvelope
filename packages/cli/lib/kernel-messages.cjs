@@ -50,7 +50,7 @@ const SHARED_MESSAGES = new Map([
   ['KERNEL_UNPRIVILEGED_CALLER_REQUIRED', ['Ringwall must not run as root.', 'Run it as an ordinary user.']],
   ['KERNEL_VM_IDENTITY_INVALID', ['The kernel runtime did not report a valid user and group.', 'Run ringwall setup again; if it persists, run ringwall doctor.']],
   ['KERNEL_IMAGE_ID_INVALID', ['The runtime image has no pinned digest.', 'Run ringwall setup to pull the owned runtime image by digest.']],
-  ['KERNEL_PLATFORM_UNSUPPORTED', ['This platform is not supported; Ringwall runs on macOS (Colima) and Linux (Docker).', 'Use one of those.']],
+  ['KERNEL_PLATFORM_UNSUPPORTED', ['Kernel confinement requires macOS (Colima) or Linux (Docker).', 'Use one of those.']],
   ['KERNEL_SHARED_HOME_PROJECT_REQUIRED', ['The project directory cannot be confined: on macOS it must live under your home directory (the owned Colima runtime shares only $HOME), and on any platform it cannot be your home directory itself, the filesystem root, or a path containing a comma.', 'Move or clone the project to an ordinary directory under your home directory, then run again.']],
   ['KERNEL_PROJECT_OWNER_REQUIRED', ['The project directory is not owned by you.', 'Run as the directory\'s owner, or use a project you own.']],
   ['KERNEL_CACHE_OWNER_REQUIRED', ['Ringwall\'s cache directory is not a private directory you own (mode 0700).', 'Fix its ownership and permissions, or remove it and run ringwall setup again.']],

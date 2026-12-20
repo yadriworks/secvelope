@@ -30,7 +30,7 @@ function workspaceMountArgs(root, mounts) {
   // empty unreadable folder over Ringwall's private state. Landlock decides
   // which files inside those mounts can be read or written.
   const rootWritable = mounts.writeDirectories.includes('');
-  const bind = (relative, writable) => ['--mount',`type=bind,src=${relative ? path.join(root,relative) : root},dst=/workspace${relative ? '/' + relative : ''}${writable ? '' : ',ro=true'}`];
+  const bind = (relative, writable) => ['--mount',`type=bind,src=${relative ? path.posix.join(root,relative) : root},dst=/workspace${relative ? '/' + relative : ''}${writable ? '' : ',ro=true'}`];
   const layered = [...mounts.writeDirectories.filter(Boolean).map(relative => [relative,true]),...mounts.writeFiles.map(relative => [relative,true]),
     ...mounts.masks.map(relative => [relative,false])].sort((a,b) => a[0].split('/').length - b[0].split('/').length);
   const workspaceMounts = [...bind('',rootWritable),...layered.flatMap(([relative,writable]) => bind(relative,writable)),

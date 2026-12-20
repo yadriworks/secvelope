@@ -23,7 +23,7 @@ move.
   output is never inspected. With content guardrails on (every shipped
   template), tool inputs are checked against a short, fixed list of injection
   phrasings only. It checks the tool calls that result from it
-  (`README.md:141-142`).
+  (`README.md:168-169`).
 
 ## Tiers
 
@@ -34,7 +34,7 @@ move.
   and through SDK integrations. Each sends the call to a local service that
   evaluates it against `.ringwall/policy.json`
   (`packages/cli/lib/service.cjs:242-246`).
-- It enforces the README Denied row (`README.md:136`): secret-file reads,
+- It enforces the README Denied row (`README.md:163`): secret-file reads,
   including through common readers; listed destructive git and delete forms;
   `sudo`; `printenv`/`env`; commands that read another process's memory or
   environment; listed upload and remote-shell commands; `git config` writes,
@@ -78,7 +78,7 @@ move.
 - Before each decision the service compares `.ringwall/policy.json` with the
   recorded accepted policy and denies the call with
   `POLICY_CHANGED_OUTSIDE_RINGWALL` when they differ
-  (`packages/cli/lib/service.cjs:243-245`, `README.md:877-884`).
+  (`packages/cli/lib/service.cjs:243-245`, `README.md:904-911`).
 - It is **not a boundary against code running as the user**. What a program
   does once the gate has let it start is not checked by this tier.
 - Agent-state folders outside the project are reachable only through grants
@@ -175,7 +175,7 @@ move.
 
 - Each gate decision is written as an Ed25519-signed, hash-chained receipt
   holding the tool, the decision, the rule, and digests of the policy and the
-  input, never the path or the command (`README.md:476-477`,
+  input, never the path or the command (`README.md:503-504`,
   `docs/receipts.md:163`, `packages/core/src/gate/evaluate.js:1170-1173`).
 - `ringwall verify` detects damage, not a rewrite by a key holder: it finds
   altered or reordered history, but whoever holds the signing key can forge
@@ -360,7 +360,7 @@ What it does not stop, because a CLI cannot:
    (`state.cjs:439-445`). The agent's tools cannot write either file (a direct
    `Read .ringwall/policy.json` gets `PATH_READDENY`, verified), but code
    running as the user can rewrite both, and the next decision follows the new
-   policy with no refusal (`README.md:905`). Receipts record
+   policy with no refusal (`README.md:932`). Receipts record
    `policyDigest` and `policyRevision` (`evaluate.js:1172`), and observe
    shows `policyCurrent` (`docs/observe.md`), so the change is visible
    afterwards.
@@ -402,7 +402,7 @@ What it does not stop, because a CLI cannot:
    the gate and leave no receipt.
 9. **Host-side decisions.** Plan mode and other host confirmations happen
    before or instead of a tool call, and the hook never sees them
-   (`README.md:683-686`).
+   (`README.md:710-713`).
 10. **Path races by agent-started processes.** The gate decides on a path as
     the call names it, when the call is made. A process the agent started
     earlier (a script, a background job, a watcher) runs as the user and can
@@ -441,7 +441,7 @@ Not bounded:
 - The agent itself, and anything run outside `ringwall run`
   (`docs/kernel.md:20-22`).
 - Other host processes, including native macOS ones (`docs/kernel.md:30`,
-  `README.md:275-276`).
+  `README.md:302-303`).
 - Concurrent host changes to the workspace (`docs/kernel.md:194-196`).
 - IPC isolation, and the descriptor-import filter, which is not implemented
   (`docs/kernel.md:298-302`).
@@ -461,7 +461,7 @@ Not bounded:
    frozen session banners say so (`packages/cli/lib/claude-hook.cjs:546-547`).
    The commands it starts (`npm test`, `python3 src/t.py`) run outside `ringwall run`,
    unconfined. Those command patterns do not match a script that starts the
-   CLI (`README.md:902-903`), and such a script's `ringwall run` confines only
+   CLI (`README.md:929-930`), and such a script's `ringwall run` confines only
    the command it names, never the agent.
 2. The probe and run containers start with **`seccomp=unconfined`**: the
    container runtime's default system-call filter is off, and the run report
@@ -482,11 +482,11 @@ Not bounded:
    containers through `sudo nerdctl`; an escape into the VM reaches every file
    in it (`docs/kernel.md:31-33`).
 8. `ringwall run` does not compare `.ringwall/policy.json` with
-   **`.ringwall/policy-accepted.json`** (`README.md:907-908`), so it launches
+   **`.ringwall/policy-accepted.json`** (`README.md:934-935`), so it launches
    under a policy file the gate would refuse with
    `POLICY_CHANGED_OUTSIDE_RINGWALL` (`packages/cli/lib/service.cjs:243-245`).
 9. There is **no remote policy**: a connection only uploads, and `ringwall run`,
-   like the gate, uses the local file (`README.md:760-761`;
+   like the gate, uses the local file (`README.md:787-788`;
    `packages/cli/lib/service.cjs:242-246`), so a policy change made in the
    control plane does not reach this machine.
 10. Ordinary repositories refuse with **`KERNEL_MOUNT_LIMIT`** under the coding

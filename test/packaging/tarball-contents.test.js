@@ -59,13 +59,13 @@ function pack(script, out, cwd) {
   return spawnSync(process.execPath, [script, out], { cwd, env, encoding: 'utf8', timeout: 120000 });
 }
 function entries(tarball) {
-  const names = execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const names = execFileSync(process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar', ['-tzf', tarball], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
   for (const name of names) assert.ok(name.startsWith('package/'), `${name} is outside package/`);
   return names.filter(name => !name.endsWith('/')).map(name => name.slice('package/'.length)).sort();
 }
 function extract(tarball, into) {
   fs.mkdirSync(into, { recursive: true });
-  execFileSync('tar', ['-xzf', tarball, '-C', into], { stdio: ['ignore', 'pipe', 'pipe'] });
+  execFileSync(process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar', ['-xzf', tarball, '-C', into], { stdio: ['ignore', 'pipe', 'pipe'] });
   return path.join(into, 'package');
 }
 function bytes(...parts) { return fs.readFileSync(path.join(...parts)); }

@@ -154,7 +154,7 @@ function userRuntimeHome(t) {
 function listing(dir) { return fs.readdirSync(dir).sort(); }
 
 for (const preexisting of [true, false]) {
-  test('installer run from the home folder ' + (preexisting ? 'with' : 'without') + ' ~/.ringwall sets up no project there and demos a sample project', t => {
+  test('installer run from the home folder ' + (preexisting ? 'with' : 'without') + ' ~/.ringwall sets up no project there and demos a sample project', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
     const home = preexisting ? userRuntimeHome(t) : tmp(t, 'ringwall-home-');
     const before = listing(home);
     const beforeState = preexisting ? listing(path.join(home, '.ringwall')) : null;
@@ -181,7 +181,7 @@ for (const preexisting of [true, false]) {
   });
 }
 
-test('installer run in a project folder initializes it and the demo shows allow, deny and verify ok', t => {
+test('installer run in a project folder initializes it and the demo shows allow, deny and verify ok', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
   const home = tmp(t, 'ringwall-home-');
   const project = tmp(t, 'ringwall-proj-');
   fs.writeFileSync(path.join(project, 'README.md'), '# app\n');
@@ -196,7 +196,7 @@ test('installer run in a project folder initializes it and the demo shows allow,
   assert.match(out, /Ringwall is set up for the developer profile/);
 });
 
-test('installer in a project whose .ringwall cannot be read reports the state error and exits non-zero', t => {
+test('installer in a project whose .ringwall cannot be read reports the state error and exits non-zero', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
   const home = tmp(t, 'ringwall-home-');
   const project = tmp(t, 'ringwall-proj-');
   fs.mkdirSync(path.join(project, '.ringwall'), { mode: 0o700 });
@@ -209,7 +209,7 @@ test('installer in a project whose .ringwall cannot be read reports the state er
   assert.doesNotMatch(out, /Ringwall is set up for the/);
 });
 
-test('installer warns when another ringwall earlier on PATH shadows the installed one', t => {
+test('installer warns when another ringwall earlier on PATH shadows the installed one', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
   const home = tmp(t, 'ringwall-home-');
   const other = tmp(t, 'ringwall-other-');
   fs.writeFileSync(path.join(other, 'ringwall'), '#!/bin/sh\necho 0.0.0\n', { mode: 0o755 });
@@ -223,7 +223,7 @@ test('installer warns when another ringwall earlier on PATH shadows the installe
 test('ringwall init in the home folder gives a clear, actionable error', t => {
   for (const preexisting of [true, false]) {
     const home = preexisting ? userRuntimeHome(t) : tmp(t, 'ringwall-home-');
-    const result = spawnSync(process.execPath, [cli, 'init'], { cwd: home, env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 60000 });
+    const result = spawnSync(process.execPath, [cli, 'init'], { cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8', timeout: 60000 });
     assert.notEqual(result.status, 0);
     const body = JSON.parse(result.stderr);
     assert.equal(body.error, 'E_PROJECT_SCOPE');

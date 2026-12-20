@@ -207,7 +207,11 @@ function probesFor(template) {
   const risks = MAPPING.risks.filter(risk => entryFor(risk, template).level.startsWith('limits'));
   return risks.map(risk => ({ risk, probes: PROBES.probes.filter(probe => probe.template === template && probe.risk === risk.id) }));
 }
-function substitute(value, root, home) { return JSON.parse(JSON.stringify(value).replaceAll('<root>', root).replaceAll('<home>', home)); }
+function substitute(value, root, home) {
+  // Substitute decoded string values. A Windows separator is data, not a JSON escape.
+  return JSON.parse(JSON.stringify(value), (_, item) => typeof item === 'string'
+    ? item.replace(/<root>|<home>/g, tag => tag === '<root>' ? root : home) : item);
+}
 function sanitize(text) { return String(text).replace(/[\u0000-\u001f\u007f]+/g, ' '); }
 // Each probe goes to this project's running gate exactly as the Claude Code hook sends a call, so
 // every decision is committed as a signed receipt that ringwall verify covers. Nothing is executed.

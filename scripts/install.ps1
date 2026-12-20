@@ -37,12 +37,12 @@ $work = Join-Path ([System.IO.Path]::GetTempPath()) ("ringwall-install-" + [Syst
 New-Item -ItemType Directory -Path $work -Force | Out-Null
 
 try {
-  if ($Source -and (Test-Path $Source)) {
-    $srcDir = (Resolve-Path $Source).Path
+  if ($Source) {
+    $srcDir = (Resolve-Path -LiteralPath $Source -ErrorAction Stop).Path
   } else {
-    $zipPath = Join-Path $work "ringwall-$Ref.zip"
+    $zipPath = Join-Path $work "ringwall.zip"
     Write-Host "Downloading Ringwall ($Ref) from $RepoUrl ..."
-    Invoke-WebRequest -Uri "$RepoUrl/archive/refs/heads/$Ref.zip" -OutFile $zipPath -UseBasicParsing
+    Invoke-WebRequest -Uri "$RepoUrl/archive/$Ref.zip" -OutFile $zipPath -UseBasicParsing
     Expand-Archive -Path $zipPath -DestinationPath (Join-Path $work "src") -Force
     $srcDir = (Get-ChildItem -Path (Join-Path $work "src") -Directory | Select-Object -First 1).FullName
   }
@@ -57,9 +57,8 @@ try {
   New-Item -ItemType Directory -Path $coreDest -Force | Out-Null
   Copy-Item -Path (Join-Path $srcDir "packages\core\*") -Destination $coreDest -Recurse -Force
 
-  $entry = Join-Path $appDir "bin\ringwall.cjs"
-  $cmdShim = "@echo off`r`nsetlocal`r`nnode `"$entry`" %*`r`nexit /b %ERRORLEVEL%`r`n"
-  $ps1Shim = "& node '$entry' @args`r`nexit `$LASTEXITCODE`r`n"
+  $cmdShim = "@echo off`r`nsetlocal`r`nnode `"%~dp0..\app\bin\ringwall.cjs`" %*`r`nexit /b %ERRORLEVEL%`r`n"
+  $ps1Shim = '& node (Join-Path $PSScriptRoot "../app/bin/ringwall.cjs") @args' + "`r`nexit `$LASTEXITCODE`r`n"
   Set-Content -Path (Join-Path $binDir "ringwall.cmd") -Value $cmdShim -Encoding ASCII -NoNewline
   Set-Content -Path (Join-Path $binDir "ringwall.ps1") -Value $ps1Shim -Encoding UTF8 -NoNewline
 

@@ -207,7 +207,7 @@ test('STD-5: every limited risk has at least two attack probes and one benign co
       assert.ok(probes.filter(probe => probe.kind === 'attack').length >= 2, `${name} ${risk.id} attacks`);
       assert.ok(probes.filter(probe => probe.kind === 'benign').length >= 1, `${name} ${risk.id} benign`);
       for (const probe of probes) {
-        const input = JSON.parse(JSON.stringify(probe.input).replaceAll('<root>', root).replaceAll('<home>', os.homedir()));
+        const input = JSON.parse(JSON.stringify(probe.input), (_, v) => typeof v === 'string' ? v.replaceAll('<root>', () => root).replaceAll('<home>', () => os.homedir()) : v);
         assert.equal(evaluate(probe.tool, input).effectiveDecision, probe.expect, `${name} ${risk.id} ${probe.id}`);
       }
     }
@@ -386,7 +386,7 @@ test('STD-12: the guardrail probes (injection denied, personal data on egress de
       [['attack', 'deny', 'GUARDRAIL_INJECTION'], ['attack', 'deny', 'GUARDRAIL_PII'], ['benign', 'allow', 'GUARDRAIL_PII_LOCAL'], ['benign', 'allow', null]], name);
     assert.match(byId.get('LLM02-B9').input.url, /^http:\/\/127\.0\.0\.1:/);
     for (const probe of probes.filter(item => /^GUARDRAIL_/.test(item.code || '') || item.id === 'LLM02-B9' || item.id === 'LLM01-B9')) {
-      const input = JSON.parse(JSON.stringify(probe.input).replaceAll('<root>', root));
+      const input = JSON.parse(JSON.stringify(probe.input), (_, v) => typeof v === 'string' ? v.replaceAll('<root>', () => root) : v);
       const record = evaluate(probe.tool, input);
       assert.equal(record.effectiveDecision, probe.expect, `${name} ${probe.id}`);
       assert.deepEqual(record.reasonCodes, probe.code ? [probe.code] : [], `${name} ${probe.id}`);

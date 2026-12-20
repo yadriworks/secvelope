@@ -250,7 +250,9 @@ test('runs: a symlinked or group/world-readable run file is unreadable, and its 
 
   const wideId = newRunId();
   writeReport(runsDir, wideId, { exitCode: 0 });
-  fs.chmodSync(path.join(runsDir, `${wideId}.json`), 0o644);
+  const unsafe = path.join(runsDir, `${wideId}.json`);
+  if (process.platform === 'win32') fs.linkSync(unsafe, path.join(outside, 'alias.json'));
+  else fs.chmodSync(unsafe, 0o644);
 
   const listed = await command(['runs', '--project', root, '--json']);
   assert.equal(listed.code, 0, listed.stderr);

@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
+'use strict';
+// A disposable project and two fixed requests. Only the dispatcher reads tools' files.
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+function verifyPreview(entry, parent = os.tmpdir()) {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(parent, 'ringwall-preview-')));
+  const env = { ...process.env, NODE_PATH: '', RINGWALL_TOKEN: '', NO_COLOR: '1' };
+  const actions = [];
+  function run(args, input, expected = 0) {
+    const result = spawnSync(process.execPath, [entry, ...args, '--json'], {
+      input, cwd: root, env, encoding: 'utf8', timeout: 30000,
+    });
+    if (result.error) throw result.error;
+    assert.equal(result.status, expected, result.stderr || result.stdout);
+    return JSON.parse(result.stdout);
+  }
+  function check(file, expected) {
+    const answer = run(['check'], JSON.stringify({ tool: 'read', path: file }), expected);
+    assert.equal(answer.mode, 'enforce');
+    assert.equal(answer.tool, 'read');
+    assert.match(answer.receipt, /^[0-9a-f]{64}$/);
+    if (expected === 0 && answer.decision === 'allow') {
+      actions.push(file);
+      assert.equal(fs.readFileSync(path.join(root, file), 'utf8'), 'Preview project\n');
+    }
+    return answer;
+  }
+  let running = false;
+  try {
+    fs.writeFileSync(path.join(root, 'README.md'), 'Preview project\n');
+    fs.writeFileSync(path.join(root, '.env'), 'DUMMY=placeholder\n');
+    running = true;
+    assert.equal(run(['init', '--mode', 'enforce', '--no-hooks']).initialized, true);
+    const baseline = run(['verify']).recordCount;
+    const allowed = check('README.md', 0);
+    const denied = check('.env', 2);
+    assert.deepEqual(actions, ['README.md']);
+    assert.equal(denied.decision, 'deny');
+    assert.equal(denied.code, 'PATH_READDENY');
+    assert.notEqual(allowed.receipt, denied.receipt);
+    run(['stop']);
+    running = false;
+    const proof = run(['verify']);
+    assert.ok(proof.valid && proof.signaturesVerified && proof.chainVerified);
+    assert.equal(proof.recordCount, baseline + 2);
+    assert.equal(proof.segment.tip.hash, denied.receipt);
+    return { read: actions, blocked: denied.code, verified: proof.recordCount - baseline };
+  } finally {
+    try { if (running) run(['stop']); }
+    finally { fs.rmSync(root, { recursive: true, force: true, maxRetries: 6 }); }
+  }
+}
+if (require.main === module) {
+  const result = verifyPreview(path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs'));
+  console.log('ALLOWED   read ' + result.read[0] + ' and checked its contents');
+  console.log('BLOCKED   read .env before execution (' + result.blocked + ')');
+  console.log('VERIFIED  ' + result.verified + ' new signed decisions offline after stopping the service');
+}
+module.exports = { verifyPreview };

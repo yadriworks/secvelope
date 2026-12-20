@@ -390,6 +390,11 @@ const NEEDS_IDENTITY = OWN_IDENTITY === null ? 'this host has no process identit
 const NEEDS_NO_IDENTITY = OWN_IDENTITY === null ? false : 'this host has a process identity; the tests above cover it';
 // A process's state letter and start time: /proc where this host has it, else ps (state only).
 function procState(pid) {
+  // Windows reaps terminated processes without a POSIX zombie state.
+  if (process.platform === 'win32') {
+    process.kill(pid, 0);
+    return { state: 'alive', start: null };
+  }
   if (OWN_IDENTITY !== null) return identity.parseStat(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'));
   return { state: execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).trim().at(0), start: null };
 }
@@ -480,8 +485,10 @@ test('FAULT-4m: without a usable /proc this process has no identity; PIDs are pr
   mock.mock.restore();
   assert.deepEqual(signalled, []);
   // A zombie still exists for kill(pid, 0): without /proc it is not shown gone.
-  const defunct = await zombie(t);
-  assert.equal(probe(defunct, null), 'alive');
+  if (process.platform !== 'win32') {
+    const defunct = await zombie(t);
+    assert.equal(probe(defunct, null), 'alive');
+  }
   for (const malformed of ['linux:x', 123, `${STAND_IN}:9`, `LINUX${STAND_IN.slice(5)}`, undefined, ''])
     assert.equal(probe(pid, malformed), 'unknown', String(malformed));
   for (const badPid of [0, -1, 1.5, 2147483648, '1', null]) assert.equal(probe(badPid, null), 'unknown', String(badPid));

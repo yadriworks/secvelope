@@ -135,9 +135,13 @@ test('POLICY-GUARD-3: a missing or unreadable record denies with the same code; 
   assert.equal(await decision(root), CODE);
   fs.writeFileSync(record, JSON.stringify({ ...stored, enrollmentId: '00000000-0000-0000-0000-000000000000' }), { mode: 0o600 });
   assert.equal(await decision(root), CODE);
-  fs.writeFileSync(record, bytes); fs.chmodSync(record, 0o644);
+  fs.writeFileSync(record, bytes);
+  const alias = path.join(root, 'acceptance-alias');
+  if (process.platform === 'win32') fs.linkSync(record, alias);
+  else fs.chmodSync(record, 0o644);
   assert.equal(await decision(root), CODE);
-  fs.chmodSync(record, 0o600);
+  if (process.platform === 'win32') fs.unlinkSync(alias);
+  else fs.chmodSync(record, 0o600);
   assert.equal(await decision(root), 'allow');
   // A record replaced by a link is not followed, and accept replaces the link itself.
   fs.unlinkSync(record); fs.symlinkSync(path.join(root, 'README.md'), record);

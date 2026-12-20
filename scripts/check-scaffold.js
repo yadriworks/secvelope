@@ -7,7 +7,7 @@ const { gateFiles, readTextOrFail, sha256Hex, opaqueId, runCli } = require('./li
 const WORKFLOWS = Object.fromEntries([
   [
     "ci.yml",
-    "b3d53de8e31554090b2446ea8cf5727c6965f1a88ea5294ccd1548de9e645ba0"
+    "16d9034044ce5927c8240dbd940c2c074b41336c32abb379e194ec36854f260b"
   ],
   [
     "license-header.yml",

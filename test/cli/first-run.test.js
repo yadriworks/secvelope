@@ -46,6 +46,11 @@ function assertRuntimeRefusal(result) {
   const lines = result.stderr.trimEnd().split('\n');
   const answer = JSON.parse(lines.at(-1));
   assert.deepEqual(Object.keys(answer), ['error', 'message', 'next']);
+  if (process.platform === 'win32') {
+    assert.equal(answer.error, 'KERNEL_PLATFORM_UNSUPPORTED');
+    assert.match(answer.message, /Kernel confinement/);
+    return { answer, lines };
+  }
   assert.equal(answer.error, 'KERNEL_RUNTIME_NOT_INSTALLED');
   assert.ok(answer.message.includes(RUNTIME), answer.message);
   assert.match(answer.next, /ringwall setup/);
@@ -75,7 +80,7 @@ test('B3 run names the missing kernel runtime as its last line', async t => {
   await state.initialize(project, { mode: 'enforce', template: 'claude-code' });
   const result = await run(['run', '--project', project, '--', 'sh', '-c', 'true'], { env: { PATH: '', HOME: home } });
   assert.equal(result.code, 1, result.stderr);
-  assert.equal(lastJsonLine(result.stderr).error, 'KERNEL_RUNTIME_NOT_INSTALLED', result.stderr);
+  assert.equal(lastJsonLine(result.stderr).error, process.platform === 'win32' ? 'KERNEL_PLATFORM_UNSUPPORTED' : 'KERNEL_RUNTIME_NOT_INSTALLED', result.stderr);
 });
 
 test('B4 a --project folder that does not exist is named, not a raw ENOENT', async t => {

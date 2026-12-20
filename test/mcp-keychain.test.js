@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+require('./helpers/keychain-fixture');
 // lib/mcp-keychain.cjs against a fake `security` tool put first on PATH (test/fixtures/mcp-config/
 // fake-security.cjs): no test touches a real keychain. Every call's argv and stdin are recorded, so the
 // tests can show a secret never reaches a command line.

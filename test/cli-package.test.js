@@ -13,6 +13,22 @@ const crypto = require('node:crypto');
 const { git } = require('../scripts/lib/scan-utils');
 
 const REPOSITORY = path.resolve(__dirname, '..');
+function checkBin(binary, packageRoot) {
+  if (process.platform !== 'win32') {
+    assert.ok(fs.realpathSync(binary).startsWith(fs.realpathSync(packageRoot) + path.sep));
+    return;
+  }
+  // npm puts command shims in the prefix on Windows instead of making a symlink.
+  for (const extension of ['.cmd', '.ps1']) {
+    const shim = fs.readFileSync(binary + extension, 'utf8').replaceAll('\\', '/');
+    assert.ok(shim.includes('@yadriworks/ringwall-cli/bin/ringwall.cjs'));
+  }
+}
+function installedCommand(binary, args, options) {
+  // Exercise npm's actual shell shim, including when its directory contains spaces.
+  if (process.platform === 'win32') return execFileSync(require('./posix-shell').posixSh, [binary, ...args], options);
+  return execFileSync(binary, args, options);
+}
 function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 function offlineFixture(t, label) {
   const fixture = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `ringwall-${label}-`)));
@@ -48,7 +64,7 @@ test('packed CLI installs offline with bundled exact core and runs the installed
   const binary = path.join(installed, 'node_modules', '.bin', 'ringwall');
   let launched = false;
   function run(args) {
-    return execFileSync(binary, args, { cwd: project, env, encoding: 'utf8',
+    return installedCommand(binary, args, { cwd: project, env, encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
   }
   t.after(() => {
@@ -66,7 +82,7 @@ test('packed CLI installs offline with bundled exact core and runs the installed
   const coreRoot = path.join(packageRoot, 'node_modules', '@yadriworks', 'ringwall-core');
   assert.equal(fs.lstatSync(packageRoot).isSymbolicLink(), false);
   assert.equal(fs.lstatSync(coreRoot).isSymbolicLink(), false);
-  assert.ok(fs.realpathSync(binary).startsWith(packageRoot + path.sep));
+  checkBin(binary, packageRoot);
   const metadata = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
   assert.deepEqual(metadata.dependencies, { '@yadriworks/ringwall-core': '0.3.0' });
   assert.deepEqual(metadata.bundledDependencies, ['@yadriworks/ringwall-core']);
@@ -114,6 +130,9 @@ test('packed CLI installs offline with bundled exact core and runs the installed
   run(['stop', '--json']);
   launched = false;
   assert.equal(JSON.parse(run(['status', '--json'])).service, 'stopped');
+  const { verifyPreview } = require('../scripts/preview-check');
+  assert.deepEqual(verifyPreview(path.join(packageRoot, 'bin', 'ringwall.cjs'), fixture),
+    { read: ['README.md'], blocked: 'PATH_READDENY', verified: 2 });
 });
 
 test('the packed tarball is publish-ready and contains nothing else', { timeout: 180000 }, t => {
@@ -124,7 +143,7 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
   if (!pack.commit) assert.equal(pack.dirty, null);
   const extracted = path.join(fixture, 'extracted');
   fs.mkdirSync(extracted);
-  execFileSync('tar', ['-xzf', pack.cli, '-C', extracted], { stdio: ['ignore', 'pipe', 'pipe'] });
+  execFileSync(process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar', ['-xzf', pack.cli, '-C', extracted], { stdio: ['ignore', 'pipe', 'pipe'] });
   const root = path.join(extracted, 'package');
   const source = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'packages', 'cli', 'package.json'), 'utf8'));
   const packed = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -170,14 +189,14 @@ test('a global install from the tarball alone works offline and ignores a malfor
   const { fixture, env, pack } = offlineFixture(t, 'global-install');
   const prefix = path.join(fixture, 'prefix'), project = path.join(fixture, 'project');
   fs.mkdirSync(project);
-  const binary = path.join(prefix, 'bin', 'ringwall');
+  const binary = path.join(prefix, process.platform === 'win32' ? '' : 'bin', 'ringwall');
   let launched = false;
-  const run = args => execFileSync(binary, args, { cwd: project, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
+  const run = args => installedCommand(binary, args, { cwd: project, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
   t.after(() => { if (launched) { try { run(['stop', '--json']); } catch {} } });
   runNpm(['install', '--global', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', '--prefix', prefix, pack.cli],
     { cwd: fixture, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
-  const installedRoot = path.join(prefix, 'lib', 'node_modules', '@yadriworks', 'ringwall-cli');
-  assert.ok(fs.realpathSync(binary).startsWith(fs.realpathSync(installedRoot) + path.sep));
+  const installedRoot = path.join(prefix, process.platform === 'win32' ? '' : 'lib', 'node_modules', '@yadriworks', 'ringwall-cli');
+  checkBin(binary, installedRoot);
 
   assert.equal(run(['--version']).trim(), expectedVersionLine(pack));
   assert.deepEqual(JSON.parse(run(['--version', '--json'])), { name: '@yadriworks/ringwall-cli', version: '0.3.0', commit: pack.commit, dirty: pack.dirty });

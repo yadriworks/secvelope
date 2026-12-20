@@ -47,17 +47,21 @@ test('ROOT-5: symlink parent traversal follows actual filesystem components', t 
   fs.writeFileSync(path.join(root,'target'),'inside');fs.writeFileSync(path.join(outside,'target'),'outside');
   for(const raw of ['link/../target','link/%2e%2e/target',path.join(root,'link')+'/../target']) {
     const result=canonicalPath(raw,{root});assert.equal(result.ok,true);assert.equal(result.contained,false);
-    assert.equal(result.resolved,fs.realpathSync.native(path.join(root,'link')+'/../target'));
+    assert.equal(result.resolved,fs.realpathSync.native(path.join(outside,'target')));
     assert.equal(result.viaSymlink,true);
   }
   assert.equal(canonicalPath('target/../target',{root}).ok,false);
   assert.equal(canonicalPath('missing/../target',{root}).ok,false);
-  assert.equal(canonicalPath('target',{root:path.join(root,'link')+'/..'}).resolved,path.join(outside,'target'));
+  // Win32 normalizes '..' in an absolute path before looking up its links.
+  const nativeParent=fs.realpathSync.native(path.join(root,'link')+'/..');
+  assert.equal(canonicalPath('target',{root:path.join(root,'link')+'/..'}).resolved,path.join(nativeParent,'target'));
   fs.symlinkSync('link/../target',path.join(root,'nested-target'));
   const nested=canonicalPath('nested-target',{root});
   assert.equal(nested.resolved,fs.realpathSync.native(path.join(root,'nested-target')));
-  assert.equal(nested.contained,false);
-  assert.equal(fs.readFileSync(nested.resolved,'utf8'),'outside');
+  const opened=fs.readFileSync(path.join(root,'nested-target'),'utf8');
+  assert.equal(nested.contained,opened==='inside');
+  assert.equal(fs.readFileSync(nested.resolved,'utf8'),opened);
+  if(process.platform!=='win32')assert.equal(opened,'outside');
 });
 test('ROOT-6: cwd and environment cannot redirect an explicit root', t => {
   const root=fixture(t),outside=fixture(t);fs.writeFileSync(path.join(root,'value'),'inside');fs.writeFileSync(path.join(outside,'value'),'outside');
@@ -88,24 +92,24 @@ test('ROOT-8: case and normalization behavior use the actual filesystem; the pol
 });
 test('ROOT-9: alternate-case symlink identity cannot authorize a distinct case sibling', t => {
   // Controlled case-sensitive filesystem facts; ROOT-10 exercises the real host.
-  const parent='/ringwall-case-fixture',root=parent+'/Case',outside=parent+'/CASE';
-  const actual=value=>value===parent+'/case'||value.startsWith(parent+'/case/')?root+value.slice((parent+'/case').length):value;
+  const base=path.parse(process.cwd()).root, parent=path.join(base,'ringwall-case-fixture'), root=path.join(parent,'Case'), outside=path.join(parent,'CASE');
+  const actual=value=>value===path.join(parent,'case')||value.startsWith(path.join(parent,'case')+path.sep)?root+value.slice((path.join(parent,'case')).length):value;
   const stat=value=>{
-    const target=actual(value),directory=['/',parent,root,outside].includes(target);
-    if(!directory&&![root+'/value',outside+'/value'].includes(target))throw Object.assign(new Error('missing'),{code:'ENOENT'});
+    const target=actual(value),directory=[base,parent,root,outside].includes(target);
+    if(!directory&&![path.join(root,'value'),path.join(outside,'value')].includes(target))throw Object.assign(new Error('missing'),{code:'ENOENT'});
     return {dev:1,ino:target===root?2:target===outside?3:4,isDirectory:()=>directory,isFile:()=>!directory,isSymbolicLink:()=>false};
   };
   t.mock.method(fs,'statSync',stat);
-  t.mock.method(fs,'lstatSync',value=>({...stat(value),isSymbolicLink:()=>value===parent+'/case'}));
+  t.mock.method(fs,'lstatSync',value=>({...stat(value),isSymbolicLink:()=>value===path.join(parent,'case')}));
   t.mock.method(fs.realpathSync,'native',value=>{stat(value);return actual(value);});
   try {
-    const denied=canonicalPath(outside+'/value',{root});
+    const denied=canonicalPath(path.join(outside,'value'),{root});
     assert.equal(denied.ok,true);
-    assert.equal(denied.resolved,outside+'/value');
+    assert.equal(denied.resolved,path.join(outside,'value'));
     assert.equal(denied.contained,false,'case sibling must remain outside despite same-inode alias');
-    for(const value of [root+'/value',parent+'/case/value']){
+    for(const value of [path.join(root,'value'),path.join(parent,'case','value')]){
       const allowed=canonicalPath(value,{root});
-      assert.equal(allowed.contained,true);assert.equal(allowed.resolved,root+'/value');
+      assert.equal(allowed.contained,true);assert.equal(allowed.resolved,path.join(root,'value'));
       assert.equal(allowed.caseInsensitive,false);assert.equal(allowed.foldedResolved,allowed.resolved);
     }
   } finally {t.mock.restoreAll();}
@@ -169,9 +173,9 @@ test('ROOT-11: a raw decomposed name is resolved as the filesystem opens it, nev
 test('ROOT-12: on a filesystem that keeps NFC and NFD apart, the decomposed name is the object resolved', t => {
   // Controlled filesystem facts with exact-spelling lookup (as Linux ext4 does);
   // ROOT-11 exercises the real host. Only decomposed names are stored.
-  const parent='/ringwall-nfd-fixture',root=parent+'/root',NFD='café',NFC='café';
-  const nodes=new Map([['/',1],[parent,2],[root,3],[`${root}/${NFD}aa`,4],[`${root}/${NFD}dir`,5],[`${root}/${NFD}dir/paa`,4]]);
-  const directories=new Set(['/',parent,root,`${root}/${NFD}dir`]);
+  const base=path.parse(process.cwd()).root,parent=path.join(base,'ringwall-nfd-fixture'),root=path.join(parent,'root'),NFD='café',NFC='café';
+  const nodes=new Map([[base,1],[parent,2],[root,3],[path.join(root,`${NFD}aa`),4],[path.join(root,`${NFD}dir`),5],[path.join(root,`${NFD}dir/paa`),4]]);
+  const directories=new Set([base,parent,root,path.join(root,`${NFD}dir`)]);
   const stat=value=>{
     if(!nodes.has(value))throw Object.assign(new Error('missing'),{code:'ENOENT'});
     const directory=directories.has(value);
@@ -180,17 +184,17 @@ test('ROOT-12: on a filesystem that keeps NFC and NFD apart, the decomposed name
   t.mock.method(fs,'statSync',stat);t.mock.method(fs,'lstatSync',stat);
   t.mock.method(fs.realpathSync,'native',value=>{stat(value);return value;});
   try {
-    for(const [raw,resolved] of [[`${NFD}aa`,`${root}/${NFD}aa`],[`${NFD}dir/paa`,`${root}/${NFD}dir/paa`],[`${root}/${NFD}aa`,`${root}/${NFD}aa`],
-      [`cafe%CC%81aa`,`${root}/${NFD}aa`]]){
+    for(const [raw,resolved] of [[`${NFD}aa`,path.join(root,`${NFD}aa`)],[`${NFD}dir/paa`,path.join(root,`${NFD}dir/paa`)],[path.join(root,`${NFD}aa`),path.join(root,`${NFD}aa`)],
+      [`cafe%CC%81aa`,path.join(root,`${NFD}aa`)]]){
       const result=canonicalPath(raw,{root});
       assert.equal(result.ok,true,raw);assert.equal(result.leafExists,true,raw);assert.equal(result.resolved,resolved,raw);
       assert.equal(result.contained,true,raw);assert.equal(result.normalized.normalize('NFC'),result.normalized,raw);
     }
     // The NFC spelling is a different, missing name; it never reaches the stored one.
     const nfc=canonicalPath(`${NFC}aa`,{root});
-    assert.equal(nfc.leafExists,false);assert.equal(nfc.resolved,`${root}/${NFC}aa`);
+    assert.equal(nfc.leafExists,false);assert.equal(nfc.resolved,path.join(root,`${NFC}aa`));
     const below=canonicalPath(`${NFD}dir/${NFD}-new`,{root});
-    assert.equal(below.leafExists,false);assert.equal(below.resolved,`${root}/${NFD}dir/${NFD}-new`);assert.equal(below.normalized,`${NFC}dir/${NFC}-new`);
+    assert.equal(below.leafExists,false);assert.equal(below.resolved,path.join(root,`${NFD}dir/${NFD}-new`));assert.equal(below.normalized,`${NFC}dir/${NFC}-new`);
     assert.equal(canonicalPath(`${NFC}dir/paa`,{root}).leafExists,false);
   } finally {t.mock.restoreAll();}
 });

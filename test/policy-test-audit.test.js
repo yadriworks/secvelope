@@ -94,7 +94,7 @@ test('PTA-2: the judged decision of every shipped probe in audit equals the effe
     const policy = load(name);
     const enforce = gateFor(root, { ...policy, mode: 'enforce' }), audit = gateFor(root, { ...policy, mode: 'audit' });
     const calls = standard.PROBES.probes.filter(probe => probe.template === name)
-      .map(probe => [probe.tool, JSON.parse(JSON.stringify(probe.input).replaceAll('<root>', root).replaceAll('<home>', os.homedir())), `${name} ${probe.id}`]);
+      .map(probe => [probe.tool, JSON.parse(JSON.stringify(probe.input), (_, v) => typeof v === 'string' ? v.replaceAll('<root>', () => root).replaceAll('<home>', () => os.homedir()) : v), `${name} ${probe.id}`]);
     // Calls that are recorded in enforce without being blocked: an unlisted tool under unknownTools audit,
     // and an interpreter under subprocessPolicy audit.
     const advisoryPolicy = { ...policy, unknownTools: 'audit', subprocessPolicy: 'audit' };

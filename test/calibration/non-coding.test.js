@@ -25,7 +25,7 @@ function loadRows(file) {
 }
 
 function hydrateInput(input, root) {
-  return JSON.parse(JSON.stringify(input).replaceAll('__ROOT__', root));
+  return JSON.parse(JSON.stringify(input), (_, v) => typeof v === 'string' ? v.replaceAll('__ROOT__', () => root) : v);
 }
 
 function setupWorkspace(t, files) {

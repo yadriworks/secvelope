@@ -292,7 +292,9 @@ test('CIK-5: the ordinary test job is unchanged and never sets the live flag', (
   assert.ok(configure > 0 && configure < lines.indexOf('      - name: Checkout'));
   assert.equal(lines.at(configure - 1), "        if: runner.os == 'Windows'");
   assert.equal(fs.readFileSync(path.join(ROOT, '.gitattributes'), 'utf8').trim(), '* text=auto eol=lf');
-  assert.ok(lines.includes('        run: npm test'));
+  const quickstart = lines.indexOf('        run: node scripts/preview-check.js');
+  assert.ok(quickstart > lines.indexOf('        run: npm ci --ignore-scripts'));
+  assert.ok(lines.indexOf('        run: npm test') > quickstart);
   assert.ok(lines.includes('        os: [ubuntu-latest, macos-latest, windows-latest]'));
   assert.ok(lines.includes('        node: ["22", "24"]'));
   assert.ok(lines.every(line => !line.includes('RINGWALL_KERNEL_TEST')));

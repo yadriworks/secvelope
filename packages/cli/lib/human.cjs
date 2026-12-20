@@ -101,7 +101,7 @@ function useColor(stream, env) {
 function paint(on, code, text) { return on ? ESC + '[' + code + 'm' + text + ESC + '[0m' : text; }
 function shown(file, cwd) {
   const relative = path.relative(cwd, file);
-  return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative : file;
+  return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative.split(path.sep).join('/') : file;
 }
 // An otlp URL can carry credentials; it is never printed.
 function eventsLabel(target, cwd) {
