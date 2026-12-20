@@ -12,22 +12,6 @@ pause_at_exit() {
 }
 trap pause_at_exit EXIT
 
-supported() {
-  "$1" -e 'const [major,minor]=process.versions.node.split(".").map(Number);process.exit(major>22||major===22&&minor>=14?0:1)' >/dev/null 2>&1
-}
-if ! supported node; then
-  for dir in /opt/homebrew/opt/node@24/bin /opt/homebrew/opt/node@22/bin /usr/local/opt/node@24/bin /usr/local/opt/node@22/bin; do
-    if [ -x "$dir/npm" ] && supported "$dir/node"; then
-      export PATH="$dir:$PATH"
-      printf 'Using %s for this installation. To use it in another terminal run\n  export PATH="%s:$HOME/.local/bin:$PATH"\n' "$dir" "$dir"
-      break
-    fi
-  done
-fi
-if ! supported node; then
-  echo 'Install Node.js 24 from https://nodejs.org/en/download and reopen Install.command.' >&2
-  exit 1
-fi
 prefix="$HOME/.local"
 sh "$repo/scripts/install.sh" --source "$repo" --prefix "$prefix" --no-setup
 "$prefix/bin/ringwall" workflow --help >/dev/null

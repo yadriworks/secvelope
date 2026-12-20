@@ -81,6 +81,21 @@ esac
 
 started=$(date +%s)
 
+supported() {
+  "$1" -e 'const [major,minor]=process.versions.node.split(".").map(Number);process.exit(major>22||major===22&&minor>=14?0:1)' >/dev/null 2>&1
+}
+original_path=$PATH
+runtime=
+if ! supported node; then
+  for dir in /opt/homebrew/opt/node@24/bin /opt/homebrew/opt/node@22/bin /usr/local/opt/node@24/bin /usr/local/opt/node@22/bin; do
+    if [ -x "$dir/npm" ] && supported "$dir/node"; then
+      runtime="$dir/node"
+      export PATH="$dir:$PATH"
+      printf 'Ringwall will use %s. Your default Node version stays unchanged.\n' "$runtime"
+      break
+    fi
+  done
+fi
 command -v node >/dev/null 2>&1 || die "Node.js 22.14.0 or newer is required (Node 20 is EOL): https://nodejs.org"
 command -v npm >/dev/null 2>&1 || die "npm is required (it comes with Node.js)"
 command -v git >/dev/null 2>&1 || die "git is required"
@@ -186,10 +201,37 @@ npm install --global --prefix "$prefix" --offline --ignore-scripts --no-audit --
 bin="$prefix/bin/ringwall"
 [ -x "$bin" ] || die "ringwall was not installed into $prefix/bin"
 
+if [ -n "$runtime" ]; then
+  # npm links to a script with an env node shebang. Keep the Homebrew opt
+  # path for future shells without editing shell profiles or the packed CLI.
+  node - "$prefix" "$runtime" <<'JS'
+const fs = require('node:fs');
+const path = require('node:path');
+const [, , prefix, runtime] = process.argv;
+const bin = path.join(prefix, 'bin/ringwall');
+const cli = path.join(prefix, 'lib/node_modules/@yadriworks/ringwall-cli/bin/ringwall.cjs');
+if (!fs.lstatSync(bin).isSymbolicLink() || fs.realpathSync(bin) !== fs.realpathSync(cli)) {
+  throw new Error('Unexpected Ringwall executable. Check the npm installation prefix.');
+}
+const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
+const wrapper = path.join(path.dirname(cli), 'ringwall-local');
+const script = '#!/bin/sh\nexec ' + quote(runtime) + ' ' + quote(cli) + ' "$@"\n';
+const tmp = fs.mkdtempSync(path.join(path.dirname(cli), '.launcher-'));
+try {
+  fs.writeFileSync(path.join(tmp, 'run'), script, { mode: 0o755, flag: 'wx' });
+  fs.renameSync(path.join(tmp, 'run'), wrapper);
+  fs.symlinkSync(path.relative(path.dirname(bin), wrapper), path.join(tmp, 'link'));
+  fs.renameSync(path.join(tmp, 'link'), bin);
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+JS
+fi
+PATH="$original_path" "$bin" --version >/dev/null || die "Ringwall failed to start with the original PATH"
+
 # Keep the starter packs next to the install, for later use.
 share="$prefix/share/ringwall"
-if [ -d "$build/starters" ]; then
-  rm -rf "$share/starters"
+if [ -d "$build/starters" ] && [ ! -e "$share/starters" ] && [ ! -L "$share/starters" ]; then
   mkdir -p "$share"
   cp -R "$build/starters" "$share/starters"
 fi

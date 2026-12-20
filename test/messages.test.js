@@ -244,3 +244,30 @@ test('a state error naming a user-level runtime entry points to a project folder
   const other = describeError('RINGWALL_STATE_UNKNOWN', { name: 'stray.txt' });
   assert.match(other.next, /Move "stray\.txt" out of \.ringwall/);
 });
+
+test('one-line installation remembers the compatible runtime when a fresh shell defaults to an older Node', {
+  skip: process.platform === 'win32' && 'POSIX installer',
+}, t => {
+  const home = tmp(t, 'ringwall-home-');
+  const old = path.join(home, 'old');
+  const fallback = path.join(home, "user's runtime");
+  fs.mkdirSync(old);
+  fs.mkdirSync(fallback);
+  fs.writeFileSync(path.join(old, 'node'), '#!/bin/sh\nexit 91\n', { mode: 0o755 });
+  fs.symlinkSync(process.execPath, path.join(fallback, 'node'));
+  const npm = process.env.PATH.split(path.delimiter).map(dir => path.join(dir, 'npm')).find(file => fs.existsSync(file));
+  assert.ok(npm);
+  fs.symlinkSync(path.resolve(npm), path.join(fallback, 'npm'));
+  const env = { ...process.env, HOME: home, PATH: old + ':' + process.env.PATH };
+  const prefix = path.join(home, ".local");
+  const input = fs.readFileSync(installer, 'utf8').replace(/^  for dir in .*node@24.*; do$/m, '  for dir in "$HOME/user\'s runtime"; do');
+  const result = spawnSync(posixSh, ['-s', '--', '--source', root, '--prefix', prefix, '--no-setup'], {
+    cwd: home, input, env, encoding: 'utf8', timeout: 300000,
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(spawnSync('node', ['--version'], { env }).status, 91);
+  const probe = spawnSync(path.join(prefix, 'bin/ringwall'), ['workflow', '--help'], { cwd: home, env, encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stdout + probe.stderr);
+  assert.match(probe.stdout, /ringwall workflow plan/);
+  assert.equal(fs.existsSync(path.join(home, '.ringwall')), false);
+});

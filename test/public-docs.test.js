@@ -529,3 +529,18 @@ test('PD-13: docs/qualification.md states the bar and claims no qualification', 
     if (!links(mustRead(rel)).some(target => target.split('#').at(0).endsWith('qualification.md'))) missing.push(`${rel} does not link qualification.md`);
   assert.deepEqual(missing, []);
 });
+
+test('the README keeps installation, starter profiles, benchmark evidence and the comparison visible', () => {
+  const intro = firstScreen(mustRead('README.md'));
+  const top = intro.split('\n').slice(0, 20).join('\n');
+  assert.ok(top.includes('curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh | sh -s -- --profile developer'));
+  for (const link of ['https://codespaces.new/yadriworks/ringwall?quickstart=1', 'starters/developer/', 'starters/team/', 'starters/enterprise-security/', 'docs/benchmarks.md', '#how-ringwall-compares']) {
+    assert.ok(top.includes('(' + link + ')'), link);
+  }
+  assert.ok(intro.includes('### How Ringwall compares'));
+  assert.ok(intro.includes('docs/ringwall-architecture.svg'));
+  const report = mustRead('docs/benchmarks.md');
+  const n = numbers();
+  for (const counts of [n.panel, n.builder, n.everyday, n.shouldDeny]) assert.ok(report.includes(ratio(counts)));
+  assert.ok(report.includes('npm run check:calibration -- --release'));
+});
