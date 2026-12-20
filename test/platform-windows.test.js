@@ -154,11 +154,11 @@ test('Windows drive paths retain numeric and escape-like file names', t => {
 
 test('Windows latency checks run without competing workers and every suite runs once', () => {
   const { suiteGroups } = require('../scripts/run-tests');
-  const args = ['--test', 'test/cli/stop-tally.test.js', 'test/allow.test.js', 'test/gate/subtree-bound.test.js'];
+  const args = ['--test', 'test/cli/stop-tally.test.js', 'test/allow.test.js', 'test/claude-gate.test.js', 'test/gate/subtree-bound.test.js'];
   const groups = suiteGroups(args, 'win32');
   assert.deepEqual(groups, [
     ['--test', 'test/allow.test.js'],
-    ['--test', '--test-concurrency=1', 'test/cli/stop-tally.test.js', 'test/gate/subtree-bound.test.js'],
+    ['--test', '--test-concurrency=1', 'test/cli/stop-tally.test.js', 'test/claude-gate.test.js', 'test/gate/subtree-bound.test.js'],
   ]);
   assert.deepEqual(suiteGroups(args, 'linux'), [args]);
   assert.deepEqual(suiteGroups(args, 'darwin'), [args]);
