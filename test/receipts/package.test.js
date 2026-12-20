@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { npmInvocation } = require('../../packages/cli/lib/npm-invocation.cjs');
+const npmSync = (args, options) => { const call = npmInvocation(args); return execFileSync(call.file, call.args, options); };
 const core = require('@yadriworks/ringwall-core');
 const { root } = require('./fixtures');
 const { checkGraph } = require('../../scripts/check-require-graph');
@@ -23,14 +25,14 @@ test('RECEIPT-PACKAGE-2: isolated offline installed package writes, deduplicates
   const archives = path.join(folder, 'archives'), installed = path.join(folder, 'installed');
   fs.mkdirSync(archives); fs.mkdirSync(installed);
   const env = { ...process.env, npm_config_cache: path.join(folder, 'cache'), npm_config_ignore_scripts: 'true', npm_config_audit: 'false', npm_config_fund: 'false' };
-  const packed = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', archives],
+  const packed = JSON.parse(npmSync(['pack', '--ignore-scripts', '--json', '--pack-destination', archives],
     { cwd: path.join(repo, 'packages/core'), env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })).at(0);
   assert.ok(packed.files.some(file => file.path === 'src/receipts/writer.js'));
   assert.ok(packed.files.some(file => file.path === 'src/store/local-backend.js'));
   assert.ok(packed.files.every(file => ['index.js', 'package.json', 'LICENSE', 'LICENSES/MIT-derived.txt', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md'].includes(file.path) ||
     ['src/policy/', 'src/gate/', 'src/receipts/', 'src/store/'].some(prefix => file.path.startsWith(prefix))));
   fs.writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ name: 'receipt-fixture', version: '1.0.0', private: true }));
-  execFileSync('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', path.join(archives, packed.filename)], { cwd: installed, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  npmSync(['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', path.join(archives, packed.filename)], { cwd: installed, env, stdio: ['ignore', 'pipe', 'pipe'] });
   const destination = path.join(installed, 'node_modules/@yadriworks/ringwall-core');
   assert.equal(fs.lstatSync(destination).isSymbolicLink(), false);
   const metadata = JSON.parse(fs.readFileSync(path.join(destination, 'package.json'), 'utf8'));

@@ -103,7 +103,8 @@ function parseLocal(argv) {
 }
 
 function bundleInvalid(message, next) { fail('LOCAL_BUNDLE_INVALID', message, next || 'Use the bundle folder exactly as it was released; Ringwall runs only a bundle whose bundle.json and entrypoint pass these checks.'); }
-function worldWritable(stat) { return (stat.mode & 0o002) !== 0; }
+// Windows reports a synthetic mode 0777 for every folder, so this POSIX check applies elsewhere only.
+function worldWritable(stat) { return process.platform !== 'win32' && (stat.mode & 0o002) !== 0; }
 function readManifest(root) {
   const file = path.join(root, MANIFEST);
   let fd;

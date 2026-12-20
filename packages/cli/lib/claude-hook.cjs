@@ -879,7 +879,7 @@ function sameBytes(file, bytes) {
   catch (error) { if (error.code === 'ENOENT') return bytes === null; throw error; }
 }
 function conflict() { return failure('RINGWALL_HOOK_SETTINGS_CONFLICT', 'The settings file changed while Ringwall was writing it; nothing was overwritten.', 'Run the same ringwall command again.'); }
-function syncFolder(folder) { const fd = fs.openSync(folder, fs.constants.O_RDONLY); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+function syncFolder(folder) { if (process.platform === 'win32') return; const fd = fs.openSync(folder, fs.constants.O_RDONLY); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
 // Compare-and-swap: Claude Code itself writes this file when a user picks "always allow".
 function writeSettings(settings, value) {
   if (!settings.directoryExists) { fs.mkdirSync(settings.directory, { mode: 0o755 }); settings.bytes = null; }
@@ -1106,7 +1106,7 @@ function initSelfTest({ command, project, timeoutMs = INIT_SELF_TEST_TIMEOUT_MS 
     let settled = false, timer;
     const done = result => { if (settled) return; settled = true; clearTimeout(timer); resolve({ ms: Date.now() - started, code: null, sentence: '', decisionId: payload.tool_use_id, ...result }); };
     let child;
-    try { child = spawn('/bin/sh', ['-c', command], { stdio: ['pipe', 'pipe', 'pipe'] }); }
+    try { child = spawn(process.platform === 'win32' ? 'sh' : '/bin/sh', ['-c', command], { stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (error) { done({ error: error.message }); return; }
     timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* already gone */ } done({ error: 'timed out' }); }, timeoutMs);
     let stderr = '';

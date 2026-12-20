@@ -77,7 +77,7 @@ function committed(ack, record) {
 function releaseLock(lock, bootId) {
   try {
     const stat = fs.lstatSync(lock);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (stat.mode & 0o777) !== 0o600) return;
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (process.platform !== 'win32' && (stat.mode & 0o777) !== 0o600)) return;
     const value = JSON.parse(fs.readFileSync(lock, 'utf8'));
     if (value.bootId === bootId && value.pid === process.pid) fs.unlinkSync(lock);
   } catch (_) { /* Preserve state whose ownership cannot be established. */ }
@@ -89,7 +89,7 @@ function releaseLock(lock, bootId) {
 const LOCK_MAX_BYTES = 4096;
 function readLockFile(lock) {
   const stat = fs.lstatSync(lock);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (stat.mode & 0o777) !== 0o600 || stat.size > LOCK_MAX_BYTES ||
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (process.platform !== 'win32' && (stat.mode & 0o777) !== 0o600) || stat.size > LOCK_MAX_BYTES ||
       (typeof process.getuid === 'function' && stat.uid !== process.getuid())) throw failure('RINGWALL_SERVICE_LOCK_UNSAFE');
   const fd = fs.openSync(lock, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
   try {
@@ -531,7 +531,7 @@ function privateDirectory(stateDir, { create = false } = {}) {
   const directory = path.join(stateDir, REPORTS);
   if (create) { try { fs.mkdirSync(directory, { mode: 0o700 }); } catch (error) { if (error.code !== 'EEXIST') throw error; } }
   const stat = fs.lstatSync(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || (ownUid() !== null && stat.uid !== ownUid()) || (stat.mode & 0o077) !== 0) throw failure('RINGWALL_STATE_UNSAFE');
+  if (!stat.isDirectory() || stat.isSymbolicLink() || (ownUid() !== null && stat.uid !== ownUid()) || (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)) throw failure('RINGWALL_STATE_UNSAFE');
   return directory;
 }
 // Where the denial journal is kept (ringwall remove deletes it).
@@ -540,7 +540,7 @@ function journalFile(stateDir) { return path.join(stateDir, REPORTS, JOURNAL_FIL
 function readPrivateJSON(file, maximum) {
   let stat;
   try { stat = fs.lstatSync(file); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (ownUid() !== null && stat.uid !== ownUid()) || (stat.mode & 0o077) !== 0) throw failure('RINGWALL_STATE_UNSAFE');
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (ownUid() !== null && stat.uid !== ownUid()) || (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)) throw failure('RINGWALL_STATE_UNSAFE');
   if (stat.size > maximum) throw failure('RINGWALL_STATE_INVALID');
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
   try {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const currentUid = () => (typeof process.getuid === 'function' ? process.getuid() : null);
 // BLOOP: one finite literal for statement (for NAME in WORD...; do BODY; done)
 // in a Bash call. The body runs once per word through the ordinary gate, with
 // the call's bindings, directories and budgets, so a fixed list of project
@@ -320,7 +321,7 @@ test('BLOOP-7: the loop variable is not trusted after done, and a loop needs bin
 
 test('BLOOP-8: a node syntax check anywhere in a loop call keeps the whole call out of the agent-state profile; node version output stays a plain read', t => {
   const { base, root } = project(t);
-  const tasks = path.join(base, 'taskbase', `claude-${process.getuid()}`, root.replace(/[^A-Za-z0-9]/g, '-'));
+  const tasks = path.join(base, 'taskbase', `claude-${currentUid()}`, root.replace(/[^A-Za-z0-9]/g, '-'));
   const task = path.join(makeFolders(path.join(tasks, '0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0', 'tasks')), 'b1x2.output');
   fs.writeFileSync(task, 'done\n');
   // The syntax check stays recognized in every copy of the body.
@@ -683,7 +684,7 @@ test('BLOOP-15: substitutions around a loop share the process, segment and glob 
   // the body, before the loop and in a <( … ); a syntax check anywhere in the
   // call, wrapped or not, takes the profile away; an explicit grant decides
   // as before; opaque awk never gets the profile.
-  const tasks = path.join(base, 'taskbase', `claude-${process.getuid()}`, root.replace(/[^A-Za-z0-9]/g, '-'));
+  const tasks = path.join(base, 'taskbase', `claude-${currentUid()}`, root.replace(/[^A-Za-z0-9]/g, '-'));
   const task = path.join(makeFolders(path.join(tasks, '0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0', 'tasks')), 'b1x2.output');
   fs.writeFileSync(task, 'done\n');
   const typed = [`for f in ${quote(task)}; do sed -n 1,2p "$f"; done`, `for f in ${quote(task)}; do awk '{print $1}' "$f"; done`, `sed -n 1p ${quote(task)}; for i in 1 2; do node --version; done`,

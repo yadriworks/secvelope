@@ -10,6 +10,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const {execFileSync} = require('node:child_process');
+// Runs npm through node and npm's own CLI script, so Windows (where npm is npm.cmd) needs no shell.
+function npmCli() {
+  const candidates = [process.env.npm_execpath,
+    path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.join(path.dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.join(path.dirname(process.execPath), '..', '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')];
+  for (const candidate of candidates) if (candidate && /npm-cli\.js$/.test(candidate) && fs.existsSync(candidate)) return candidate;
+  return null;
+}
+function npmInvocation(args) {
+  const cli = npmCli();
+  return cli ? { file: process.execPath, args: [cli, ...args] } : { file: 'npm', args };
+}
 const ROOT = path.resolve(__dirname,'..');
 const {git, plainPath} = require('./lib/scan-utils');
 
@@ -47,7 +60,7 @@ function holdsPrivateKey(buffer) {
   return KEY_CONTENT.some(pattern => pattern.test(text));
 }
 function npm(args,cwd) {
-  return execFileSync('npm',args,{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:120000});
+  const call=npmInvocation(args);return execFileSync(call.file,call.args,{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:120000});
 }
 // The tracked regular files of one package directory, relative to it. Without a git
 // checkout nothing can prove a file is tracked, so the pack refuses.

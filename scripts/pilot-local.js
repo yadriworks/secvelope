@@ -80,7 +80,7 @@ function assertNewOutput(output, { home = os.homedir(), root = ROOT } = {}) {
   let stat;
   try { stat = fs.lstatSync(parent); } catch { refuse(`the parent folder ${parent} does not exist; create it first (docs/mac-pilot.md uses mktemp -d).`); }
   if (stat.isSymbolicLink() || !stat.isDirectory() || realOrSelf(parent) !== parent) refuse(`the route to ${output} goes through a symbolic link; give the physical path (pwd -P).`);
-  if (stat.uid !== process.getuid() || (stat.mode & 0o022) !== 0) refuse(`the parent folder ${parent} must be owned by you and not writable by others (mktemp -d makes one).`);
+  if ((typeof process.getuid === 'function' && stat.uid !== process.getuid()) || (process.platform !== 'win32' && (stat.mode & 0o022) !== 0)) refuse(`the parent folder ${parent} must be owned by you and not writable by others (mktemp -d makes one).`);
   if (within(realOrSelf(root), output)) refuse('--output must be outside this checkout.');
   if (within(realOrSelf(home), output)) refuse('--output must be outside your HOME; use the native temp folder (docs/mac-pilot.md).');
   return output;

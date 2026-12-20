@@ -62,7 +62,7 @@ function withKey(object, key, value) {
   const at = entries.findIndex(entry => entry.at(0) === key);
   return Object.fromEntries(at === -1 ? [...entries, [key, value]] : entries.with(at, [key, value]));
 }
-function syncDirectory(folder) { const fd = fs.openSync(folder, fs.constants.O_RDONLY); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+function syncDirectory(folder) { if (process.platform === 'win32') return; const fd = fs.openSync(folder, fs.constants.O_RDONLY); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
 
 // ---- secrets ------------------------------------------------------------------------------------
 function secretValue(value) { return typeof value === 'string' && value !== '' && !ENV_REFERENCE.test(value); }
@@ -257,7 +257,7 @@ function recordFile(stateDir, name) { return path.join(stateDir, 'mcp', `${name}
 function checkOwned(stat, directory) {
   if (stat.isSymbolicLink() || (directory ? !stat.isDirectory() : !stat.isFile()) ||
       (typeof process.getuid === 'function' && stat.uid !== process.getuid()) ||
-      (stat.mode & 0o777) !== (directory ? 0o700 : 0o600) || (!directory && stat.nlink !== 1)) throw failure('RINGWALL_MCP_RECORD_UNSAFE');
+      (process.platform !== 'win32' && (stat.mode & 0o777) !== (directory ? 0o700 : 0o600)) || (!directory && stat.nlink !== 1)) throw failure('RINGWALL_MCP_RECORD_UNSAFE');
 }
 function recordDir(stateDir, { create = false } = {}) {
   const dir = path.join(stateDir, 'mcp');

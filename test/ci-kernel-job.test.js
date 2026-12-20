@@ -21,7 +21,7 @@ const LIVE_FILES = 'test/kernel.test.js test/cli/events.test.js test/cli/selftes
 
 // From the exact two-space job key through the next two-space job key or EOF.
 function jobLines(text, name) {
-  const lines = text.split('\n');
+  const lines = text.split(/\r?\n/);
   const start = lines.indexOf(`  ${name}:`);
   if (start < 0) return [];
   const rest = lines.slice(start + 1);
@@ -81,7 +81,7 @@ function guardScript() {
 
 // The TAP file the guard reads, taken from the guard's own first line.
 function guardInput(guard, runnerTemp) {
-  const match = /^tap="\$RUNNER_TEMP\/([^"/]+)"$/.exec(guard.split('\n').at(0));
+  const match = /^tap="\$RUNNER_TEMP\/([^"/]+)"$/.exec(guard.split(/\r?\n/).at(0));
   assert.ok(match, 'the guard names its TAP file under RUNNER_TEMP');
   const [, name] = match;
   return path.join(runnerTemp, name);
@@ -132,20 +132,20 @@ test('CIK-1: the kernel job runs the library, CLI events and self-test live test
 
   const prepare = stepScript(lines, PREPARE);
   assert.ok(prepare, 'the prepare step has a run script');
-  assert.equal(prepare.split('\n').at(0), 'uname -r');
-  assert.ok(prepare.split('\n').includes('node packages/cli/bin/ringwall.cjs setup --json > "$RUNNER_TEMP/kernel-setup.json"'));
+  assert.equal(prepare.split(/\r?\n/).at(0), 'uname -r');
+  assert.ok(prepare.split(/\r?\n/).includes('node packages/cli/bin/ringwall.cjs setup --json > "$RUNNER_TEMP/kernel-setup.json"'));
 
   const run = stepScript(lines, RUN);
   assert.ok(run, 'the run step has a run script');
   const command = run.replace(/\\\n\s*/g, ' ');
-  assert.equal(command.split('\n').length, 2, 'the run script is one command');
+  assert.equal(command.split(/\r?\n/).length, 2, 'the run script is one command');
   assert.ok(command.startsWith('RINGWALL_KERNEL_TEST=1 node --test '), command);
   assert.ok(command.includes(' --test-reporter=spec --test-reporter-destination=stdout '), command);
   assert.ok(command.includes(' --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/kernel-live.tap" '), command);
   assert.ok(command.endsWith(` ${LIVE_FILES}\n`), command);
   assert.equal(command.split(' test/').length, 4, 'exactly three test files');
 
-  assert.equal(guardScript().split('\n').at(0), 'tap="$RUNNER_TEMP/kernel-live.tap"');
+  assert.equal(guardScript().split(/\r?\n/).at(0), 'tap="$RUNNER_TEMP/kernel-live.tap"');
   assert.equal(WORKFLOW.split('RINGWALL_KERNEL_TEST').length, 2, 'the live flag appears once in the workflow');
 });
 
@@ -231,7 +231,7 @@ test('CIK-3: the guard fails every skipped, cancelled, failing, empty or missing
       "test('prints counters', () => { console.log('skipped 0'); console.log('fail 0'); });",
       "test('skipped', { skip: true }, () => {});",
     ].join('\n') + '\n' });
-    const lines = tap.split('\n');
+    const lines = tap.split(/\r?\n/);
     const real = lines.findLastIndex(line => /^# skipped \d+$/.test(line));
     assert.equal(lines.at(real), '# skipped 1');
     assert.ok(lines.indexOf('# skipped 0') >= 0 && lines.indexOf('# skipped 0') < real, tap);
@@ -268,7 +268,7 @@ test('CIK-3: the guard fails every skipped, cancelled, failing, empty or missing
 test('CIK-4: the prepare step prints the kernel and an integer Landlock ABI, and fails without one', t => {
   const prepare = stepScript(jobLines(WORKFLOW, 'kernel'), PREPARE);
   assert.ok(prepare, 'the prepare step has a run script');
-  const line = prepare.split('\n').find(text => text.startsWith('node -e '));
+  const line = prepare.split(/\r?\n/).find(text => text.startsWith('node -e '));
   assert.ok(line, 'the prepare script checks the setup JSON with node -e');
   const setup = { uid: 1001, gid: 1001, kernel: '6.8.0', architecture: 'x64', abi: 4, qualified: false, backend: 'linux-container-landlock' };
   const check = record => {

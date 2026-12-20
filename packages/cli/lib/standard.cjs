@@ -261,7 +261,7 @@ function writeReport(stateDir, report) {
   const directory = path.join(stateDir, 'reports');
   if (!fs.existsSync(directory)) fs.mkdirSync(directory, { mode: 0o700 });
   const stat = fs.lstatSync(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid()) { const error = new Error('reports directory unsafe'); error.code = 'RINGWALL_STATE_UNSAFE'; throw error; }
+  if (!stat.isDirectory() || stat.isSymbolicLink() || (typeof process.getuid === 'function' && stat.uid !== process.getuid())) { const error = new Error('reports directory unsafe'); error.code = 'RINGWALL_STATE_UNSAFE'; throw error; }
   const stamp = report.at.replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const file = path.join(directory, `standard-owasp-${stamp}-${crypto.randomBytes(3).toString('hex')}.json`);
   const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);

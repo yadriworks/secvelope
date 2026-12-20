@@ -71,7 +71,7 @@ function saveCutHint(stateDir, receipt) {
   const directory = path.join(stateDir, 'reports');
   if (!fs.existsSync(directory)) fs.mkdirSync(directory, { mode: 0o700 });
   const stat = fs.lstatSync(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid()) throw failure('RINGWALL_STATE_UNSAFE');
+  if (!stat.isDirectory() || stat.isSymbolicLink() || (typeof process.getuid === 'function' && stat.uid !== process.getuid())) throw failure('RINGWALL_STATE_UNSAFE');
   const file = path.join(directory, `receipt-${receipt.id.slice(0, 16)}.cut.json`);
   const temporary = `${file}.${process.pid}.tmp`;
   const fd = fs.openSync(temporary, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);

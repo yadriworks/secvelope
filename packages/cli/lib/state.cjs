@@ -50,7 +50,7 @@ function pause(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0
 function ownership(stat, directory) {
   if (stat.isSymbolicLink() || (directory ? !stat.isDirectory() : !stat.isFile()) ||
       (typeof process.getuid === 'function' && stat.uid !== process.getuid()) ||
-      (stat.mode & 0o777) !== (directory ? 0o700 : 0o600)) return 'unsafe';
+      (process.platform !== 'win32' && (stat.mode & 0o777) !== (directory ? 0o700 : 0o600))) return 'unsafe';
   if (directory || stat.nlink === 1) return 'owned';
   return stat.nlink === 0 ? 'replacing' : 'unsafe';
 }
@@ -101,7 +101,7 @@ function parsePolicyBytes(bytes) {
   if (!Buffer.from(bytes.toString('utf8')).equals(bytes)) throw failure('RINGWALL_STATE_INVALID');
   try { return JSON.parse(bytes.toString('utf8')); } catch (_) { throw failure('RINGWALL_STATE_INVALID'); }
 }
-function syncDirectory(folder) { const fd = fs.openSync(folder, fs.constants.O_RDONLY); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+function syncDirectory(folder) { if (process.platform === 'win32') return; const fd = fs.openSync(folder, fs.constants.O_RDONLY); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
 // removeOnFailure: a write or sync that fails (a full disk) removes the file this call created.
 function writeNew(file, value, { removeOnFailure = false } = {}) {
   const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
@@ -449,8 +449,8 @@ function userFolderProblem(folder, uid) {
   try { stat = fs.lstatSync(folder); } catch (error) { return error.code === 'ENOENT' ? null : 'unreadable'; }
   if (stat.isSymbolicLink()) return 'symlink';
   if (!stat.isDirectory()) return 'not-a-directory';
-  if (stat.uid !== uid) return 'other-owner';
-  return stat.mode & 0o022 ? 'group-or-other-writable' : null;
+  if (uid !== null && stat.uid !== uid) return 'other-owner';
+  return process.platform !== 'win32' && stat.mode & 0o022 ? 'group-or-other-writable' : null;
 }
 // The system temp folder (/tmp) as a grant root: its real path when it is a directory owned by root
 // with the sticky bit, reached directly or through exactly the macOS link /tmp -> /private/tmp;

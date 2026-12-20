@@ -436,7 +436,7 @@ function storeFingerprint(storeDir) {
 function privateStat(file) {
   let stat;
   try { stat = fs.lstatSync(file); } catch (error) { return error.code === 'ENOENT' ? { missing: true } : { unsafe: true }; }
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0 || stat.nlink !== 1) return { unsafe: true };
+  if (!stat.isFile() || stat.isSymbolicLink() || (typeof process.getuid === 'function' && stat.uid !== process.getuid()) || (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) || stat.nlink !== 1) return { unsafe: true };
   return { stat };
 }
 function readRange(file, stat, from, to) {

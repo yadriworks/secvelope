@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const currentUid = () => (typeof process.getuid === 'function' ? process.getuid() : null);
 // dataAccess.agentState: agent-state folders a policy enrolls explicitly. Each
 // scenario runs in a child process whose HOME and CLAUDE_CODE_TMPDIR name
 // fixture folders under a private temporary folder, so the real home folder
@@ -37,7 +38,7 @@ function makeFolders(dir) {
 // Project P, task base B (CLAUDE_CODE_TMPDIR), temp folder and home H are
 // siblings under one private folder. T, C and L are the real-layout roots.
 function fixture() {
-  const base = fs.realpathSync(process.env.AGST_BASE), uid = String(process.getuid());
+  const base = fs.realpathSync(process.env.AGST_BASE), uid = String(currentUid());
   const P = path.join(base, 'project.my_app'), B = path.join(base, 'taskbase'), H = fs.realpathSync(os.homedir());
   const E = P.replace(/[^A-Za-z0-9]/g, '-');
   const T = path.join(B, `claude-${uid}`, E), C = path.join(H, '.claude', 'projects', E), L = path.join(H, '.claude', 'plans');

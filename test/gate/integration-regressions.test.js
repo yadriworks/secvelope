@@ -207,7 +207,7 @@ test('I2-3: an existing output name with other hard-linked names is refused by R
   fs.symlinkSync('../README.md', path.join(root, 'many', 'qq'));
   denies(root, ['split -l 1 payload.txt many/q', 'split -l 1 payload.txt two/q && split -l 1 payload.txt three/q'], 'PATH_INDEX_LIMIT');
   // A folder of outputs the gate cannot list is refused, never read as empty.
-  if (process.getuid() !== 0) {
+  if (typeof process.getuid !== 'function' || process.getuid() !== 0) {
     fs.mkdirSync(path.join(root, 'locked'));
     fs.chmodSync(path.join(root, 'locked'), 0o000);
     t.after(() => { try { fs.chmodSync(path.join(root, 'locked'), 0o700); } catch (_) { /* already removed with the project */ } });

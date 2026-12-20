@@ -18,6 +18,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
+const { npmInvocation } = require('./npm-invocation.cjs');
 
 const NPM_VIEW_TIMEOUT_MS = 60000;
 const ENTRY_LIMIT = 67108864;
@@ -91,7 +92,8 @@ function hashEntry(entry, cwd) {
 // The default runner: `npm view <spec> version dist.integrity --json`, no shell. Tests inject their own.
 function runNpmView(args, env) {
   return new Promise((resolve, reject) => {
-    execFile('npm', ['view', ...args, '--json'], { timeout: NPM_VIEW_TIMEOUT_MS, maxBuffer: 8388608, shell: false, windowsHide: true, ...(env ? { env } : {}) },
+    const npm = npmInvocation(['view', ...args, '--json']);
+    execFile(npm.file, npm.args, { timeout: NPM_VIEW_TIMEOUT_MS, maxBuffer: 8388608, shell: false, windowsHide: true, ...(env ? { env } : {}) },
       (error, stdout) => (error ? reject(error) : resolve(String(stdout))));
   });
 }

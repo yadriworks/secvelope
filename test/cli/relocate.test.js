@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const currentUid = () => (typeof process.getuid === 'function' ? process.getuid() : null);
 // A project folder that was moved, renamed or copied after ringwall init (MOVE-n). Every fixture
 // lives in its own folder under os.tmpdir(); t.after stops every service it started and removes it.
 // Each spawn sets CLAUDE_PROJECT_DIR explicitly or removes it, and init and relocate get a
@@ -274,7 +275,7 @@ test('MOVE-3: relocate rebinds a moved project and re-pins its hooks; a rerun ch
   await stop(A);
   const before = configOf(A);
   // init wrote Claude Code's task folder for A (under the fixture's CLAUDE_CODE_TMPDIR) into both lists.
-  const taskOf = project => `${fx.taskBase}/claude-${process.getuid()}/${relocateLib.encodeProject(project)}/**`;
+  const taskOf = project => `${fx.taskBase}/claude-${currentUid()}/${relocateLib.encodeProject(project)}/**`;
   const lists = project => new Map(Object.entries(readJson(path.join(project, '.ringwall', 'policy.json')).dataAccess));
   const grantIndex = new Map(['readAllow', 'writeAllow'].map(list => [list, lists(A).get(list).indexOf(taskOf(A))]));
   for (const [list, index] of grantIndex) assert.ok(index > 0, `${list} holds ${taskOf(A)}`);
@@ -618,7 +619,7 @@ const core = require('../../packages/core/index.js');
 const { parseExternalGrant } = require('../../packages/core/src/gate/file-tools.js');
 const template = () => JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../packages/cli/lib/templates/claude-code.json'), 'utf8'));
 function grantFixture(t) {
-  const fx = fixture(t), uid = process.getuid();
+  const fx = fixture(t), uid = currentUid();
   fs.mkdirSync(path.join(fx.taskBase, `claude-${uid}`), { mode: 0o700 });
   const tmp = path.join(fx.root, 'tmpx');
   fs.mkdirSync(tmp);
@@ -714,7 +715,7 @@ test('MOVE-13: a grant that newly holds the project allows a write the policy do
   const write = gatePolicy => core.createGate({ policy: gatePolicy, root }).evaluate({ decisionId: `w-${crypto.randomUUID()}`, sessionId: 'move-13',
     toolName: 'Write', toolInput: { file_path: 'README.md', content: 'x' }, occurredAt: new Date().toISOString() }).record;
   assert.equal(write(policy).effectiveDecision, 'allow');
-  const relocated = relocateLib.planPolicyRelocation(policy, { from: path.join(path.dirname(tmp), 'out', 'P'), to: root, uid: process.getuid(), freshGrants: [] });
+  const relocated = relocateLib.planPolicyRelocation(policy, { from: path.join(path.dirname(tmp), 'out', 'P'), to: root, uid: currentUid(), freshGrants: [] });
   assert.deepEqual(relocated.next.dataAccess.writeAllow, ['src/**']);
   const denied = write(relocated.next);
   assert.equal(denied.effectiveDecision, 'deny');
@@ -968,7 +969,7 @@ test('MOVE-9: a copied project\'s hook, which still pins the original, denies ev
   await assertMismatchSession(ownedCommand(C, 'PreToolUse'), ownedCommand(C, 'SessionStart'), { original: A, session: C });
 });
 test('MOVE-9: a session in a bind mount of the project (same directory, other path) is denied the same way', async t => {
-  if (process.platform !== 'linux' || process.getuid() !== 0) { t.skip('a bind mount needs root on Linux'); return; }
+  if (process.platform !== 'linux' || currentUid() !== 0) { t.skip('a bind mount needs root on Linux'); return; }
   const fx = fixture(t);
   const A = await fx.init('proj-a');
   const M = fx.dir('mount-of-a');

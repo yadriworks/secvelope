@@ -178,7 +178,7 @@ function advance(ledger, at, ttlMs) {
 // A directory Ringwall owns alone: a real directory, not a symlink, owned by this user, mode 0700.
 function checkDirectory(dir) {
   const stat = fs.lstatSync(dir);
-  if (stat.isSymbolicLink() || !stat.isDirectory() || !ownedByUs(stat) || (stat.mode & 0o777) !== 0o700) throw failure('AI_COST_LEDGER_UNSAFE');
+  if (stat.isSymbolicLink() || !stat.isDirectory() || !ownedByUs(stat) || (process.platform !== 'win32' && (stat.mode & 0o777) !== 0o700)) throw failure('AI_COST_LEDGER_UNSAFE');
 }
 // Creates the missing levels of `dir` one at a time (0700), then checks each created level and `dir`.
 // The deepest existing ancestor is resolved first; on macOS the temp directory sits behind a symlink.
@@ -209,7 +209,7 @@ function prepareDirectory(dir) {
 
 // 'owned', 'replacing' (an otherwise owned 0600 file with nlink 0, a rename in flight) or 'unsafe'.
 function fileVerdict(stat) {
-  if (stat.isSymbolicLink() || !stat.isFile() || !ownedByUs(stat) || (stat.mode & 0o777) !== 0o600) return 'unsafe';
+  if (stat.isSymbolicLink() || !stat.isFile() || !ownedByUs(stat) || (process.platform !== 'win32' && (stat.mode & 0o777) !== 0o600)) return 'unsafe';
   if (stat.nlink === 1) return 'owned';
   return stat.nlink === 0 ? 'replacing' : 'unsafe';
 }
@@ -258,6 +258,7 @@ function readLedger(file) {
 }
 
 function syncDirectory(dir) {
+  if (process.platform === 'win32') return;
   const fd = fs.openSync(dir, fs.constants.O_RDONLY);
   try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
 }

@@ -39,7 +39,8 @@ function lstat(file) { return statRecord(fs.lstatSync(file, { bigint: true })); 
 function fstat(fd) { return statRecord(fs.fstatSync(fd, { bigint: true })); }
 function same(a, b) { return a.dev === b.dev && a.ino === b.ino; }
 function stable(a, b) { return same(a, b) && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs; }
-function ownedMode(stat, mode) { return (stat.mode & 0o777) === mode && (typeof process.getuid !== 'function' || stat.uid === process.getuid()); }
+// Windows reports synthetic POSIX modes (0666 files, 0777 folders), so only the owner check applies there.
+function ownedMode(stat, mode) { return (process.platform === 'win32' || (stat.mode & 0o777) === mode) && (typeof process.getuid !== 'function' || stat.uid === process.getuid()); }
 function directoryStat(dir) {
   let stat;
   try { stat = lstat(dir); } catch (error) { safe(error); }
@@ -120,6 +121,8 @@ function boundedReaddirNames(dirPath, cap) {
 function fsyncDir(dir) {
   const before = directoryStat(dir);
   let fd;
+  // Windows cannot open a folder for fsync (it fails with EPERM); the folder entry is not synced there. The folder is still checked.
+  if (process.platform === 'win32') return;
   try {
     fd = fs.openSync(dir, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_DIRECTORY | fs.constants.O_NONBLOCK);
     const opened = fstat(fd);

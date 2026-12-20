@@ -346,7 +346,7 @@ test('FAULT-9: a service.lock owned by another user is refused by name, never re
   t.after(() => fs.rmSync(lock, { force: true }));
   // The state inventory sees the foreign owner before the lock is read. Only root can give the
   // file to another user; otherwise this process's lstat of it reports another owner instead.
-  if (process.getuid() === 0) {
+  if (typeof process.getuid === 'function' && process.getuid() === 0) {
     fs.chownSync(lock, 1, 1);
     assert.equal(await serveOnce(project), 'RINGWALL_STATE_UNSAFE');
     assert.equal(fs.statSync(lock).uid, 1);
@@ -355,7 +355,7 @@ test('FAULT-9: a service.lock owned by another user is refused by name, never re
     const realLstat = fs.lstatSync;
     const foreign = t.mock.method(fs, 'lstatSync', function lstat(file, ...rest) {
       const stat = realLstat.call(fs, file, ...rest);
-      if (file === lock) stat.uid = process.getuid() + 1;
+      if (file === lock) stat.uid = (typeof process.getuid === 'function' ? process.getuid() : 0) + 1;
       return stat;
     });
     await assert.rejects(startService(project), { code: 'RINGWALL_STATE_UNSAFE' });

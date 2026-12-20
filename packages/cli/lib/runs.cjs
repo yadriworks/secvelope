@@ -100,7 +100,7 @@ function statOrNull(file) {
 function readPrivateFile(file, max) {
   const before = statOrNull(file);
   if (!before) return { ok: false, present: false };
-  if (!before.isFile() || before.isSymbolicLink() || before.uid !== process.getuid() || (before.mode & 0o077) !== 0 || before.nlink !== 1) return { ok: false, present: true };
+  if (!before.isFile() || before.isSymbolicLink() || (typeof process.getuid === 'function' && before.uid !== process.getuid()) || (process.platform !== 'win32' && (before.mode & 0o077) !== 0) || before.nlink !== 1) return { ok: false, present: true };
   let fd;
   try { fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); } catch (_) { return { ok: false, present: true }; }
   try {
