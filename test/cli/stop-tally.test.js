@@ -265,7 +265,7 @@ test('journey session S1: the first Stop prints the class line, the second nothi
   assert.equal(tally.complete, true);
   const counts = new Map(Object.entries(tally.sessions)).get(session);
   assert.equal(lineFor({ ...counts, allowed: counts.allowed + counts.advisory }), expected);
-  assert.equal((fs.statSync(path.join(project, '.ringwall', 'tally.json')).mode & 0o777), 0o600);
+  require('../private-path').assertPrivatePath(path.join(project, '.ringwall', 'tally.json'), 0o600);
 
   // ringwall observe <session> --json: the counted events, by class, equal the tally.
   const events = await observeEvents(project, session, 5);
@@ -281,6 +281,7 @@ test('journey session S1: the first Stop prints the class line, the second nothi
   assert.equal(JSON.parse(fallback.stdout).systemMessage, expected);
   // A tally.json that is not one Ringwall wrote is read as missing, never as counts.
   fs.writeFileSync(path.join(project, '.ringwall', 'tally.json'), '{"version":1,"complete":true,"sessions":{}}', { mode: 0o644 });
+  if (process.platform === 'win32') fs.linkSync(path.join(project, '.ringwall', 'tally.json'), path.join(project, 'linked-tally'));
   fs.rmSync(path.join(project, '.ringwall', 'tally-shown.json'));
   const unsafe = await runHook(stop, { hook_event_name: 'Stop', session_id: session }, project);
   assert.equal(unsafe.code, 0);

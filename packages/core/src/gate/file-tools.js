@@ -79,7 +79,7 @@ function parseExternalGrant(pattern) {
   return prefix;
 }
 function toProjectRelative(resolved, projectRoot) {
-  return isContainedIn(resolved, projectRoot) ? path.relative(projectRoot, resolved) : null;
+  return isContainedIn(resolved, projectRoot) ? path.relative(projectRoot, resolved).split(path.sep).join('/') : null;
 }
 // A path glob matches only a value that holds its longest literal run (the
 // units between wildcards match one for one, case-folded for a deny). Values

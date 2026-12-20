@@ -49,7 +49,10 @@ export function guardedTools(project, { agent = 'node-agent', session = null, ri
   const root = path.resolve(project);
   const check = call => {
     const args = ['check', '--project', root, '--agent', agent, '--json', ...(session ? ['--session', session] : [])];
-    const result = spawnSync(ringwall, args, { input: JSON.stringify(call), timeout: 30000 });
+    // Native Windows cannot spawn npm command shims directly. An explicit
+    // absolute CLI script uses this Node executable without a shell.
+    const script = path.isAbsolute(ringwall) && ringwall.endsWith('.cjs');
+    const result = spawnSync(script ? process.execPath : ringwall, script ? [ringwall, ...args] : args, { input: JSON.stringify(call), timeout: 30000 });
     if (result.error) throw ringwallDenied({ decision: 'deny', code: 'RINGWALL_CHECK_NOT_RUN', reason: `ringwall check could not run: ${result.error.message}`, receipt: null });
     const answer = answerOf(result.stdout);
     const decision = answer ? answer.decision : undefined;

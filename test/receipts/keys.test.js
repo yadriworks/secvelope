@@ -125,6 +125,16 @@ function injectPublicationFault(t, root, generation, phase) {
   const descriptors = new Map(); let fired = false, renamed = false, removedIntent = false;
   function fault() { fired = true; throw Object.assign(new Error('private-injected-detail'), { code: 'EIO' }); }
   const openMock = t.mock.method(fs, 'openSync', function open(file, ...args) { const fd = originalOpen.call(fs, file, ...args); descriptors.set(fd, file); return fd; });
+  // On Windows fsyncDir checks identity instead of opening a directory
+  // descriptor. Fault that same publication boundary at the metadata read.
+  const lstat = fs.lstatSync;
+  const directoryMock = process.platform === 'win32' && t.mock.method(fs, 'lstatSync', (file, ...args) => {
+    if (!fired && ((phase === 'generation-directory' && file === path.join(root, 'keys', 'generation-' + generation)) ||
+        (phase === 'state-directory' && renamed && file === root) ||
+        (phase === 'completed-intent-directory' && removedIntent && file === path.join(root, 'keys'))) &&
+        new Error().stack.includes('fsyncDir')) fault();
+    return lstat(file, ...args);
+  });
   const syncMock = t.mock.method(fs, 'fsyncSync', function sync(fd) {
     const file = descriptors.get(fd), dir = path.join(root, 'keys', `generation-${generation}`);
     const files = new Map([
@@ -133,7 +143,7 @@ function injectPublicationFault(t, root, generation, phase) {
       ['manifest-file', path.join(dir, 'manifest.json')], ['generation-directory', dir],
     ]);
     const target = files.get(phase);
-    if (!fired && ((target && file === target) || (phase === 'state-temp' && typeof file === 'string' && file.startsWith(`${root}/.tmp-`)) || (phase === 'state-directory' && renamed && file === root) || (phase === 'completed-intent-directory' && removedIntent && file === path.join(root, 'keys')))) fault();
+    if (!fired && ((target && file === target) || (phase === 'state-temp' && typeof file === 'string' && file.startsWith(path.join(root, '.tmp-'))) || (phase === 'state-directory' && renamed && file === root) || (phase === 'completed-intent-directory' && removedIntent && file === path.join(root, 'keys')))) fault();
     return originalSync.call(fs, fd);
   });
   const renameMock = t.mock.method(fs, 'renameSync', function rename(from, to) {
@@ -154,7 +164,7 @@ function injectPublicationFault(t, root, generation, phase) {
     }
     return originalUnlink.call(fs, file);
   });
-  return { fired: () => fired, restore() { openMock.mock.restore(); syncMock.mock.restore(); renameMock.mock.restore(); unlinkMock.mock.restore(); } };
+  return { fired: () => fired, restore() { if (directoryMock) directoryMock.mock.restore(); openMock.mock.restore(); syncMock.mock.restore(); renameMock.mock.restore(); unlinkMock.mock.restore(); } };
 }
 const publicationFaults = ['intent-file', 'private-file', 'public-file', 'hmac-file', 'manifest-file', 'generation-directory', 'state-temp', 'state-rename-before', 'state-rename-after', 'state-directory', 'intent-unlink-before', 'intent-unlink-after', 'completed-intent-directory'];
 
@@ -198,7 +208,7 @@ test('KEYS-10: state temporary authority requires the current exact path, token 
     const original = fs.openSync; let injected = false;
     const mock = t.mock.method(fs, 'openSync', function open(file, ...args) {
       const fd = original.call(fs, file, ...args);
-      if (!injected && typeof file === 'string' && file.startsWith(`${root}/.tmp-`)) {
+      if (!injected && typeof file === 'string' && file.startsWith(path.join(root, '.tmp-'))) {
         injected = true;
         if (attack === 'extra-temp') fs.writeFileSync(path.join(root, '.tmp-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), 'unowned', { mode: 0o600 });
         else { fs.renameSync(file, path.join(outside, 'retained-original')); fs.writeFileSync(file, 'substitute', { mode: 0o600 }); }

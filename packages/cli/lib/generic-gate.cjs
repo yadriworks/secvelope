@@ -240,6 +240,9 @@ async function runCheck({ argv, ensureService, env = process.env, stdin = proces
       let real;
       // Resolved physically by the OS, unnormalized, so 'link/..' is the directory the shell would enter.
       const given = call.fields.cwd;
+      // Win32 collapses parent components before following links. A Bash
+      // process can interpret them differently, so refuse an ambiguous cwd.
+      if (process.platform === 'win32' && given.split(/[\\/]/).includes('..')) throw failure('RINGWALL_CHECK_CWD_OUTSIDE');
       try { real = fs.realpathSync.native(path.isAbsolute(given) ? given : `${project}${path.sep}${given}`); } catch { real = null; }
       const inside = real ? path.relative(project, real) : null;
       if (inside === null || inside.startsWith('..') || path.isAbsolute(inside)) throw failure('RINGWALL_CHECK_CWD_OUTSIDE');

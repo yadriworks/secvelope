@@ -60,7 +60,7 @@ const TEXT = /\.(?:md|cjs|js|json|txt|py|sh|yml|yaml|html)$/;
 function userFacing(dir = ROOT, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name) && !entry.name.startsWith('.')) userFacing(path.join(dir, entry.name), out); continue; }
-    if (entry.isFile() && TEXT.test(entry.name) && !/^package-lock\.json$/.test(entry.name)) out.push(path.relative(ROOT, path.join(dir, entry.name)));
+    if (entry.isFile() && TEXT.test(entry.name) && !/^package-lock\.json$/.test(entry.name)) out.push(path.relative(ROOT, path.join(dir, entry.name)).split(path.sep).join('/'));
   }
   return out;
 }

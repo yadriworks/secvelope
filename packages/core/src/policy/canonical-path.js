@@ -101,6 +101,11 @@ function resolveComponents(value, root) {
 }
 function isContainedIn(resolved, root) {
   if (typeof resolved !== 'string' || typeof root !== 'string' || !path.isAbsolute(resolved) || !path.isAbsolute(root)) return false;
+  // Compare native and policy separators without collapsing dot segments or folding case.
+  if (path.sep === '\\') {
+    resolved = resolved.replaceAll('/', path.sep);
+    root = root.replaceAll('/', path.sep);
+  }
   return resolved === root || resolved.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
 }
 function canonicalPath(rawPath, options = {}) {

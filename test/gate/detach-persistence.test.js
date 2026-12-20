@@ -13,7 +13,7 @@ const core = require('../../packages/core/index.js');
 const { calibrationBase } = require('../calibration/harness.js');
 
 const TEMPLATES = path.join(__dirname, '..', '..', 'packages', 'cli', 'lib', 'templates');
-const SYSTEM_TMP = process.platform === 'win32' ? null : fs.realpathSync('/tmp');
+const SYSTEM_TMP = fs.realpathSync(process.platform === 'win32' ? calibrationBase() : '/tmp').split(path.sep).join('/');
 
 function project(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(calibrationBase(), 'rw-detach-')));
@@ -32,6 +32,7 @@ function policyFor(name) {
 }
 let counter = 0;
 function decide(gate, command) {
+  if (process.platform === 'win32') command = command.replaceAll('/tmp/', SYSTEM_TMP + '/');
   counter += 1;
   const { record } = gate.evaluate({ decisionId: `detach-${counter}`, sessionId: 's', toolName: 'Bash', toolInput: { command }, occurredAt: '2026-01-01T00:00:00.000Z' });
   return record.effectiveDecision === 'allow' ? 'allow' : `deny:${record.reasonCodes.at(0)}`;

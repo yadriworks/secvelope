@@ -220,6 +220,8 @@ function otherBuild(t) {
       if (fs.existsSync(path.join(from, entry))) fs.cpSync(path.join(from, entry), path.join(to, entry), { recursive: true });
     }
   }
+  // CopyFile may preserve the size and both timestamps on Windows.
+  fs.appendFileSync(path.join(cliDir, 'package.json'), '\n');
   const build = computeBuildId([cliDir, coreDir]);
   assert.notEqual(build, buildId());
   return { bin: path.join(cliDir, 'bin', 'ringwall.cjs'), build };

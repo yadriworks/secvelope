@@ -160,9 +160,9 @@ function shownPath(value, project, home) {
   const resolved = path.resolve(project, value);
   const inside = path.relative(project, resolved);
   if (inside === '') return '.';
-  if (!inside.startsWith('..') && !path.isAbsolute(inside)) return inside;
+  if (!inside.startsWith('..') && !path.isAbsolute(inside)) return inside.split(path.sep).join('/');
   const underHome = path.relative(home, resolved);
-  if (underHome && !underHome.startsWith('..') && !path.isAbsolute(underHome)) return `~/${underHome}`;
+  if (underHome && !underHome.startsWith('..') && !path.isAbsolute(underHome)) return `~/${underHome.split(path.sep).join('/')}`;
   return resolved;
 }
 function scrubPaths(text, project, home) {
@@ -748,7 +748,7 @@ const HOOK_MISSING_CLI = `ringwall denied this call: the Ringwall CLI or the Nod
 // Match Claude Code's Git Bash command hooks. Never resolve a shell from the project.
 function hookShell(platform = process.platform, env = process.env) {
   if (platform !== 'win32') return '/bin/sh';
-  const bash = env.CLAUDE_CODE_GIT_BASH_PATH || path.win32.join(env.ProgramFiles || 'C:\Program Files', 'Git', 'bin', 'bash.exe');
+  const bash = env.CLAUDE_CODE_GIT_BASH_PATH || path.win32.join(env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
   if (path.win32.isAbsolute(bash) && path.win32.basename(bash).toLowerCase() === 'bash.exe') {
     try { if (fs.statSync(bash).isFile()) return bash; } catch (_) { /* require an installed shell */ }
   }
@@ -786,11 +786,11 @@ function detectClaude(project, env = process.env) {
   try { if (fs.statSync(path.join(project, '.claude')).isDirectory()) return true; } catch { /* not a directory */ }
   const environment = new Map(Object.entries(env || {}));
   const search = environment.get('PATH') ?? (process.platform === 'win32' ? environment.get('Path') : null);
-  const versionSpecific = file => VERSION_SPECIFIC.test(file.split(path.sep).join('/'));
+  const commands = process.platform === 'win32' ? ['claude.exe', 'claude.cmd', 'claude'] : ['claude'];
   for (const entry of typeof search === 'string' ? search.split(path.delimiter) : []) {
     if (!entry) continue;
-    try {
-      const file = path.join(entry, 'claude');
+    for (const command of commands) try {
+      const file = path.join(entry, command);
       if (!fs.statSync(file).isFile()) continue;
       fs.accessSync(file, fs.constants.X_OK);
       return true;
@@ -1039,7 +1039,10 @@ function staleEntry(value, event, expected) {
   if (!have || !want || have.rest !== want.rest) return null;
   const unguarded = !have.guarded;
   if (!unguarded && have.node === want.node && have.bin === want.bin) return null;
-  if (!isDeepStrictEqual({ ...owned.at(0), command: expected.command }, expected)) return null;
+  // An older Windows hook predates the explicit shell field. A different
+  // shell remains a modified entry and is never classified as a stale pin.
+  const oldShell = expected.shell === 'bash' && !Object.hasOwn(owned.at(0), 'shell') ? { shell: 'bash' } : {};
+  if (!isDeepStrictEqual({ ...owned.at(0), ...oldShell, command: expected.command }, expected)) return null;
   if (!groups.some(group => group.matcher === '*' && Array.isArray(group.hooks) && group.hooks.length === 1 && isOwned(group.hooks.at(0)))) return null;
   return { nodeFrom: have.node, nodeTo: want.node, binFrom: have.bin, binTo: want.bin, ...(unguarded ? { unguarded: true } : {}) };
 }

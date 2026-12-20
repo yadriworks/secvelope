@@ -37,7 +37,7 @@ function run(args, { env = {}, cwd, human = false, nodeArgs = [] } = {}) {
 function fakebin(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fakebin-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  const claude = path.join(directory, 'claude');
+  const claude = path.join(directory, process.platform === 'win32' ? 'claude.cmd' : 'claude');
   fs.writeFileSync(claude, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   return directory;
 }
@@ -59,7 +59,7 @@ test('detected via .claude/ starts in enforce by default, wires the hook and rep
 
 test('detected via PATH only creates the settings file', async t => {
   const project = tmp(t);
-  const result = await run(['init', '--project', project, '--json'], { env: { PATH: `${fakebin(t)}:/usr/bin:/bin` } });
+  const result = await run(['init', '--project', project, '--json'], { env: { PATH: `${fakebin(t)}${path.delimiter}${process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin'}` } });
   const body = JSON.parse(result.stdout);
   assert.equal(body.template, 'claude-code');
   assert.equal(body.hooks.action, 'installed');
@@ -217,25 +217,34 @@ test('a wired hook in audit mode reports a would-deny line, not the enforce self
 function brokenNode(t) {
   const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-brokennode-')));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  if (process.platform === 'win32') {
+    fs.symlinkSync(process.execPath, path.join(directory, 'node.exe'), 'file');
+    fs.writeFileSync(path.join(directory, 'missing-gate.cjs'), "if (process.argv[2] === 'gate') process.exit(0);");
+    return directory;
+  }
   fs.writeFileSync(path.join(directory, 'node'), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo ${process.version}; fi\nexit 0\n`, { mode: 0o755 });
   return directory;
 }
 for (const mode of ['audit', 'enforce']) {
   test(`a hook whose pinned node never reaches the gate fails the ${mode} self-test and says tier 1 is not working`, async t => {
     const project = tmp(t), fake = brokenNode(t);
+    const pinned = path.join(fake, process.platform === 'win32' ? 'node.exe' : 'node');
+    const env = process.platform === 'win32'
+      ? { PATH: fake, NODE_OPTIONS: '--require ' + JSON.stringify(path.join(fake, 'missing-gate.cjs')) }
+      : { PATH: fake + ':/usr/bin:/bin' };
     fs.mkdirSync(path.join(project, '.claude'));
-    const result = await run(['init', '--project', project, '--mode', mode], { env: { PATH: `${fake}:/usr/bin:/bin` } });
+    const result = await run(['init', '--project', project, '--mode', mode], { env });
     const settings = JSON.parse(fs.readFileSync(path.join(project, '.claude', 'settings.local.json'), 'utf8'));
-    assert.ok(settings.hooks.PreToolUse.at(0).hooks.at(0).command.includes(`; '${fake}/node' `), 'the broken node was pinned');
+    assert.ok(settings.hooks.PreToolUse.at(0).hooks.at(0).command.includes(`; '${pinned}' `), 'the broken node was pinned');
     assert.equal(result.code, 1, result.stdout + result.stderr);
     const lines = result.stdout.trimEnd().split('\n');
     const failedLine = lines.find(line => line.startsWith('self-test failed  '));
     assert.ok(failedLine, result.stdout);
-    assert.ok(failedLine.endsWith(`. The hook runs ${fake}/node.`), failedLine);
+    assert.ok(failedLine.endsWith(`. The hook runs ${pinned}.`), failedLine);
     if (mode === 'audit') assert.match(failedLine, /no audit record of the probe was written, so the call never reached the gate/);
     else assert.match(failedLine, /expected exit 2 with a deny sentence in enforce mode, got exit 0 and no output/);
     assert.ok(lines.includes('claude code  tier 1 NOT working (self-test failed)'), result.stdout);
-    assert.equal(lines.at(-1), `next: fix the hook (check that ${fake}/node --version prints v20 or newer, or put a working node first on PATH; ringwall status checks the gate), then run ringwall init again`);
+    assert.equal(lines.at(-1), `next: fix the hook (check that ${pinned} --version prints v20 or newer, or put a working node first on PATH; ringwall status checks the gate), then run ringwall init again`);
     assert.doesNotMatch(result.stdout, /^would deny {2}|ok self-test|first block|tier 1 requested|^next: claude$/m);
   });
 }
@@ -293,7 +302,7 @@ test('no Claude Code found leaves the default template and the drafts folder', a
 
 test('a home-folder project is refused before anything is written', async t => {
   const project = tmp(t);
-  const result = await run(['init', '--project', project, '--json'], { env: { PATH: '/usr/bin:/bin', HOME: project } });
+  const result = await run(['init', '--project', project, '--json'], { env: { PATH: '/usr/bin:/bin', HOME: project, USERPROFILE: project } });
   assert.notEqual(result.code, 0);
   assert.equal(JSON.parse(result.stderr).error, 'E_PROJECT_SCOPE');
   assert.equal(fs.existsSync(path.join(project, '.ringwall')), false);

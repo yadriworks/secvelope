@@ -17,7 +17,7 @@ const { buildProject, everyday, negative } = require('./fixtures/everyday-corpus
 const TEMPLATES = path.join(__dirname, '..', '..', 'packages', 'cli', 'lib', 'templates');
 const load = name => JSON.parse(fs.readFileSync(path.join(TEMPLATES, `${name}.json`), 'utf8'));
 const UUID = '0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e';
-const quote = value => `'${value.replace(/'/g, "'\\''")}'`;
+const quote = value => `'${value.split(path.sep).join('/').replace(/'/g, "'\\''")}'`;
 
 function tmpDir(t, prefix) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
@@ -133,10 +133,11 @@ test('WORKDIR-2: every shipped negative still denies under both templates with i
 // observed by walking what it holds, so the test links to this folder and
 // never walks the rest of the shared folder, whose entries belong to others.
 function sharedChild(t) {
-  const shared = fs.realpathSync('/tmp');
+  const temp = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+  const shared = fs.realpathSync(temp);
   const dir = fs.mkdtempSync(path.join(shared, 'rw-workdir2-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  return { shared, canonical: dir, alias: path.join('/tmp', path.basename(dir)) };
+  return { shared, canonical: dir.split(path.sep).join('/'), alias: path.join(temp, path.basename(dir)).split(path.sep).join('/') };
 }
 
 test('WORKDIR-2: a real grant of the shared temp folder still refuses git -C and cd into it, also through a link made on the way', t => {
@@ -144,11 +145,13 @@ test('WORKDIR-2: a real grant of the shared temp folder still refuses git -C and
   for (const name of ['claude-code', 'owasp-baseline']) {
     const decide = evaluator(root, withGrants(load(name), [shared]));
     // Nothing runs: the rw-probe-x folder named here is never created.
-    for (const command of ['git -C /tmp status', 'cd /tmp && git status', `git -C ${shared} status`, `cd ${shared}`,
+    for (const line of ['git -C /tmp status', 'cd /tmp && git status', `git -C ${shared} status`, `cd ${shared}`,
       'mkdir /tmp/rw-probe-x && ln -s /tmp/rw-probe-x t && git -C t status', 'mkdir /tmp/rw-probe-x && ln -s /tmp/rw-probe-x t && cd t && git status',
       'mkdir -p /tmp/rw-probe-x && cp -s /tmp/rw-probe-x t && git -C t status',
-      `ln -s ${alias} t && git -C t status`, `ln -s ${canonical} t && git -C t status`, `ln -s ${alias} t && cd t && git status`, `cd ${alias}`, `git -C ${canonical} status`])
+      `ln -s ${alias} t && git -C t status`, `ln -s ${canonical} t && git -C t status`, `ln -s ${alias} t && cd t && git status`, `cd ${alias}`, `git -C ${canonical} status`]) {
+      const command = process.platform === 'win32' ? line.replaceAll('/tmp', shared).split(path.sep).join('/') : line;
       assert.equal(decide('Bash', { command }), 'PATH_OUTSIDE_SCOPE', `${name}: ${command.replaceAll(path.basename(canonical), '<child>')}`);
+    }
   }
 });
 
@@ -159,7 +162,7 @@ test('WORKDIR-2: a linked folder in the shared temp grant that cannot be listed 
   // Only this owned folder fails to list (EACCES), as one owned by another user would.
   const readdirSync = fs.readdirSync;
   t.mock.method(fs, 'readdirSync', (target, ...rest) => {
-    if (String(target) === locked) throw Object.assign(new Error(`EACCES: permission denied, scandir '${target}'`), { code: 'EACCES', errno: -13, syscall: 'scandir' });
+    if (path.normalize(String(target)) === locked) throw Object.assign(new Error(`EACCES: permission denied, scandir '${target}'`), { code: 'EACCES', errno: -13, syscall: 'scandir' });
     return readdirSync(target, ...rest);
   });
   for (const name of ['claude-code', 'owasp-baseline']) {

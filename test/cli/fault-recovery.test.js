@@ -128,7 +128,7 @@ function alive(pid) {
   try { return procState(pid).state !== 'Z'; } catch (_) { return false; }
 }
 async function sleeper(t) {
-  const proc = spawn('sleep', ['600'], { stdio: 'ignore' });
+  const proc = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore' });
   t.after(() => { if (proc.exitCode === null && proc.signalCode === null) proc.kill('SIGKILL'); });
   await new Promise((resolve, reject) => { proc.once('spawn', resolve); proc.once('error', reject); });
   return proc.pid;
@@ -254,7 +254,7 @@ test('FAULT-8: a legacy lock and runtime naming a zombie are reclaimed', { skip:
   assert.equal(decision.decision, 'allow', JSON.stringify(decision));
 });
 
-test('FAULT-8m: without a process identity, a legacy lock naming a zombie is honoured until the zombie is reaped', { skip: NEEDS_NO_IDENTITY }, async t => {
+test('FAULT-8m: without a process identity, a legacy lock naming a zombie is honoured until the zombie is reaped', { skip: process.platform === 'win32' ? 'no POSIX zombie state' : NEEDS_NO_IDENTITY }, async t => {
   const project = await stoppedProject(t);
   const parent = spawn('sh', ['-c', 'sleep 0.1 & echo $!; exec sleep 30'], { stdio: ['ignore', 'pipe', 'ignore'] });
   t.after(() => { if (parent.exitCode === null && parent.signalCode === null) parent.kill('SIGKILL'); });
@@ -533,7 +533,8 @@ test('FAULT-10: a held, unreadable or foreign policy.lock is refused by name and
     }
   }
   plant(project, 'policy.lock', { owner: 'ringwall-cli', pid: await reapedPid() });
-  fs.chmodSync(stateFile(project, 'policy.lock'), 0o644);
+  if (process.platform === 'win32') fs.linkSync(stateFile(project, 'policy.lock'), path.join(project, 'linked-policy-lock'));
+  else fs.chmodSync(stateFile(project, 'policy.lock'), 0o644);
   assert.equal((await changePolicy(project, 'enforce')).error, 'RINGWALL_STATE_UNSAFE');
   await assert.rejects(state.acceptPolicy(project), { code: 'RINGWALL_STATE_UNSAFE' });
   assert.equal(fs.existsSync(stateFile(project, 'policy.lock')), true);

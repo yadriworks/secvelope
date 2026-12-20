@@ -3987,8 +3987,8 @@ const AMBIGUOUS = Object.freeze({ ambiguous: true });
 function lookup(name, context, state) {
   if (state.known.has(name)) { const binding = state.known.get(name); return binding.ambiguous ? null : binding; }
   if (state.untracked) return null;
-  if (name === 'HOME' && typeof context.home === 'string' && path.isAbsolute(context.home)) return { value: context.home };
-  if (name === 'PWD' && typeof context.root === 'string' && state.cwds.length === 1) return { value: path.resolve(context.root, state.cwds.at(0) || '.') };
+  if (name === 'HOME' && typeof context.home === 'string' && path.isAbsolute(context.home)) return { value: context.home.split(path.sep).join('/') };
+  if (name === 'PWD' && typeof context.root === 'string' && state.cwds.length === 1) return { value: path.resolve(context.root, state.cwds.at(0) || '.').split(path.sep).join('/') };
   if (name === 'PATH') return { tainted: true };
   return null;
 }

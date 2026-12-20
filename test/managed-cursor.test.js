@@ -60,7 +60,7 @@ function fixture(t, { gitRoot = false } = {}) {
   const env = managedFixture.preloadEnv(sources);
   const run = (args, options = {}) => spawnRun([...managedFixture.preloadArgs(), cli, ...args], { ...options, env: { ...env, ...(options.env || {}) } });
   t.after(async () => { await spawnRun([cli, 'stop', '--project', project]).catch(() => {}); fs.rmSync(top, { recursive: true, force: true }); });
-  return { top, project, sources, profile: path.join(path.dirname(sources.defaults.command), 'profile.plist'), run };
+  return { top, project, sources, profile: path.join(path.dirname(sources.dir), 'profile.plist'), run };
 }
 // One PreToolUse call through the installed hook's gate, as Claude Code (or Cursor) sends it.
 function gateCall(fx, payload) {

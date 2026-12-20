@@ -40,7 +40,14 @@ async function project(t) {
 }
 // A running `ringwall observe`: its stdout lines as they arrive, and a way to wait for one.
 function observe(args, { env = {} } = {}) {
-  const child = spawn(process.execPath, [cli, 'observe', ...args], { env: { ...BASE_ENV, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  // child.kill('SIGINT') terminates a Windows process without calling its
+  // listener. Use IPC to deliver the same event to the CLI in the child.
+  const windows = process.platform === 'win32';
+  const relay = "process.once('message', () => { process.disconnect(); process.emit('SIGINT'); }); process.channel.unref();";
+  const prefix = windows ? ['--import', 'data:text/javascript,' + encodeURIComponent(relay)] : [];
+  const stdio = ['ignore', 'pipe', 'pipe'];
+  if (windows) stdio.push('ipc');
+  const child = spawn(process.execPath, [...prefix, cli, 'observe', ...args], { env: { ...BASE_ENV, ...env }, stdio });
   const view = { child, lines: [], stderr: '', code: null, closed: null };
   let buffer = '';
   child.stdout.on('data', data => {
@@ -60,7 +67,13 @@ function observe(args, { env = {} } = {}) {
     assert.fail(`observe did not produce the expected output in time.\nstdout:\n${view.lines.join('\n')}\nstderr:\n${view.stderr}`);
   };
   view.ready = () => view.waitFor(v => v.stderr.includes('Observing') || v.lines.length > 0 || v.code !== null);
-  view.stop = async () => { if (view.code === null) child.kill('SIGINT'); return view.closed; };
+  view.stop = async () => {
+    if (view.code === null) {
+      if (!windows) child.kill('SIGINT');
+      else if (child.connected) child.send('stop');
+    }
+    return view.closed;
+  };
   return view;
 }
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
@@ -211,9 +224,17 @@ test('observe: an unreadable store is an explicit line and exit 1', async t => {
   await check(root, 'agent', { tool: 'shell', command: 'ls' });
   await command(['stop', '--project', root, '--json']);
   const receiptsDir = path.join(root, '.ringwall', 'store', 'receipts');
-  fs.chmodSync(receiptsDir, 0o000);
+  if (process.platform === 'win32') {
+    fs.renameSync(receiptsDir, receiptsDir + '-saved');
+    fs.writeFileSync(receiptsDir, 'not a directory');
+  } else fs.chmodSync(receiptsDir, 0o000);
   let result;
-  try { result = await command(['observe', '--project', root]); } finally { fs.chmodSync(receiptsDir, 0o700); }
+  try { result = await command(['observe', '--project', root]); } finally {
+    if (process.platform === 'win32') {
+      fs.unlinkSync(receiptsDir);
+      fs.renameSync(receiptsDir + '-saved', receiptsDir);
+    } else fs.chmodSync(receiptsDir, 0o700);
+  }
   assert.equal(result.code, 1);
   assert.match(result.stdout, /observe {2}ERROR {2}receipt store unreadable or failed verification \(RECEIPT_[A-Z_]+\); observe stopped\. Run ringwall verify\.\n$/);
 });
@@ -691,6 +712,11 @@ test('observe: O5 the docs describe the new fields and lines, and help no longer
 // ── 5. idle cost ────────────────────────────────────────────────────────
 
 function cpuSeconds(pid) {
+  if (process.platform === 'win32') {
+    const ticks = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      '(Get-Process -Id ' + pid + ').TotalProcessorTime.Ticks'], { encoding: 'utf8', timeout: 15000 });
+    return Number(ticks.trim()) / 1e7;
+  }
   const text = execFileSync('ps', ['-o', 'time=', '-p', String(pid)], { encoding: 'utf8' }).trim();
   const parts = text.split(/[:-]/).map(Number);
   return parts.reduce((total, part) => total * 60 + part, 0);

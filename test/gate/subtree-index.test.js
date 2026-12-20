@@ -428,7 +428,13 @@ test('a bash.deny command is denied by its rule even when a directory under its 
   const denyGate = mode => core.createGate({ root, policy: { agentId: 'agent', mode, identity: { role: 'reviewer' }, subprocessPolicy: 'audit',
     dataAccess: { readAllow: ['**'], writeAllow: ['**'], readDeny: READ_DENY, writeDeny: WRITE_DENY },
     toolActions: { allowed: ['*'], bash: { allow: ['*'], deny: ['rm -rf *'] } } } });
-  fs.chmodSync(inner, 0o000);
+  if (process.platform === 'win32') {
+    const read = fs.readdirSync;
+    t.mock.method(fs, 'readdirSync', (file, ...args) => {
+      if (path.normalize(String(file)) === inner) throw Object.assign(new Error('unreadable'), { code: 'EACCES' });
+      return read(file, ...args);
+    });
+  } else fs.chmodSync(inner, 0o000);
   try {
     for (const mode of ['enforce', 'audit']) {
       const g = denyGate(mode);

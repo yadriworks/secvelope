@@ -209,6 +209,11 @@ test('ringwall run -- npx TOOL is refused with a next step that runs npx through
   const file = path.join(root, '.ringwall', 'policy.json');
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), mode: 'enforce' }));
   const body = refusal(ringwall(['run', '--json', '--', 'npx', '--yes', 'vitest', 'run'], { cwd: root }));
+  if (process.platform === 'win32') {
+    assert.equal(body.error, 'KERNEL_PLATFORM_UNSUPPORTED');
+    assert.match(body.message, /Kernel confinement/);
+    return;
+  }
   assert.equal(body.error, 'KERNEL_NAMED_RUNTIME_REQUIRED');
   assert.match(body.next, /ringwall run -- sh -c "npx vitest \.\.\."/);
   assert.doesNotMatch(body.next, /npx npx/);

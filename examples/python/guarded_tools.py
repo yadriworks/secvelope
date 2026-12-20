@@ -67,9 +67,12 @@ class GuardedTools:
         self.agent = agent
         self.session = session
         self.ringwall = ringwall or os.environ.get("RINGWALL_BIN", "ringwall")
+        # The native Windows entry can be given directly instead of a shell shim.
+        self.command = (["node", self.ringwall] if os.path.isabs(self.ringwall)
+                        and self.ringwall.endswith(".cjs") else [self.ringwall])
 
     def check(self, call):
-        args = [self.ringwall, "check", "--project", self.project, "--agent", self.agent, "--json"]
+        args = [*self.command, "check", "--project", self.project, "--agent", self.agent, "--json"]
         if self.session:
             args += ["--session", self.session]
         try:

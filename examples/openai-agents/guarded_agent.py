@@ -131,10 +131,13 @@ class RingwallCheck:
         self.project = os.path.abspath(project)
         self.session = session or default_session(self.project)
         self.ringwall = ringwall or os.environ.get("RINGWALL_BIN", "ringwall")
+        # The native Windows entry can be given directly instead of a shell shim.
+        self.command = (["node", self.ringwall] if os.path.isabs(self.ringwall)
+                        and self.ringwall.endswith(".cjs") else [self.ringwall])
 
     def __call__(self, call):
         """None when the gate allows the call; otherwise the one line to hand back to the model."""
-        args = [self.ringwall, "check", "--project", self.project, "--agent", AGENT,
+        args = [*self.command, "check", "--project", self.project, "--agent", AGENT,
                 "--session", self.session, "--json"]
         subject = call.get("tool", "call")
         try:
@@ -161,7 +164,7 @@ class RingwallCheck:
 
     def runs_show(self):
         """`ringwall runs show <session>` for this project, as a finished process."""
-        return subprocess.run([self.ringwall, "runs", "show", self.session, "--project", self.project],
+        return subprocess.run([*self.command, "runs", "show", self.session, "--project", self.project],
                               capture_output=True, text=True, env=child_env())
 
 

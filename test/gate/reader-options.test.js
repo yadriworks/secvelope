@@ -231,7 +231,7 @@ test('RO-8 xargs -I TOKEN after find: basename and dirname of each line; any rea
   // A name with a newline makes a line that is not a path find printed: here
   // `.env` in the working directory. A reader of the replaced word is refused.
   fs.mkdirSync(path.join(root, 'docs2'));
-  fs.writeFileSync(path.join(root, 'docs2', 'y\n.env'), 'x');
+  fs.writeFileSync(path.join(root, 'docs2', process.platform === 'win32' ? 'y .env' : 'y\n.env'), 'x');
   deniesWith(root, [
     [`find docs2 -type f | xargs -I '{}' cat '{}'`, 'BASH_INDIRECTION'], [`find src -name '*.js' | xargs -I '{}' grep -l x '{}'`, 'BASH_INDIRECTION'],
     [`find src -name '*.js' | xargs -I '{}' wc -l '{}'`, 'BASH_INDIRECTION'],
@@ -266,7 +266,13 @@ test('RO-10 xargs after find: every name find prints is one word for the reader,
   const put = (rel, text = 'x') => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
   const link = (target, rel) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.symlinkSync(target, path.join(root, rel)); };
   // Names xargs splits into another path (.env here), or reads as quotes or an escape.
-  put('docs2/x .env'); put('docs2/y'); put('docs3/y\n.env'); put('docs4/x\t.env'); put("docs5/it's"); put('docs6/back\\slash'); put('docs7/x".env');
+  put('docs2/x .env'); put('docs2/y'); put("docs5/it's");
+  // Newlines, tabs, quotes and literal backslashes are not legal Windows filename characters.
+  if (process.platform === 'win32') {
+    put('docs3/y .env'); put('docs4/x .env'); put("docs6/back'slash"); put("docs7/x'.env");
+  } else {
+    put('docs3/y\n.env'); put('docs4/x\t.env'); put('docs6/back\\slash'); put('docs7/x".env');
+  }
   put('safe/a.txt'); put('safe/b.ts'); put('safe2/a.ts'); put('safe2/my dir/b.txt'); put('sp ace/a.ts'); put('dash/-n');
   // Links to a denied file, outside the project, to a folder, back to their own folder.
   put('lnk/plain.ts'); link('../.env', 'lnk/cfg'); put('lnk2/plain.ts'); link('../.env', 'lnk2/cfg.ts');

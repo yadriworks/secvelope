@@ -262,12 +262,19 @@ const fs=require('node:fs'),path=require('node:path');const {receipts}=require('
 (async()=>{const folder=process.argv.at(1),control=process.argv.at(2),decision=JSON.parse(process.argv.at(3)),target=process.argv.at(4),afterAppend=process.argv.at(5)==='after';
 const a=await receipts.keys.open({root:folder,streamId:'stream-1'}),w=receipts.createWriter(a),targetStat=fs.statSync(path.join(folder,target)),nativeSync=fs.fsyncSync,nativeWrite=fs.writeSync;
 let appended=false,hit=false;
+const nativeStat=fs.lstatSync;
+if(process.platform==='win32' && targetStat.isDirectory()) fs.lstatSync=(file,...args)=>{
+  if(!hit && appended && file===path.join(folder,target) && new Error().stack.includes('fsyncDir')){
+    hit=true;throw Object.assign(Error('fixture-directory'),{code:'EIO'});
+  }
+  return nativeStat(file,...args);
+};
 fs.writeSync=(fd,...args)=>{const stat=fs.fstatSync(fd);if(stat.isFile()&&fs.existsSync(path.join(folder,'receipts'))){for(const n of fs.readdirSync(path.join(folder,'receipts'))){const row=fs.statSync(path.join(folder,'receipts',n));if(row.dev===stat.dev&&row.ino===stat.ino)appended=true;}}return nativeWrite(fd,...args);};
 fs.fsyncSync=fd=>{const stat=fs.fstatSync(fd);if(stat.dev===targetStat.dev&&stat.ino===targetStat.ino&&(!afterAppend||appended)){hit=true;throw Object.assign(Error('fixture-sync'),{code:'EIO'});}return nativeSync(fd);};
-let outcome;try{outcome={ack:await w.writeDecision(decision)};}catch(e){outcome={error:e.code};}finally{fs.fsyncSync=nativeSync;fs.writeSync=nativeWrite;await w.close();}
+let outcome;try{outcome={ack:await w.writeDecision(decision)};}catch(e){outcome={error:e.code};}finally{fs.lstatSync=nativeStat;fs.fsyncSync=nativeSync;fs.writeSync=nativeWrite;await w.close();}
 process.stdout.write(JSON.stringify({...outcome,hit}));})().catch(e=>{process.stderr.write(e.code||'fixture-error');process.exitCode=1;});`;
 
-test('RECEIPT-CONCURRENCY-13: actual receipt-directory fsync failure after bytes yields no ACK and preserves retry bytes', async t => {
+test('RECEIPT-CONCURRENCY-13: receipt-directory sync or identity failure after bytes yields no ACK and preserves retry bytes', async t => {
   const { folder, writer } = await enrolled(t, receipts), control = root(t, 'receipt-directory-sync-');
   const decision = record('directory-failed');
   const result = await child(t, path.resolve(__dirname, '../..'), SYNC_FAILURE_CHILD,
@@ -344,6 +351,7 @@ test('RECEIPT-CONCURRENCY-17: disappearing or replaced lock inventories remain u
   const actual = [], expected = [];
   for (const boundary of ['first', 'second']) {
     for (const action of ['gone', 'replaced', 'wrong-mode', 'io']) {
+      if (process.platform === 'win32' && action === 'wrong-mode') continue;
       const { folder } = await enrolled(t, receipts);
       const result = await child(t, path.resolve(__dirname, '../..'), OWNER_RELEASE_RACE_CHILD,
         [folder, boundary, action, JSON.stringify(record(`${boundary}-${action}`))]).done;
@@ -515,6 +523,8 @@ test('RECEIPT-CONCURRENCY-18: unlinked owner observations wait for release while
   const cases = [{"kind":"lstat","index":1},{"kind":"lstat","index":2},{"kind":"lstat","index":3},{"kind":"lstat","index":4},{"kind":"lstat","index":5},{"kind":"lstat","index":6},{"kind":"lstat","index":7},{"kind":"fstat","index":1},{"kind":"fstat","index":2},{"kind":"fstat","index":3},{"kind":"fstat","index":4},{"kind":"open","index":1},{"kind":"open","index":2},{"kind":"catch","index":1},{"kind":"lstat","index":1,"hazard":"mode"},{"kind":"lstat","index":1,"hazard":"size"},{"kind":"lstat","index":1,"hazard":"uid"},{"kind":"lstat","index":1,"hazard":"directory"},{"kind":"lstat","index":1,"hazard":"symlink"},{"kind":"lstat","index":1,"hazard":"links"},{"kind":"lstat","index":2,"hazard":"mode"},{"kind":"lstat","index":2,"hazard":"size"},{"kind":"lstat","index":2,"hazard":"uid"},{"kind":"lstat","index":2,"hazard":"directory"},{"kind":"lstat","index":2,"hazard":"symlink"},{"kind":"lstat","index":2,"hazard":"links"},{"kind":"fstat","index":2,"hazard":"mode"},{"kind":"fstat","index":2,"hazard":"size"},{"kind":"fstat","index":2,"hazard":"uid"},{"kind":"fstat","index":2,"hazard":"directory"},{"kind":"fstat","index":2,"hazard":"symlink"},{"kind":"fstat","index":2,"hazard":"links"},{"kind":"fstat","index":4,"hazard":"mode"},{"kind":"fstat","index":4,"hazard":"size"},{"kind":"fstat","index":4,"hazard":"uid"},{"kind":"fstat","index":4,"hazard":"directory"},{"kind":"fstat","index":4,"hazard":"symlink"},{"kind":"fstat","index":4,"hazard":"links"},{"kind":"read-io","index":2},{"kind":"close-io","index":2},{"kind":"lstat","index":1,"hold":true},{"kind":"generic","index":1},{"kind":"positive","index":0},{"kind":"dead-directory","index":7,"action":"gone"},{"kind":"dead-directory","index":7,"action":"replaced"},{"kind":"dead-directory","index":7,"action":"mode"},{"kind":"dead-directory","index":7,"action":"io"},{"kind":"fstat","index":1,"hazard":"mode","closeAt":1},{"kind":"fstat","index":2,"hazard":"mode","closeAt":1},{"kind":"fstat","index":3,"hazard":"mode","closeAt":2},{"kind":"fstat","index":4,"hazard":"mode","closeAt":2},{"kind":"lstat","index":3,"hazard":"mode","closeAt":1},{"kind":"lstat","index":6,"hazard":"mode","closeAt":2}];
   const actual = [], expected = [];
   for (const [index, spec] of cases.entries()) {
+    // Windows metadata carries neither POSIX owner nor permission bits.
+    if (process.platform === 'win32' && (['mode', 'uid'].includes(spec.hazard) || spec.action === 'mode')) continue;
     const { folder } = await enrolled(t, receipts);
     const result = await child(t, path.resolve(__dirname, '../..'), OWNER_UNLINK_OBSERVATION_CHILD,
       [folder, JSON.stringify(spec), JSON.stringify(record(`owner-unlink-${index}`))]).done;

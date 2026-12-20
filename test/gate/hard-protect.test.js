@@ -39,6 +39,7 @@ function scratch(t) {
   fs.writeFileSync(path.join(root, '.env'), 'TOKEN=x\n');
   const previous = process.env.HOME;
   process.env.HOME = home;
+  if (process.platform === 'win32') t.mock.method(os, 'homedir', () => home);
   t.after(() => { if (previous === undefined) delete process.env.HOME; else process.env.HOME = previous; fs.rmSync(base, { recursive: true, force: true }); });
   return { root, home };
 }

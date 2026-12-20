@@ -175,10 +175,10 @@ function parseOldPlist(text) {
 function profileTrue(value) { return value === true || value === 1 || value === '1' || value === 'YES' || value === 'true'; }
 // The configuration-profile domain: absent (null) when `defaults` says the domain does not exist,
 // unreadable ({error}) for any other failure, or the settings it holds ({value}).
-function readProfile({ command, domain }) {
+function readProfile({ command, domain, args = [] }) {
   let out;
   try {
-    out = execFileSync(command, ['read', domain], { encoding: 'utf8', timeout: PROFILE_TIMEOUT_MS, maxBuffer: MAX_BYTES, stdio: ['ignore', 'pipe', 'pipe'] });
+    out = execFileSync(command, [...args, 'read', domain], { encoding: 'utf8', timeout: PROFILE_TIMEOUT_MS, maxBuffer: MAX_BYTES, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (error) {
     if (error && error.code === 'ENOENT') return { error: 'defaults could not be run' };
     if (error && error.code === 'ENOBUFS') return { error: 'larger than 1 MiB' };
@@ -259,7 +259,7 @@ function inspectManaged({ platform = process.platform, sources, project } = {}) 
 // The managed-settings fragment an administrator adds so the hook loads under allowManagedHooksOnly:
 // the same two entries ringwall hook claude writes to .claude/settings.local.json for this project.
 function adminSnippet({ preToolUse, sessionStart }) {
-  const entry = (command, timeout) => [{ matcher: '*', hooks: [{ type: 'command', command, timeout }] }];
+  const entry = (command, timeout) => [{ matcher: '*', hooks: [{ type: 'command', ...(process.platform === 'win32' ? { shell: 'bash' } : {}), command, timeout }] }];
   return JSON.stringify({ hooks: { PreToolUse: entry(preToolUse, 20), SessionStart: entry(sessionStart, 10) } }, null, 2);
 }
 // Where the deciding key was found (the file, or the profile domain), for the human lines.

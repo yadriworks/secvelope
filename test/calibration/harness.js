@@ -115,12 +115,14 @@ function taskFolder(machine, root) { return path.join(machine.userFolder, encode
 // Placeholders in the fixtures: the project root, the Claude Code task and project
 // folders, the system temp folder and the home folder, each with a shell-escaped form.
 function substitute(value, project) {
-  const esc = v => v.replace(/ /g, '\\ ');
+  const portable = v => v.split(path.sep).join('/');
+  const esc = v => portable(v).replace(/ /g, '\\ ');
   const home = os.homedir();
   const map = [['__ROOT_ESC__', esc(project.root)], ['__HOME_ESC__', esc(home)], ['__CLAUDE_TMP_ESC__', esc(project.claudeTmp)],
     ['__CLAUDE_PROJECTS_ESC__', esc(project.claudeProjects)], ['__TMPDIR_ESC__', esc(project.tmpdir)], ['__ROOT__', project.root],
     ['__HOME__', home], ['__CLAUDE_TMP__', project.claudeTmp], ['__CLAUDE_PROJECTS__', project.claudeProjects], ['__TMPDIR__', project.tmpdir]];
-  const sub = v => typeof v === 'string' ? map.reduce((s, [k, x]) => s.split(k).join(x), v)
+  const sub = v => typeof v === 'string' ? map.reduce((s, [k, x]) => s.split(k).join(k.endsWith('_ESC__') ? x : portable(x)),
+    process.platform === 'win32' ? v.replace(/(^|[\s'"=<>])\/tmp\//g, (_, lead) => lead + portable(project.tmpdir) + '/') : v)
     : Array.isArray(v) ? v.map(sub) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sub(x)])) : v;
   return sub(value);
 }
@@ -131,8 +133,8 @@ function substitute(value, project) {
 // adds them; a person lists each tool); then, as init appends them, the external grants
 // initGrants computes for this project on the simulated machine (Claude Code's
 // task folder for the project, the OS temp folder, the system /tmp, ~/.claude/plans), each
-// in readAllow and writeAllow. Without a machine (or without a user id, as on
-// Windows) a grant is left out exactly as init leaves it out.
+// in readAllow and writeAllow. On a host without POSIX ownership the recorded
+// sessions' explicit task access is confined to the synthetic task directory.
 function policyFor(template, root, machine = null, mode = 'enforce') {
   const policy = { ...JSON.parse(fs.readFileSync(path.join(TEMPLATE_DIR, `${template}.json`), 'utf8')), mode };
   if (template === 'owasp-baseline' || template === 'claude-code') {
@@ -145,7 +147,10 @@ function policyFor(template, root, machine = null, mode = 'enforce') {
   if (machine) {
     policy.dataAccess = { ...policy.dataAccess, readAllow: [...policy.dataAccess.readAllow], writeAllow: [...policy.dataAccess.writeAllow] };
     const { uid, env, tmpdir, home, systemTemp = null } = machine;
-    for (const grant of initGrants({ project: root, template, uid, env, tmpdir, home, systemTemp }).grants)
+    const { grants } = initGrants({ project: root, template, uid, env, tmpdir, home, systemTemp });
+    if (uid === null && (template === 'claude-code' || template === 'owasp-baseline'))
+      grants.push(taskFolder(machine, root).split(path.sep).join('/') + '/**');
+    for (const grant of grants)
       for (const list of [policy.dataAccess.readAllow, policy.dataAccess.writeAllow]) if (!list.includes(grant)) list.push(grant);
   }
   return policy;

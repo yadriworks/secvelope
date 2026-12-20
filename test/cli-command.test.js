@@ -561,14 +561,16 @@ test('the service the CLI starts runs with --disable-sigusr1 on a node that supp
   const initialized = await command(root, ['init', '--json']);
   assert.equal(initialized.code, 0, initialized.stderr);
   const runtime = await state.readRuntime(root);
-  const argv = execFileSync('ps', ['-o', 'command=', '-p', String(runtime.pid)], { encoding: 'utf8' });
+  const argv = process.platform === 'win32'
+    ? require('../scripts/check-no-leak').listProcesses().find(line => line.startsWith(String(runtime.pid) + ' '))
+    : execFileSync('ps', ['-o', 'command=', '-p', String(runtime.pid)], { encoding: 'utf8' });
   assert.match(argv, / serve --project /);
   if (!process.allowedNodeEnvironmentFlags.has('--disable-sigusr1')) {
     assert.doesNotMatch(argv, /--disable-sigusr1/);
     return;
   }
   assert.match(argv, /--disable-sigusr1 /);
-  process.kill(runtime.pid, 'SIGUSR1');
+  if (process.platform !== 'win32') process.kill(runtime.pid, 'SIGUSR1');
   await new Promise(resolve => setTimeout(resolve, 300));
   process.kill(runtime.pid, 0);
   const log = fs.readFileSync(path.join(root, '.ringwall', 'service.log'), 'utf8');

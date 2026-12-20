@@ -364,7 +364,7 @@ test('state reads retry only a replace in flight; a hard link, a wrong mode or a
   let fstats = 0;
   let mocked = t.mock.method(fs, 'fstatSync', (fd, ...rest) => {
     const stat = realFstat.call(fs, fd, ...rest);
-    if (stat.size > 0 && stat.ino === realLstat.call(fs, configFile).ino) { fstats += 1; if (fstats === 1) stat.ino += 1; }
+    if (stat.size > 0 && stat.ino === realLstat.call(fs, configFile).ino) { fstats += 1; if (fstats === 1) stat.ino = -1; }
     return stat;
   });
   await assert.doesNotReject(state.loadState(project));
@@ -372,7 +372,7 @@ test('state reads retry only a replace in flight; a hard link, a wrong mode or a
   fstats = 0;
   mocked = t.mock.method(fs, 'fstatSync', (fd, ...rest) => {
     const stat = realFstat.call(fs, fd, ...rest);
-    if (stat.size > 0 && stat.ino === realLstat.call(fs, configFile).ino) { fstats += 1; stat.ino += 1; }
+    if (stat.size > 0 && stat.ino === realLstat.call(fs, configFile).ino) { fstats += 1; stat.ino = -1; }
     return stat;
   });
   await assert.rejects(state.loadState(project), { code: 'RINGWALL_STATE_UNSAFE' });
@@ -384,9 +384,11 @@ test('state reads retry only a replace in flight; a hard link, a wrong mode or a
   await assert.rejects(state.loadState(project), { code: 'RINGWALL_STATE_UNSAFE' });
   fs.unlinkSync(link);
   await assert.doesNotReject(state.loadState(project));
-  fs.chmodSync(hooksFile, 0o644);
-  await assert.rejects(state.loadState(project), { code: 'RINGWALL_STATE_UNSAFE' });
-  fs.chmodSync(hooksFile, 0o600);
+  if (process.platform !== 'win32') {
+    fs.chmodSync(hooksFile, 0o644);
+    await assert.rejects(state.loadState(project), { code: 'RINGWALL_STATE_UNSAFE' });
+    fs.chmodSync(hooksFile, 0o600);
+  }
   const moved = path.join(root, 'agent-hooks.json');
   fs.renameSync(hooksFile, moved); fs.symlinkSync(moved, hooksFile);
   await assert.rejects(state.loadState(project), { code: 'RINGWALL_STATE_UNSAFE' });

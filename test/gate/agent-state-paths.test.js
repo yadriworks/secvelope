@@ -907,8 +907,8 @@ if (process.env.AGST_SCENARIO) {
     for (const uid of [null, '', 'x', '-1', '01', 501]) assert.equal(admit(chain(dir('501', 0o700)), uid), 'invalid', String(uid));
     assert.equal(admit([]), 'invalid');
     // No user id on the host: an enabled setting binds no root.
-    const policy = { dataAccess: { agentState: { project: '/srv/project', tasks: '/srv/base/claude-0/-srv-project' } } };
-    const bound = agentState.bindAgentState({ policy, root: { resolved: '/srv/project' }, observe: () => assert.fail('observed'), home: '/srv/home', uid: null });
+    const policy = { dataAccess: { agentState: { project: path.resolve('/srv/project'), tasks: path.resolve('/srv/base/claude-0/-srv-project') } } };
+    const bound = agentState.bindAgentState({ policy, root: { resolved: path.resolve('/srv/project') }, observe: () => assert.fail('observed'), home: path.resolve('/srv/home'), uid: null });
     assert.deepEqual(bound.roots, []);
     assert.equal(agentState.encodeProject('/srv/work/my.app'), '-srv-work-my-app');
   });

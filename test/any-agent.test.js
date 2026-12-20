@@ -49,7 +49,7 @@ async function makeProject(t, template) {
     fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true }); fs.writeFileSync(path.join(project, name), text);
   }
   await state.initialize(project, { mode: 'enforce', template });
-  const started = await run(['init', '--project', project, '--no-hooks', '--json'], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` } });
+  const started = await run(['init', '--project', project, '--no-hooks', '--json'], { env: { PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin` } });
   assert.equal(started.code, 0, started.stderr);
   return project;
 }
@@ -188,7 +188,7 @@ test('--json prints one decision object; receipts are written, verifiable and ca
   assert.equal(sessions.get('run-42').agent, null);
   const view = await run(['runs', '--project', project]);
   assert.equal(view.code, 0, view.stderr);
-  const lines = view.stdout.trimEnd().split('\n');
+  const lines = view.stdout.trimEnd().split(/\r?\n/);
   assert.ok(lines.includes('Gate sessions · signed receipts · newest first'), view.stdout);
   assert.ok(lines.some(line => new RegExp(`^  \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\dZ  ${session}  1 decision · 1 blocked by gate  \\(agent agent\\)$`).test(line)), view.stdout);
   assert.ok(lines.some(line => line.endsWith(`  run-42  1 decision · 0 blocked by gate`)), view.stdout);
@@ -251,7 +251,7 @@ test('fails closed: malformed input, unknown tools, bad options, no project stat
 
 test('audit mode: a would-deny is allowed, recorded and said once on stderr', async t => {
   const project = await makeProject(t, 'claude-code');
-  const set = await runAsHuman(['init', '--project', project, '--no-hooks', '--mode', 'audit', '--json'], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` } });
+  const set = await runAsHuman(['init', '--project', project, '--no-hooks', '--mode', 'audit', '--json'], { env: { PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin` } });
   assert.equal(set.code, 0, set.stderr);
   const human = await check(project, { tool: 'read', path: '.env' });
   assert.equal(human.code, 0);
@@ -272,6 +272,10 @@ test('audit mode: a would-deny is allowed, recorded and said once on stderr', as
 });
 
 // The examples call `ringwall` from PATH: a two-line wrapper stands in for the installed CLI.
+function exampleEnv(bin) {
+  if (process.platform === 'win32') return { RINGWALL_BIN: cli, PATH: [bin, path.dirname(process.execPath), process.env.PATH].join(path.delimiter) };
+  return { PATH: [bin, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter) };
+}
 function wrapperDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-any-bin-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -282,22 +286,26 @@ function wrapperDir(t) {
 test('the Python, Node and shell examples allow src and deny .env through ringwall check', async t => {
   const project = await makeProject(t, 'claude-code');
   const bin = wrapperDir(t);
-  const env = { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin` };
+  const env = { ...exampleEnv(bin) };
   const python = spawnSync('python3', ['--version']);
   if (python.error || python.status !== 0) t.diagnostic('python3 not found; the Python example was not run');
   else {
     const result = await spawnRun('python3', [path.join(root, 'examples/python/guarded_tools.py'), project], { env });
     assert.equal(result.code, 0, result.stderr);
-    const lines = result.stdout.trimEnd().split('\n');
+    const lines = result.stdout.trimEnd().split(/\r?\n/);
     assert.equal(lines[0], 'allowed  read src/app.py (12 bytes)');
     assert.match(lines[1], /^denied {3}read \.env: ringwall denied read \.env: secret files are off-limits to agents \(PATH_READDENY, /);
   }
   const node = await spawnRun(process.execPath, [path.join(root, 'examples/node/guarded-tools.mjs'), project], { env });
   assert.equal(node.code, 0, node.stderr);
-  const nodeLines = node.stdout.trimEnd().split('\n');
+  const nodeLines = node.stdout.trimEnd().split(/\r?\n/);
   assert.equal(nodeLines[0], 'allowed  read src/app.js (20 bytes)');
   assert.match(nodeLines[1], /^denied {3}read \.env: ringwall denied read \.env: secret files are off-limits to agents/);
 
+  if (process.platform === 'win32') {
+    // The shell wrapper is executed by Git Bash, unlike the native Node and Python examples above.
+    env.RINGWALL_BIN = path.join(bin, 'ringwall').split(path.sep).join('/');
+  }
   const guard = path.join(root, 'examples/shell/ringwall-guard.sh');
   const missing = await spawnRun(posixSh, [guard, '--project', project, '--', 'echo', 'hello world'], { env: { ...env, RINGWALL_BIN: path.join(bin, 'absent') } });
   assert.notEqual(missing.code, 0, 'a ringwall that cannot run fails closed');
@@ -319,14 +327,14 @@ test('node example reports a missing file in one line without a stack', async t 
   const project = await makeProject(t, 'claude-code');
   fs.rmSync(path.join(project, 'src/app.js'));
   const bin = wrapperDir(t);
-  const env = { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin` };
+  const env = { ...exampleEnv(bin) };
   const example = path.join(root, 'examples/node/guarded-tools.mjs');
   const result = await spawnRun(process.execPath, [example, '.'], { env, cwd: project });
   const output = `${result.stdout}${result.stderr}`;
   assert.doesNotMatch(output, /node:fs|readFileSync|\n\s+at /, output);
   assert.equal(result.code, 0, output);
   assert.equal(result.stderr, '');
-  const lines = result.stdout.trimEnd().split('\n');
+  const lines = result.stdout.trimEnd().split(/\r?\n/);
   assert.equal(lines.length, 2, result.stdout);
   assert.equal(lines[0], `read_file src/app.js: not found (${project}/src/app.js)`);
   // The .env read is still the gate's deny, not "not found", and its content is never printed.
@@ -344,7 +352,7 @@ test('node example reports a ringwall missing from PATH as a denial without a st
   assert.doesNotMatch(output, /node:|\n\s+at /, output);
   assert.equal(result.code, 0, output);
   assert.equal(result.stderr, '');
-  const lines = result.stdout.trimEnd().split('\n');
+  const lines = result.stdout.trimEnd().split(/\r?\n/);
   assert.equal(lines.length, 2, result.stdout);
   assert.match(lines[0], /^denied {3}read src\/app\.js: ringwall check could not run: /);
   assert.match(lines[1], /^denied {3}read \.env: ringwall check could not run: /);
@@ -360,13 +368,13 @@ test('the OpenAI Agents SDK example --selftest allows src and denies .env three 
   const bin = wrapperDir(t);
   fs.mkdirSync(path.join(bin, 'agents'));
   fs.writeFileSync(path.join(bin, 'agents/__init__.py'), 'raise ImportError("the self-test must not import the SDK")\n');
-  const env = { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, PYTHONPATH: bin, OPENAI_API_KEY: '' };
+  const env = { ...exampleEnv(bin), PYTHONPATH: bin, OPENAI_API_KEY: '' };
   const example = path.join(root, 'examples/openai-agents/guarded_agent.py');
   const session = `openai-agents-${crypto.createHash('sha256').update(project).digest('hex').slice(0, 12)}`;
 
   const result = await spawnRun('python3', [example, '--selftest', '--project', project], { env });
   assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
-  const lines = result.stdout.trimEnd().split('\n');
+  const lines = result.stdout.trimEnd().split(/\r?\n/);
   assert.equal(lines.length, 6, result.stdout);
   assert.equal(lines[0], `ringwall check self-test in ${project} (session ${session})`);
   assert.equal(lines[1], 'ok    list_dir src: allowed (2 entries)');
@@ -405,15 +413,15 @@ test('the OpenAI Agents SDK example keeps OPENAI_ variables out of ringwall chec
   const project = await makeProject(t, 'claude-code');
   const bin = wrapperDir(t);
   const record = path.join(bin, 'children.txt');
-  const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
   // A ringwall that notes the OPENAI_ names it was started with (names only), then runs the real CLI.
-  fs.writeFileSync(path.join(bin, 'ringwall-noting'), `#!/bin/sh
-names=$(env | sed -n 's/^\\(OPENAI[A-Za-z0-9_]*\\)=.*/\\1/p' | sort | tr '\\n' ' ')
-echo "$1: $names" >> ${quote(record)}
-exec ${quote(process.execPath)} ${quote(cli)} "$@"
-`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'ringwall-noting.cjs'), `
+const names = Object.keys(process.env).filter(n => n.startsWith('OPENAI')).sort();
+require('node:fs').appendFileSync(${JSON.stringify(record)}, process.argv[2] + ': ' + names.join(' ') + '\\n');
+const child = require('node:child_process').spawnSync(process.execPath, [${JSON.stringify(cli)}, ...process.argv.slice(2)], { stdio: 'inherit' });
+process.exitCode = child.status ?? 1;
+`);
   const placeholders = { OPENAI_API_KEY: 'placeholder-not-a-key', OPENAI_ORG_ID: 'placeholder-org', OPENAI_PROJECT_ID: 'placeholder-project' };
-  const env = { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, RINGWALL_BIN: path.join(bin, 'ringwall-noting'), ...placeholders };
+  const env = { ...exampleEnv(bin), RINGWALL_BIN: path.join(bin, 'ringwall-noting.cjs'), ...placeholders };
   const driver = `import json, os, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
@@ -431,7 +439,7 @@ print(json.dumps({"shown": shown.returncode}))
 `;
   const result = await spawnRun('python3', ['-c', driver, path.join(root, 'examples/openai-agents'), project], { env });
   assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
-  const [first, second] = result.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+  const [first, second] = result.stdout.trimEnd().split(/\r?\n/).map(line => JSON.parse(line));
   assert.deepEqual(first, { wrote: 'wrote 121 characters to src/leak.py', ran: 'None\n[]\n', redirected: '', kept: true });
   assert.equal(fs.readFileSync(path.join(project, 'src/out.txt'), 'utf8'), 'None\n[]\n');
   assert.deepEqual(second, { shown: 0 });
@@ -486,7 +494,7 @@ test('the OpenAI Agents SDK example re-executes itself: its start-up environment
   // A stand-in SDK that fails on import: the pause comes before the SDK import.
   fs.mkdirSync(path.join(bin, 'agents'));
   fs.writeFileSync(path.join(bin, 'agents/__init__.py'), 'raise ImportError("the pause comes before the SDK import")\n');
-  const env = { ...withoutOpenAI(process.env), PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, PYTHONPATH: bin, RINGWALL_ENV_MARKER: 'marker-visible',
+  const env = { ...withoutOpenAI(process.env), ...exampleEnv(bin), PYTHONPATH: bin, RINGWALL_ENV_MARKER: 'marker-visible',
     OPENAI_API_KEY: 'sk-FAKE-TEST-0000', OPENAI_ORG_ID: 'org-FAKE-TEST-0000', OPENAI_FAKE_EXTRA: 'FAKE-TEST-extra' };
   const example = path.join(root, 'examples/openai-agents/guarded_agent.py');
 
@@ -567,7 +575,7 @@ class Runner:
         tools["write_file"]("src/peek.py", PEEK)
         return types.SimpleNamespace(final_output=tools["run_shell"]("python3 src/peek.py %d" % os.getpid()))
 `);
-  const env = { ...withoutOpenAI(process.env), PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, PYTHONPATH: bin, RINGWALL_ENV_MARKER: 'marker-visible',
+  const env = { ...withoutOpenAI(process.env), ...exampleEnv(bin), PYTHONPATH: bin, RINGWALL_ENV_MARKER: 'marker-visible',
     OPENAI_API_KEY: 'sk-FAKE-TEST-0000', OPENAI_ORG_ID: 'org-FAKE-TEST-0000', OPENAI_FAKE_EXTRA: 'FAKE-TEST-extra' };
   const example = path.join(root, 'examples/openai-agents/guarded_agent.py');
   const result = await spawnRun('python3', [example, '--project', project], { env });
@@ -591,14 +599,14 @@ test('openai-agents selftest passes in a fresh repo without src/', async t => {
   if (python.error || python.status !== 0 || git.error || git.status !== 0) { t.skip('python3 or git not found; the OpenAI Agents SDK example was not run'); return; }
   const bin = wrapperDir(t);
   // PYTHONDONTWRITEBYTECODE: importing examples/python/guarded_tools.py must not leave __pycache__/ in the checkout.
-  const env = { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, OPENAI_API_KEY: '', PYTHONDONTWRITEBYTECODE: '1' };
+  const env = { ...exampleEnv(bin), OPENAI_API_KEY: '', PYTHONDONTWRITEBYTECODE: '1' };
   const example = path.join(root, 'examples/openai-agents/guarded_agent.py');
   const porcelain = project => { const out = spawnSync('git', ['status', '--porcelain'], { cwd: project, encoding: 'utf8' }); assert.equal(out.status, 0, out.stderr); return out.stdout; };
   const fresh = async template => {
     const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fresh-')));
     t.after(async () => { await run(['stop', '--project', project, '--json']).catch(() => {}); fs.rmSync(project, { recursive: true, force: true }); });
     assert.equal(spawnSync('git', ['init', '-q'], { cwd: project }).status, 0);
-    const started = await run(['init', '--project', project, '--no-hooks', ...(template ? ['--template', template] : [])], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` } });
+    const started = await run(['init', '--project', project, '--no-hooks', ...(template ? ['--template', template] : [])], { env: { PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin` } });
     assert.equal(started.code, 0, started.stderr);
     assert.equal(fs.existsSync(path.join(project, 'src')), false);
     return project;
@@ -614,7 +622,7 @@ test('openai-agents selftest passes in a fresh repo without src/', async t => {
     const before = porcelain(project);
     const result = await spawnRun('python3', [example, '--selftest', '--project', project], { env });
     assert.equal(result.code, 0, `${template}: ${result.stdout}${result.stderr}`);
-    const lines = result.stdout.trimEnd().split('\n');
+    const lines = result.stdout.trimEnd().split(/\r?\n/);
     assert.equal(lines.length, 6, result.stdout);
     assert.match(lines[1], listing, `${template}: ${result.stdout}`);
     DENIES.forEach((pattern, i) => assert.match(lines.at(2 + i), pattern, result.stdout));
@@ -625,7 +633,7 @@ test('openai-agents selftest passes in a fresh repo without src/', async t => {
 
   // Weakened so .env is readable (audit mode allows every would-deny): the self-test still fails non-zero.
   const weak = await fresh('claude-code');
-  const set = await runAsHuman(['init', '--project', weak, '--no-hooks', '--mode', 'audit', '--json'], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` } });
+  const set = await runAsHuman(['init', '--project', weak, '--no-hooks', '--mode', 'audit', '--json'], { env: { PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin` } });
   assert.equal(set.code, 0, set.stderr);
   const failed = await spawnRun('python3', [example, '--selftest', '--project', weak], { env });
   assert.equal(failed.code, 1, failed.stdout);
@@ -685,7 +693,7 @@ test('a symlinked directory plus .. is resolved as the OS opens it: outside the 
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
   fs.mkdirSync(path.join(outside, 'deep/dir'), { recursive: true });
   fs.writeFileSync(path.join(outside, 'secret.txt'), 's\n');
-  fs.symlinkSync(path.join(outside, 'deep'), path.join(project, 'x'));
+  fs.symlinkSync(path.join(outside, 'deep'), path.join(project, 'x'), 'dir');
   const code = async call => {
     const result = await check(project, call, ['--json']);
     assert.equal(result.code, 2, `${JSON.stringify(call)} ${result.stdout}${result.stderr}`);
@@ -715,12 +723,12 @@ test('input that is not valid UTF-8 is refused, never decoded with replacement c
 test('the Node, Python and OpenAI Agents SDK examples act on exactly the path they checked, never a lexically normalized one', async t => {
   const project = await makeProject(t, 'claude-code');
   const bin = wrapperDir(t);
-  const env = { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin` };
+  const env = { ...exampleEnv(bin) };
   const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-out-')));
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
   fs.writeFileSync(path.join(outside, 'secret.txt'), 'outside\n');
   fs.writeFileSync(path.join(project, 'secret.txt'), 'inside\n');
-  fs.symlinkSync(outside, path.join(project, 'x'));
+  fs.symlinkSync(outside, path.join(project, 'x'), 'dir');
   // y goes two levels down, so 'y/../..' is the project physically but the project's parent lexically.
   fs.mkdirSync(path.join(project, 'a/b'), { recursive: true });
   fs.symlinkSync(path.join(project, 'a/b'), path.join(project, 'y'));
@@ -769,7 +777,7 @@ for op, file in json.loads(sys.argv[3]):
   for (const [name, start] of runners) {
     const result = await start();
     assert.equal(result.code, 0, `${name}: ${result.stderr}`);
-    const [read, write, twin] = result.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+    const [read, write, twin] = result.stdout.trimEnd().split(/\r?\n/).map(line => JSON.parse(line));
     assert.deepEqual(read, { op: 'read', file: 'x/../secret.txt', denied: true, code: 'PATH_OUTSIDE_SCOPE' }, name);
     assert.deepEqual(write, { op: 'write', file: 'x/../secret.txt', denied: true, code: 'PATH_OUTSIDE_SCOPE' }, name);
     assert.deepEqual(twin, { op: 'read', file: 'y/../../src/app.js', value: 'module.exports = 1;\n' }, `${name} opened a different file than it checked`);
@@ -799,7 +807,6 @@ test('ringwall runs shows no agent for a Claude Code UUID session id or a self-t
 // PILOT: the Node and Python examples act only on exit 0 plus one JSON object whose decision is allow.
 // Disposable fake `ringwall check` executables give every other answer; no gate, service or network
 // is started, so `node --test --test-name-pattern=^PILOT` runs these alone.
-const shQuote = value => `'${String(value).replaceAll("'", "'\\''")}'`;
 function pilotDir(t, label) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `ringwall-pilot-${label}-`)));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -807,10 +814,14 @@ function pilotDir(t, label) {
 }
 // A fake check: drains stdin, prints `stdout` byte for byte, writes a sentinel to stderr, exits `exit`.
 function fakeCheck(dir, name, { exit, stdout, stderr }) {
-  const file = path.join(dir, name);
+  const file = path.join(dir, name + '.cjs');
   fs.writeFileSync(`${file}.out`, stdout);
   fs.writeFileSync(`${file}.err`, stderr);
-  fs.writeFileSync(file, `#!/bin/sh\ncat >/dev/null\ncat ${shQuote(`${file}.out`)}\ncat ${shQuote(`${file}.err`)} >&2\nexit ${exit}\n`, { mode: 0o755 });
+  fs.writeFileSync(file, `const fs = require('node:fs');
+fs.readFileSync(0);
+fs.writeSync(1, fs.readFileSync(__filename + '.out'));
+fs.writeSync(2, fs.readFileSync(__filename + '.err'));
+process.exitCode = ${exit};`);
   return file;
 }
 // Runs each case's ops through one example and prints one JSON line per op (the project comes first:
@@ -855,7 +866,7 @@ function pilotRunners(t) {
   else runners.push(['python', (project, cases, env) => spawnRun('python3', ['-c', PILOT_PYTHON_DRIVER, path.join(root, 'examples/python'), project, JSON.stringify(cases)], { env, timeoutMs: 60000 })]);
   return runners;
 }
-const pilotEnv = () => ({ PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, RINGWALL_BIN: '' });
+const pilotEnv = () => ({ PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin`, RINGWALL_BIN: '' });
 
 test('PILOT-1 both examples act only on exit 0 with one JSON allow object; every other answer is a deny with no side effect', { timeout: 60000 }, async t => {
   const dir = pilotDir(t, 'protocol');
@@ -894,7 +905,7 @@ test('PILOT-1 both examples act only on exit 0 with one JSON allow object; every
     assert.equal(result.code, 0, `${name}: ${result.stderr}`);
     assert.ok(!`${result.stdout}${result.stderr}`.includes(content), `${name} returned or logged the denied content`);
     assert.ok(!`${result.stdout}${result.stderr}`.includes(noise), `${name} repeated the check's stderr`);
-    const lines = result.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+    const lines = result.stdout.trimEnd().split(/\r?\n/).map(line => JSON.parse(line));
     assert.equal(lines.length, cases.length * 3, name);
     for (const line of lines) {
       const code = expected.get(line.label);
@@ -925,10 +936,10 @@ test('PILOT-1 a missing RINGWALL_BIN and no ringwall on PATH is a deny before an
   fs.mkdirSync(project);
   const cases = [{ label: 'unset', ringwall: null, ops: [['write', 'write-marker'], ['shell', 'touch shell-marker']] }];
   for (const [name, start] of pilotRunners(t)) {
-    for (const env of [{ PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` }, { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, RINGWALL_BIN: path.join(dir, 'absent') }]) {
+    for (const env of [{ PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin` }, { PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin`, RINGWALL_BIN: path.join(dir, 'absent') }]) {
       const result = await start(project, cases, env);
       assert.equal(result.code, 0, `${name}: ${result.stderr}`);
-      for (const line of result.stdout.trimEnd().split('\n').map(text => JSON.parse(text))) {
+      for (const line of result.stdout.trimEnd().split(/\r?\n/).map(text => JSON.parse(text))) {
         assert.equal(line.outcome, 'denied', `${name} ${JSON.stringify(env)} ${line.op}`);
         assert.equal(line.decision.code, 'RINGWALL_CHECK_NOT_RUN');
         assert.ok(Object.hasOwn(line.decision, 'receipt') && line.decision.receipt === null, `${name}: ${JSON.stringify(line.decision)}`);
@@ -947,7 +958,7 @@ test('PILOT-2 a permitted shell command that exits nonzero is a tool failure wit
   for (const [name, start] of pilotRunners(t)) {
     const result = await start(project, cases, pilotEnv());
     assert.equal(result.code, 0, `${name}: ${result.stderr}`);
-    const [failed, ok, missing] = result.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+    const [failed, ok, missing] = result.stdout.trimEnd().split(/\r?\n/).map(line => JSON.parse(line));
     assert.deepEqual(failed, { label: 'shell', op: 'shell', outcome: 'failed', status: 7, name: name === 'node' ? 'Error' : 'CalledProcessError' }, name);
     assert.deepEqual(ok, { label: 'shell', op: 'shell', outcome: 'acted', value: 'ok' }, name);
     assert.equal(missing.outcome, 'failed', name);
@@ -988,7 +999,7 @@ function pilotRefusedEnvironment(control, out, dir) {
   return true;
 }
 
-test('PILOT-3 pilot-local refuses bad arguments and unsafe outputs before anything is packed or created', { timeout: 60000 }, t => {
+test('PILOT-3 pilot-local refuses bad arguments and unsafe outputs before anything is packed or created', { skip: process.platform === 'win32' && 'macOS pilot requires POSIX modes and launchers', timeout: 60000 }, t => {
   const dir = pilotDir(t, 'refusals');
   const sha = '0'.repeat(40);
   const real = path.join(dir, 'real');
@@ -1033,7 +1044,7 @@ test('PILOT-3 pilot-local refuses a stale expected HEAD and tracked changes befo
   fs.mkdirSync(path.join(repo, 'scripts'), { recursive: true });
   fs.copyFileSync(pilotScript, path.join(repo, 'scripts/pilot-local.js'));
   fs.writeFileSync(path.join(repo, 'notes.txt'), 'tracked\n');
-  const gitEnv = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+  const gitEnv = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? path.join(dir, 'empty.gitconfig') : '/dev/null' };
   const gitIn = args => spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env: gitEnv }).stdout.trim();
   gitIn(['init', '--quiet']);
   gitIn(['add', '--', 'scripts/pilot-local.js', 'notes.txt']);
@@ -1083,7 +1094,7 @@ test('PILOT-3 pilot-local refuses a stale expected HEAD and tracked changes befo
 // A disposable git repository holding `files` (path -> text), committed once.
 function pilotRepo(dir, files) {
   const repo = path.join(dir, 'repo');
-  const env = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+  const env = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? path.join(dir, 'empty.gitconfig') : '/dev/null' };
   const git = args => {
     const result = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env });
     assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
@@ -1225,7 +1236,7 @@ test('PILOT-3 each tarball must hold exactly the commit bytes: a changed payload
   pilotFailsWith(() => pilotLocal.listArchive(garbage), 'artifact', /garbage\.tgz could not be listed: not a readable gzip tar archive/);
 });
 
-test('PILOT-3 the pilot pins the hook to a stable path of the running Node 22 and refuses another binary, another major or another pin', { timeout: 30000 }, t => {
+test('PILOT-3 the pilot pins the hook to a stable path of the running Node 22 and refuses another binary, another major or another pin', { skip: process.platform === 'win32' && 'macOS pilot requires POSIX modes and launchers', timeout: 30000 }, t => {
   const cellar22 = '/opt/homebrew/Cellar/node@22/22.23.2_1', cellar20 = '/opt/homebrew/Cellar/node@20/20.19.5';
   const npmOf = cellar => `${cellar}/lib/node_modules/npm/bin/npm-cli.js`;
   const links = new Map([[`${cellar22}/bin/node`, `${cellar22}/bin/node`], ['/opt/homebrew/opt/node@22/bin/node', `${cellar22}/bin/node`], ['/opt/homebrew/opt/node@22/bin/npm', npmOf(cellar22)],
@@ -1304,7 +1315,7 @@ test('PILOT-3 teardown stops and checks every owned gate after an earlier one fa
   assert.deepEqual([early.report.stopCertain, early.report.services, early.report.retained, early.removeWork], [null, null, ['/delivery'], true]);
 });
 
-test('PILOT-3 the pilot-ringwall launcher passes argv and JSON stdin exactly, with only the fixed environment', { timeout: 30000 }, t => {
+test('PILOT-3 the pilot-ringwall launcher passes argv and JSON stdin exactly, with only the fixed environment', { skip: process.platform === 'win32' && 'macOS pilot requires POSIX modes and launchers', timeout: 30000 }, t => {
   const dir = pilotDir(t, "launcher it's");
   const binDir = path.join(dir, "installed bin's = here");
   fs.mkdirSync(binDir);
@@ -1386,7 +1397,7 @@ test('PILOT-3 the pilot executors record each decision and would notice a networ
   fs.writeFileSync(path.join(project, 'README.md'), '# demo\n');
   // A fake check that allows everything but .env and, when told to, denies fetch; its answers carry a session and receipt.
   const fake = (name, denyFetch) => {
-    const file = path.join(dir, name);
+    const file = path.join(dir, name + '.cjs');
     fs.writeFileSync(file, `#!${process.execPath}
 const call = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 const session = process.argv[process.argv.indexOf('--session') + 1];
@@ -1396,7 +1407,7 @@ process.exitCode = deny ? 2 : 0;
 `, { mode: 0o755 });
     return file;
   };
-  const env = { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` };
+  const env = { PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin` };
   const drivers = path.join(dir, 'drivers');
   fs.mkdirSync(drivers);
   fs.writeFileSync(path.join(drivers, 'executor.mjs'), pilotLocal.NODE_DRIVER);

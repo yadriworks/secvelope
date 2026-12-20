@@ -63,9 +63,11 @@ function guardrailsLine(policy, mode) {
 }
 // The folders outside the project the init grants opened (state.cjs initGrants), named by kind.
 function grantsLine(policy) {
-  const writes = ((policy && policy.dataAccess && policy.dataAccess.writeAllow) || []).filter(entry => typeof entry === 'string' && entry.startsWith('/') && entry.endsWith('/**'));
+  const writes = ((policy && policy.dataAccess && policy.dataAccess.writeAllow) || [])
+    .filter(entry => typeof entry === 'string').map(entry => entry.split(path.sep).join('/'))
+    .filter(entry => path.isAbsolute(entry) && entry.endsWith('/**'));
   if (!writes.length) return null;
-  const real = folder => { try { return fs.realpathSync(folder); } catch (_) { return null; } };
+  const real = folder => { try { return fs.realpathSync(folder).split(path.sep).join('/'); } catch (_) { return null; } };
   const temp = real(os.tmpdir()), plans = real(path.join(os.homedir(), '.claude', 'plans'));
   const names = writes.map(entry => {
     const root = entry.slice(0, -3);

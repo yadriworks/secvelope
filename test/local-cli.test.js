@@ -98,7 +98,7 @@ test('the top-level help lists ringwall local beside the existing commands, and 
 
 test('argv with spaces and shell metacharacters reaches the bundle verbatim, without a shell, in the bundle folder', async t => {
   const root = scratch(t, process.platform === 'win32' ? 'ringwall local %TEMP% ;&!^-' : 'ringwall local $(touch pwned) `x`; |&-');
-  const bundle = makeBundle(root, "bun dle $HOME;'q'\"");
+  const bundle = makeBundle(root, process.platform === 'win32' ? "bun dle $HOME;'q'" : "bun dle $HOME;'q'\"");
   const project = 'demo proj; touch "$PWNED" $(touch pwned2) `touch pwned3` | cat > pwned4 & *';
   const image = 'registry.local/app:1.0 && touch pwned5 || $((1+1)) > /dev/null';
   const result = await ringwall(['local', 'up', '--bundle', bundle, '--project', project, '--app-image', image, '--json'], { cwd: root, env: { PWNED: path.join(root, 'pwned0') } });
@@ -143,7 +143,7 @@ test('a failing bundle keeps its stdout and stderr, its exit status, and is repo
   assert.equal(reported.signal, null);
 });
 
-test('a bundle ended by a signal ends ringwall with the same signal', async t => {
+test('a bundle ended by a signal ends ringwall with the same signal', { skip: process.platform === 'win32' && 'POSIX signal propagation' }, async t => {
   const root = scratch(t);
   const bundle = makeBundle(root);
   const result = await ringwall(['local', 'stop', '--bundle', bundle], { env: { BUNDLE_MODE: 'self-signal' } });
@@ -152,7 +152,7 @@ test('a bundle ended by a signal ends ringwall with the same signal', async t =>
   assert.match(result.stderr, /The local bundle's stop was stopped by SIGTERM; ringwall local stop did not succeed\./);
 });
 
-test('SIGTERM sent to ringwall reaches the bundle, and ringwall ends as the bundle does', async t => {
+test('SIGTERM sent to ringwall reaches the bundle, and ringwall ends as the bundle does', { skip: process.platform === 'win32' && 'POSIX signal propagation' }, async t => {
   const root = scratch(t);
   const bundle = makeBundle(root);
   let sent = false;

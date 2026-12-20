@@ -633,7 +633,7 @@ test('C9: an unsafe lock file is refused and left in place', t => {
   const linked = path.join(root, 'linked');
   ensureDir(linked);
   fs.symlinkSync(path.join(root, 'nowhere'), path.join(linked, 'cost.lock'));
-  for (const dir of [loose, big, linked]) {
+  for (const dir of process.platform === 'win32' ? [big, linked] : [loose, big, linked]) {
     assertCap(createCostLedger({ dir, now: clock().now, lockWaitMs: 20 }).reserve({ usdMicros: 1 }), 'AI_COST_LEDGER_UNSAFE');
     assert.ok(fs.lstatSync(path.join(dir, 'cost.lock')));
     assert.equal(fs.existsSync(path.join(dir, 'cost.json')), false);

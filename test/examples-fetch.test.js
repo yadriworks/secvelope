@@ -51,7 +51,7 @@ test.before(async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fetch-bin-'));
   fixture.dirs.push(bin);
   fs.writeFileSync(path.join(bin, 'ringwall'), `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' '${cli.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
-  fixture.bin = path.join(bin, 'ringwall');
+  fixture.bin = process.platform === 'win32' ? cli : path.join(bin, 'ringwall');
   const server = http.createServer((request, response) => {
     const url = new URL(request.url, 'http://placeholder');
     const redirect = location => { response.writeHead(302, { location, connection: 'close' }); response.end(); };
@@ -105,7 +105,7 @@ const LANGUAGES = new Map([
 ]);
 async function fetchWith(language, href, { hide = false, timeoutMs = 15000 } = {}) {
   const [command, args] = LANGUAGES.get(language)({ href, hide });
-  const env = { ...NO_PROXY_ENV, RINGWALL_BIN: fixture.bin, PATH: `${path.dirname(process.execPath)}:${process.env.PATH || '/usr/bin:/bin'}` };
+  const env = { ...NO_PROXY_ENV, RINGWALL_BIN: fixture.bin, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH || '/usr/bin:/bin'}` };
   const result = await spawnRun(command, args, { env, timeoutMs });
   // A body that leaked past the gate is reported by length only, never printed.
   const leaked = result.stdout.includes(SECRET) || result.stderr.includes(SECRET);
@@ -169,13 +169,13 @@ test('A8 both examples still run their demo and print the two-line shape', async
   const env = { ...NO_PROXY_ENV, RINGWALL_BIN: fixture.bin };
   const python = await spawnRun('python3', [path.join(root, 'examples/python/guarded_tools.py'), fixture.project], { env });
   assert.equal(python.code, 0, python.stderr);
-  const lines = python.stdout.trimEnd().split('\n');
+  const lines = python.stdout.trimEnd().split(/\r?\n/);
   assert.equal(lines.length, 2, python.stdout);
   assert.equal(lines.at(0), 'allowed  read src/app.py (12 bytes)');
   assert.match(lines.at(1), /^denied {3}read \.env: ringwall denied read \.env: /);
   const node = await spawnRun(process.execPath, [path.join(root, 'examples/node/guarded-tools.mjs'), fixture.project], { env });
   assert.equal(node.code, 0, node.stderr);
-  const nodeLines = node.stdout.trimEnd().split('\n');
+  const nodeLines = node.stdout.trimEnd().split(/\r?\n/);
   assert.equal(nodeLines.length, 2, node.stdout);
   assert.equal(nodeLines.at(0), 'allowed  read src/app.js (20 bytes)');
   assert.match(nodeLines.at(1), /^denied {3}read \.env: ringwall denied read \.env: /);

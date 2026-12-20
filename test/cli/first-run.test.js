@@ -91,7 +91,7 @@ test('B4 a --project folder that does not exist is named, not a raw ENOENT', asy
     assert.equal(result.code, 1, result.stderr);
     const answer = lastJsonLine(result.stderr);
     assert.equal(answer.error, 'E_PROJECT_NOT_FOUND', `${args.at(0)}: ${result.stderr}`);
-    assert.ok(answer.message.includes(missing), answer.message);
+    assert.ok(answer.message.split(path.sep).join('/').includes(missing.split(path.sep).join('/')), answer.message);
     assert.equal(fs.existsSync(missing), false, `${args.at(0)} created the missing folder`);
   }
 });

@@ -74,7 +74,7 @@ function readCall(value) {
 // lexically: the gate resolves each component physically, so 'link/..' is checked where the OS opens it.
 function toGateTool({ kind, fields }, root, baseDir = root) {
   const anchor = baseDir || root;
-  const file = value => (path.isAbsolute(value) ? value : `${anchor}${anchor.endsWith(path.sep) ? '' : path.sep}${value}`);
+  const file = value => (path.isAbsolute(value) ? value : `${anchor}${anchor.endsWith(path.sep) || anchor.endsWith('/') ? '' : '/'}${value}`);
   switch (kind) {
     case 'shell': return { toolName: 'Bash', toolInput: { command: fields.command } };
     case 'read': return { toolName: 'Read', toolInput: { file_path: file(fields.path) } };

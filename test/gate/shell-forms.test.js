@@ -19,7 +19,7 @@ const { buildProject, negative } = require('./fixtures/everyday-corpus');
 const TEMPLATE_DIR = path.join(__dirname, '..', '..', 'packages', 'cli', 'lib', 'templates');
 const TEMPLATES = ['claude-code', 'owasp-baseline'];
 const PROBES = path.join(__dirname, '..', 'calibration', 'fixtures', 'evasion-probes.json');
-const quote = value => `'${value.replace(/'/g, "'\\''")}'`;
+const quote = value => `'${value.split(path.sep).join('/').replace(/'/g, "'\\''")}'`;
 
 function write(root, rel, content) {
   const file = path.join(root, rel);

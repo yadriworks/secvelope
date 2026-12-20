@@ -301,7 +301,14 @@ test('FAULT-3(a2): a lock directory that cannot be synced after a complete owner
   const { folder, writer } = await enrolledStore(t, 'fault-owner-sync-');
   const lock = path.join(folder, '.receipt-writer.lock'), original = fs.fsyncSync;
   let fired = false;
-  const mock = t.mock.method(fs, 'fsyncSync', function fsyncSync(fd) {
+  const lstat = fs.lstatSync;
+  const mock = process.platform === 'win32' ? t.mock.method(fs, 'lstatSync', (file, ...args) => {
+    if (!fired && file === lock && fs.existsSync(lock) && fs.readdirSync(lock).length === 1 && new Error().stack.includes('fsyncDir')) {
+      fired = true;
+      throw Object.assign(new Error('fixture: io'), { code: 'EIO' });
+    }
+    return lstat(file, ...args);
+  }) : t.mock.method(fs, 'fsyncSync', function fsyncSync(fd) {
     const opened = fs.fstatSync(fd);
     if (!fired && opened.isDirectory() && fs.existsSync(lock)) {
       const stat = fs.lstatSync(lock);

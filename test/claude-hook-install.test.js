@@ -154,7 +154,7 @@ test('refusals: invalid JSON, a symlinked file, home scope and an uninitialized 
   assert.equal(refusalCode(symlinkResult), 'RINGWALL_HOOK_SETTINGS_UNSAFE');
 
   const homeProject = await initialized(t);
-  const homeResult = await hook(homeProject, [], { env: { HOME: homeProject } });
+  const homeResult = await hook(homeProject, [], { env: { HOME: homeProject, USERPROFILE: homeProject } });
   assert.equal(refusalCode(homeResult), 'E_PROJECT_SCOPE');
 
   const bare = tmp(t);
@@ -330,7 +330,8 @@ test('(SHOULD) the per-user settings file is git-excluded on install and un-excl
   // which would make check-ignore report the file as already ignored before Ringwall ever writes
   // anything, and flip "added" to "present" through no fault of the code under test. When core.excludesFile
   // is unset, git still falls back to $XDG_CONFIG_HOME/git/ignore on its own, so that must be cleared too.
-  const gitEnv = { GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_SYSTEM: os.devNull, XDG_CONFIG_HOME: os.devNull };
+  const empty = tmp(t);
+  const gitEnv = { GIT_CONFIG_GLOBAL: path.join(empty, 'absent'), GIT_CONFIG_NOSYSTEM: '1', XDG_CONFIG_HOME: empty };
   const git = (...args) => execFileSync('git', ['-C', project, ...args], { env: { ...process.env, ...gitEnv } });
   execFileSync('git', ['init', '--quiet', project], { env: { ...process.env, ...gitEnv } });
   git('config', 'user.email', 'test@example.invalid');

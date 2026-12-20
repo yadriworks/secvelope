@@ -28,7 +28,9 @@ function fixtureSources(root, { serverCache } = {}) {
   fs.mkdirSync(dir, { recursive: true });
   const command = path.join(root, 'defaults');
   fs.writeFileSync(command, FAKE_DEFAULTS, { mode: 0o755 });
-  return { dir, defaults: { command, domain: managedSettings.PROFILE_DOMAIN }, ...(serverCache ? { serverCache } : {}) };
+  const executable = process.platform === 'win32'
+    ? { command: require('../posix-shell').posixSh, args: [command] } : { command };
+  return { dir, defaults: { ...executable, domain: managedSettings.PROFILE_DOMAIN }, ...(serverCache ? { serverCache } : {}) };
 }
 // The environment entry and node arguments a spawned CLI needs to read these fixture channels.
 function preloadArgs() { return ['-r', PRELOAD]; }

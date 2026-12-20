@@ -757,7 +757,12 @@ async function recordAgentHook(project, agent, record) {
         replaceJSON(file, Object.fromEntries([...kept, [agent, record]]), previous);
       } else writeNew(file, Object.fromEntries([[agent, record]]));
       return;
-    } catch (error) { if (error.code !== 'RINGWALL_STATE_CONFLICT' && error.code !== 'EEXIST') throw error; }
+    } catch (error) {
+      // Windows can temporarily refuse atomic replacement while another reader
+      // has the file open. Retry the complete read/compare/replace within budget.
+      const sharing = process.platform === 'win32' && ['EPERM', 'EBUSY', 'EACCES'].includes(error.code);
+      if (!sharing && error.code !== 'RINGWALL_STATE_CONFLICT' && error.code !== 'EEXIST') throw error;
+    }
     if (attempt >= 3 && Date.now() - started >= RECORD_BUDGET_MS) throw failure('RINGWALL_STATE_CONFLICT');
     pause(crypto.randomInt(1, Math.min(25, 5 * attempt) + 1));
   }
