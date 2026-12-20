@@ -71,7 +71,7 @@ function fail(code,message,next) { const error=new Error(message||code); error.c
 // Commands and the options each one accepts.
 const COMMANDS=['setup','init','check','enforce','status','run','connect','disconnect','policy','hook','verify','trust-view','workflow','retention','relocate','doctor','serve','stop','test','runs','observe','sync','allow','approve','local','remove','mcp','fleet','keys','export','sidecar','help','version'];
 const SCOPES=new Map([
-  ['init',['--project','--mode','--template','--no-hooks','--for-image','--accept-policy','--public-key','--json','--help']],
+  ['init',['--project','--bundle','--mode','--template','--no-hooks','--for-image','--accept-policy','--public-key','--json','--help']],
   ['fleet',['--project','--policy','--key','--public-key','--bundle','--out','--out-dir','--issuer','--baseline-id','--registry','--agent-id','--token-env','--purge','--json','--help']],
   ['keys',['--project','--json','--help']],
   ['export',['--project','--signed','--out','--key-dir','--json','--help']],
@@ -86,7 +86,7 @@ const SCOPES=new Map([
   ['doctor',['--json','--help']],
   ['verify',['--project','--expected-cut','--json','--help']],
   ['trust-view',['--project','--agent','--session','--expected-cut','--local-model','--workflow','--json','--help']],
-  ['workflow',['--project','--local-model','--template','--out','--policy','--json','--help']],
+  ['workflow',['--project','--bundle','--local-model','--template','--out','--policy','--json','--help']],
   ['retention',['--project','--max-age-days','--max-log-mb','--max-log-files','--archive-sealed','--archive-dir','--dry-run','--json','--help']],
   ['relocate',['--project','--json','--help']],
   ['test',['--project','--json','--skip-kernel','--help']],
@@ -100,7 +100,7 @@ const SCOPES=new Map([
   ['local',localLib.OPTIONS],
 ]);
 const DEFAULT_SCOPE=['--project','--json','--help'];
-const VALUE_HINT=new Map([['--local-model','NAME'],['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--approval-token','TOKEN'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--bundle','DIR'],['--app-image','IMAGE'],['--accept-policy','FILE'],['--public-key','FILE'],['--policy','FILE'],['--key','FILE'],['--out-dir','DIR'],['--issuer','NAME'],['--baseline-id','ID'],['--registry','FILE|URL'],['--key-dir','DIR'],['--port','PORT'],['--host','HOST'],['--tenants-dir','DIR'],['--store-file','FILE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR']]);
+const VALUE_HINT=new Map([['--local-model','NAME'],['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--approval-token','TOKEN'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--bundle','FILE'],['--app-image','IMAGE'],['--accept-policy','FILE'],['--public-key','FILE'],['--policy','FILE'],['--key','FILE'],['--out-dir','DIR'],['--issuer','NAME'],['--baseline-id','ID'],['--registry','FILE|URL'],['--key-dir','DIR'],['--port','PORT'],['--host','HOST'],['--tenants-dir','DIR'],['--store-file','FILE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR']]);
 const ALL_OPTIONS=new Set([...DEFAULT_SCOPE,...Array.from(SCOPES.values()).flat()]);
 const TOP_LEVEL=['--help','-h','--version'];
 // Only option-shaped or word-shaped tokens are ever echoed back: any other value could be a credential.
@@ -135,7 +135,7 @@ function parse(argv) {
     if(head.some(token=>token==='--help'||token==='-h')){options.help=true;options.topic=command;return {command,options};}
   }
   const supported=SCOPES.get(command)||DEFAULT_SCOPE;
-  const forms=`Options for ringwall ${command}: ${supported.map(form).join(', ')}.`;
+  const forms=`Options for ringwall ${command}: ${supported.map(name=>command==='workflow'&&name==='--template'?'--template NAME':form(name)).join(', ')}.`;
   if(command==='fleet'){
     const sub=args.shift();
     if(!['keygen','sign-policy','verify-policy','enroll','status','repin','uninstall'].includes(sub)){
@@ -301,11 +301,11 @@ function parse(argv) {
     if(token==='--for'){if(Number.isNaN(allowLib.parseDuration(value)))usage('--for takes a duration such as 30m, 8h or 2d, at most 30d.','ringwall allow RECEIPT --for 8h');options.forDuration=value;}
   }
   if(command==='policy'){
-    if(options.localModel&&options.sub!=='draft')usage('Choose policy draft for a local workflow model.',DRAFT_HELP);
+    if(options.localModel&&!['draft','chat'].includes(options.sub))usage('Choose policy draft or policy chat for a local model.',DRAFT_HELP);
+    if(options.sub==='chat'&&options.json)usage('Chat is interactive. For JSON, use policy draft with --local-model NAME.',DRAFT_HELP);
     if(DRAFT_OPERATIONS.includes(options.sub)&&seen.has('--owasp'))usage('--owasp does not select a draft template.',DRAFT_HELP);
     const exportForms='ringwall policy export --sentinel [--project DIR] [--agent-id ID] [--environment ENV]... [--out FILE] [--check-corpus] [--json]';
-    const exportOnly=['--sentinel','--agent-id','--environment','--out','--check-corpus'].filter(name=>
-      seen.has(name)&&!(name==='--out'&&options.localModel&&options.sub==='draft'));
+    const exportOnly=['--sentinel','--agent-id','--environment','--out','--check-corpus'].filter(name=>seen.has(name));
     if(options.sub!=='export'&&exportOnly.length)usage(`${exportOnly.at(0)} is an option of ringwall policy export only.`,exportForms);
     if(options.sub==='export'&&!options.help){
       if(seen.has('--owasp'))usage('--owasp is not an option of ringwall policy export.',exportForms);
@@ -313,7 +313,11 @@ function parse(argv) {
       if(options.checkCorpus&&(options.out!==undefined||options.environments))usage('--check-corpus prints the local verdicts only; it takes no --out or --environment.',exportForms);
     }
   }
+  if(command==='init'&&options.bundleFile&&(options.acceptPolicy||options.publicKey||options.mode||options.forImage))
+    usage('Initialise the base or fleet policy separately from the workflow bundle.', 'Run ringwall init --bundle agent.json.');
   if(command==='workflow'){
+    if(options.bundleFile&&(!['draft','simulate'].includes(options.sub)||options.out))
+      usage('Use --bundle for drafting or standalone simulation only. Choose either --bundle or --out.', 'Run ringwall workflow --help.');
     if(options.sub==='draft'){
       if(!options.localModel&&(!options.template||options.sentence||options.policyFile))
         usage('Choose an installed --local-model NAME for a description or --template coding for an offline example.', 'Run ringwall workflow --help.');
@@ -402,29 +406,33 @@ function workflowInput(file, operation) {
   } catch {
     usage('The workflow file must be a readable regular UTF-8 JSON file of at most 256 KiB.', 'Check the file supplied to --policy.');
   }
+  if(operation==='bundle')return input;
   if(operation==='plan'?!closedObject(input,['id','initial','features','catalogue']):!Array.isArray(input))
     usage('Supply a workflow specification for plan or an array of steps for audit.', 'Run ringwall workflow --help.');
   return input;
 }
-const DRAFT_OPERATIONS = ['draft','compile','show','audit','simulate','apply'];
+const DRAFT_OPERATIONS = ['draft','chat','compile','show','audit','simulate','apply'];
 const DRAFT_HELP = [
   'ringwall policy draft "Claude may read the project, edit only src/, and never read secrets"',
   'ringwall policy show|audit|simulate|apply [--project DIR] [--json]',
-  'ringwall policy draft "Describe the agent job" --local-model NAME   (opens the workflow drafter)',
+  'ringwall policy chat --local-model qwen3:1.7b   (interactive local Ollama drafting)',
+  'ringwall policy draft "Let Claude read README.md" --local-model NAME   (one inactive draft)',
+  '  Start Ollama, run ollama pull qwen3:1.7b, then choose an installed name from ollama list.',
+  '  Use /show, /undo, /reset, /save or /quit. For stateful jobs use ringwall workflow draft.',
   '  Draft a narrower Claude Code policy in supported English. Run draft alone for a prompt.',
   '  Audit and simulate use local probes. Apply requires a person at a terminal.',
 ].join('\n');
 
-async function draftInput(options) {
+async function draftInput(options, workflow=false) {
   if (options.sentence !== undefined) return options.sentence;
   if (process.stdin.isTTY && !options.json) {
     const input = readline.createInterface({input:process.stdin,output:process.stderr});
     try {
-      if(options.localModel)console.error('Describe the agent’s job, who verifies the outcome and when to stop. The local model receives this text and the catalogue.');
+      if(workflow)console.error('Describe the agent’s job, who verifies the outcome and when to stop. The local model receives this text and the catalogue.');
       else console.error('Describe Claude’s permissions. For example, “Claude may read the project, edit only src/, and never read secrets”.');
       return await new Promise(resolve => {
         input.once('close', () => resolve(''));
-        input.question(options.localModel ? 'What does the agent do? ' : 'What may Claude do? ', resolve);
+        input.question(workflow ? 'What does the agent do? ' : 'What may Claude do? ', resolve);
       });
     } finally { input.close(); }
   }
@@ -469,10 +477,11 @@ function describeDraft(report) {
 async function workflowPreview(options) {
   const {preview,render}=require('../lib/workflow-preview.cjs');
   const choice=options.policyFile ? workflowInput(options.policyFile,'plan') : null;
-  const text=options.localModel ? await draftInput(options) : undefined;
+  const text=options.localModel ? await draftInput(options,true) : undefined;
   if(options.localModel&&!text.trim())usage('Describe one agent job.', 'Run ringwall workflow --help.');
-  if(options.out&&!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}\.json$/.test(options.out))
-    usage('Choose a new JSON filename in this folder.', 'For example, --out draft.json.');
+  const target=options.out||options.bundleFile;
+  if(target&&!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}\.json$/.test(target))
+    usage('Choose a new JSON filename in this folder.', options.bundleFile?'For example, --bundle agent.json.':'For example, --out draft.json.');
   const loaded=fs.lstatSync(path.join(options.project,'.ringwall'),{throwIfNoEntry:false}) ?
     await state.loadState(options.project) : null;
   let result;
@@ -483,18 +492,61 @@ async function workflowPreview(options) {
       fail(error.code,error.message,'No workflow was applied. Try ringwall workflow draft --template coding for an offline example.');
     throw error;
   }
-  const out=options.out&&result.specification ? options.out : undefined;
-  if(out){
-    try { fs.writeFileSync(out,JSON.stringify(result.specification,null,2)+'\n',{flag:'wx',mode:0o600}); }
-    catch { fail('E_STATE','Cannot save a new specification here. Existing files are never replaced.','Choose a new --out filename.'); }
+  const out=target&&result.specification ? target : undefined;
+  let bundle;
+  if(options.bundleFile&&out){
+    try { bundle=require('../lib/workflow-bundle.cjs').makeBundle(result); }
+    catch { fail('WORKFLOW_BUNDLE_INVALID','Cannot bind this proposal to a complete workflow.','Review the catalogue and evidence requirements.'); }
   }
-  if(options.json)output(options,{...result,out});
-  else console.log(render(result,out));
-  if(!result.machine||(options.out&&!out))process.exitCode=1;
+  if(out){
+    try { fs.writeFileSync(out,JSON.stringify(bundle||result.specification,null,2)+'\n',{flag:'wx',mode:0o600}); }
+    catch { fail('E_STATE','Cannot save a new specification here. Existing files are never replaced.',options.bundleFile?'Choose a new --bundle filename.':'Choose a new --out filename.'); }
+  }
+  if(options.json)output(options,{...result,out,bundle});
+  else {
+    console.log(render(result,out,!!bundle));
+    if(bundle)console.log('Bundle SHA-256 · '+bundle.digest+'\nTry ringwall workflow simulate --bundle '+out+' before ringwall init --bundle '+out+'.');
+    if(target&&!out)console.log('No executable file saved. Supply a reviewed tool catalogue first.');
+  }
+  if(!result.machine||(target&&!out))process.exitCode=1;
+}
+
+async function modelDraftCommand(options) {
+  const session = require('../lib/policy-chat.cjs');
+  const model = options.localModel || 'qwen3:1.7b';
+  let result;
+  try {
+    if(options.sub==='chat'){
+      if(!process.stdin.isTTY||!process.stdout.isTTY)usage('Policy chat requires an interactive terminal.',DRAFT_HELP);
+      const reader=readline.createInterface({input:process.stdin,output:process.stdout,historySize:0});
+      async function* turns(){for await(const line of reader)yield line;}
+      const stream=turns();
+      try {
+        const input=async()=>{process.stdout.write('You > ');return (await stream.next()).value;};
+        result=await session.chat({project:options.project,model,input,print:line=>console.log(line)});
+      } finally { reader.close(); }
+    }else{
+      const text=await draftInput(options);
+      if(!text.trim())usage('Describe Claude file permissions.',DRAFT_HELP);
+      result=await session.single(options.project,model,text);
+    }
+  }catch(error){
+    if(error.code==='WORKFLOW_MODEL_UNAVAILABLE')
+      fail('POLICY_MODEL_UNAVAILABLE','Local Ollama did not finish the request.','Start Ollama and choose an installed model from ollama list. See docs/policy-drafts.md.');
+    if(['WORKFLOW_MODEL_RESPONSE','WORKFLOW_MODEL_INVALID','POLICY_MODEL_UNCLEAR','POLICY_COMPILE_INVALID',
+      'POLICY_CONVERSATION_INVALID','POLICY_CONVERSATION_FAILED'].includes(error.code))
+      fail('POLICY_MODEL_UNCLEAR','No validated file policy could be drafted.','Name a file or folder and an allowed operation. Run ringwall policy --help.');
+    if(error.code==='POLICY_CONVERSATION_STALE')
+      fail(error.code,'The project changed during this session.','Review the baseline with ringwall policy check and start a fresh chat.');
+    throw error;
+  }
+  if(!result)return;
+  if(options.json)output(options,result);
+  else console.log(describeDraft(result));
 }
 
 async function draftCommand(options) {
-  if(options.localModel)return workflowPreview(options);
+  if(options.localModel||options.sub==='chat')return modelDraftCommand(options);
   const {manageDraft} = require('../lib/policy-draft.cjs');
   const operation = options.sub === 'compile' ? 'draft' : options.sub;
   const input = operation === 'draft' ? await draftInput(options) : undefined;
@@ -522,10 +574,7 @@ async function draftCommand(options) {
   }
 }
 
-async function workflowCommand(options) {
-  if(options.sub==='draft')return workflowPreview(options);
-  const workflow=require('../lib/workflow.cjs');
-  const input=options.policyFile?workflowInput(options.policyFile,options.sub):undefined;
+function prepareWorkflowOutput(options) {
   // Keep Node 22's SQLite experimental notice out of JSON diagnostics. Restore
   // all warning handling immediately after synchronous built-in module loading.
   if(options.json){
@@ -537,6 +586,31 @@ async function workflowCommand(options) {
       };
       require('node:sqlite');
     } finally { process.emitWarning=emit; }
+  }
+}
+
+function readWorkflowBundle(file) {
+  const input=workflowInput(file,'bundle');
+  try { return require('../lib/workflow-bundle.cjs').validateBundle(input); }
+  catch { fail('WORKFLOW_BUNDLE_INVALID','The saved machine, state policies or digest did not validate.','Review the original catalogue and generate a fresh bundle.'); }
+}
+
+async function workflowCommand(options) {
+  if(options.sub==='draft')return workflowPreview(options);
+  const workflow=require('../lib/workflow.cjs');
+  const input=options.policyFile?workflowInput(options.policyFile,options.sub):undefined;
+  prepareWorkflowOutput(options);
+  if(options.bundleFile){
+    const bundle=readWorkflowBundle(options.bundleFile);
+    const result=require('../lib/workflow-simulation.cjs').simulateBundle(bundle);
+    if(options.json)output(options,result);
+    else {
+      console.log('Offline bundle simulation · synthetic grants only · no workflow activated');
+      for(const row of result.rows)console.log(row.decision.toUpperCase(),row.actor,row.action,row.code);
+      console.log(result.passed?'PASS · Review the base policy before use.':'FAIL · Review the unexpected decisions.');
+    }
+    if(!result.passed)process.exitCode=1;
+    return;
   }
   let refused=false;
   try {
@@ -1055,6 +1129,9 @@ async function main() {
   if(options.topic){
     const scope=SCOPES.get(options.topic)||DEFAULT_SCOPE;
     if(options.topic==='run')console.log(RUN_PREVIEW_HELP);
+    if(options.topic==='init'){
+      console.log('ringwall init [--bundle agent.json]\n  Stage a reviewed workflow against the existing project grants. No automatic activation.');
+    }
     if(options.topic==='workflow'){console.log(require('../lib/workflow.cjs').HELP);return;}
     if(options.topic==='trust-view'){
       console.log(require('../lib/trust-view.cjs').HELP+'\nringwall trust-view --workflow [--project DIR] [--expected-cut FILE] [--json]   (separate workflow receipts)');
@@ -1068,12 +1145,13 @@ async function main() {
     console.log(options.topic==='policy'?DRAFT_HELP+'\nringwall policy check|explain|test|accept [--project DIR] [--owasp] [--json]\nringwall policy export --sentinel [--project DIR] [--agent-id ID] [--environment ENV]... [--out FILE] [--check-corpus] [--json]   (--environment defaults to development, the Sentinel chart default; docs/sentinel-export.md)':`Options for ringwall ${options.topic}: ${scope.map(form).join(', ')}.\nRun ringwall help for every command and what it does.`);return;
   }
   if(['help','--help','-h'].includes(command)||options.help) {
-    console.log('Ringwall — policy controls and kernel-confined workloads\n\n  ringwall setup\n  ringwall init [--project DIR] [--mode audit|enforce] [--template default|claude-code|owasp-baseline] [--no-hooks] [--for-image]   (a new project starts in enforce: policy denies are blocked; --mode audit records them instead, as a trial; an existing project keeps its mode; --for-image stops the service afterwards so .ringwall can be baked into a container image: docs/kubernetes.md)\n  ringwall hook claude [--project DIR] [--remove]\n  ringwall gate --agent claude   (run by the Claude Code hook; reads the hook payload on stdin)\n  ringwall check [--project DIR] [--session ID] [--agent NAME] [--json]   (any agent: one tool call as JSON on stdin; docs/any-agent.md)\n  ringwall enforce [--project DIR] [--json]   (shows the audit-mode tally of the last 7 days, then blocks what the policy denies)\n  ringwall status [--project DIR] [--json]\n  ringwall run [--project DIR] [--events TARGET|--no-events] [--json] -- COMMAND [ARGS...]   (preview: no network; node, npm, python3 and sh only; ringwall help run)\n  ringwall connect --url URL --tenant TENANT --agent ID --token-stdin [--developer LABEL] [--device LABEL] [--project-label LABEL]   (uploads decision metadata to the Sentinel control plane; the credential goes to the macOS Keychain; the local policy still decides)\n  ringwall disconnect   (terminal only; removes the connection and its Keychain credential)\n  ringwall policy draft [SENTENCE]   (review English permissions for Claude Code)\n  ringwall policy show|audit|simulate|apply\n  ringwall policy check\n  ringwall policy explain [--owasp]   (the OWASP Top 10 mapping of the policy)\n  ringwall policy test [--owasp]      (checks the mapped claims against the local gate)\n  ringwall policy accept              (after you review .ringwall/policy.json: shows what changed and records it; terminal only)\n  ringwall policy export --sentinel [--agent-id ID] [--environment ENV]... [--out FILE] [--json]   (the accepted policy as a Sentinel policy definition for POST /v1/deploy; read-only; rules Sentinel cannot express are listed and stay local; --check-corpus prints local verdicts to replay against /v1/evaluate; docs/sentinel-export.md)\n  ringwall test [--project DIR] [--skip-kernel] [--json]\n  ringwall runs [--project DIR] [--json]   (kernel runs, and agent sessions in the signed receipts)\n  ringwall runs show ID [--project DIR] [--json]\n  ringwall observe [ID] [--since DURATION|ISO] [--project DIR] [--json]   (every agent call, live: gate decisions and run events; ringwall help observe)\n  ringwall sync [--project DIR] [--json] [--quiet]   (uploads decision metadata to the connected control plane: no arguments, paths or commands)\n  ringwall allow RECEIPT [--exact] [--for DURATION]   (after a denial: shows the narrowest rule that allows that call and adds it once you confirm; terminal only; ringwall help allow)\n  ringwall verify [--expected-cut FILE]\n  ringwall workflow draft [JOB] --local-model NAME   (suggest a state machine and permissions)\n  ringwall workflow plan|show|confirm|audit|simulate|enforce [--project DIR] [--json]   (see ringwall workflow --help)\n  ringwall trust-view --workflow [--expected-cut FILE] [--json]\n  ringwall trust-view [--agent NAME | --session ID] [--expected-cut FILE] [--local-model NAME | --json]\n  ringwall retention status|rotate|prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--archive-sealed] [--dry-run] [--json]   (disk usage, service log rotation, operational artifact pruning and verified receipt archival; ringwall help retention)\n  ringwall relocate [--project DIR]   (after you move or rename the project folder: rebinds its state and hooks)\n  ringwall remove [--project DIR] [--purge]   (terminal only: removes the Claude Code hook, puts MCP entries back, stops the service, ends a connection (the control plane is told it was removed) and deletes the denial journal and session tally; --purge also deletes .ringwall after archiving its receipts)\n  ringwall doctor\n  ringwall serve\n  ringwall stop\n  ringwall local up|status|stop|demo --bundle DIR [--project NAME] [--app-image IMAGE] [--json]   (runs a trusted local bundle on this machine; starting a stack is not protection; ringwall help local)\n  ringwall mcp protect NAME|--all [--yes] [--project DIR]   (routes a stdio MCP server through the Ringwall gateway; its secrets move to the macOS Keychain)\n  ringwall mcp unprotect NAME [--project DIR]   (puts the recorded entry back; terminal only)\n  ringwall mcp trust NAME [--project DIR]   (after the gateway refused a changed server: pins it as it is now; terminal only)\n  ringwall mcp list [--project DIR] [--json]   (protected, direct or remote; scope; secret names in the Keychain; drift)\n  ringwall mcp test NAME [--project DIR] [--json]   (each tool of a server against the policy, and the argument checks; nothing is called)\n  ringwall approve APPROVAL_ID [--project DIR] [--json]   (after approval-required, exit 3: a person approves the pending call and gets a single-use token for ringwall check --approval-token TOKEN; terminal only)\n  ringwall sidecar [--port PORT] [--host HOST] --tenants-dir DIR [--token TOKEN | --token-env NAME] [--allow-unauthenticated] [--store-file FILE]   (multi-tenant HTTP gate for backend agents: POST /v1/tenants/TENANT/evaluate; requires a bearer token from --token, --token-env or RINGWALL_SIDECAR_TOKEN unless --allow-unauthenticated; docs/setup-guides.md)\n  ringwall fleet keygen|sign-policy|verify-policy|enroll|repin|status|uninstall ...   (signed policy baselines for a fleet; ringwall help fleet)\n  ringwall keys rotate [--project DIR] [--json]   (rotates the receipt signing key and keeps the chain continuous; stops the project service so the next check uses the new key)\n  ringwall export --signed [--project DIR] [--out FILE] [--key-dir DIR] [--json]   (signed evidence bundle of the verified receipts, verifiable offline with ringwall-verify-standalone.cjs; --key-dir or RINGWALL_KEY_DIR signs it with an external key)\n  ringwall --version [--json]\n\nCommands requiring a person (policy apply, policy accept, allow, remove, mcp unprotect, mcp trust, hook claude --remove, connect the first time or to another control plane, disconnect, and init --mode audit on an existing project) run only for a person at a terminal, outside any coding agent and outside the terminal panel of VS Code, Cursor or a JetBrains IDE, and ask for a phrase typed on that terminal.\n\nOptions go after the command. --json prints machine-readable output; color is off when NO_COLOR is set or output is not a terminal.\n\nKernel launch fails closed if isolation is unavailable. Mac workloads run inside Linux.');return;
+    console.log('Ringwall — policy controls and kernel-confined workloads\n\n  ringwall setup\n  ringwall init [--project DIR] [--bundle agent.json] [--mode audit|enforce] [--template default|claude-code|owasp-baseline] [--no-hooks] [--for-image]   (a new project starts in enforce: policy denies are blocked; --mode audit records them instead, as a trial; an existing project keeps its mode; --for-image stops the service afterwards so .ringwall can be baked into a container image: docs/kubernetes.md)\n  ringwall hook claude [--project DIR] [--remove]\n  ringwall gate --agent claude   (run by the Claude Code hook; reads the hook payload on stdin)\n  ringwall check [--project DIR] [--session ID] [--agent NAME] [--json]   (any agent: one tool call as JSON on stdin; docs/any-agent.md)\n  ringwall enforce [--project DIR] [--json]   (shows the audit-mode tally of the last 7 days, then blocks what the policy denies)\n  ringwall status [--project DIR] [--json]\n  ringwall run [--project DIR] [--events TARGET|--no-events] [--json] -- COMMAND [ARGS...]   (preview: no network; node, npm, python3 and sh only; ringwall help run)\n  ringwall connect --url URL --tenant TENANT --agent ID --token-stdin [--developer LABEL] [--device LABEL] [--project-label LABEL]   (uploads decision metadata to the Sentinel control plane; the credential goes to the macOS Keychain; the local policy still decides)\n  ringwall disconnect   (terminal only; removes the connection and its Keychain credential)\n  ringwall policy chat [--local-model NAME]   (refine a draft in an interactive terminal)\n  ringwall policy draft [SENTENCE] [--local-model NAME]   (review Claude Code file permissions)\n  ringwall policy show|audit|simulate|apply\n  ringwall policy check\n  ringwall policy explain [--owasp]   (the OWASP Top 10 mapping of the policy)\n  ringwall policy test [--owasp]      (checks the mapped claims against the local gate)\n  ringwall policy accept              (after you review .ringwall/policy.json: shows what changed and records it; terminal only)\n  ringwall policy export --sentinel [--agent-id ID] [--environment ENV]... [--out FILE] [--json]   (the accepted policy as a Sentinel policy definition for POST /v1/deploy; read-only; rules Sentinel cannot express are listed and stay local; --check-corpus prints local verdicts to replay against /v1/evaluate; docs/sentinel-export.md)\n  ringwall test [--project DIR] [--skip-kernel] [--json]\n  ringwall runs [--project DIR] [--json]   (kernel runs, and agent sessions in the signed receipts)\n  ringwall runs show ID [--project DIR] [--json]\n  ringwall observe [ID] [--since DURATION|ISO] [--project DIR] [--json]   (every agent call, live: gate decisions and run events; ringwall help observe)\n  ringwall sync [--project DIR] [--json] [--quiet]   (uploads decision metadata to the connected control plane: no arguments, paths or commands)\n  ringwall allow RECEIPT [--exact] [--for DURATION]   (after a denial: shows the narrowest rule that allows that call and adds it once you confirm; terminal only; ringwall help allow)\n  ringwall verify [--expected-cut FILE]\n  ringwall workflow draft [JOB] --local-model NAME   (suggest a state machine and permissions)\n  ringwall workflow plan|show|confirm|audit|simulate|enforce [--project DIR] [--json]   (see ringwall workflow --help)\n  ringwall trust-view --workflow [--expected-cut FILE] [--json]\n  ringwall trust-view [--agent NAME | --session ID] [--expected-cut FILE] [--local-model NAME | --json]\n  ringwall retention status|rotate|prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--archive-sealed] [--dry-run] [--json]   (disk usage, service log rotation, operational artifact pruning and verified receipt archival; ringwall help retention)\n  ringwall relocate [--project DIR]   (after you move or rename the project folder: rebinds its state and hooks)\n  ringwall remove [--project DIR] [--purge]   (terminal only: removes the Claude Code hook, puts MCP entries back, stops the service, ends a connection (the control plane is told it was removed) and deletes the denial journal and session tally; --purge also deletes .ringwall after archiving its receipts)\n  ringwall doctor\n  ringwall serve\n  ringwall stop\n  ringwall local up|status|stop|demo --bundle DIR [--project NAME] [--app-image IMAGE] [--json]   (runs a trusted local bundle on this machine; starting a stack is not protection; ringwall help local)\n  ringwall mcp protect NAME|--all [--yes] [--project DIR]   (routes a stdio MCP server through the Ringwall gateway; its secrets move to the macOS Keychain)\n  ringwall mcp unprotect NAME [--project DIR]   (puts the recorded entry back; terminal only)\n  ringwall mcp trust NAME [--project DIR]   (after the gateway refused a changed server: pins it as it is now; terminal only)\n  ringwall mcp list [--project DIR] [--json]   (protected, direct or remote; scope; secret names in the Keychain; drift)\n  ringwall mcp test NAME [--project DIR] [--json]   (each tool of a server against the policy, and the argument checks; nothing is called)\n  ringwall approve APPROVAL_ID [--project DIR] [--json]   (after approval-required, exit 3: a person approves the pending call and gets a single-use token for ringwall check --approval-token TOKEN; terminal only)\n  ringwall sidecar [--port PORT] [--host HOST] --tenants-dir DIR [--token TOKEN | --token-env NAME] [--allow-unauthenticated] [--store-file FILE]   (multi-tenant HTTP gate for backend agents: POST /v1/tenants/TENANT/evaluate; requires a bearer token from --token, --token-env or RINGWALL_SIDECAR_TOKEN unless --allow-unauthenticated; docs/setup-guides.md)\n  ringwall fleet keygen|sign-policy|verify-policy|enroll|repin|status|uninstall ...   (signed policy baselines for a fleet; ringwall help fleet)\n  ringwall keys rotate [--project DIR] [--json]   (rotates the receipt signing key and keeps the chain continuous; stops the project service so the next check uses the new key)\n  ringwall export --signed [--project DIR] [--out FILE] [--key-dir DIR] [--json]   (signed evidence bundle of the verified receipts, verifiable offline with ringwall-verify-standalone.cjs; --key-dir or RINGWALL_KEY_DIR signs it with an external key)\n  ringwall --version [--json]\n\nCommands requiring a person (policy apply, policy accept, allow, remove, mcp unprotect, mcp trust, hook claude --remove, connect the first time or to another control plane, disconnect, and init --mode audit on an existing project) run only for a person at a terminal, outside any coding agent and outside the terminal panel of VS Code, Cursor or a JetBrains IDE, and ask for a phrase typed on that terminal.\n\nOptions go after the command. --json prints machine-readable output; color is off when NO_COLOR is set or output is not a terminal.\n\nKernel launch fails closed if isolation is unavailable. Mac workloads run inside Linux.');return;
   }
   if(['--version','version'].includes(command)){const report=cliVersion.versionReport();if(options.json)output(options,report);else console.log(cliVersion.versionLine(report));return;}
   // A --project folder that does not exist is named, not reported as a raw ENOENT (setup and doctor take no project).
   if(!['setup','doctor','sidecar'].includes(command)&&!(command==='fleet'&&['keygen','sign-policy','verify-policy'].includes(options.sub))){try{fs.statSync(options.project);}catch(error){if(error.code==='ENOENT'||error.code==='ENOTDIR')fail('E_PROJECT_NOT_FOUND',`There is no folder at ${JSON.stringify(options.project)}.`,'Check the --project path, or run the command from inside the project folder.');}}
   if(command==='init') {
+    const workflowBundle=options.bundleFile?readWorkflowBundle(options.bundleFile):null;
     const realProject=claudeHook.assertProjectScope(options.project);
     const existed=fs.existsSync(path.join(realProject,'.ringwall'));
     if(existed&&options.mode&&WEAKER_MODES.has(options.mode)&&await needsHuman(`init --mode ${options.mode}`,options))return;
@@ -1100,6 +1178,21 @@ async function main() {
       fleetAccepted={bundle,verified};
     }
     let initialized=await state.initialize(options.project,{mode,template});
+    if(workflowBundle){
+      prepareWorkflowOutput(options);
+      try {
+        initialized.workflow=await require('../lib/workflow-bundle.cjs').stageBundle(options.project,workflowBundle);
+      }catch{
+        fail('WORKFLOW_BUNDLE_INVALID','The project could not stage this workflow.','Check the base policy and review any existing workflow with ringwall workflow show.');
+      }
+      if(!initialized.workflow.ready){
+        const next='Review the required tools and base policy. No grants were added. Run ringwall init --bundle again after review.';
+        if(options.json)output(options,{...initialized,next});
+        else console.error(['Base policy present. Workflow blocked. Do not start this workflow.',...initialized.workflow.blockers,next].join('\n'));
+        process.exitCode=1;
+        return;
+      }
+    }
     if(fleetAccepted){
       const pinned=fleetLib.writeBaselinePin(realProject,fleetAccepted.bundle,fleetAccepted.verified);
       await state.acceptPolicy(options.project);
@@ -1147,6 +1240,7 @@ async function main() {
     // An existing policy that lacks rules its template's mapping claims is named (status says the same).
     const weaker=existed?hollow.weakerThanTemplate(loaded.policy):[];
     const result={...initialized,modeSource,service:'ready',kernel:'not-launched',template,...(weaker.length?{weakerThanTemplate:weaker}:{}),...(template!=='default'&&mcpShown?{mcp:{servers:mcp.servers,...(mcp.skipped?{skipped:mcp.skipped}:{})}}:{}),hooks,tier1:managedBlocks?'blocked-by-managed-settings':wired?'requested':'not-wired',...(managedSettings.managedMatters(managedView)?{managedSettings:managedView}:{}),...(cursorShown?{cursor}:{}),...(modeChange?{modeChange}:{}),warnings,next};
+    if(initialized.workflow)result.next='Inspect the workflow with ringwall workflow show. Only an integrated host can enforce it.';
     if(options.json){if(options.forImage)Object.assign(result,await sealForImage(options.project));output(options,result);if(managedBlocks)process.exitCode=1;return;}
     // Until a real Claude Code session's decision is in the receipts the hook is installed, not seen live
     // (human view only: --json keeps its keys; ringwall status --json carries liveDecision).
@@ -1181,6 +1275,10 @@ async function main() {
     const mcpLiteral=mcpConfig.literalCredentials(realProject);
     if(options.forImage)Object.assign(result,await sealForImage(options.project));
     console.log(human.initSummary(result,{policyHold:state.policyChanged(loaded)?(loaded.acceptedDigest?'changed':'missing'):null,mcpLabels,mcpLiteral,standardLine:standard.policyLine(loaded.policy),mcpServers:template!=='default'&&!existed&&mcpShown?mcp:null,mode:loaded.policy.mode,policy:loaded.policy,projectType,gitRoot,agents,selfTest,selfTestOutcome,hookNode,managed,receipt,live,cursor,color:human.useColor(process.stdout,process.env)}));
+    if(initialized.workflow){
+      const wf=initialized.workflow;
+      console.log('Workflow '+wf.id+' · v'+wf.version+' · '+wf.stage+' · '+(wf.active?'already active':'inactive'));
+    }
     if(options.forImage)console.log('for image: the service is stopped and .ringwall holds no runtime state; copy the whole project with .ringwall into the image (docs/kubernetes.md)');
     if((selfTestOutcome&&!selfTestOutcome.ok)||managedBlocks)process.exitCode=1;
     return;

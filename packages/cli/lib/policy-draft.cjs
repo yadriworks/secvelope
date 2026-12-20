@@ -128,7 +128,7 @@ function review(loaded, report) {
     'The project mode stays unchanged.'].join('\n');
 }
 
-async function manageDraft(project, operation, text, confirm) {
+async function manageDraft(project, operation, text, confirm, expectedBase) {
   requireDraft(['draft', 'show', 'audit', 'simulate', 'apply'].includes(operation), 'Unknown policy draft operation.');
   const loaded = await state.loadState(project);
   requireDraft(!state.policyChanged(loaded), 'Review and accept the current policy before using a draft.',
@@ -136,6 +136,9 @@ async function manageDraft(project, operation, text, confirm) {
   requireDraft(['audit', 'enforce'].includes(loaded.policy.mode), 'Policy drafts require audit or enforce mode.');
   const locked = fn => state.withPolicyLock(loaded, fn);
   if (operation === 'draft') {
+    if (expectedBase !== undefined)
+      requireDraft(expectedBase?.baseDigest === loaded.policyDigest && expectedBase?.enrollmentId === loaded.config.enrollmentId,
+        'The project changed after preview. Start a new draft.', 'POLICY_CONVERSATION_STALE');
     const compiled = compilePolicy(loaded.policy, text);
     return locked(() => store(loaded, compiled));
   }

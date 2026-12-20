@@ -11,10 +11,12 @@ const state = require('./state.cjs');
 const { privateMode } = require('./private-fs.cjs');
 
 const HELP = [
-  'ringwall workflow draft [JOB] --local-model NAME [--template NAME | --policy SPEC.json] [--out draft.json] [--project DIR] [--json]',
+  'ringwall workflow draft [JOB] --local-model NAME [--template NAME | --policy SPEC.json] [--bundle agent.json | --out draft.json] [--project DIR] [--json]',
   'ringwall workflow draft --template appointments|coding|voice|support|data-pipeline',
   'The optional local Ollama model receives your description and the catalogue. Use synthetic data.',
   'Drafting never activates a workflow. Only reviewed catalogue actions can be saved for planning.',
+  'ringwall workflow simulate --bundle agent.json   (synthetic grants, offline)',
+  'ringwall init --bundle agent.json   (check project grants and stage for review)',
   'ringwall workflow plan --policy SPEC.json [--project DIR]',
   'ringwall workflow show|confirm|audit|simulate|enforce [--project DIR]',
   'ringwall workflow audit --policy TRACE.json [--project DIR]',

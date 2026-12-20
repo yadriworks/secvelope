@@ -5,6 +5,89 @@ policy. Should an agent be able to confirm an appointment while the customer
 has yet to reply? That decision also depends on state and independent
 evidence. Use a workflow with a trusted application writer.
 
+## Quick start with the built-in policy
+
+From your project folder on macOS or Linux, use the [one-line installer](../README.md#ringwall).
+A new project gets the developer policy, sample checks and receipt verification.
+An existing project keeps its policy and mode. No model is required.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh | sh -s -- --profile developer
+ringwall status
+```
+
+For Claude Code, check that the hook is installed in this project and that
+the mode is enforce. Run `ringwall init` here if the hook needs setting up.
+Start `claude` and ask it to read README.md and then a dummy .env in a test
+project. Inspect routed decisions with `ringwall trust-view`. Existing audit
+projects record most policy denials without blocking them.
+
+## Connect a local model
+
+This step is optional. Install [Ollama](https://ollama.com/download) on the
+same machine. Start its app, or run `ollama serve` in a separate terminal
+if the service is stopped. Use the [Ollama CLI](https://docs.ollama.com/cli)
+to download a [small example model](https://ollama.com/library/qwen3:1.7b)
+once and check the installed names.
+
+```sh
+ollama pull qwen3:1.7b
+ollama list
+```
+
+Use `--local-model NAME` to point Ringwall at another installed local model
+that supports structured JSON. Use its exact name and tag. The address is
+fixed to `http://127.0.0.1:11434/api/generate`. Remote URLs, cloud models
+and API keys are outside this setup. If a request fails, check that
+`ollama list` works on the same machine and the selected model is present.
+
+## Chat about Claude permissions
+
+In an initialised project, open a terminal chat.
+
+```sh
+ringwall policy chat --local-model qwen3:1.7b
+```
+
+Type these lines one at a time and review the displayed changes after each.
+
+```text
+Claude may read the project, edit only src/, and never read secrets
+Also forbid edits to src/private/
+/show
+/save
+```
+
+Each turn sends only the current instruction, candidate target names and
+formatting instructions to local Ollama. Ringwall combines the rules locally
+and shows how examples would change under enforcement. The model never
+receives the project policy, file contents, receipt history or previous turns
+from Ringwall. Avoid sensitive paths and customer data. The local service
+may retain requests.
+
+A later read or write scope replaces that operation's previous scope.
+Denials accumulate. Use `/undo` to reverse the last revision, `/reset` to
+start again, or `/quit` to discard the preview. Spell out file and folder
+names. Conditional rules, arbitrary commands and new grants outside your
+base policy are unsupported. Inspect every proposed rule. A model can
+misinterpret a sentence.
+
+`/save` creates an inactive version. For a single message instead, run
+`ringwall policy draft "Let Claude read README.md but never access .env" --local-model qwen3:1.7b`.
+Review and test the version, then apply only if you agree.
+
+```sh
+ringwall policy show
+ringwall policy audit
+ringwall policy simulate
+ringwall policy apply
+ringwall status
+```
+
+Apply requires a person in a separate terminal and preserves the mode. Check
+enforcement and the hook before starting `claude`. This file policy applies
+to the project. Workflow transitions use the separate path below.
+
 ## See a workflow without signing in
 
 With Ringwall installed, run the following from any folder. No project,
@@ -25,15 +108,48 @@ reply or write the confirmation. The application must enforce those
 boundaries. A preview changes no permissions. Try `coding`, `support`,
 `voice` or `data-pipeline` for other jobs.
 
-## Write your own description
+## Describe the agent and save a bundle
 
-If you run Ollama locally with an installed model, replace the model name
-below with one from `ollama list`. Run without the sentence to use a prompt.
-You can also use `ringwall policy draft` with `--local-model` for this workflow.
+Use this path for an application where different actors can act at different
+times. If you already used quick start, keep the same project. To draft
+**before** creating project state, install only the CLI with the following
+command instead of quick start.
 
 ```sh
-ringwall workflow draft "Text the customer to confirm an appointment. Only the calendar service may confirm once that customer replies YES." --local-model qwen3:1.7b --out draft.json
+curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh | sh -s -- --profile developer --no-setup --no-demo
 ```
+
+From your project folder, run the following and enter the agent's function
+when prompted. Ensure the CLI is on PATH. The default bin folder is
+`$HOME/.local/bin`.
+
+```sh
+ringwall workflow draft --local-model qwen3:1.7b --bundle agent.json
+```
+
+> Text the customer to confirm an appointment. Only the calendar service
+> may confirm once that customer replies YES.
+
+Review `agent.json`. It contains the selected specification, the state
+machine, the policy for each state and a digest. The digest detects edits.
+Verify the source separately. The bundle contains no activation or grants
+for this project. Save it in a trusted location. To skip the model, run
+`ringwall workflow draft --template appointments --bundle agent.json`
+instead. Existing files are never overwritten.
+
+```sh
+ringwall workflow simulate --bundle agent.json
+ringwall init --bundle agent.json
+```
+
+The first command uses synthetic grants and disposable state. Expect the
+agent's direct confirmation to fail and early service confirmation to
+require evidence. The second validates the bundle, initialises the base
+if needed and checks the actual project permissions. On a fresh project
+the sample tool names normally have **no grants**. A blocked result stops
+workflow setup. Do not start the workflow. Review the real tool bindings
+and independent evidence source with the application owner, then retry
+init. Do not grant placeholder tools just to pass a demonstration.
 
 Ringwall sends the description and catalogue information to the local Ollama
 service at `127.0.0.1:11434`. Use a trusted local service and model. A service
@@ -66,13 +182,12 @@ folder. Review that exact file. Generation can vary between runs.
 
 ## Review and test one version
 
-Use an initialised project with the required tools explicitly granted in its
+After a successful bundle init, the project already has a plan. Use the following review sequence with tools explicitly granted in its
 accepted enforce policy. Replace placeholder tools with reviewed integrations.
 A model cannot add missing grants. Eligibility to plan does not guarantee
 that an action will pass the project policy or replay.
 
 ```sh
-ringwall workflow plan --policy draft.json
 ringwall workflow show
 ringwall workflow confirm
 ringwall workflow audit
@@ -81,12 +196,12 @@ ringwall workflow enforce
 ringwall trust-view --workflow
 ```
 
-Planning assigns a project version and digest. Confirm that version in a
+For a specification saved with `--out` instead of a bundle, first run `ringwall workflow plan --policy draft.json`. Planning assigns a project version and digest. Confirm that version in a
 separate terminal. Audit replays examples offline. Simulation exercises
 state, actor and evidence checks. Only promote after reviewing the results.
 Enforcement requires an [integrated writer](workflow.md#integrate-the-trusted-writer)
 with authenticated identities and exclusive control over the change. A Claude
-hook or sidecar alone cannot stop direct edits to application data.
+hook or sidecar alone cannot stop direct edits to application data. Once the approved version is active, start your integrated agent using its normal command and inspect `ringwall trust-view --workflow` after its first routed request.
 
 ## Narrow Claude Code permissions
 

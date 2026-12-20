@@ -8,7 +8,7 @@
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh | sh -s -- --profile developer
 ```
-The installer sets up the developer policy, runs sample checks and verifies signed receipts. Codespaces installs a demo workspace after GitHub sign-in. Run `ringwall verify` to check them again. Only calls routed through Ringwall are covered.
+The installer sets up the developer policy, runs sample checks and verifies signed receipts. Codespaces installs a demo workspace after GitHub sign-in. Run `ringwall verify` to check them again. Only calls routed through Ringwall are covered. **Optional** · [Connect a local LLM and draft a policy](docs/policy-drafts.md#connect-a-local-model) with `ringwall policy chat --local-model qwen3:1.7b`. [Describe a workflow and save a bundle](docs/policy-drafts.md#describe-the-agent-and-save-a-bundle) before starting your agent.
 
 | Choose a starter | Install profile | What you get |
 | --- | --- | --- |

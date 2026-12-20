@@ -207,4 +207,12 @@ async function proposeDesign(model, text, port = 11434) {
   return propose(model, text, port, () => ({ body: generateBody(model, DESIGN, { task: text }, SKETCH, 1024) }), design);
 }
 
-module.exports = { proposeWorkflow, proposeDesign };
+// Share the bounded loopback transport. Each drafter checks its own schema
+// and treats a model response solely as a proposal.
+async function requestLocal(model, text, system, format, port = 11434) {
+  return propose(model, text, port, () => ({
+    body: generateBody(model, system, { task:text }, format, 512),
+  }), decoded => decoded.result);
+}
+
+module.exports = { proposeWorkflow, proposeDesign, requestLocal };

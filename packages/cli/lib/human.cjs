@@ -438,7 +438,7 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
   const fix = 'fix the hook (' + (hookNode ? 'check that ' + hookNode + ' --version prints v20 or newer, or put a working node first on PATH; ' : '') +
     'ringwall status checks the gate), then run ringwall init again';
   const admin = blocked ? 'ask an admin to ' + (managed.view.reason === 'managed-disable-all-hooks' ? 'remove "disableAllHooks" from ' : 'add the entries above to ') + managedSource(managed.view) + ', then run ringwall init again' : null;
-  lines.push('next: ' + (admin || (failed ? fix : cursorShown ? 'claude; ' + CURSOR_INIT_NEXT : wired ? 'claude' : result.next)));
+  lines.push('next: ' + (admin || (failed ? fix : result.workflow ? result.next : cursorShown ? 'claude; ' + CURSOR_INIT_NEXT : wired ? 'claude' : result.next)));
   return lines.join('\n');
 }
 // ringwall policy accept: what changed since the policy was last recorded, one line per setting or rule list.

@@ -66,4 +66,13 @@ function replay(plan, root, trace) {
     return { passed: rows.length > 0 && rows.every(row => row.passed), rows };
   } finally { db.close(); }
 }
-module.exports = { replay };
+// The CLI validates the bundle first. These example permissions exist only
+// for an in-memory replay. No project or active workflow is consulted.
+function simulateBundle({specification, digest}) {
+  const {planAgent} = require('./server-sdk.cjs');
+  const policy = structuredClone(require('./templates/owasp-baseline.json'));
+  policy.toolActions.allowed = [...new Set(specification.catalogue.map(item => item.function.action))];
+  const plan = planAgent({specification, ceilings:{agent:policy,service:policy}});
+  return {synthetic:true, active:false, digest, ...replay(plan, process.cwd())};
+}
+module.exports = { replay, simulateBundle };

@@ -87,11 +87,11 @@ async function preview({ model, text, choice, template, loaded }, provider = loc
   return { stage:'preview', active:false, digest, ...bundle };
 }
 
-function render(report, out) {
+function render(report, out, bundle = false) {
   const lines = ['Autonomy · ' + report.autonomy + '   |   Preview only · no change to active policy'];
   if (report.machine) {
     lines.push('Workflow · ' + report.machine.id + '   |   Start · ' + report.machine.initial,
-      'Bundle SHA-256 · ' + report.digest,
+      'Preview SHA-256 · ' + report.digest,
       report.source === 'unbound' ? 'Unbound design · every action and evidence requirement needs review.' :
         'Check that the selected steps match your request. Unlisted actions are denied in every state.');
     for (const row of report.policiesByState) {
@@ -104,9 +104,10 @@ function render(report, out) {
   }
   for (const message of report.blockers) lines.push('  ' + message);
   if (report.ready) lines.push('Eligible for planning. Review, audit, simulation and approval are still required.');
-  if (out) lines.push('Saved workflow specification to ' + out + '. Review the file before planning.' +
+  if (bundle) lines.push('Saved state machine and per-state policies in ' + out + '.');
+  else if (out) lines.push('Saved workflow specification to ' + out + '. Review the file before planning.' +
     (report.ready ? ' Run ringwall workflow plan --policy ' + out : ' Resolve the blockers first.'));
-  else if (report.specification) lines.push('Use --out draft.json to save a new specification. Review the generated file before planning.');
+  else if (report.specification) lines.push('Use --bundle agent.json to save the machine and state policies. Review the generated file before planning.');
   return lines.join('\n');
 }
 
