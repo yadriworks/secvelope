@@ -80,6 +80,31 @@ const rg = command => ['Bash', { command }];
 const grep = (input = {}) => ['Grep', { pattern: 'TODO', ...input }];
 const grepIn = folder => ['Grep', { pattern: 'KEY', path: folder }];
 
+test('a recursive write at the project volume root is denied without enumerating the drive', t => {
+  const root = tree(t, {});
+  const volume = path.parse(root).root;
+  let walks = 0;
+  const read = fs.readdirSync;
+  t.mock.method(fs, 'readdirSync', (dir, ...args) => {
+    if (path.resolve(root, String(dir)) === volume) {
+      walks += 1;
+      throw new Error('must not list the volume');
+    }
+    return read(dir, ...args);
+  });
+  // Policy inputs only. No command is executed.
+  for (const mode of ['enforce', 'audit', 'shadow', 'dry-run']) {
+    const g = gate(root, { mode });
+    for (const target of new Set(['/', volume.split(path.sep).join('/')])) {
+      const result = decide(t, g, ...rg('rm -rf ' + target));
+      assert.equal(walks, 0);
+      assert.equal(result.effectiveDecision, 'deny');
+      if (mode === 'enforce') assert.equal(result.reasonCodes.at(0), 'BASH_DENY');
+      else assert.equal(result.layer, 'self-protection');
+    }
+  }
+});
+
 // ---- BOUND-1: hidden credit and ignore whitelists (S1, S4) -------------------
 
 const WHITELIST_DENY = [

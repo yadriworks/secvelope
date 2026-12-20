@@ -598,6 +598,14 @@ function bracketNamesExisting(spelling, observation, instance, observe) {
 // in it. Listings need only the anchored-root check; reads and deletes also
 // walk the entries the tool would reach.
 function subtreeCheck(instance, subtree, observation, observe) {
+  // A recursive write at the project volume root already reaches Ringwall's
+  // own state. Refuse even in audit without indexing the entire drive during
+  // the init probe. Enforce keeps the normal command-rule precedence.
+  const directory = observation.resolved;
+  if (subtree.klass === 'write' && directory === path.parse(directory).root && isContainedIn(instance.root.resolved, directory)) {
+    const deny = { ...denied('PATH_WRITEDENY', 'file-tools', null, true), selfProtection: true };
+    return { decision: { deny, hardDeny: deny, limit: false } };
+  }
   const spec = walkSpec(subtree);
   let walked = null;
   if (subtree.klass !== 'names') {
