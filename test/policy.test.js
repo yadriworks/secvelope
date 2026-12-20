@@ -28,7 +28,7 @@ test('policy check warns when the policy has unaccepted changes', t => {
   // A read of a project file: the default policy allows it on every platform, so the only deny
   // this test can see is POLICY_CHANGED (a shell command may hit SUBPROCESS_DENY on Linux).
   const call = JSON.stringify({ tool: 'read', path: 'README.md' });
-  const WARNING = /policy has changes that are not accepted yet[^\n]*run ringwall policy accept in a terminal/;
+  const WARNING = /policy differs from the accepted version, so the gate denies every call[^\n]*run ringwall policy accept in a terminal/;
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: project }).status, 0);
   fs.writeFileSync(path.join(project, 'README.md'), '# demo\n');
   const init = run(['init', '--project', project, '--no-hooks', '--json']);
