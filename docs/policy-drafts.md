@@ -241,3 +241,35 @@ terminal. It repeats the checks and requires confirmation of this version.
 A changed baseline requires a fresh draft. Applying preserves the project
 mode. In audit, ordinary policy denies are recorded. Use `ringwall enforce`
 when ready to block them. Run `ringwall trust-view` to inspect routed calls.
+
+## Check the result
+
+For the example that limits edits to `src/`, use a fresh development project
+with a README, a disposable `.env` and `src/` and `docs/` directories.
+Check that `ringwall status` reports enforce mode and the expected hook.
+In audit mode most policy denials are reported without blocking the call.
+Do not switch an existing project to enforce mode until you have reviewed the impact.
+
+Run these checks separately after approval. They request decisions without performing
+the reads or writes. A deny returns exit code 2. Expect allow, deny, allow, deny.
+
+```sh
+echo '{"tool":"read","path":"README.md"}' | ringwall check
+echo '{"tool":"read","path":".env"}' | ringwall check
+echo '{"tool":"write","path":"src/demo.js","content":"demo"}' | ringwall check
+echo '{"tool":"write","path":"docs/team.md","content":"demo"}' | ringwall check
+ringwall verify
+ringwall trust-view
+```
+
+The change to check is the last one. On a fresh developer baseline a write to
+`docs/team.md` is allowed. The example narrows edits to `src/`, so the same
+request now fails. If any result is unexpected, hold deployment and review
+`ringwall policy show` and the active `.ringwall/policy.json`.
+
+When measuring setup time, separate the one-time model download, the time
+to produce a reviewed draft and the owner's approval. A passing local check
+does not qualify a production rollout. Test the actual agent route with
+fictional data first. Verify that denied operations have no side effects,
+check the application's own records and rehearse rollback with the operator
+before extending the policy to live workloads.

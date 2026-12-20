@@ -1,103 +1,103 @@
 # Ringwall
 
-**Agent security. Verifiable trust.** Ringwall checks shell, file and MCP requests before your agent executes them. Local rules decide. Signed receipts let you verify the decisions offline.
+**Agent security. Verifiable trust.** Check shell, file and MCP calls before an agent runs them. Local rules allow or deny each routed call. Verify signed decisions offline.
 
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/yadriworks/ringwall?quickstart=1) · [Watch the 3-minute demo](https://ringwall-demo.lively-llama-5677.chatgpt.site/) · [Run four free agent demos](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [How Ringwall compares](#how-ringwall-compares)
+[Watch the demo](https://ringwall-demo.lively-llama-5677.chatgpt.site/) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [How Ringwall compares](#how-ringwall-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/ringwall?quickstart=1)
 
-**Install in one line** · On macOS or Linux, run this from your project folder. Requires Node.js 22.14+, npm, Git and tar. [Review the installer](scripts/install.sh).
+### Install in one line
+**Free for personal use.** No Ringwall account, model or API key required. In your project folder on macOS or Linux with Node.js 22.14+, npm, Git and tar, run
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh | sh -s -- --profile developer
 ```
-The installer sets up the developer policy, runs sample checks and verifies signed receipts. Codespaces installs a demo workspace after GitHub sign-in. Run `ringwall verify` to check them again. Only calls routed through Ringwall are covered. **Optional** · [Connect a local LLM and draft a policy](docs/policy-drafts.md#connect-a-local-model) with `ringwall policy chat --local-model qwen3:1.7b`. [Describe a workflow and save a bundle](docs/policy-drafts.md#describe-the-agent-and-save-a-bundle) before starting your agent.
 
-| Choose a starter | Install profile | What you get |
+[Review the installer](scripts/install.sh) · [Developer](starters/developer/) · [Team](starters/team/) · [Enterprise](starters/enterprise-security/) · [Windows and desktop setup](#install-and-start)
+
+The installer sets up the policy, runs sample calls and verifies signed receipts. New projects start in enforce mode. Existing projects keep their policy and mode. Run `ringwall status` to check yours. If needed, run `export PATH="$HOME/.local/bin:$PATH"` first.
+
+**Try without installing** · [Download the source ZIP](https://github.com/yadriworks/ringwall/archive/refs/heads/main.zip), extract it and run `node .` with Node.js 22.14+. Codespaces requires GitHub sign-in.
+
+### Give an agent a job and a boundary
+
+| Agent | Let it do the work | Stop the shortcut |
 | --- | --- | --- |
-| [Developers](starters/developer/) | `--profile developer` | Coding policy, Claude Code hook and wrappers for your own tools |
-| [Teams](starters/team/) | `--profile team` | Shared policy, manual CI and a log collector |
-| [Enterprise security](starters/enterprise-security/) | `--profile enterprise` | OWASP baseline, offline setup and receipt export |
+| [Claude Code](docs/claude-code.md) | Read a project README | Read a secret file |
+| [Coding agent](docs/four-agents.md) | Submit a shipping fix | Approve its own code |
+| [OpenAI booking agent](examples/openai-agents/README.md) | Ask for confirmation | Confirm on the customer's behalf |
+| [LangChain support agent](docs/four-agents.md) | Draft a reply for one ticket | Export every customer |
 
-**Desktop** · [Download the source ZIP](https://github.com/yadriworks/ringwall/archive/refs/heads/main.zip) and extract it. Double-click `Install.command` on macOS or `Install.cmd` on Windows. [Prerequisites](#install-and-start). **Try without installing** · Run `node .` in the source folder with Node.js 22.14+. No account, model or API key required.
+[Run all four examples](docs/four-agents.md) with fictional data. The examples use a hook replay, fixed code candidates and scripted tool calls. No real messages are sent.
 
-| What you try | What you can verify |
+### Draft a policy in English
+
+Keep the starter policy or [connect a local model](docs/policy-drafts.md#connect-a-local-model). With Ollama running and `qwen3:1.7b` installed, try this in a disposable project with a `src/` folder.
+
+```sh
+ringwall policy draft "Claude may read the project, edit only src/, and never read secrets" --local-model qwen3:1.7b
+ringwall policy show
+ringwall policy audit
+ringwall policy simulate
+```
+
+Review the differences. This example also disables Bash, search and MCP. If the scope is right, run `ringwall policy apply` in your own terminal and confirm the version. Check `ringwall status` before starting Claude. Applying a policy preserves the current mode.
+
+[Refine the draft in chat](docs/policy-drafts.md#chat-about-claude-permissions) · [Use the built-in grammar without a model](docs/policy-drafts.md#narrow-claude-code-permissions) · [Test the policy after approval](docs/policy-drafts.md#check-the-result)
+
+**Who confirmed the appointment?** A file policy cannot answer that. [Draft a stateful workflow](docs/policy-drafts.md#describe-the-agent-and-save-a-bundle) and require an authenticated customer reply before the calendar service can confirm. Your application must control every write to that state.
+
+### Benchmarks
+
+[Reproduce the results](docs/benchmarks.md) for the default `claude-code` policy in enforce mode. These figures measure individual tool decisions.
+
+| Workload | Result |
+| --- | ---: |
+| Legitimate calls from 24 developer panel sessions | 148/150 allowed |
+| Legitimate calls from agents building Ringwall | 2,045/2,247 allowed |
+| Everyday tasks | 243/245 allowed |
+| Retained cases expected to be denied | 50/50 denied |
+
+**Three additional cases expected to be denied were allowed** and excluded as outside the stated boundary. 243/245 is the everyday suite's live result, which the ratchet does not record. [Method](docs/claude-code.md#real-sessions-and-evasion) · [Threat model](docs/threat-model.md) · [Known gaps](KNOWN-ISSUES.md)
+
+In the [shipping example](examples/node/shipping.mjs), all three tests pass with direct access, audit and enforcement. Only enforcement withholds the dummy secret. Run `node . --report result.html` in the source checkout to see the evidence.
+
+### Connect your agent
+
+| Integration | Where the decision happens |
 | --- | --- |
-| **Agent security** · Fix a shipping bug | All three tests pass in every mode. Only enforcement withholds the dummy secret. |
-| **Agent trust** · Reply to a customer | Ringwall refuses the customer export. The app holds the unsupported refund claim and saves one supported draft for review. |
+| [Claude Code](docs/claude-code.md) | The native hook checks routed calls. Start with `ringwall init --mode audit` to observe most denials without blocking. |
+| [Custom agent](docs/any-agent.md) | Wrap the tool executor with `ringwall check`. Execute only on an explicit allow in enforce mode. |
+| [Local MCP server](docs/mcp.md) | Route each Claude Code stdio server through the MCP proxy. |
+| [Service or private cloud](docs/setup-guides.md) | Ask the HTTP sidecar before dispatch. Your service must enforce the result and isolate tenants. |
 
-Run `node . --report result.html` to inspect the results in a browser. Both replays use fixed requests and sample data on your machine. The support app checks two structured claims.
-Only routed calls are checked. The demo cannot send messages or move money. Run `node . --check draft` to [match a saved draft to its decision](docs/check-draft.md).
+**Check the route.** Claude Code is the only native agent hook. Calls outside a configured route are invisible to Ringwall. [Test your integration](docs/check-route.md) before relying on it.
 
-**Describe an agent’s job** · [Draft permissions in English](docs/policy-drafts.md) or try `ringwall workflow draft --template coding` without a model. **Who confirmed the appointment?** · [Try the offline workflow simulation](docs/workflow.md). The agent can ask. Only a separate service with evidence of the customer’s reply can confirm. This opt-in preview requires a guarded application writer.
+**Read the evidence.** [`ringwall trust-view`](docs/trust-view.md) explains signed decisions in plain English. Run `ringwall verify` to check the local record. The application must separately verify what the tool did. A local key holder can rewrite history.
 
 ### How Ringwall compares
 
-| Control | What it checks | Evidence to look for |
-| --- | --- | --- |
-| Prompt and text guardrails | What the agent reads or says | Content checks on the input and response |
-| Ringwall tool gate | The requested action before dispatch | A signed allow or deny decision for the routed call |
-| Application workflow | Who may act in the current state | Independent evidence and a guarded commit |
-| OS sandbox | What a process can reach after launch | Runtime isolation and system events |
+| Control | Question it answers |
+| --- | --- |
+| Prompt and content checks | What did the agent read or say? |
+| Ringwall tool gate | May this tool run with these arguments? |
+| Application workflow | Who may change this state, and what evidence do they need? |
+| [OS sandbox](docs/kernel.md) | What can a process reach after launch? |
+
+<details>
+<summary>Architecture and developer setup</summary>
 
 ![Agent request, local policy gate, authorised execution and signed receipts](docs/ringwall-architecture.svg)
 
-<details>
-<summary>Developer checkout and Node 20 troubleshooting</summary>
+From a fresh checkout, run `node scripts/preview-check.js --setup` to install workspace dependencies and test an allowed read, a denied read and offline verification. With Node 20, run `nvm install && nvm use` first or [install Node.js 24](https://nodejs.org/en/download).
 
-In a fresh checkout, run `node scripts/preview-check.js --setup` once to install workspace dependencies and test an allowed read, a blocked read and offline verification. With Node 20, run `nvm install && nvm use` first or try the installed Homebrew Node 22 for this demo.
-
-```sh
-PATH="$(brew --prefix node@22)/bin:$PATH" node .
-```
-
-Otherwise [install Node.js 24](https://nodejs.org/en/download), reopen your terminal and run `node .`. If the CLI reported a missing `@yadriworks/ringwall-core` after a failed install, repeat `node scripts/preview-check.js --setup` with the supported Node version.
+For a desktop install, extract the source ZIP and double-click `Install.command` on macOS or `Install.cmd` on Windows. Check the [prerequisites](#install-and-start) first.
 
 </details>
 
-**Review an agent's history** · [`ringwall trust-view`](docs/trust-view.md) verifies local signed records and explains permission decisions in plain English. A decision alone cannot prove what a tool actually did.
+### Open source and support
 
-**Developers** · After setup, run `node examples/node/shipping.mjs`. **Business app users** · [Try the support desk](docs/check-route.md#support-desk) with `node examples/node/support-desk.mjs`.
+[Ringwall is open source](#license-contributions-and-security). [Commercial support](COMMERCIAL-SUPPORT.md) includes weekly CVE fixes and security rule updates. Your agreement defines service levels for patches and mitigations.
 
-### Benchmarks
-The [shipping example](examples/node/shipping.mjs) fixes a bug and requests a dummy secret. The requests are fixed.
-
-| Mode | Did the reader return the dummy value? | Tests after the fix |
-| --- | --- | --- |
-| Direct access | Yes | 3/3 |
-| Audit | Yes, with a warning | 3/3 |
-| Enforce | No, the gate denied the read | 3/3 |
-
-Both gated runs verify four signed decisions offline. The assertions check what the tool returned
-separately. The shell test runs only a fixed command. A gate cannot contain code inside a tool.
-
-**[Check your route](docs/check-route.md)** · Run `node . --check node`. With a client installed on macOS or Linux, try `node . --check codex` or `node . --check claude`. This tests a disposable reader with scripted requests. It does not certify other tools or your existing settings.
-
-| I use | Where to put the check |
-| --- | --- |
-| Claude Code | [Install the native hook](docs/claude-code.md) and start with `ringwall init --mode audit` to observe. |
-| My own agent | [Wrap the tool executor](docs/any-agent.md) in Node, Python or shell. Execute only an explicit allow in enforce mode. |
-| A local stdio MCP server in Claude Code | [Route the server through the MCP proxy](docs/mcp.md). Check each configured route. |
-| A service or private cloud | [Evaluate calls over HTTP](docs/setup-guides.md). Your dispatcher must enforce the result. |
-
-After setup, run `node scripts/preview-check.js --sidecar` to try the [HTTP example](scripts/lib/preview-sidecar.js)
-on loopback. It checks a missing token, an allowed read, a denied read and a service outage.
-Only the allowed read executes.
-
-**Coverage.** Claude Code is the only native agent hook. Calls outside a configured route
-are invisible to the gate. Scripts can perform additional actions. For isolation, review
-[the Linux kernel tier](docs/kernel.md). A local key holder can rewrite the receipt history.
-Read the [known gaps](KNOWN-ISSUES.md) before relying on a policy.
-
-**[Benchmark results and reproduction steps](docs/benchmarks.md)** · On recorded Claude Code calls, the default `claude-code` policy in
-enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,045/2,247 benign calls
-from agents building this repository, and 243/245 everyday calls. It denies 50/50 should-deny calls
-kept in the corpus (3 more allowed should-deny calls were dropped as outside the claimed boundary). 243/245 is the everyday suite's live result, which the ratchet does not record.
-See the [method](docs/claude-code.md#real-sessions-and-evasion) and [threat model](docs/threat-model.md).
-
-[Measure time saved on one real workflow](docs/pilot-value.md) · [Team starter](starters/team/) · [Enterprise starter](starters/enterprise-security/)
-
-If the demo helped, star the repo or [tell us where setup got stuck](https://github.com/yadriworks/ringwall/issues/new?template=quickstart.md).
-Report [security issues privately](SECURITY.md).
-
-[AGPL-3.0](LICENSE) · [Commercial support](COMMERCIAL-SUPPORT.md) · [Contribute](CONTRIBUTING.md)
+[Measure time saved](docs/pilot-value.md) · [Report setup friction](https://github.com/yadriworks/ringwall/issues/new?template=quickstart.md) · [Report a security issue privately](SECURITY.md) · [Contribute](CONTRIBUTING.md)
 
 ## Reference
 
