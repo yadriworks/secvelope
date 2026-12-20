@@ -13,6 +13,8 @@ function npmCli() {
   return null;
 }
 function npmInvocation(args) {
+  // Unix callers intentionally select their npm executable through PATH.
+  if (process.platform !== 'win32') return { file: 'npm', args };
   const cli = npmCli();
   return cli ? { file: process.execPath, args: [cli, ...args] } : { file: 'npm', args };
 }

@@ -36,6 +36,10 @@ async function fixture(t, { mcpJson = FIXTURE, claudeJson } = {}) {
   if (claudeJson) fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify(claudeJson(root), null, 2));
   await state.initialize(root, { mode: 'audit' });
   const env = { ...process.env, HOME: home, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_SECURITY_DIR: fake, FAKE_CLAUDE_LOG: path.join(fake, 'claude.jsonl'), NO_COLOR: '1' };
+  // The fixture must never fetch registry data, even if npm itself launched the suite.
+  env.npm_config_registry = 'http://127.0.0.1:9/';
+  env.npm_config_offline = 'true';
+  env.npm_config_cache = path.join(base, 'empty-npm-cache');
   delete env.CLAUDE_PROJECT_DIR;
   const read = file => fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   return {
