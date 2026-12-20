@@ -13,7 +13,7 @@ function verifyPreview(entry, parent = os.tmpdir()) {
   const env = { ...process.env, NODE_PATH: '', RINGWALL_TOKEN: '', NO_COLOR: '1' };
   // The demo needs only Node. Avoid discovery of unrelated agent installs
   // and resolve Windows temp aliases the same way as the test workers.
-  for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH') delete env[key];
+  delete env.Path;
   env.PATH = path.dirname(process.execPath);
   if (process.platform === 'win32') env.TEMP = env.TMP = fs.realpathSync.native(os.tmpdir());
   const actions = [];
