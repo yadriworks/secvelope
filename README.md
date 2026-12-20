@@ -5,6 +5,8 @@
 Ringwall checks agent tool calls against local policy and records signed decisions.
 The [support app](docs/agent-trust.md) adds a second check. Does the order history back up the reply?
 
+**[Watch the 3-minute demo](https://ringwall-demo.lively-llama-5677.chatgpt.site/)** · Three tests passed. Nobody picked up. See a false call handoff and a booking confirmed before the customer replied. Both scenarios use simulated events.
+
 [Download the source ZIP](https://github.com/yadriworks/ringwall/archive/refs/heads/main.zip) and extract it, or clone this repository. In the source folder, run this with **Node.js 22.14+**.
 No package install, account, model or API key required.
 
