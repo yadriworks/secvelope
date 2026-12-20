@@ -103,7 +103,9 @@ test('Item 10: long-lived HTTP sidecar serves multi-tenant /evaluate, /stats, /h
   const evalBeta = await httpJson(`${started.url}/v1/tenants/beta/evaluate`, {
     method: 'POST',
     headers: authHeaders,
-    body: { toolName: 'Bash', toolInput: { command: 'rm -rf /' } },
+    // Not "rm -rf /": deleting / reaches ~/.ringwall, which self-protection denies in every mode
+    // where the walk of / completes (macOS). A force push is an ordinary would-deny in audit.
+    body: { toolName: 'Bash', toolInput: { command: 'git push --force origin main' } },
   });
   assert.equal(evalBeta.status, 200);
   assert.equal(evalBeta.body.decision, 'allow');

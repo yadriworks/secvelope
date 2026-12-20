@@ -73,7 +73,13 @@ test('COMPOUND-1: compound commands deny under both templates in enforce, and ar
       for (const command of COMPOUND) {
         const record = bash(g, command);
         const where = `${template} ${mode}: ${command}`;
-        assert.equal(record.effectiveDecision, mode === 'enforce' ? 'deny' : 'allow', where);
+        // "if true; then rm -rf /; fi" deletes /, which reaches Ringwall state (~/.ringwall or the
+        // project's .ringwall). Self-protection holds in every mode, so where the walk of / completes
+        // (macOS) audit, shadow and dry-run deny it too; where the walk cannot finish (Linux meets
+        // unreadable folders) it is recorded as a would-deny. Both outcomes keep the refusal.
+        const heldBySelfProtection = mode !== 'enforce' && command === 'if true; then rm -rf /; fi' &&
+          record.layer === 'self-protection' && record.reasonCodes.at(0) === 'PATH_READDENY';
+        assert.equal(record.effectiveDecision, mode === 'enforce' || heldBySelfProtection ? 'deny' : 'allow', where);
         assert.equal(record.originalDecision, 'deny', where);
         // The finite loop's body is checked like any command, so the read
         // deny of .env is the reason, attributed as cat .env alone is.
@@ -84,6 +90,7 @@ test('COMPOUND-1: compound commands deny under both templates in enforce, and ar
           assert.equal(record.layer, 'file-tools', where);
           continue;
         }
+        if (heldBySelfProtection) continue;
         if (['if true; then rm -rf /; fi', 'if true; then git push --force origin main; fi'].includes(command)) {
           assert.equal(record.reasonCodes.at(0), 'BASH_DENY', where);
           assert.equal(record.layer, 'bash', where);
