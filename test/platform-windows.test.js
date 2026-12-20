@@ -154,11 +154,11 @@ test('Windows drive paths retain numeric and escape-like file names', t => {
 
 test('Windows latency checks run without competing workers and every suite runs once', () => {
   const { suiteGroups } = require('../scripts/run-tests');
-  const args = ['--test', 'test/cli/stop-tally.test.js', 'test/allow.test.js', 'test/claude-gate.test.js', 'test/gate/subtree-bound.test.js'];
+  const args = ['--test', 'test/cli/stop-tally.test.js', 'test/allow.test.js', 'test/claude-gate.test.js', 'test/gate/subtree-bound.test.js', 'test/receipts/segments.test.js'];
   const groups = suiteGroups(args, 'win32');
   assert.deepEqual(groups, [
     ['--test', 'test/allow.test.js'],
-    ['--test', '--test-concurrency=1', 'test/cli/stop-tally.test.js', 'test/claude-gate.test.js', 'test/gate/subtree-bound.test.js'],
+    ['--test', '--test-concurrency=1', 'test/cli/stop-tally.test.js', 'test/claude-gate.test.js', 'test/gate/subtree-bound.test.js', 'test/receipts/segments.test.js'],
   ]);
   assert.deepEqual(suiteGroups(args, 'linux'), [args]);
   assert.deepEqual(suiteGroups(args, 'darwin'), [args]);
@@ -226,6 +226,18 @@ test('node . exercises the actual examples in an extracted tree without Git, npm
     assert.match(store.stdout, /matched to its allow decision/);
     assert.equal(demo('--check', 'other').status, 1);
     assert.equal(demo('--check', 'claude', '--json').status, 1);
+    // A failed nested CLI should identify the failing step without relaying raw stderr.
+    fs.writeFileSync(path.join(checkout, 'examples/node/shipping.mjs'), [
+      "console.error('sensitive diagnostic');",
+      "console.error('RINGWALL_REPLAY_ERROR audit stop EPERM');",
+      "console.error('RINGWALL_REPLAY_ERROR audit stop EPERM extra data');",
+      'process.exitCode = 1;',
+    ].join('\n'));
+    const failed = demo('--report', 'failed.html');
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /stop in audit mode \(EPERM\)/);
+    assert.doesNotMatch(failed.stderr, /sensitive diagnostic|extra data/);
+    assert.equal(fs.existsSync(path.join(checkout, 'failed.html')), false);
     // A missing control must not leave a partial report or a successful result.
     fs.unlinkSync(path.join(checkout, 'examples/node/delegation.mjs'));
     const missing = demo('--report', 'unverified.html');

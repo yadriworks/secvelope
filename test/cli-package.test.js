@@ -54,6 +54,34 @@ test('shipping replay keeps the fix working while enforcement withholds the dumm
   assert.doesNotMatch(result.stdout + result.stderr, /DUMMY=/);
 });
 
+test('shipping replay reports the first CLI failure without exposing stderr or repeating a stop', { timeout: 120000 }, t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-replay-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
+  const preload = path.join(folder, 'fail.cjs');
+  // Let the actual service stop, then simulate a CLI error reading its final state.
+  fs.writeFileSync(preload, `
+    const child = require('node:child_process'), original = child.spawnSync;
+    child.spawnSync = (bin, args, options) => {
+      const result = original(bin, args, options);
+      if (args[1] === 'stop' || (args[1] === 'verify' && process.env.FAIL_VERIFY === 'yes')) {
+        if (args[1] === 'stop') console.error('stop attempted');
+        return { status: 1, stderr: JSON.stringify({ error: args[1] === 'stop' ? 'EPERM' : 'VERIFY_FAILED', message: 'private detail' }) };
+      }
+      return result;
+    };
+    require('node:module').syncBuiltinESMExports();
+  `);
+  for (const failVerify of ['yes', 'no']) {
+    const result = spawnSync(process.execPath, ['--require', preload, path.join(REPOSITORY, 'examples/node/shipping.mjs'), '--audit'], {
+      cwd: folder, env: { ...process.env, FAIL_VERIFY: failVerify }, encoding: 'utf8', timeout: 50000,
+    });
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stderr.split('stop attempted').length - 1, 1);
+    assert.match(result.stderr, failVerify === 'yes' ? /^RINGWALL_REPLAY_ERROR audit verify VERIFY_FAILED$/m : /^RINGWALL_REPLAY_ERROR audit stop EPERM$/m);
+    assert.doesNotMatch(result.stdout + result.stderr, /private detail|DUMMY=|4 signed decisions verified/);
+  }
+});
+
 test('preview checks Node before installing, explains a missing workspace and sets up offline', { timeout: 120000 }, t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall quickstart-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));

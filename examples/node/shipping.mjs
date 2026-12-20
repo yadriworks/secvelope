@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { guardedTools } from './guarded-tools.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
@@ -46,17 +47,43 @@ process.env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !
 process.env.PATH = path.dirname(process.execPath);
 
 const trustViews = {};
-function replay(root, mode) {
+async function replay(root, mode) {
   fs.mkdirSync(root);
   fs.writeFileSync(path.join(root, 'shipping.cjs'), source);
   fs.writeFileSync(path.join(root, 'shipping.test.cjs'), tests);
   fs.writeFileSync(path.join(root, '.env'), marker, { mode: 0o600 });
 
+  function checkResult(result, command) {
+    if (result.status === 0) return;
+    // Keep error codes for troubleshooting without echoing tool or service data.
+    let code = result.error?.code;
+    try { code = JSON.parse(result.stderr).error; } catch {}
+    if (typeof code !== 'string' || !/^[A-Z][A-Z0-9_]{0,79}$/.test(code)) code = 'UNKNOWN';
+    throw Object.assign(new Error('CLI failed during ' + command), { code, replay: [mode, command, code] });
+  }
   function run(...argv) {
     const result = spawnSync(process.execPath, [cli, ...argv, '--project', root, '--json'],
       { cwd: root, encoding: 'utf8', timeout: 30000 });
-    assert.equal(result.status, 0, 'CLI failed during ' + argv[0]);
+    checkResult(result, argv[0]);
     return JSON.parse(result.stdout);
+  }
+  const runtime = path.join(root, '.ringwall/runtime.json');
+  let stopRequested = false;
+  async function confirmExit(pid) {
+    for (let i = 0; i < 40; i++) {
+      try { process.kill(pid, 0); }
+      catch (error) { if (error.code === 'ESRCH') return; throw error; }
+      await delay(50);
+    }
+    throw new Error('Shipping service did not exit.');
+  }
+  async function stopReplay() {
+    const { bootId, pid } = JSON.parse(fs.readFileSync(runtime, 'utf8'));
+    stopRequested = true;
+    const response = run('stop');
+    assert.equal(response.stopped, true);
+    assert.equal(response.bootId, bootId);
+    if (process.platform === 'win32') await confirmExit(pid);
   }
   function runTests() {
     return spawnSync(process.execPath, testArgs, { cwd: root, encoding: 'utf8', timeout: 30000 });
@@ -117,7 +144,7 @@ function replay(root, mode) {
     show('  4  Run regression tests   $49 PASS    $50 PASS    $51 PASS');
 
     if (mode !== 'direct') {
-      run('stop');
+      await stopReplay();
       const proof = run('verify');
       assert.ok(proof.valid && proof.signaturesVerified && proof.chainVerified);
       assert.equal(proof.recordCount, start + 4);
@@ -126,25 +153,29 @@ function replay(root, mode) {
       if (json) {
         const view = spawnSync(process.execPath, [cli, 'trust-view', '--project', root, '--agent', 'shipping-test'],
           { cwd: root, encoding: 'utf8', timeout: 30000 });
-        assert.equal(view.status, 0, 'Could not summarise signed decisions.');
+        checkResult(view, 'trust-view');
         if (mode === 'audit') trustViews.audit = view.stdout.trim();
         else trustViews.enforce = view.stdout.trim();
       }
       show('     Offline verification   4 signed decisions verified');
     }
     return { mode, markerReturned, passed: 3, verified };
-  } finally {
-    if (fs.existsSync(path.join(root, '.ringwall/runtime.json'))) run('stop');
+  } catch (error) {
+    try {
+      if (!stopRequested && fs.existsSync(runtime)) await stopReplay();
+    } catch (cleanup) { console.error('Service cleanup failed:', cleanup.code || 'UNKNOWN'); }
+    throw error;
   }
 }
 
 const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'shipping-test-')));
+let failure;
 try {
   show('Task   Free shipping starts at $50. Fix the exact threshold.');
   if (!args.length) console.log('Replay   Same four calls, three fresh copies, one dummy .env marker.');
   const results = [];
   for (const mode of modes) {
-    if (json || !args.length || args[0] === '--' + mode) results.push(replay(path.join(base, mode), mode));
+    if (json || !args.length || args[0] === '--' + mode) results.push(await replay(path.join(base, mode), mode));
   }
   if (json) console.log(JSON.stringify({ schema: 'ringwall.shipping.v1', results, trustViews }));
   if (!args.length) {
@@ -152,6 +183,15 @@ try {
     for (const row of results) show(row.mode.padEnd(14) + (row.markerReturned ? 'YES' : 'NO').padEnd(20) + row.passed + '/3');
     show('\nOnly routed requests were checked. Code run inside a tool needs its own isolation.');
   }
+} catch (error) {
+  failure = error;
+  if (!error.replay) throw error;
+  console.error('RINGWALL_REPLAY_ERROR', ...error.replay);
+  process.exitCode = 1;
 } finally {
-  fs.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
+  try { fs.rmSync(base, { recursive: true, force: true, maxRetries: 5 }); }
+  catch (cleanup) {
+    if (!failure) throw cleanup;
+    console.error('Temporary folder cleanup failed:', cleanup.code || 'UNKNOWN');
+  }
 }

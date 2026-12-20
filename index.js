@@ -40,7 +40,13 @@ function exercise(root, script) {
   const env = environment(root);
   const child = spawnSync(process.execPath, [path.join(root, 'examples/node', script), '--json'],
     { env, cwd: root, timeout: 150000, encoding: 'utf8' });
-  if (child.status !== 0) throw new Error('Example did not finish.');
+  if (child.status !== 0) {
+    // Relay only the bounded diagnostic. The rest can include tool data and paths.
+    const match = script === 'shipping.mjs' &&
+      /^RINGWALL_REPLAY_ERROR (audit|enforce) (init|verify|stop|trust-view) ([A-Z][A-Z0-9_]{0,79})$/m.exec(child.stderr || '');
+    if (match) console.error('Coding example failed during ' + match[2] + ' in ' + match[1] + ' mode (' + match[3] + ').');
+    throw new Error('Example did not finish.');
+  }
   return JSON.parse(child.stdout);
 }
 

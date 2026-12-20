@@ -47,6 +47,19 @@ function failure(code) { const error = new Error(code); error.code = code; retur
 // at once, and a replace that never settles fails the same way after the last attempt.
 const REPLACE_ATTEMPTS = 5;
 function pause(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
+// On Windows a service removing these files during shutdown can briefly
+// block lstat or open. Repeat the complete ownership-checked read. Only
+// an actual ENOENT may signal disappearance to the caller.
+function readServiceMetadata(name, read) {
+  if (process.platform !== 'win32' || (name !== 'runtime.json' && name !== 'service.lock')) return read();
+  for (let attempt = 1; ; attempt++) {
+    try { return read(); }
+    catch (error) {
+      if (attempt >= REPLACE_ATTEMPTS || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+      pause(10 * attempt);
+    }
+  }
+}
 // 'owned', 'replacing' (the only anomaly is nlink 0 on an otherwise owned regular file) or 'unsafe'.
 function ownership(stat, directory) {
   if (stat.isSymbolicLink() || (directory ? !stat.isDirectory() : !stat.isFile()) ||
@@ -246,7 +259,7 @@ async function loadState(project, { requirePolicy = true, allowMoved = false } =
       }
       // An unsafe or unreadable record is read as no record: the gate denies every call until it is re-recorded.
       if (name === ACCEPTED) continue;
-      try { owned(path.join(stateDir, name), DIRECTORY_NAMES.has(name)); }
+      try { readServiceMetadata(name, () => owned(path.join(stateDir, name), DIRECTORY_NAMES.has(name))); }
       catch (error) {
         // A cooperating service or policy update can remove its lifecycle
         // metadata after the inventory. Required state and unsafe files fail.
@@ -718,7 +731,7 @@ const RUNTIME_KEYS = ['version', 'owner', 'enrollmentId', 'port', 'pid', 'bootId
 async function readRuntime(project) {
   const state = await loadState(project, { requirePolicy: false }), file = path.join(state.stateDir, 'runtime.json');
   let runtime;
-  try { runtime = readJSON(file, 16384); }
+  try { runtime = readServiceMetadata('runtime.json', () => readJSON(file, 16384)); }
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
   const current = Boolean(runtime) && runtime.version === 2;
   if (!runtime || (runtime.version !== 1 && !current) || runtime.owner !== OWNER || runtime.enrollmentId !== state.config.enrollmentId ||

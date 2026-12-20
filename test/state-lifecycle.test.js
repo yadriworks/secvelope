@@ -83,3 +83,91 @@ for (const replacement of ['malformed', 'symlink', process.platform === 'win32' 
     assert.equal(replaced, true);
   });
 }
+
+// Exercise Windows sharing violations against real project files on every host.
+function windows(t) {
+  const original = process.platform;
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  t.after(() => Object.defineProperty(process, 'platform', { value: original }));
+}
+function sharingError(code) { return Object.assign(new Error(code), { code }); }
+
+test('Windows retries transient service inventory failures and observes actual removal', async t => {
+  const item = await fixture(t), lstat = fs.lstatSync;
+  const lock = path.join(item.directory, 'service.lock');
+  fs.writeFileSync(lock, '{}', { mode: 0o600 });
+  windows(t);
+  let locks = 0, runtimes = 0;
+  t.mock.method(fs, 'lstatSync', function (file, ...args) {
+    if (file === lock && ++locks === 1) { fs.unlinkSync(lock); throw sharingError('EPERM'); }
+    if (file === item.runtime && ++runtimes === 1) throw sharingError('EBUSY');
+    return lstat.call(this, file, ...args);
+  });
+  assert.equal((await state.readRuntime(item.project)).pid, process.pid);
+  assert.equal(locks, 2);
+  assert.ok(runtimes >= 2);
+});
+
+test('Windows retries runtime open, returns a verified record and only accepts confirmed disappearance', async t => {
+  const item = await fixture(t), open = fs.openSync;
+  const original = await state.readRuntime(item.project);
+  windows(t);
+  let attempts = 0;
+  t.mock.method(fs, 'openSync', function (file, ...args) {
+    if (file === item.runtime) {
+      attempts++;
+      if (attempts === 1) throw sharingError('EACCES');
+      if (attempts === 3) { fs.unlinkSync(file); throw sharingError('EPERM'); }
+    }
+    return open.call(this, file, ...args);
+  });
+  assert.deepEqual(await state.readRuntime(item.project), original);
+  assert.equal(await state.readRuntime(item.project), null);
+  assert.equal(attempts, 3);
+});
+
+test('Windows checks runtime ownership again after a sharing violation', async t => {
+  const item = await fixture(t), open = fs.openSync;
+  windows(t);
+  let opens = 0;
+  t.mock.method(fs, 'openSync', function (file, ...args) {
+    if (file === item.runtime && ++opens === 1) {
+      fs.linkSync(file, path.join(item.project, 'alias'));
+      throw sharingError('EBUSY');
+    }
+    return open.call(this, file, ...args);
+  });
+  await assert.rejects(state.readRuntime(item.project), { code: 'RINGWALL_STATE_UNSAFE' });
+  assert.equal(opens, 1);
+});
+
+test('Windows bounds retries and preserves a persistent runtime open error', async t => {
+  const item = await fixture(t), open = fs.openSync;
+  windows(t);
+  let attempts = 0;
+  t.mock.method(fs, 'openSync', function (file, ...args) {
+    if (file === item.runtime) { attempts++; throw sharingError('EACCES'); }
+    return open.call(this, file, ...args);
+  });
+  await assert.rejects(state.readRuntime(item.project), { code: 'EACCES' });
+  assert.equal(attempts, 5);
+});
+
+test('Windows rejects a different enrollment after retrying a runtime read', async t => {
+  const item = await fixture(t), open = fs.openSync;
+  const replacement = path.join(item.project, 'replacement.json');
+  const other = { ...await state.readRuntime(item.project), enrollmentId: crypto.randomUUID() };
+  fs.writeFileSync(replacement, JSON.stringify(other), { mode: 0o600 });
+  windows(t);
+  let replaced = false;
+  t.mock.method(fs, 'openSync', function (file, ...args) {
+    if (file === item.runtime && !replaced) {
+      replaced = true;
+      fs.renameSync(replacement, file);
+      throw sharingError('EPERM');
+    }
+    return open.call(this, file, ...args);
+  });
+  await assert.rejects(state.readRuntime(item.project), { code: 'RINGWALL_RUNTIME_INVALID' });
+  assert.ok(replaced);
+});
