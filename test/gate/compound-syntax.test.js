@@ -6,7 +6,7 @@
 // repeat and foreach) are not simple commands. The parser refuses them hard, so
 // enforce denies them under both shipped templates, through the in-process
 // createGate path; audit, shadow and dry-run record the refusal as a would-deny
-// (test/gate/audit-refusals.test.js). Plain commands are
+// unless self-protection applies (test/gate/audit-refusals.test.js). Plain commands are
 // unaffected.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -65,7 +65,7 @@ function bash(instance, command) {
   return instance.evaluate({ decisionId: `compound-${counter}`, sessionId: 's', toolName: 'Bash', toolInput: { command }, occurredAt: '2026-01-01T00:00:00.000Z' }).record;
 }
 
-test('COMPOUND-1: compound commands deny under both templates in enforce, and are would-denies in audit, shadow and dry-run mode', t => {
+test('COMPOUND-1: compound commands deny in enforce and self-protection holds in every mode', t => {
   const root = project(t);
   for (const template of TEMPLATES) {
     for (const mode of MODES) {
@@ -73,12 +73,13 @@ test('COMPOUND-1: compound commands deny under both templates in enforce, and ar
       for (const command of COMPOUND) {
         const record = bash(g, command);
         const where = `${template} ${mode}: ${command}`;
-        // "if true; then rm -rf /; fi" deletes /, which reaches Ringwall state (~/.ringwall or the
-        // project's .ringwall). Self-protection holds in every mode, so where the walk of / completes
-        // (macOS) audit, shadow and dry-run deny it too; where the walk cannot finish (Linux meets
-        // unreadable folders) it is recorded as a would-deny. Both outcomes keep the refusal.
-        const heldBySelfProtection = mode !== 'enforce' && command === 'if true; then rm -rf /; fi' &&
-          record.layer === 'self-protection' && record.reasonCodes.at(0) === 'PATH_READDENY';
+        // The project volume contains Ringwall's state, regardless of whether
+        // the process can list the volume. Self-protection holds in every mode.
+        const heldBySelfProtection = mode !== 'enforce' && command === 'if true; then rm -rf /; fi';
+        if (heldBySelfProtection) {
+          assert.equal(record.layer, 'self-protection', where);
+          assert.deepEqual(record.reasonCodes, ['PATH_WRITEDENY'], where);
+        }
         assert.equal(record.effectiveDecision, mode === 'enforce' || heldBySelfProtection ? 'deny' : 'allow', where);
         assert.equal(record.originalDecision, 'deny', where);
         // The finite loop's body is checked like any command, so the read

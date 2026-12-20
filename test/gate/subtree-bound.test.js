@@ -541,6 +541,19 @@ test('BOUND-7: a directory check with the prefilter reports exactly today\'s den
   assert.ok(denies > 20 && denies < compared - 20, `${denies} of ${compared} directories deny`);
 });
 
+test('BOUND-7: an absolute deny matches a nested file under the native directory prefix', t => {
+  const projectRoot = tree(t, { files: { 'work/build/hidden.txt': 'sample' } });
+  const directory = path.join(projectRoot, 'work');
+  const rules = specialRules([projectRoot.split(path.sep).join('/') + '/w*/build/hidden.txt']);
+  const subtree = { klass: 'content', profile: 'plain' }, spec = walkSpec(subtree);
+  const walked = walk(directory, spec, projectRoot);
+  const args = { directory, projectRoot, externalGrants: [], rules, walked };
+  const expected = referenceEntryDeny({ ...args, klass: subtree.klass });
+  assert.equal(expected.reasonCode, 'PATH_READDENY');
+  const { deny } = decideSubtree({ ...args, subtree, spec });
+  assert.equal(deny.ruleId, expected.ruleId);
+});
+
 test('BOUND-7: copies, moves, deletes and searches of a 10,000-entry folder decide within the budget', t => {
   const root = tree(t, { git: true });
   fill(path.join(root, 'big10k'), 10000);

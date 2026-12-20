@@ -719,7 +719,7 @@ function denyPrefilter(rules) {
     byFirst.get(run.charAt(0)).push(run);
   }
   // glob.normalize, skipped when it would change nothing.
-  const normalize = value => process.platform === 'win32' || value.startsWith('./') || value.includes('//') || value.endsWith('/') ? glob.normalize(value) : value;
+  const normalize = value => (process.platform === 'win32' && value.includes('\\')) || value.startsWith('./') || value.includes('//') || value.endsWith('/') ? glob.normalize(value) : value;
   // The rules that may match one of the values (as matchesFast reads them),
   // or null when none can. A deny is also matched against a value's NFC
   // spelling (evaluateTargetAccess), so each value selects for that too.
@@ -783,15 +783,22 @@ function entryMatcher({ directory, klass, spec, rules, projectRoot, externalGran
   const prefixes = roots.every(root => isContainedIn(directory, root) || !isContainedIn(root, directory))
     ? roots.filter(root => isContainedIn(directory, root)).map(root => path.relative(root, directory)) : null;
   const plain = value => /^[\x00-\x7f]*$/.test(value);
+  // Each entry already uses '/' below the directory. Convert the common
+  // prefix once on Windows instead of re-normalizing it for every file.
+  const prefix = directory.endsWith(path.sep) ? directory : directory + path.sep;
+  const policyPrefix = prefix.split(path.sep).join('/');
   const directoryPlain = plain(directory);
   const unique = values => values.length < 2 ? values : [...new Set(values)];
   const addEntry = rel => {
     if (!prefixes) { addSubject(path.join(directory, rel)); return; }
-    const absolute = directory === path.sep ? `${path.sep}${rel}` : `${directory}${path.sep}${rel}`;
+    const absolute = policyPrefix + rel;
+    const ascii = directoryPlain && plain(rel);
+    const forms = ascii ? [absolute] : unique([absolute, absolute.normalize('NFC')]);
+    const selected = prefilter.select(forms);
+    if (!selected) return;
     const contexts = prefixes.map(prefix => prefix ? `${prefix}/${rel}` : rel);
-    const subject = directoryPlain && plain(rel) ? { absolute: [absolute], contexts: unique(contexts) }
-      : { absolute: unique([absolute, absolute.normalize('NFC')]), contexts: unique(contexts.flatMap(value => [value, value.normalize('NFC')])) };
-    keep(subject, prefilter.select(subject.absolute));
+    const folded = ascii ? contexts : contexts.flatMap(value => [value, value.normalize('NFC')]);
+    keep({ absolute: forms, contexts: unique(folded) }, selected);
   };
   for (const entry of matchable) {
     addEntry(entry.rel);

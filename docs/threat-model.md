@@ -63,8 +63,10 @@ move.
   A built-in hard deny set is blocked in every mode: Ringwall's own state and
   commands, the agent's settings, hooks and MCP config (not a plugin's files
   under `~/.claude/plugins`, which only enforce blocks), `.git/config` and
-  `.git/hooks`, the keychain commands, `osascript` and opening a terminal. A
-  call the gate cannot parse whose text names one of these is denied as
+  `.git/hooks`, the keychain commands, `osascript` and opening a terminal.
+  A recursive write targeting the root of the project's filesystem reaches
+  Ringwall's state, so the gate denies it without listing that filesystem.
+  A call the gate cannot parse whose text names one of these is denied as
   `TAMPER_UNCHECKED`. The match is string-level: splicing a name together by
   command substitution (`$(printf ring)wall init`) runs unchecked in audit,
   and an interpreter or script that builds the name at run time passes in
