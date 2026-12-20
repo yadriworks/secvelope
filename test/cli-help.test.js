@@ -14,7 +14,7 @@ const state = require('../packages/cli/lib/state.cjs');
 const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
 const GLOBAL = /policy controls and kernel-confined workloads/;
 // Every command a person can ask help for (ringwall help COMMAND).
-const COMMANDS = ['setup', 'init', 'check', 'enforce', 'status', 'run', 'connect', 'disconnect', 'policy', 'hook', 'verify', 'trust-view', 'retention', 'relocate',
+const COMMANDS = ['setup', 'init', 'check', 'enforce', 'status', 'run', 'connect', 'disconnect', 'policy', 'hook', 'verify', 'trust-view', 'workflow', 'retention', 'relocate',
   'doctor', 'serve', 'stop', 'test', 'runs', 'observe', 'sync', 'allow', 'local', 'remove', 'mcp', 'version'];
 function ringwall(args, { cwd } = {}) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', cwd, input: '', env: { ...process.env, RINGWALL_TOKEN: '' } });
@@ -65,7 +65,7 @@ test('policy subcommand --help prints the policy help, not the global usage', t 
 
 test('subcommands and values before --help still print that command\'s help', t => {
   const cwd = tmp(t);
-  for (const [args, topic] of [[['mcp', 'list', '--help'], 'mcp'], [['runs', 'show', '--help'], 'runs'], [['allow', 'abc123', '--help'], 'allow'],
+  for (const [args, topic] of [[['workflow', 'enforce', '--help'], 'workflow'], [['mcp', 'list', '--help'], 'mcp'], [['runs', 'show', '--help'], 'runs'], [['allow', 'abc123', '--help'], 'allow'],
     [['observe', 'abc', '-h'], 'observe'], [['hook', 'claude', '--help'], 'hook'], [['init', '--mode', 'audit', '--help'], 'init'],
     [['run', '--help', '--', 'node', '-e', 'process.exit(9)'], 'run']]) {
     const result = ringwall(args, { cwd });

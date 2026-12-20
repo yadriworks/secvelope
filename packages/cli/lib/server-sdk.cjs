@@ -10,7 +10,8 @@ const path = require('node:path');
 const http = require('node:http');
 const https = require('node:https');
 const crypto = require('node:crypto');
-const { createGate, validatePolicy } = require('@yadriworks/ringwall-core');
+const { createGate, validatePolicy, glob } = require('@yadriworks/ringwall-core');
+const envelope = require('./envelope/index.js');
 const otlpExporter = require('./otlp-exporter.cjs');
 
 const TENANT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -298,7 +299,69 @@ function createTenantManager({ tenantsDir, root = process.cwd(), store = null, o
   };
 }
 
+// Both role policies set ceilings. An allowed transition still requires the
+// matching role's original AND effective decision to be allow. The envelope
+// owns the transaction and never accepts policy or actor data from tool input.
+function createWorkflowGate({ tenantId, db, definition, policies, root = process.cwd(), clock, isCurrent }) {
+  const gates = new Map();
+  const digest = crypto.createHash('sha256');
+  for (const role of ['agent', 'service']) {
+    const policy = role === 'agent' ? policies?.agent : policies?.service;
+    if (policy?.mode !== 'enforce' || !validatePolicy(policy).valid)
+      throw failure('POLICY_INVALID', 'Each workflow role requires an enforce policy.');
+    // Action references carry no business payload. Never treat a missing
+    // amount, command or other conditional argument as a passed restriction.
+    const conditional = [...(policy.toolActions.argumentRules || []),
+      ...(policy.approvals?.rules || []).filter(rule => rule.argument || rule.command)];
+    if (definition.functions.some(fn => fn.actor === role &&
+        conditional.some(rule => glob.globMatch(fn.action, rule.tool, { commandMode:true }))))
+      throw failure('WORKFLOW_ARGUMENTS_REQUIRED', 'This tool needs arguments outside the workflow reference.');
+    gates.set(role, createGate({ policy, root }));
+    digest.update(JSON.stringify([role, policy]));
+  }
+  return envelope.createRuntime({
+    tenantId, db, definition, clock, isCurrent, guardRevision: digest.digest('hex'),
+    guard({ id, action, subject, request, version, actor, now }) {
+      const { record } = gates.get(actor).evaluate({
+        decisionId: id, sessionId: request, toolName: action,
+        toolInput: { subject, request, version }, occurredAt: new Date(now).toISOString(),
+      });
+      return record.originalDecision === 'allow' && record.effectiveDecision === 'allow';
+    },
+  });
+}
+
+// Exact allowlists for this workflow only. Keep the owner's original policies
+// as ceilings. A generated role policy never adds a capability to them.
+function planAgent({ specification, ceilings }) {
+  const definition = envelope.describe(specification);
+  const machine = envelope.compile(definition);
+  const policies = {};
+  for (const role of ['agent', 'service']) {
+    const policy = structuredClone(role === 'agent' ? ceilings?.agent : ceilings?.service);
+    if (policy?.mode !== 'enforce' || !validatePolicy(policy).valid)
+      throw failure('POLICY_INVALID', 'Each role needs a reviewed enforce policy.');
+    const actions = [...new Set(definition.functions.filter(fn => fn.actor === role).map(fn => fn.action))];
+    if (actions.some(action => !/^mcp__[a-zA-Z0-9_-]+__[a-zA-Z0-9_-]+$/.test(action) ||
+        !policy.toolActions.allowed.includes(action)))
+      throw failure('OUTSIDE_CEILING', 'A feature needs a tool outside its role policy.');
+    policy.toolActions.allowed = actions;
+    policy.unknownTools = 'deny';
+    if (role === 'agent') policies.agent = policy;
+    else policies.service = policy;
+  }
+  return { definition, machine, policies };
+}
+
+function createAgentGate({ specification, ceilings, tenantId, db, root, clock, isCurrent }) {
+  const { definition, policies } = planAgent({ specification, ceilings });
+  return createWorkflowGate({ definition, policies, tenantId, db, root, clock, isCurrent });
+}
+
 module.exports = {
+  planAgent,
+  createAgentGate,
+  createWorkflowGate,
   createServerGate,
   createTenantManager,
   createMemoryStore,

@@ -1,0 +1,33 @@
+{
+  "id": "coding",
+  "initial": "built",
+  "features": [
+    "Submit a build for testing",
+    "Accept the exact build after independent tests pass"
+  ],
+  "catalogue": [
+    {
+      "description": "Submit a build for testing",
+      "function": {
+        "action": "mcp__coding__submit",
+        "actor": "agent",
+        "from": "built",
+        "to": "testing",
+        "requires": null
+      }
+    },
+    {
+      "description": "Accept the exact build after independent tests pass",
+      "function": {
+        "action": "mcp__coding__accept",
+        "actor": "service",
+        "from": "testing",
+        "to": "accepted",
+        "requires": {
+          "event": "independent-tests-passed",
+          "maxAgeMs": 600000
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "support",
+  "initial": "draft",
+  "features": [
+    "Draft a customer refund",
+    "Approve the refund only after manager review"
+  ],
+  "catalogue": [
+    {
+      "description": "Draft a customer refund",
+      "function": {
+        "action": "mcp__support__submit",
+        "actor": "agent",
+        "from": "draft",
+        "to": "review",
+        "requires": null
+      }
+    },
+    {
+      "description": "Approve the refund only after manager review",
+      "function": {
+        "action": "mcp__support__approve",
+        "actor": "service",
+        "from": "review",
+        "to": "approved",
+        "requires": {
+          "event": "manager-approved",
+          "maxAgeMs": 600000
+        }
+      }
+    }
+  ]
+}

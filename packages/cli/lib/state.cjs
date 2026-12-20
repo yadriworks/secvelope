@@ -20,8 +20,8 @@ const ACCEPTED = 'policy-accepted.json';
 // line reads them); tally-shown.json: what the last Stop line of each session showed. Both are
 // counters derived from the receipts, which stay the source of truth.
 const TALLY = 'tally.json', TALLY_SHOWN = 'tally-shown.json';
-const NAMES = new Set(['config.json', 'policy.json', 'store', 'runtime.json', 'service.lock', 'service.log', 'remote.json', 'policy.lock', 'runs', 'reports', '.gitignore', '.ignore', 'agent-hooks.json', 'upload', 'mcp', 'approvals.json', 'remote-credential', 'fleet-baseline.json', 'key-continuity.json', ACCEPTED, TALLY, TALLY_SHOWN]);
-const DIRECTORY_NAMES = new Set(['store', 'runs', 'reports', 'upload', 'mcp']);
+const NAMES = new Set(['config.json', 'policy.json', 'store', 'workflows', 'runtime.json', 'service.lock', 'service.log', 'remote.json', 'policy.lock', 'runs', 'reports', '.gitignore', '.ignore', 'agent-hooks.json', 'upload', 'mcp', 'approvals.json', 'remote-credential', 'fleet-baseline.json', 'key-continuity.json', ACCEPTED, TALLY, TALLY_SHOWN]);
+const DIRECTORY_NAMES = new Set(['store', 'workflows', 'runs', 'reports', 'upload', 'mcp']);
 const VOLATILE_NAMES = new Set(['runtime.json', 'service.lock', 'policy.lock', 'approvals.json']);
 // replaceJSON (below) writes its replacement next to the file it is updating, as `<name>.<uuid>.tmp`,
 // then renames it over the original. A concurrent loadState can list the directory in the instant that

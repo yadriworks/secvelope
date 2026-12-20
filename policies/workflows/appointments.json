@@ -1,0 +1,33 @@
+{
+  "id": "appointments",
+  "initial": "draft",
+  "features": [
+    "Ask the customer to confirm an appointment",
+    "Confirm only after that customer replies YES"
+  ],
+  "catalogue": [
+    {
+      "description": "Ask the customer to confirm an appointment",
+      "function": {
+        "action": "mcp__booking__request",
+        "actor": "agent",
+        "from": "draft",
+        "to": "pending",
+        "requires": null
+      }
+    },
+    {
+      "description": "Confirm only after that customer replies YES",
+      "function": {
+        "action": "mcp__booking__confirm",
+        "actor": "service",
+        "from": "pending",
+        "to": "confirmed",
+        "requires": {
+          "event": "inbound-yes",
+          "maxAgeMs": 600000
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "data-pipeline",
+  "initial": "prepared",
+  "features": [
+    "Run quality checks on a dataset",
+    "Publish only after independent validation"
+  ],
+  "catalogue": [
+    {
+      "description": "Run quality checks on a dataset",
+      "function": {
+        "action": "mcp__data-pipeline__validate",
+        "actor": "agent",
+        "from": "prepared",
+        "to": "checking",
+        "requires": null
+      }
+    },
+    {
+      "description": "Publish only after independent validation",
+      "function": {
+        "action": "mcp__data-pipeline__publish",
+        "actor": "service",
+        "from": "checking",
+        "to": "published",
+        "requires": {
+          "event": "quality-passed",
+          "maxAgeMs": 600000
+        }
+      }
+    }
+  ]
+}

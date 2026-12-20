@@ -20,6 +20,8 @@ node .
 Run `node . --report result.html` to inspect the results in a browser. Both replays use fixed requests and sample data on your machine. The support app checks two structured claims.
 Only routed calls are checked. The demo cannot send messages or move money. Run `node . --check draft` to [match a saved draft to its decision](docs/check-draft.md).
 
+**Who confirmed the appointment?** · [Try the offline workflow simulation](docs/workflow.md). The agent can ask. Only a separate service with evidence of the customer’s reply can confirm. This opt-in preview requires a guarded application writer.
+
 **Try your own integration** · In a fresh development checkout with Git and npm, run the setup once.
 
 ```sh

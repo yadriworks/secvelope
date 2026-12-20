@@ -200,6 +200,7 @@ test('packed CLI installs offline with bundled exact core and runs the installed
   assert.equal(loaded, 'installed-modules-ok');
 
   assert.match(run(['--help']), /kernel-confined workloads/);
+  assert.match(run(['workflow', '--help']), /ringwall workflow plan --policy/);
   assert.equal(run(['--version']).trim(), expectedVersionLine(pack));
   launched = true;
   // A new project starts in enforce; ringwall enforce below keeps it there.
@@ -250,7 +251,7 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
   const bundledCore = path.join(root, 'node_modules', '@yadriworks', 'ringwall-core');
   assert.equal(JSON.parse(fs.readFileSync(path.join(bundledCore, 'package.json'), 'utf8')).version, '0.3.0');
 
-  const allowed = /^(?:package\.json|README\.md|LICENSE|NOTICE|COMMERCIAL-LICENSE\.md|bin\/ringwall\.cjs|bin\/ringwall-verify-standalone\.cjs|lib\/(?:ai\/)?[a-z-]+\.cjs|lib\/build-info\.json|lib\/templates\/[a-z0-9-]+\.json|lib\/standards\/[a-z0-9-]+\.json|native\/landlock\.c|node_modules\/@yadriworks\/ringwall-core\/.+)$/;
+  const allowed = /^(?:package\.json|README\.md|LICENSE|NOTICE|COMMERCIAL-LICENSE\.md|bin\/ringwall\.cjs|bin\/ringwall-verify-standalone\.cjs|lib\/(?:ai\/)?[a-z-]+\.cjs|lib\/envelope\/(?:compiler|index)\.js|lib\/build-info\.json|lib\/templates\/[a-z0-9-]+\.json|lib\/standards\/[a-z0-9-]+\.json|native\/landlock\.c|node_modules\/@yadriworks\/ringwall-core\/.+)$/;
   const files = [];
   (function walk(directory) {
     for (const name of fs.readdirSync(directory)) {
@@ -260,6 +261,9 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
     }
   })(root);
   for (const file of files) assert.match(file, allowed);
+  for (const name of ['workflow.cjs', 'workflow-simulation.cjs', 'envelope/compiler.js', 'envelope/index.js']) {
+    assert.ok(files.includes('lib/' + name), name);
+  }
   const coreRoot = path.join(REPOSITORY, 'packages', 'core');
   const corePrefix = 'node_modules/@yadriworks/ringwall-core/';
   const coreFiles = files.filter(file => file.startsWith(corePrefix));

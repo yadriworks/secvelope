@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
+'use strict';
+const { exact, label } = require('./envelope/compiler.js');
+const { createWorkflowGate } = require('./server-sdk.cjs');
+
+// Exercise every edge from a clean initial case. No external tools are run.
+// The audit path accepts an owner-provided sequence, with synthetic actor
+// labels. It cannot supply evidence or identities to the live gate.
+function replay(plan, root, trace) {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  const rows = [];
+  let tick = 1;
+  try {
+    const gate = createWorkflowGate({ db, root, tenantId: 'simulation', ...plan, clock: () => tick });
+    let sequence = 0;
+    function exercise(steps) {
+      const request = 'case-' + (++sequence);
+      const subject = 'subject-' + sequence;
+      const start = gate.start({ request, subject, agent: 'agent', service: 'service', source: 'source', expires: 1000000 });
+      if (start.decision !== 'allow') throw new Error('Unable to start simulation');
+      let version = 0;
+      for (const step of steps) {
+        tick += step.actor === 'source' ? 2 : 1;
+        const { actor, action, event, expect } = step;
+        const fields = ['actor','action','expect'];
+        if (actor === 'source') fields.push('event');
+        if (!exact(step,fields) || (actor === 'source' && !label(event)) ||
+            !['agent','service','source'].includes(actor) ||
+            !plan.definition.functions.some(fn => fn.action === action) ||
+            !['allow','deny'].includes(expect)) throw new Error('Invalid simulation step');
+        const input = { request, subject, version, action };
+        const result = actor === 'source' ?
+          gate.observe(actor, { ...input, event: 'event-' + tick, kind: event, occurred: tick }) :
+          gate.execute(actor, input);
+        if (result.decision === 'allow' && actor !== 'source') version++;
+        rows.push({ actor, action, expected: expect, decision: result.decision, code: result.code,
+          passed: result.decision === expect && !['INVALID_INPUT','STATE_UNAVAILABLE','POLICY_CHANGED'].includes(result.code) });
+      }
+    }
+    if (trace !== undefined) {
+      if (!Array.isArray(trace) || trace.length < 1 || trace.length > 256) throw new Error('Supply a trace');
+      exercise(trace);
+    } else {
+      const paths = new Map([[plan.machine.initial, []]]);
+      for (const [state, path] of paths) {
+        const edges = plan.machine.envelopes.find(e => e.state === state).actions;
+        for (const edge of edges) {
+          const { action, actor, requires } = edge;
+          const steps = [...path, { actor: actor === 'agent' ? 'service' : 'agent', action, expect:'deny' }];
+          const positive = [...path];
+          if (requires) {
+            const proof = { actor:'source', action, event:requires.event, expect:'allow' };
+            steps.push({ actor, action, expect:'deny' }, proof);
+            positive.push(proof);
+          }
+          const accept = { actor, action, expect:'allow' };
+          steps.push(accept);
+          positive.push(accept);
+          exercise(steps);
+          if (!paths.has(edge.to)) paths.set(edge.to,positive);
+        }
+      }
+    }
+    return { passed: rows.length > 0 && rows.every(row => row.passed), rows };
+  } finally { db.close(); }
+}
+module.exports = { replay };
