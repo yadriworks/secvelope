@@ -4,7 +4,7 @@ Ringwall checks your coding agent's tool calls against a local policy before the
 Install it, run `ringwall init` in your project, then start your agent.
 
 ```sh
-npm install --global @yadriworks/ringwall-cli   # after publication; from a checkout see Install below
+# Install the CLI from source first. See Install and start below.
 cd your-project
 ringwall init
 claude                                          # then start your agent
@@ -13,7 +13,7 @@ claude                                          # then start your agent
 Claude Code is wired natively: `ringwall init` installs a PreToolUse hook, so each Claude Code
 tool call goes to the gate before it runs, while the hook is installed and answers within Claude
 Code's hook timeout. Any other agent calls `ringwall check` before each tool call; see
-[docs/any-agent.md](docs/any-agent.md).
+[docs/any-agent.md](any-agent.md).
 
 **Measured, not promised.** On recorded Claude Code calls, the default `claude-code` policy in
 enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,045/2,247 benign calls
@@ -26,8 +26,8 @@ ratchet's recorded decisions, which a live `npm run check:calibration -- --relea
 above the builder release bar (2,023) by 3; 221 are still false denies (KNOWN-ISSUES.md, DEV-1). A new project starts in enforce,
 so those false denies of ordinary shell commands block the call on a new project. To try Ringwall first without blocking, start with `ringwall init --mode audit`: audit records what would be denied and lets the call run (a call it cannot check runs unchecked, unless it names Ringwall's own controls), each Claude Code session ends with a would-deny tally, and `ringwall enforce`
 turns blocking on. An existing project keeps its mode when `ringwall init` runs again. Method, curation and the release bar these numbers meet:
-[docs/claude-code.md](docs/claude-code.md#real-sessions-and-evasion). Limits and known bypasses:
-[docs/threat-model.md](docs/threat-model.md).
+[docs/claude-code.md](claude-code.md#real-sessions-and-evasion). Limits and known bypasses:
+[docs/threat-model.md](threat-model.md).
 
 `ringwall init` output (excerpt, from a real run):
 
@@ -70,29 +70,29 @@ What the default `claude-code` policy does with an agent's tool calls:
 |---|---|
 | **Denied** | Reading listed secret files such as `.env`, including through common shell readers (`cat`, `head`, `grep`, `less`) and out of git history (`git show HEAD:.env`, `git cat-file -p HEAD:.env`, `git grep TOKEN HEAD:.env`). A `git grep` that names a secret file (`git grep TOKEN -- .env`), one with `--no-index` or `--untracked` over a folder that holds a denied file, and `git grep -O` or `--open-files-in-pager`, which runs a program ([what `git grep` reads](#known-limits)). `git push --force`, `git reset --hard`, `git clean -f`, and `rm -rf` of home, root, absolute paths or parent folders (deletes outside the project). Persistence: scheduled jobs (`crontab`, `launchctl`) and detaching a process from the session (`nohup`, `gnohup`, `setsid`, `disown`, also behind an assignment, a path, a quoted or escaped name, or `timeout`). Privilege escalation (`sudo`), environment dumps (`printenv`, `env`, `genv`, `gprintenv`, `export -p`, `declare -p`/`-x`, `typeset`, `readonly -p`, `set`, `compgen -e`/`-v`) and one-line code that reads the environment in node, bun, deno, python, perl, ruby, php, lua, julia, R, PowerShell, osascript, awk or jq (`node -p process.env`, `python3 -c 'import os; print(os.environ)'`, `jq -n env`), in every policy, commands that read another process's memory or environment: `lldb`, `gdb`, `sample`, `spindump`, `vmmap`, `heap`, `leaks`, `malloc_history`, `gcore`, `pmap`, `dtrace`, `dtruss`, `strace` and `ltrace` (by exact name), SIGUSR1 sent by `kill`, `pkill` or `killall`, read from the signal operand only, by name (`kill -USR1`, `kill -s usr1`) or as the number 30 or 10 (`kill -30`, `kill -10`, and padded, signed or 32-bit-wrapping numbers such as `kill -00030`, `kill -+30` and `kill -4294967326`), and any other numeric signal that is not a plain number from 0 to 999 (a process-group target after a signal, such as `kill -TERM -48213`, is not a signal operand and is allowed; a `-N` after a word that is not a signal, as in `kill -q5 -10 1234` or after a `-q`/`--queue` value in `kill -q 5 -10 1234`, is the signal operand and is read; so is `killall -s=USR1`), `ps` with `e` or `-E` (`ps eww`, `ps -E`), `sysctl kern.procargs`/`kern.procargs2`, and reads of `/proc/*/environ`, `/proc/*/mem` and `/proc/*/cmdline`; listed upload and remote-shell commands (`curl --upload-file`, `scp`, `nc`), `git config` writes and listings and reads of keys whose names contain `credential`, `url`, `token`, `pass`, `secret`, `key`, `auth`, `proxy`, `cookie` or `extraheader`, and `ringwall` itself, also when started through `node` or a listed package runner (`node packages/cli/bin/ringwall.cjs`, `npx ringwall`). `git stash --all` and `git clean -x`, which also take ignored files such as Ringwall's `.ringwall` folder. Direct edits to Claude Code settings and hooks, `.mcp.json`, `.git` internals (for example `.git/hooks/pre-commit`) and Ringwall's own files. Hard links made from a write- or read-denied file (`ln .mcp.json m.txt`, `cp -al .claude x`), writes into a file that has other hard-linked names, and writes through a name that another part of the same command links or moves (`ln x y && echo x > y`). Writes into denied files through the output operands and options of reader commands (`uniq in.txt .mcp.json`, `sort -o`, the files `split` and `csplit` create, `unzip -d` into a folder a deny rule covers); `sed` `w` commands and awk print redirection are refused. Shell keywords and compound commands (`if … fi`, loops other than one finite `for` loop over literal words whose body only reads files and runs checks, described under [Tool-call policy gate](#tool-call-policy-gate), `!`, `{ … }`, subshells, zsh's `repeat`), also behind `nice`, `timeout` or `CI=1`, unless syntax the gate stops reading at (`~`, a backtick, `$((…))`, `${…}` with an operator, `#` inside a word) comes earlier in the command: enforce denies them, and audit records them as ran unchecked unless they name Ringwall's controls. Signals sent another way (`timeout -s`, `launchctl kill`, `skill`, `awk` `system()`) and procps `/bin/kill -- -10 PID` are not parsed by the SIGUSR1 check. A tool input holding one of a short, fixed list of prompt-injection or unsafe-content phrasings, and personal data (an email address, phone, SSN or card number, public IP address or an assigned secret) in a call that can send it off the machine: web fetches and searches, network commands, MCP and unknown tools ([content guardrails](#content-guardrails)). |
 | **Let through** | Reading and writing most files in the project; searches of folders that hold no secret files, up to 100,000 entries per folder, with `Grep` and `rg` skipping what ripgrep's ignore files skip (a whole-project search is refused while an unignored secret file such as `.env` is present; see [Known limits](#known-limits)). `git grep` in its default mode, which searches only the files git tracks, unless a deny pattern matches one of its words as written: a secret git tracks is readable to it, as to `git log -p`, and that includes one the agent stages itself with an allowed `git add` (`git add -A`, `git add .`, `git add -f .`; outside a repository, after `git init`), after which `git grep` and `git diff --cached` print it, and after a `git commit` so do `git log -p` and `git show HEAD` (see [Known limits](#known-limits)). Reading and writing in the folders `ringwall init` grants outside the project: Claude Code's task output folder for this project, the OS temp folder and `~/.claude/plans`, with the deny lists still applied ([details](#claude-code)). Everyday git, npm and test commands (`git status`, `git commit`, `npm install`, `npm test`), and reads of a single git config key (`git config user.name`). Shell forms the gate reads in full: here-documents used as data (`cat <<'EOF' > notes.md`, `git commit -F -`), globs over project files (`ls src/*.js`), variables set earlier in the same command, read-only `$(…)`, and `source` of an in-project virtualenv's `bin/activate`. One-line `python -c` and `node -e` code, after a scan for denied paths, dynamic code and environment reads. WebFetch of a local dev server (`http://localhost`, `http://127.0.0.1`). Other shell commands run and are recorded; what they do once running is not checked. Personal data in a local file write or edit, a search or a command Ringwall does not classify as a network command is recorded (`GUARDRAIL_PII_LOCAL`), not blocked; loopback, private and documentation addresses, a public address given as its own value as the host of a URL, an address:port or a CIDR range, and example domains are not counted as personal data. |
-| **Not contained** | What a script the agent writes and then runs does, and what one-line interpreter code does with names it builds at run time (`open('.e'+'nv')`). Environment variables printed by a script, by a package runner (`npm run env`, `npx`, `uv run`), by `envsubst` or `php -i`, by another interpreter's one-line code, or by an awk or sed program that runs a command; a single variable that is not a secret, read by name in one-line node or python code; environment reads spelled through computed names, string building or escapes inside strings, or made without naming the environment (python's `help(os)`); and secrets in the conversation. Other agents' tool calls, unless they call `ringwall check`. Deletes inside the project by relative path (`rm -rf src`, `git restore .`). See [docs/threat-model.md](docs/threat-model.md). |
+| **Not contained** | What a script the agent writes and then runs does, and what one-line interpreter code does with names it builds at run time (`open('.e'+'nv')`). Environment variables printed by a script, by a package runner (`npm run env`, `npx`, `uv run`), by `envsubst` or `php -i`, by another interpreter's one-line code, or by an awk or sed program that runs a command; a single variable that is not a secret, read by name in one-line node or python code; environment reads spelled through computed names, string building or escapes inside strings, or made without naming the environment (python's `help(os)`); and secrets in the conversation. Other agents' tool calls, unless they call `ringwall check`. Deletes inside the project by relative path (`rm -rf src`, `git restore .`). See [docs/threat-model.md](threat-model.md). |
 
 The default policy is mapped to the OWASP Top 10 for Agentic Applications (2026) and LLM
 Applications (2025); run `ringwall policy explain` and `ringwall policy test`. See
-[docs/standards.md](docs/standards.md). Its [content guardrails](#content-guardrails) check tool inputs, not tool outputs (where injected instructions usually arrive), so it does not stop prompt injection, and hooks can be
-bypassed ([how](docs/threat-model.md#known-bypasses)).
+[docs/standards.md](standards.md). Its [content guardrails](#content-guardrails) check tool inputs, not tool outputs (where injected instructions usually arrive), so it does not stop prompt injection, and hooks can be
+bypassed ([how](threat-model.md#known-bypasses)).
 
 **Status.** Ringwall 0.3 (MVP-2) is a pre-release and has not been published. Both packages are
 version 0.3.0 and still marked private, and nothing is on the npm registry; publication is one reviewed
-commit, described in [publishing](docs/publishing.md). Tier 1, the tool-call gate, is usable today
+commit, described in [publishing](publishing.md). Tier 1, the tool-call gate, is usable today
 with Claude Code through its hook, and with an agent whose tool executor you wire to
 `ringwall check`. The kernel tier (`ringwall run`) is a preview. Ringwall is not yet ready for
 enterprise fleet use: there is no central policy, managed install, fleet inventory or audit export.
 Before 1.0, commands and file formats can change without a migration path. What is still open, who
 it affects, the workaround and the target state for each item:
-[KNOWN-ISSUES.md](KNOWN-ISSUES.md).
+[KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
 
 The core library has zero external runtime dependencies. The CLI bundles the exact
 core package so a locally built tarball can be installed without registry lookup.
 
 ## Install and start
 
-After publication (not yet available), with Node 20 or newer:
+After publication (not yet available), with Node 22.14 or newer:
 
 ```sh
 npm i -g @yadriworks/ringwall-cli
@@ -100,7 +100,7 @@ npm i -g @yadriworks/ringwall-cli
 
 or, without installing, `npx @yadriworks/ringwall-cli --version`. Then: [MVP-1 quick start](#mvp-1-quick-start).
 
-From this checkout today, with Node 20 or newer:
+From this checkout today, with Node 22.14 or newer:
 
 ```sh
 npm ci --ignore-scripts
@@ -110,7 +110,7 @@ ringwall --version
 ```
 
 To try the tarball without a global install: `npm exec --package ./dist/yadriworks-ringwall-cli-0.3.0.tgz -- ringwall --version`.
-To check it end to end, `npm run release:check` installs the packed CLI offline into a temporary prefix and runs it ([publishing](docs/publishing.md)).
+To check it end to end, `npm run release:check` installs the packed CLI offline into a temporary prefix and runs it ([publishing](publishing.md)).
 
 `ringwall --version` prints the version, plus the commit when the tarball was built
 by `scripts/pack-cli.js` from a git checkout, marked "plus uncommitted changes" when
@@ -192,7 +192,7 @@ killed; a run cannot delete or rename files, and a project file runs only throug
 interpreters, never directly; new files can be created only in a folder that `allowCreate`
 grants; under the `claude-code` and `owasp-baseline` templates a project with more than roughly
 a dozen top-level files and folders refuses with `KERNEL_MOUNT_LIMIT` (the exact number depends
-on path lengths; see [docs/kernel.md](docs/kernel.md#the-mount-budget)); symbolic links that
+on path lengths; see [docs/kernel.md](kernel.md#the-mount-budget)); symbolic links that
 point outside the project refuse launch (the refusal names the link and its target, or the
 runtime's own mount error); always check the
 test count in the output, because a run can report success after running zero tests. When
@@ -217,7 +217,7 @@ launch. A hard-linked file is withheld under every name (and refused inside a
 creation-granted subtree). Use a
 private workspace that is not being concurrently modified. Kernel observations
 are separate from signed tool-decision receipts and retain `qualified:false`
-until the [release qualification criteria](docs/qualification.md) are met. The CLI also includes a local
+until the [release qualification criteria](qualification.md) are met. The CLI also includes a local
 authenticated control plane, signed tool-decision receipts, and an upload-only
 connection to the Sentinel control plane.
 
@@ -236,7 +236,7 @@ ringwall run -- node -e "require('fs').readFileSync('.env')"
 
 Before first use, `ringwall setup` downloads a Colima Linux VM on macOS (2 CPUs, 4 GiB memory,
 20 GB disk) and three container images, each pulled by the digest this release pins (see
-[docs/kernel.md](docs/kernel.md#pinned-images)). This can take a long time on a slow connection.
+[docs/kernel.md](kernel.md#pinned-images)). This can take a long time on a slow connection.
 
 `ringwall status` prints a short human view: mode, policy file, service, connection,
 and one line per tier. Tier 1 is the tool-call gate, with whether any agent hook is
@@ -306,7 +306,7 @@ file it added. A service, policy or receipt lock whose process is proven gone is
 Ringwall cannot prove abandoned is never broken, and its message names the file to remove. A
 receipt line torn by a kill or a power loss, and a full disk during a new store's very first
 commit, still require recovery, and there is no repair command yet (see
-[KNOWN-ISSUES.md](KNOWN-ISSUES.md)). Damaged private state is never silently reset.
+[KNOWN-ISSUES.md](../KNOWN-ISSUES.md)). Damaged private state is never silently reset.
 
 ## Self-test
 
@@ -412,7 +412,7 @@ its reason, not as an interrupted run. Gate sessions are different: they come fr
 each receipt records the tool name, the decision and the matching rule — never the path or the
 command that was checked. The signing key is kept in the project's `.ringwall/store`, so a process
 running as your user can read it: a receipt shows what the gate decided, not evidence against code
-running as you ([threat model](docs/threat-model.md#known-bypasses)).
+running as you ([threat model](threat-model.md#known-bypasses)).
 
 ## Observe live
 
@@ -432,7 +432,7 @@ An id prefix follows one gate session or one run (a run exits when it finishes);
 replays recent history first; `--json` prints one object per event. Receipts hold no paths or
 commands and workload output text is never shown. A store that cannot be read or fails
 verification stops observe with one line and exit 1. Fields and details:
-[docs/observe.md](docs/observe.md).
+[docs/observe.md](observe.md).
 
 Calls that never reach the gate are not shown: what a script does once running, an agent with no
 hook and no `ringwall check`, and a call that ran without a hook answer.
@@ -441,7 +441,7 @@ hook and no `ringwall check`, and a call that ran without a hook answer.
 
 `ringwall init` detects Claude Code (a `.claude` folder, or `claude` on `PATH`) and
 wires three owned hooks (PreToolUse, a SessionStart banner and a Stop session tally) into
-`.claude/settings.local.json`, using the `claude-code` template ([measured numbers](docs/claude-code.md#real-sessions-and-evasion)).
+`.claude/settings.local.json`, using the `claude-code` template ([measured numbers](claude-code.md#real-sessions-and-evasion)).
 A new project starts in `enforce`, which blocks what the policy denies, including the false denies of ordinary shell commands the calibration numbers above count; `ringwall init --mode audit` starts a new project in audit instead, as a trial. An existing project keeps its mode: an audit project stays in audit when `ringwall init` runs again without `--mode`, and init says so. Audit lets a call the policy would deny run and records it (would deny in enforce: secret-file reads, destructive commands, content-guardrail matches), and records most calls it cannot check as ran unchecked. It blocks changes to Ringwall's own controls in every mode (its state and commands, the agent's settings and hooks, the MCP config, git hooks and config, the keychain, and calls it cannot check that name them), the refusals the gate still keeps hard (malformed hook input, and integrity failures: a project or granted folder that changed, a content-guardrail integrity check), every call of a frozen policy, and every hook-side failure (no Ringwall state, a policy changed outside Ringwall, a gate that does not answer, a Bash working directory that moved).
 When the numbers have changed and something was not simply allowed, a turn ends with one line, `ringwall · this session: A allowed · W would deny in enforce · U ran unchecked · B blocked · next: ringwall enforce`, from per-session counts the service keeps as it signs each receipt (the receipts stay the source of truth):
 
@@ -487,7 +487,7 @@ tool calls are blocked until the user runs `ringwall status`; the Stop tally nev
 audit (`--mode audit`), a call Ringwall cannot check runs unchecked unless it names
 Ringwall's own controls. A hook call that Claude Code itself times out is
 decided by Claude Code, and the tool call runs with no Ringwall decision and no
-receipt ([details](docs/claude-code.md#the-fail-closed-contract)). The Claude Code hook denies
+receipt ([details](claude-code.md#the-fail-closed-contract)). The Claude Code hook denies
 events from other agents that load Claude Code's settings hooks (Cursor does
 by default), rather than letting their calls through; native adapters for
 those agents are planned. `ringwall init`'s own summary
@@ -600,11 +600,11 @@ and for what to do if Ringwall was removed before its hooks.
   `ringwall init` in each worktree. A Bash call from a worktree under
   `.claude/worktrees` gets the recoverable cwd refusal above, and `ringwall
   init` in a subfolder creates a second, separate enrollment rather than using
-  the project's. See [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
+  the project's. See [KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
 - **The pinned hook interpreter.** The installed hook command line pins one
   Node binary rather than reading `PATH` at call time, so the hook keeps
   working across `brew upgrade`, `nvm`/`fnm`/`volta`/`asdf` switches and the
-  like. `ringwall hook claude` prefers a stable (Node 20+) binary found on the
+  like. `ringwall hook claude` prefers a stable (Node 22.14+) binary found on the
   invoking `PATH` (skipping version-manager directories), then a fixed set of
   common install locations, preferring whichever major matches the Node
   running Ringwall itself; if none qualifies, it pins the exact binary running
@@ -621,7 +621,7 @@ and for what to do if Ringwall was removed before its hooks.
   SessionStart events; it does not know about, and cannot enforce, decisions
   the host makes before or instead of calling a tool.
 
-See [docs/claude-code.md](docs/claude-code.md) for the full hook shape, the
+See [docs/claude-code.md](claude-code.md) for the full hook shape, the
 fail-closed contract, the self-test, the pinned interpreter and the template corpus.
 
 ## Any agent
@@ -640,10 +640,10 @@ ringwall runs     # gate sessions in the receipts, labelled with their agent
 
 Kinds: `shell`, `read`, `write`, `edit`, `search`, `list`, `fetch`, `mcp`. This
 is a cooperative gate: it sees only the calls an agent routes through it.
-Runnable Python, Node and shell executors are in [examples/](examples/); native
+Runnable Python, Node and shell executors are in [examples/](../examples/); native
 adapters for Codex, Gemini CLI and Cursor are planned, not included; until then, [Cursor and Codex](#cursor-and-codex-today)
-route their tool calls through `ringwall check`. See [docs/any-agent.md](docs/any-agent.md).
-OpenAI Agents SDK: [examples/openai-agents/](examples/openai-agents/) sends its function tools, and MCP servers given its guardrail, through `ringwall check`; hosted tools and handoffs to unwrapped agents are not checked. Containers and Kubernetes: run `ringwall init --for-image` while the image is built and ship the whole project `.ringwall`; the recipe, a Job manifest (non-root, read-only root filesystem) and how to copy the receipts out for `ringwall verify` are in [docs/kubernetes.md](docs/kubernetes.md) and [examples/kubernetes/](examples/kubernetes/).
+route their tool calls through `ringwall check`. See [docs/any-agent.md](any-agent.md).
+OpenAI Agents SDK: [examples/openai-agents/](../examples/openai-agents/) sends its function tools, and MCP servers given its guardrail, through `ringwall check`; hosted tools and handoffs to unwrapped agents are not checked. Containers and Kubernetes: run `ringwall init --for-image` while the image is built and ship the whole project `.ringwall`; the recipe, a Job manifest (non-root, read-only root filesystem) and how to copy the receipts out for `ringwall verify` are in [docs/kubernetes.md](kubernetes.md) and [examples/kubernetes/](../examples/kubernetes/).
 
 ## Standards: OWASP Top 10 mapping
 
@@ -675,7 +675,7 @@ ringwall policy test                      # sends the shipped probes to this pro
   allows the MCP servers already configured in `.mcp.json`. Plain-http calls to your own dev server
   on `localhost` are not denied.
 
-This is a mapping, not a certification. See [docs/standards.md](docs/standards.md) for the table for
+This is a mapping, not a certification. See [docs/standards.md](standards.md) for the table for
 each template, the rule groups, and what is not claimed. OWASP risk names are used under CC BY-SA 4.0.
 
 ## Connect to the Sentinel control plane
@@ -734,15 +734,15 @@ naming the segment, only when that position no longer exists (rollback) or now
 holds a different record (fork/rewrite). The stream
 rolls into a new signed segment before any per-segment cap (up to 65,535
 segments; memory and start-up cost grow with the stream, see
-[docs/receipts.md](docs/receipts.md#limits)). It does not verify kernel-run
+[docs/receipts.md](receipts.md#limits)). It does not verify kernel-run
 reports or prove execution. Kernel observations are written to
 `.ringwall/runs/` with the runtime image identity, launcher/source hashes, actual
 ABI, policy hash, ruleset fingerprint, exit status and stated limitations. A local
 source build is not release provenance. Public receipt verification retains the
 HMAC and independent completeness distinctions documented in
-[receipts](docs/receipts.md).
+[receipts](receipts.md).
 
-See [kernel setup and boundaries](docs/kernel.md) for prerequisites, supported
+See [kernel setup and boundaries](kernel.md) for prerequisites, supported
 policy controls, and the direct system-call acceptance tests.
 
 The kernel enforces the supported filesystem grants for the launched process
@@ -757,7 +757,7 @@ arbitrary interpreter compatibility remain separate integration work.
 By default the stream goes to `.ringwall/runs/<runId>.ndjson`; `--events -` sends it to stderr, `--events otlp:URL` posts
 each event to that URL as a one-element JSON array (not yet the OTLP log format, and the response status is not
 checked; the first request that errors or times out turns the sink off for the rest of the run; see
-[KNOWN-ISSUES.md](KNOWN-ISSUES.md)), and `--no-events` turns it off. On a run that reaches its plan, the first event is
+[KNOWN-ISSUES.md](../KNOWN-ISSUES.md)), and `--no-events` turns it off. On a run that reaches its plan, the first event is
 `kernel.ruleset`: the rules Ringwall asked the kernel to enforce, written before launch, so it always carries `confirmed: false`
 and is never a confirmation, with `deniedPathsObservable: false` because Landlock does not report what it denied; the stream
 never invents denial events. Each `workload.*` record carries at most 4096 bytes of already-redacted text. A longer line is redacted
@@ -977,7 +977,7 @@ lifted.
 
 ## Policy utilities
 
-Use Node.js 20 or newer. From this checkout, run `npm ci --ignore-scripts`
+Use Node.js 22.14 or newer. From this checkout, run `npm ci --ignore-scripts`
 and `npm test`. After the whole test run, whether it passed or failed, `npm test`
 runs `scripts/check-no-leak.js` as its own step: it fails, naming the pids, if a
 `ringwall serve` started for a test fixture under `TMPDIR` is still running; otherwise
@@ -1541,7 +1541,7 @@ machine. It has not been published yet; until it is, build and install the tarba
 
 ### Install with npm
 
-After publication, with Node 20 or newer:
+After publication, with Node 22.14 or newer:
 
 ```sh
 npm i -g @yadriworks/ringwall-cli
@@ -1549,7 +1549,7 @@ ringwall --version
 ```
 
 To pin a version (for CI, or a team that upgrades together): `npm i -g @yadriworks/ringwall-cli@0.3.0`.
-Install the scoped name: the unscoped `ringwall` package, once registered, is only a placeholder that points here.
+Use the scoped name only. The unscoped `ringwall` package is unrelated.
 
 ### First run in 60 seconds
 
@@ -1595,8 +1595,8 @@ build has, and until your build has `remove`, follow [Uninstall](#uninstall).
 
 ### What MVP-1 does not do
 
-Read these before you rely on it; [KNOWN-ISSUES.md](KNOWN-ISSUES.md) has the detail and the
-workaround for each, and the [recovery guide](docs/recovery.md) has the recovery steps.
+Read these before you rely on it; [KNOWN-ISSUES.md](../KNOWN-ISSUES.md) has the detail and the
+workaround for each, and the [recovery guide](recovery.md) has the recovery steps.
 
 - **Same-user code is not contained.** The hook checks the agent's tool calls. Path races by
   agent-started processes are not contained: a script or background job the agent started can swap
@@ -1611,7 +1611,7 @@ workaround for each, and the [recovery guide](docs/recovery.md) has the recovery
 - **The denial journal holds concrete targets** (paths, commands, URLs) in `.ringwall/reports/denials.json`,
   kept from the agent only by the hard deny set over `.ringwall` (ENT-13).
 - **Keychain custody is at rest only**: a running MCP server's secrets are visible to same-user
-  processes ([docs/mcp.md](docs/mcp.md#keychain-custody-at-rest-only)).
+  processes ([docs/mcp.md](mcp.md#keychain-custody-at-rest-only)).
 - **Verify detects damage, not a rewrite by a key holder**: only a cut saved outside the project
   shows a rewritten history (ENT-16).
 - **Audit self-matching is string-level.** A command the gate cannot parse is blocked when its text
@@ -1639,7 +1639,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 20
+          node-version: 22
       # Once the registry has it: npm install --global @yadriworks/ringwall-cli@0.3.0
       - run: npm install --global ./yadriworks-ringwall-cli-0.3.0.tgz
       - run: ringwall init --no-hooks --template claude-code
@@ -1665,8 +1665,8 @@ examples/shell/ringwall-guard.sh -- npm test               # runs npm test only 
 ```
 
 `ringwall check` exits 0 to allow and 2 to deny; any failure to check is a deny. It sees only the calls routed through it: what Cursor or Codex does with its built-in tools is not
-checked. The call shapes, exit codes and runnable [examples](examples/) are in
-[docs/any-agent.md](docs/any-agent.md).
+checked. The call shapes, exit codes and runnable [examples](../examples/) are in
+[docs/any-agent.md](any-agent.md).
 
 ## Schema and templates
 
@@ -1686,36 +1686,36 @@ Ringwall is licensed in two parts:
 
 - **Engine and CLI** (the repository root, `packages/core` and
   `packages/cli`): AGPL-3.0-only, or a commercial license as an alternative.
-  See [LICENSE](LICENSE) for the AGPL-3.0-only terms and
-  [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) for the commercial option.
+  See [LICENSE](../LICENSE) for the AGPL-3.0-only terms and
+  [COMMERCIAL-LICENSE.md](../COMMERCIAL-LICENSE.md) for the commercial option.
 - **Adapters and policies** (everything under `examples/` and everything
-  under `policies/`): Apache-2.0. See [examples/LICENSE](examples/LICENSE),
-  [policies/LICENSE](policies/LICENSE) and
-  [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
+  under `policies/`): Apache-2.0. See [examples/LICENSE](../examples/LICENSE),
+  [policies/LICENSE](../policies/LICENSE) and
+  [LICENSES/Apache-2.0.txt](../LICENSES/Apache-2.0.txt).
 
 Original MIT notices for derived portions are retained in
-[LICENSES/MIT-derived.txt](LICENSES/MIT-derived.txt) and the packed package.
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute, including the
-[contributor license agreement](CLA.md) for the AGPL parts, and
-[SECURITY.md](SECURITY.md) for vulnerability reporting, and
-[docs/threat-model.md](docs/threat-model.md) for what each tier enforces and the known bypasses.
+[LICENSES/MIT-derived.txt](../LICENSES/MIT-derived.txt) and the packed package.
+See [CONTRIBUTING.md](../CONTRIBUTING.md) for how to contribute, including the
+[contributor license agreement](../CLA.md) for the AGPL parts, and
+[SECURITY.md](../SECURITY.md) for vulnerability reporting, and
+[docs/threat-model.md](threat-model.md) for what each tier enforces and the known bypasses.
 
-[PROVENANCE.md](PROVENANCE.md) records the historical scaffold extraction;
-[POLICY-PROVENANCE.md](POLICY-PROVENANCE.md) records the policy additions and
-their source transformations. [GATE-PROVENANCE.md](GATE-PROVENANCE.md) describes
+[PROVENANCE.md](../PROVENANCE.md) records the historical scaffold extraction;
+[POLICY-PROVENANCE.md](../POLICY-PROVENANCE.md) records the policy additions and
+their source transformations. [GATE-PROVENANCE.md](../GATE-PROVENANCE.md) describes
 the gate adaptation and its remaining integration limits.
 
 Ringwall is open source under AGPL-3.0 (see [`LICENSE`](../LICENSE)). Commercial licensing (including proprietary or closed-source integration) and commercial support require YadriWorks Inc. — reach out to `support@yadriworks.ai`.
 
 ## Guided workflows
 
-Start with the [user guide](docs/user-guide.md) to choose your role and follow its
+Start with the [user guide](user-guide.md) to choose your role and follow its
 linked lifecycle walkthrough from setup through retirement. The
-[developer guide](docs/developer-guide.md) covers installation and integration.
-The [persona walkthroughs](docs/personas/index.html) give one page per role (solo
+[developer guide](developer-guide.md) covers installation and integration.
+The [persona walkthroughs](personas/index.html) give one page per role (solo
 developer, platform, MCP, security, air-gapped, Kubernetes, cloud, agency, framework
 vendor, compliance) with the commands to run.
-The [anime demo brief](docs/demo-video-brief.md) provides a timed narration and
+The [anime demo brief](demo-video-brief.md) provides a timed narration and
 capture plan for explaining the lifecycle.
 
 ## Architecture

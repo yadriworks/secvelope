@@ -22,7 +22,7 @@ const c4 = require('./calibration/corpus4.js');
 const CHECKLIST = 'PRE-PUBLIC-CHECKLIST.md';
 const STATUS = 'docs/pre-public-status.md';
 const THREAT = 'docs/threat-model.md';
-const EDITED = ['README.md', 'SECURITY.md', 'CHANGELOG.md', THREAT, STATUS, 'docs/observe.md', 'docs/claude-code.md', 'docs/kernel.md', 'docs/any-agent.md', 'docs/qualification.md', 'examples/openai-agents/README.md'];
+const EDITED = ['README.md', 'docs/pilot-value.md', 'docs/reference.md', 'SECURITY.md', 'CHANGELOG.md', THREAT, STATUS, 'docs/observe.md', 'docs/claude-code.md', 'docs/kernel.md', 'docs/any-agent.md', 'docs/qualification.md', 'examples/openai-agents/README.md'];
 const TEMPLATES = ['claude-code', 'owasp-baseline'];
 
 function read(rel) {
@@ -342,16 +342,16 @@ test('PD-9: docs/kernel.md and the README state each run limit while the code ha
 // Every docs/kernel.md and README.md line the threat model cites, with a keyword the cited lines must hold.
 const CITED = new Map([
   ['docs/kernel.md:194-198', 'hostile container runtime'],
-  ['README.md:168-169', 'prompt injection'],
-  ['README.md:163', 'reading listed secret files'],
-  ['README.md:904-911', 'policy_changed_outside_ringwall'],
+  ['README.md:161-162', 'prompt injection'],
+  ['README.md:156', 'reading listed secret files'],
+  ['README.md:917-924', 'policy_changed_outside_ringwall'],
   ['docs/kernel.md:15-18', 'landlock filesystem restrictions'],
   ['docs/kernel.md:116-117', 'no external network'],
   ['docs/kernel.md:17-18', 'qualified:false'],
-  ['README.md:503-504', 'never the path'],
-  ['README.md:932', 'record is not signed'],
+  ['README.md:501-502', 'never the path'],
+  ['README.md:945', 'record is not signed'],
   ['docs/kernel.md:116', 'no external network'],
-  ['README.md:710-713', 'plan mode'],
+  ['README.md:713-716', 'plan mode'],
   ['docs/kernel.md:15-17', 'refuses launch if the boundary cannot be established'],
   ['docs/kernel.md:298', 'inherited by descendants'],
   ['docs/kernel.md:154-166', 'mounted read-write when it holds no denied or withheld file'],
@@ -362,17 +362,17 @@ const CITED = new Map([
   ['docs/kernel.md:71-73', 'pinned by the digest'],
   ['docs/kernel.md:20-22', 'not kernel-confined'],
   ['docs/kernel.md:30', 'native macos processes outside the launched guest are not confined'],
-  ['README.md:302-303', 'does not isolate native macos'],
+  ['README.md:295-296', 'does not isolate native macos'],
   ['docs/kernel.md:194-196', 'must not be concurrently modified'],
   ['docs/kernel.md:298-302', 'fdimportfilter:false'],
   ['docs/kernel.md:240-251', "workload's own output"],
   ['docs/kernel.md:253-256', 'reports are plain json files and are not signed'],
-  ['README.md:929-930', 'a script that starts the cli'],
+  ['README.md:942-943', 'a script that starts the cli'],
   ['docs/kernel.md:118-121', 'seccomp=unconfined'],
   ['docs/kernel.md:157-166', 'read-only parent'],
   ['docs/kernel.md:31-33', 'whole home folder'],
-  ['README.md:934-935', 'does not check the accepted record'],
-  ['README.md:787-788', 'fresh authenticated policy'],
+  ['README.md:947-948', 'does not check the accepted record'],
+  ['README.md:795-796', 'fresh authenticated policy'],
   ['docs/kernel.md:178-190', 'kernel_mount_limit'],
   ['docs/kernel.md:125-128', '30 seconds'],
   ['docs/kernel.md:130-139', 'cannot delete'],

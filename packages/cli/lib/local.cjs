@@ -208,7 +208,7 @@ async function runLocal({argv, stdout = process.stdout, stderr = process.stderr,
     catch (error) { reject(error); return; }
     for (const [signal, handler] of forwarders) process.on(signal, handler);
     child.once('error', error => { detach(); reject(error.code === 'ENOENT' || error.code === 'EACCES'
-      ? Object.assign(new Error('runtime'), {code: 'LOCAL_RUNTIME_UNAVAILABLE', publicMessage: 'The Node.js runtime running ringwall could not start the local bundle.', publicNext: 'Reinstall ringwall or Node.js 20 or newer, then retry.'})
+      ? Object.assign(new Error('runtime'), {code: 'LOCAL_RUNTIME_UNAVAILABLE', publicMessage: 'The Node.js runtime running ringwall could not start the local bundle.', publicNext: 'Reinstall ringwall or Node.js 22.14 or newer, then retry.'})
       : error); });
     child.once('close', (exitCode, signal) => { detach(); resolve({exitCode, signal}); });
   });

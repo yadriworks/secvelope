@@ -15,7 +15,7 @@ credential. Local checks and receipts work without a control-plane account.
 
 ## Install the CLI
 
-Use Node.js 20 or newer. Before publication, build from a reviewed checkout or
+Use Node.js 22.14 or newer. Before publication, build from a reviewed checkout or
 obtain its CLI tarball from your release owner. From that checkout:
 
 ```sh

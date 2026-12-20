@@ -89,7 +89,7 @@ gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 (cd dist &amp;&amp; sha256sum *.tgz) &gt; SHA256SUMS</pre></li>
 <li><b>Transfer</b> both tarballs from <code>dist/</code> (cli and core; <code>SHA256SUMS</code> lists both) plus <code>SHA256SUMS</code> through your cross-domain process.</li>
-<li><b>On the air-gapped host</b> (Node 20+, Linux):<pre>sha256sum -c SHA256SUMS
+<li><b>On the air-gapped host</b> (Node 22.14+, Linux):<pre>sha256sum -c SHA256SUMS
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
   ./yadriworks-ringwall-cli-0.3.0.tgz</pre></li>
 <li><b>Enroll in enforce with the stricter template:</b> <code>ringwall init --template owasp-baseline</code></li>

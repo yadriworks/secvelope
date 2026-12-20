@@ -23,7 +23,7 @@ commands started with it, and both coding templates (`claude-code` and
 
 ## Prerequisites and setup
 
-- Node.js 20 or newer runs the CLI.
+- Node.js 22.14 or newer runs the CLI.
 - On macOS, install Colima and its supported virtualization prerequisites. The
   project must be an owned, real directory beneath the user's home directory,
   which the owned Linux VM shares. External-volume projects are refused by this

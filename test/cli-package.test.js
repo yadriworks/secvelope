@@ -44,7 +44,7 @@ function offlineFixture(t, label) {
 test('preview checks Node before installing, explains a missing workspace and sets up offline', { timeout: 120000 }, t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall quickstart-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
-  for (const name of ['packages', 'scripts/preview-check.js', 'scripts/lib/run-npm.js', '.npmrc', 'package.json', 'package-lock.json']) {
+  for (const name of ['packages', 'scripts/preview-check.js', 'scripts/lib/run-npm.js', 'scripts/lib/preview-sidecar.js', '.npmrc', 'package.json', 'package-lock.json']) {
     fs.cpSync(path.join(REPOSITORY, name), path.join(root, name), { recursive: true, filter: file => path.basename(file) !== 'node_modules' });
   }
   const script = path.join(root, 'scripts', 'preview-check.js');
@@ -52,7 +52,7 @@ test('preview checks Node before installing, explains a missing workspace and se
   const run = (...args) => spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8', timeout: 60000 });
   const old = path.join(root, 'old.cjs');
   fs.writeFileSync(old, "Object.defineProperty(process.versions, 'node', { value: '20.19.5' });");
-  for (const args of [[], ['--setup']]) {
+  for (const args of [[], ['--setup'], ['--sidecar']]) {
     const result = run('--require', old, script, ...args);
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /22\.14\.0.*20\.19\.5/);
@@ -69,6 +69,11 @@ test('preview checks Node before installing, explains a missing workspace and se
   const installed = run(script, '--setup');
   assert.equal(installed.status, 0, installed.stderr);
   assert.match(installed.stdout, /VERIFIED  2 new signed decisions offline/);
+
+  const sidecar = run(script, '--sidecar');
+  assert.equal(sidecar.status, 0, sidecar.stderr);
+  assert.match(sidecar.stdout, /Two policy decisions, one file read, one policy denial/);
+  assert.match(sidecar.stdout, /zero actions without authentication or while offline/);
 
   // Even with old workspace links in place, a failed install must not run the demo.
   fs.unlinkSync(path.join(root, 'package-lock.json'));

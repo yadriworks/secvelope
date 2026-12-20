@@ -10,7 +10,7 @@ call is blocked, and how to take Ringwall off a project, including when the CLI 
 
 ## Before you start
 
-- macOS, Node.js 20 or later (22.14 or later recommended), Claude Code, and a project that is a git repository.
+- macOS, Node.js 22.14 or later, Claude Code, and a project that is a git repository.
 - The CLI package (the [README](../README.md) says how to install it).
 - A terminal window outside your editor (Terminal.app or iTerm). The commands that loosen the policy
   refuse to run under a coding agent or in the terminal panel of VS Code, Cursor or a JetBrains IDE,

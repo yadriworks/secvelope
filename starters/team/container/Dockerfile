@@ -11,7 +11,7 @@
 #
 #   docker build -t agent-ringwall -f Dockerfile .
 #   docker run --rm agent-ringwall
-FROM node:20-slim
+FROM node:22-slim
 
 # The CLI, installed offline from the tarball: nothing else is fetched for it.
 COPY ringwall/ /tmp/ringwall/

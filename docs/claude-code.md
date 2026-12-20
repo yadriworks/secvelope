@@ -239,7 +239,7 @@ real `.env` — and checks the actual outcome before printing anything about it:
 
 After a failed self-test the summary says `claude code  tier 1 NOT working
 (self-test failed)`, names the interpreter the hook runs, and its `next:` line
-is the fix (check that interpreter, or put a working node 20+ first on `PATH`,
+is the fix (check that interpreter, or put a working Node 22.14+ first on `PATH`,
 which `ringwall init` pins again; `ringwall status` checks the gate) rather
 than `claude`.
 
@@ -297,7 +297,7 @@ picks it in this order:
 2. A fixed list of common system install locations
    (`/opt/homebrew/bin/node`, `/usr/local/bin/node`, `/usr/bin/node`).
 
-Within whichever stable (Node 20 or newer) candidates that search finds, one
+Within whichever stable (Node 22.14 or newer) candidates that search finds, one
 whose major version matches the Node currently running Ringwall wins outright
 — so the hook keeps running the same major the user chose to run Ringwall on,
 not merely "any stable Node available". If no stable candidate is found at

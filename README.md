@@ -1,9 +1,9 @@
 # Ringwall
 
-**Let your agent read the README. Block a read of your `.env` file. Verify both decisions offline.**
+**Let an AI agent read your README. Block a read of `.env`. Verify both decisions offline.**
 
-Ringwall checks tool calls against a local policy before they run. Try it with Git,
-Node.js 22.14+ and npm in a fresh checkout. No agent account or API key is required.
+Ringwall checks tool calls against local policy before execution. Its CLI records signed receipts.
+Try the developer preview with Git, **Node.js 22.14+** and npm. No agent account or API key required.
 
 ```sh
 git clone https://github.com/yadriworks/ringwall.git
@@ -21,6 +21,9 @@ On a fresh checkout, `--setup` checks Node before running `npm ci --ignore-scrip
 and the demo. This replaces the checkout's `node_modules`. To repeat the demo
 without reinstalling, run `node scripts/preview-check.js`.
 
+<details>
+<summary>Using Node 20, or seeing a missing workspace package?</summary>
+
 **If you see `EBADENGINE` or a missing `@yadriworks/ringwall-core`**, stay in the
 checkout. Check the active Node version with `node -v`. If you use nvm on macOS
 or Linux, run `nvm install && nvm use` here, then repeat the setup command.
@@ -33,85 +36,60 @@ PATH="$(brew --prefix node@22)/bin:$PATH" node scripts/preview-check.js --setup
 Otherwise [install Node.js 24](https://nodejs.org/en/download), reopen your
 terminal and run `node scripts/preview-check.js --setup` from the checkout.
 
-The [example tool runner](scripts/preview-check.js) creates its own temporary project with
-a dummy secret, reads the allowed file, stops the service, checks the receipts and removes
-the project. It leaves your agent settings alone.
+</details>
 
-To check calls on a real task, [install the Claude Code hook](docs/claude-code.md),
-[wrap your own executor](docs/any-agent.md) or [route a local MCP server](docs/mcp.md).
-The [HTTP sidecar](docs/setup-guides.md) evaluates submitted requests. Your service must
-check the decision before dispatch. Calls outside a configured route are outside its coverage.
+The [demo](scripts/preview-check.js) uses a temporary project and a dummy secret, cleans up
+after itself and leaves your agent settings alone. Prefer a browser workspace?
+[Open the developer starter in Codespaces](https://codespaces.new/yadriworks/ringwall?quickstart=1).
 
-**Built for AI agents; Claude Code integrated natively.** Ringwall checks an AI agent's tool calls
-against a local policy before they run, blocks destructive commands and secret-file reads, and signs
-a receipt for every decision. Claude Code is the only agent integrated natively, through its hook.
-Any other agent (Python, Node, shell, the OpenAI Agents SDK) works only if you wrap its tool
-executor so each tool call goes through `ringwall check`; it runs locally, with no account and no
-cloud by default (the optional Sentinel upload is opt-in, off until you run `ringwall connect`). Native adapters for Cursor, Codex and Gemini CLI are not
-included yet ([KNOWN-ISSUES.md](KNOWN-ISSUES.md), AGT-1).
+**Try your integration**
 
-**Three ways to start, each under a minute.** Click the Codespaces badge to get a browser
-workspace with Ringwall installed and a demo project ready, or run the one-line installer in a
-project on your machine (Node.js 22.14 or newer, git).
+| I use | Where to put the check |
+| --- | --- |
+| Claude Code | [Install the native hook](docs/claude-code.md) and start with `ringwall init --mode audit` to observe. |
+| My own agent | [Wrap the tool executor](docs/any-agent.md) in Node, Python or shell. Execute only an explicit allow in enforce mode. |
+| A local MCP server | [Route the server through the MCP proxy](docs/mcp.md). Check each configured route. |
+| A service or private cloud | [Evaluate calls over HTTP](docs/setup-guides.md). Your dispatcher must enforce the result. |
 
-| | 1. Developers and agent builders | 2. Engineering and platform teams | 3. Enterprise security and compliance |
-|---|---|---|---|
-| **For** | Local coding agents such as Claude Code, and custom Python, Node, shell or OpenAI Agents SDK agents | Shared repos, CI and internal tools | Local and offline enforcement with verifiable signed receipts |
-| **1-click** | [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/yadriworks/ringwall?quickstart=1) | [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/yadriworks/ringwall?quickstart=1) | [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/yadriworks/ringwall?quickstart=1) |
-| **1-line install** | `curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh \| sh -s -- --profile developer` | `curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh \| sh -s -- --profile team` | `curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh \| sh -s -- --profile enterprise` |
-| **Starter pack** | [starters/developer/](starters/developer/) | [starters/team/](starters/team/) | [starters/enterprise-security/](starters/enterprise-security/) |
-| **You get** | Coding-agent policy in enforce mode, demo, wrappers for Python, Node, shell and OpenAI Agents | Shared policy for review, manual-only CI workflow, container recipe, action-log collector | Strict OWASP baseline policy, offline setup guide, one-command receipt verification and export |
+After setup, run `node scripts/preview-check.js --sidecar` to try the [HTTP example](scripts/lib/preview-sidecar.js)
+on loopback. It checks a missing token, an allowed read, a denied read and a service outage.
+Only the allowed read executes.
 
-From a clone, offline: `sh scripts/install.sh --profile developer --source .` (or `team`, `enterprise`).
-The installer builds the CLI from this repository. Do not use `npx ringwall`: that name on npm belongs to an unrelated package.
+**Coverage.** Claude Code is the only native agent hook. Calls outside a configured route
+are invisible to the gate. Scripts can perform additional actions. For isolation, review
+[the Linux kernel tier](docs/kernel.md). A local key holder can rewrite the receipt history.
+Read the [known gaps](KNOWN-ISSUES.md) before relying on a policy.
 
-Source and docs: [github.com/yadriworks/ringwall](https://github.com/yadriworks/ringwall). Ringwall is open source under AGPL-3.0 (see [`LICENSE`](LICENSE)). Commercial licensing (including proprietary or closed-source integration) and commercial support require YadriWorks Inc. — reach out to `support@yadriworks.ai`. The full command reference is below, starting at [Install and start](#install-and-start).
-
-**Honest limits.** Ringwall checks the calls an agent routes through it. Scripts an agent writes
-and runs are recorded, not contained. The package-runner and exec-wrapper bypasses (FQ-4, FQ-5) are
-closed; a few runners such as `uv run` and `bundle exec` are still unmodelled. Remaining known gaps
-are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md) and the [threat model](docs/threat-model.md). Central fleet management is not built yet. Receipts are
-signed with a key on the same machine, so `ringwall verify` detects damage, not a rewrite by a
-key holder.
-
-**Measured, not promised.** On recorded Claude Code calls, the default `claude-code` policy in
+**Calibration.** On recorded Claude Code calls, the default `claude-code` policy in
 enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,045/2,247 benign calls
 from agents building this repository, and 243/245 everyday calls. It denies 50/50 should-deny calls
 kept in the corpus (3 more allowed should-deny calls were dropped as outside the claimed boundary). 243/245 is the everyday suite's live result, which the ratchet does not record.
-Method: [docs/claude-code.md](docs/claude-code.md#real-sessions-and-evasion). Limits:
-[docs/threat-model.md](docs/threat-model.md). To try it without blocking, start with
-`ringwall init --mode audit`.
+See the [method](docs/claude-code.md#real-sessions-and-evasion) and [threat model](docs/threat-model.md).
 
-<p align="center">
-  <img src="docs/ringwall-architecture.svg" alt="Ringwall local enforcement flow: an AI agent sends tool calls to the Ringwall Local Gate (ringwall check + policy.json, local, no cloud dependency by default; the optional Sentinel upload is off until you connect); Allow executes the call, Deny blocks it and redacts secrets before logging; every decision is written to the signed, hash-chained receipt journal, which ringwall verify checks and exports." width="100%">
-</p>
+[Measure time saved on one real workflow](docs/pilot-value.md) · [Team starter](starters/team/) · [Enterprise starter](starters/enterprise-security/)
 
-### How Ringwall compares
+If the demo helped, star the repo or [tell us where setup got stuck](https://github.com/yadriworks/ringwall/issues/new?template=quickstart.md).
+Report [security issues privately](SECURITY.md).
 
-| Capability | **Ringwall** | NeMo Guardrails | Guardrails AI | Llama Guard / Lakera | Docker / gVisor |
-|---|:---:|:---:|:---:|:---:|:---:|
-| **Blocks shell, file & MCP tool calls** | ✅ | ⚠️ App actions | ❌ | ❌ | ⚠️ Coarse OS |
-| **Deterministic & fail-closed** | ✅ | ⚠️ Mixed | ⚠️ Mixed | ❌ | ✅ |
-| **Runs without a cloud service** | ✅ *(local by default; see note below)* | ✅ *(open source, self-hostable)* | ⚠️ Varies | Llama Guard ✅ *(open weights, self-hostable)* / Lakera ⚠️ *(hosted API)* | ✅ |
-| **No LLM in the decision** | ✅ *(deterministic rules)* | ❌ *(rails can call an LLM)* | ⚠️ Varies | ❌ *(LLM classifiers)* | ✅ |
-| **Secret redaction in action logs** | ✅ | ❌ | ❌ | ❌ | ❌ |
-| **Hash-chained signed receipts** | ✅ | ❌ | ❌ | ❌ | ❌ |
-| **Prompt & text moderation** | ❌ *(pairs well)* | ✅ | ✅ | ✅ | ❌ |
+[AGPL-3.0](LICENSE) · [Commercial support](COMMERCIAL-SUPPORT.md) · [Contribute](CONTRIBUTING.md)
 
-Ringwall complements prompt and text guardrails such as NeMo Guardrails by deterministically gating what the agent actually executes on the machine, and recording each decision in a signed local receipt. Coding agents also have their own controls, not listed above: Claude Code, for example, has permission rules (allow, ask and deny lists) and an optional OS-level sandbox for Bash commands; Ringwall adds a separate policy check on routed tool calls and signed receipts, and does not replace them. ("Local by default": enforcement decisions are made on your machine; the optional Sentinel upload (`ringwall connect` / `ringwall sync`) is opt-in and off until you connect; [details](#connect-to-the-sentinel-control-plane).)
+## Reference
+
+<details>
+<summary>Commands, installation and platform requirements</summary>
 
 ## Command reference
 
-The sections below are the full reference. They are also kept unchanged, with their original line
-numbers, in [docs/reference.md](docs/reference.md).
+Prefer a searchable page without expandable sections? [Open the full reference](docs/reference.md).
 
-# Ringwall
+### Connecting the CLI
 
-Ringwall checks your coding agent's tool calls against a local policy before they run.
-Install it, run `ringwall init` in your project, then start your agent.
+Build and install from [this checkout](#install-and-start) before connecting an agent.
+Run `ringwall init` in the project where your agent works. Check the generated
+policy before starting the agent.
 
 ```sh
-npm install --global @yadriworks/ringwall-cli   # after publication; from a checkout see Install below
+# Install the CLI from source first. See Install and start below.
 cd your-project
 ringwall init
 claude                                          # then start your agent
@@ -415,6 +393,11 @@ receipt line torn by a kill or a power loss, and a full disk during a new store'
 commit, still require recovery, and there is no repair command yet (see
 [KNOWN-ISSUES.md](KNOWN-ISSUES.md)). Damaged private state is never silently reset.
 
+</details>
+
+<details>
+<summary>Self-test, review and live observation</summary>
+
 ## Self-test
 
 `ringwall test [--project DIR] [--skip-kernel] [--json]` is a report card for both tiers, built
@@ -543,6 +526,11 @@ verification stops observe with one line and exit 1. Fields and details:
 
 Calls that never reach the gate are not shown: what a script does once running, an agent with no
 hook and no `ringwall check`, and a call that ran without a hook answer.
+
+</details>
+
+<details>
+<summary>Claude Code hooks and custom agents</summary>
 
 ## Claude Code
 
@@ -711,7 +699,7 @@ and for what to do if Ringwall was removed before its hooks.
 - **The pinned hook interpreter.** The installed hook command line pins one
   Node binary rather than reading `PATH` at call time, so the hook keeps
   working across `brew upgrade`, `nvm`/`fnm`/`volta`/`asdf` switches and the
-  like. `ringwall hook claude` prefers a stable (Node 20+) binary found on the
+  like. `ringwall hook claude` prefers a stable (Node 22.14+) binary found on the
   invoking `PATH` (skipping version-manager directories), then a fixed set of
   common install locations, preferring whichever major matches the Node
   running Ringwall itself; if none qualifies, it pins the exact binary running
@@ -751,6 +739,11 @@ Runnable Python, Node and shell executors are in [examples/](examples/); native
 adapters for Codex, Gemini CLI and Cursor are planned, not included; until then, [Cursor and Codex](#cursor-and-codex-today)
 route their tool calls through `ringwall check`. See [docs/any-agent.md](docs/any-agent.md).
 OpenAI Agents SDK: [examples/openai-agents/](examples/openai-agents/) sends its function tools, and MCP servers given its guardrail, through `ringwall check`; hosted tools and handoffs to unwrapped agents are not checked. Containers and Kubernetes: run `ringwall init --for-image` while the image is built and ship the whole project `.ringwall`; the recipe, a Job manifest (non-root, read-only root filesystem) and how to copy the receipts out for `ringwall verify` are in [docs/kubernetes.md](docs/kubernetes.md) and [examples/kubernetes/](examples/kubernetes/).
+
+</details>
+
+<details>
+<summary>OWASP mapping, Sentinel, evidence and event streams</summary>
 
 ## Standards: OWASP Top 10 mapping
 
@@ -915,6 +908,11 @@ before its plan (for example `KERNEL_NAMED_RUNTIME_REQUIRED`) writes a stream wh
 refusal before the stream is opened (`E_AUDIT_MODE`) writes no stream; its
 report under `.ringwall/runs` still records it. A sink that cannot be written never changes the workload's stdout or exit
 code.
+
+</details>
+
+<details>
+<summary>Policy changes, file access and path patterns</summary>
 
 ## Changing the policy
 
@@ -1189,6 +1187,11 @@ every pattern for validity. `compileGlobProgram` exports the canonical path
 program only. `globToRegex` supplies a native RegExp for interoperability;
 executing that returned RegExp directly inherits the engine's backtracking
 complexity. Use `globMatch` for bounded matching of untrusted patterns.
+
+</details>
+
+<details>
+<summary>Tool-call rules, content checks and known limits</summary>
 
 ## Tool-call policy gate
 
@@ -1640,6 +1643,11 @@ An embedding host must await a durable receipt acknowledgement before executing
 an allowed tool call. The CLI service commits the decision before returning it;
 the separate confined launcher establishes the kernel filesystem boundary.
 
+</details>
+
+<details>
+<summary>Release commands, policy tests and schemas</summary>
+
 ## MVP-1 quick start
 
 Ringwall 0.3.0 carries the MVP-1 set first released as 0.2.0: the `ringwall` CLI checks Claude Code's tool calls on your
@@ -1656,7 +1664,7 @@ ringwall --version
 ```
 
 To pin a version (for CI, or a team that upgrades together): `npm i -g @yadriworks/ringwall-cli@0.3.0`.
-Install the scoped name: the unscoped `ringwall` package, once registered, is only a placeholder that points here.
+Use the scoped name only. The unscoped `ringwall` package is unrelated.
 
 ### First run in 60 seconds
 
@@ -1746,7 +1754,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 20
+          node-version: 22
       # Once the registry has it: npm install --global @yadriworks/ringwall-cli@0.3.0
       - run: npm install --global ./yadriworks-ringwall-cli-0.3.0.tgz
       - run: ringwall init --no-hooks --template claude-code
@@ -1786,6 +1794,11 @@ family keys `injection` (`deny`, `audit`), `unsafe` (`deny`, `audit`) and `pii`
 (`deny`, `egress`, `audit`) and no caller patterns ([content guardrails](#content-guardrails)).
 Three examples in `policies/templates` cover starter, coding and pipeline policy shapes,
 with the shipped content guardrails on. Review them before reuse.
+
+</details>
+
+<details>
+<summary>Licensing, architecture and guided workflows</summary>
 
 ## License, contributions and security
 
@@ -1860,3 +1873,5 @@ multi-tenant HTTP sidecar. Step-by-step, copy-pasteable commands for each track 
 | **2. Other coding agents** (Cursor, Codex, Aider, Windsurf) | `ringwall init --no-hooks` | `echo '{"tool":"read","path":".env"}' \| ringwall check`; `examples/shell/ringwall-guard.sh -- npm test`; commands run from a subfolder find the project automatically |
 | **3. General-purpose agents running locally** (OpenClaw, Python, Node, shell, MCP) | `ringwall init --template default --no-hooks` | `ringwall check --json` per tool call; typed argument rules and HTTP `POST` rules in the policy; `approval-required` (exit 3) then `ringwall approve APPROVAL_ID` and `ringwall check --approval-token TOKEN` |
 | **4. Third-party, backend and enterprise agents** | `RINGWALL_SIDECAR_TOKEN=... ringwall sidecar --port 8080 --tenants-dir ./tenants` (a bearer token is required) | Local control plane: `ringwall setup && ringwall init && ringwall enforce`, `ringwall local up\|status\|stop\|demo --bundle DIR`; In-process `server-sdk`; `ringwall fleet keygen` / `sign-policy` / `init --accept-policy`; OTLP SIEM via `RINGWALL_OTLP_ENDPOINT`; `ringwall export --signed` and `ringwall-verify-standalone.cjs` |
+
+</details>

@@ -26,7 +26,7 @@ tar --exclude=.git -czf ../ringwall-src.tar.gz -C .. ringwall
 
 When the source already contains `node_modules/`, the installer reuses it and skips `npm ci`.
 
-Also bring a Node.js 20 or newer installer for the target operating system, plus `git` and `tar`,
+Also bring a Node.js 22.14 or newer installer for the target operating system, plus `git` and `tar`,
 if the target machine does not have them. The installer's only npm packages are the repository's
 development dependencies (`acorn`, `ajv` and their dependencies). When the source already contains
 `node_modules/` with them, the installer reuses it and skips `npm ci`.

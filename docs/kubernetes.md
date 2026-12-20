@@ -148,7 +148,7 @@ From a running pod (a Deployment, or a Job that is still running):
 kubectl cp <pod>:/work/app/.ringwall ./evidence/<pod>/.ringwall -c agent
 ```
 
-`kubectl cp` needs `tar` in the image (`node:20-slim` has it). A finished Job's pod cannot be
+`kubectl cp` needs `tar` in the image (`node:22-slim` has it). A finished Job's pod cannot be
 exec'd into, which is why the example copies `.ringwall` to the evidence claim. Mount the claim in
 a short-lived pod and copy from there:
 

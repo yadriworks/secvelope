@@ -164,3 +164,12 @@ test('Windows latency checks run without competing workers and every suite runs 
   assert.deepEqual(suiteGroups(args, 'darwin'), [args]);
   assert.deepEqual(suiteGroups(['--test'], 'win32'), [['--test']]);
 });
+
+test('the development container and team starters use the supported quickstart major', () => {
+  const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const major = version.MIN_NODE_VERSION.split('.')[0];
+  assert.equal(read('.nvmrc').trim(), major);
+  assert.equal(JSON.parse(read('.devcontainer/devcontainer.json')).image, 'mcr.microsoft.com/devcontainers/javascript-node:' + major);
+  assert.ok(read('starters/team/container/Dockerfile').split(/\r?\n/).includes('FROM node:' + major + '-slim'));
+  assert.equal(read('starters/team/.github/workflows/ringwall-policy.yml').match(/node-version: (\d+)/)[1], major);
+});

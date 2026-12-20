@@ -89,7 +89,7 @@ function verifyPreview(entry, parent = os.tmpdir()) {
 }
 // Only the source checkout needs setup. The package tests pass their own
 // installed CLI to verifyPreview and must exercise that installation as-is.
-function main(args) {
+async function main(args) {
   if (!isSupportedNode()) {
     console.error(nodeHelp());
     return 1;
@@ -102,13 +102,17 @@ function main(args) {
         'Dependency installation failed. Resolve the npm error above and retry ' + setup);
       return 1;
     }
-  } else if (args.length) {
-    console.error('Usage: node scripts/preview-check.js [--setup]');
+  } else if (args.length && !(args.length === 1 && args[0] === '--sidecar')) {
+    console.error('Usage: node scripts/preview-check.js [--setup | --sidecar]');
     return 1;
   }
   if (!fs.existsSync(path.join(checkout, 'node_modules', '@yadriworks', 'ringwall-core', 'index.js'))) {
     console.error('Ringwall workspace dependencies are missing. From the repository root, run\n  ' + setup);
     return 1;
+  }
+  if (args[0] === '--sidecar') {
+    await require('./lib/preview-sidecar').verifySidecar();
+    return 0;
   }
   const result = verifyPreview(path.join(checkout, 'packages/cli/bin/ringwall.cjs'));
   console.log('ALLOWED   read ' + result.read[0] + ' and checked its contents');
@@ -116,5 +120,10 @@ function main(args) {
   console.log('VERIFIED  ' + result.verified + ' new signed decisions offline after stopping the service');
   return 0;
 }
-if (require.main === module) process.exitCode = main(process.argv.slice(2));
+if (require.main === module) {
+  main(process.argv.slice(2)).then(code => { process.exitCode = code; }).catch(error => {
+    console.error('Preview failed. ' + error.message);
+    process.exitCode = 1;
+  });
+}
 module.exports = { verifyPreview };
