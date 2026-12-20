@@ -555,13 +555,29 @@ function resolveId(id, { sessionIds, runIds }) {
 
 // Runs until Ctrl-C (or SIGTERM), until an observed run finishes, or until
 // the store cannot be read or fails verification. Resolves with the exit code.
-async function observe({ loaded, id, since, json, env = process.env, out = process.stdout, err = process.stderr, pollMs, color, explain }) {
+async function observe(options) {
+  // A consumer can stop us as soon as it sees the first history row.
+  // Cover replay and early returns as well as the live polling loop.
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  try {
+    return await observeStream(options, controller.signal);
+  } finally {
+    process.removeListener('SIGINT', stop);
+    process.removeListener('SIGTERM', stop);
+  }
+}
+
+async function observeStream({ loaded, id, since, json, env = process.env, out = process.stdout, err = process.stderr, pollMs, color, explain }, signal) {
   const useColor = color !== undefined ? color : Boolean(out.isTTY) && !(typeof env.NO_COLOR === 'string' && env.NO_COLOR.length > 0);
   const runsDir = path.join(loaded.stateDir, 'runs');
   const policyView = { policy: loaded.policy, digest: null };
   try { policyView.digest = policyDigest(loaded.policy); } catch (_) { policyView.digest = null; }
   let stopped = false, exitCode = 0, finish = () => {};
   const done = new Promise(resolve => { finish = code => { if (stopped) return; stopped = true; exitCode = code; resolve(); }; });
+  signal.addEventListener('abort', () => finish(0), { once: true });
   const write = event => {
     if (stopped) return;
     const line = json ? JSON.stringify(event) : humanLine(event, useColor);
@@ -671,7 +687,7 @@ async function observe({ loaded, id, since, json, env = process.env, out = proce
     }
     return false;
   };
-  if (runFinished()) return exitCode;
+  if (stopped || runFinished()) return exitCode;
 
   // ---- live loop
   // Writing into a pipe whose parent has gone (reparented to pid 1) means the
@@ -726,16 +742,11 @@ async function observe({ loaded, id, since, json, env = process.env, out = proce
   let timer = null;
   const restartTimer = ms => { if (timer) clearInterval(timer); timer = setInterval(() => { tick(); }, ms); };
   restartTimer(pollMs || (watcher ? SAFETY_POLL_MS : POLL_MS));
-  const onSignal = () => finish(0);
-  process.once('SIGINT', onSignal);
-  process.once('SIGTERM', onSignal);
   await done;
   if (timer) clearInterval(timer);
   if (settle) clearTimeout(settle);
   if (deferred) clearTimeout(deferred);
   if (watcher) { try { watcher.close(); } catch (_) { /* already closed */ } }
-  process.removeListener('SIGINT', onSignal);
-  process.removeListener('SIGTERM', onSignal);
   return exitCode;
 }
 

@@ -416,6 +416,38 @@ test('observe: reading a store the gate is writing takes no lock and creates, wr
   assert.deepEqual(decisions().map(event => event.decisionId), Array.from({ length: count }, (_, i) => `busy-${String(i).padStart(5, '0')}`));
 });
 
+test('observe can stop on the first replayed decision and releases signal handlers on every exit', async t => {
+  const root = await project(t);
+  await check(root, 'early', { tool: 'read', path: '.env' });
+  await check(root, 'early', { tool: 'read', path: 'README.md' });
+  await command(['stop', '--project', root, '--json']);
+  const loaded = await state.loadState(root);
+  const beforeInt = process.listeners('SIGINT');
+  const beforeTerm = process.listeners('SIGTERM');
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    const out = new EventEmitter();
+    const previous = signal === 'SIGINT' ? beforeInt : beforeTerm;
+    let installed = false;
+    let rows = 0;
+    out.write = () => {
+      rows++;
+      // Deliver only to this observer, leaving the test runner untouched.
+      const handler = process.listeners(signal).find(fn => !previous.includes(fn));
+      installed = Boolean(handler);
+      if (handler) handler();
+      else out.emit('error', new Error('stop after missing signal handler'));
+      return true;
+    };
+    const options = { loaded, since: 0, json: true, out, err: { write: () => true } };
+    assert.equal(await observeLib.observe(options), 0);
+    assert.ok(installed, signal + ' missing during replay');
+    assert.equal(rows, 1);
+    await assert.rejects(observeLib.observe({ ...options, id: 'invalid/id' }), { code: 'E_USAGE' });
+    assert.deepEqual(process.listeners('SIGINT'), beforeInt);
+    assert.deepEqual(process.listeners('SIGTERM'), beforeTerm);
+  }
+});
+
 // Runs observe in this process until its banner is written, then stops it; returns its stdout lines.
 async function replayInProcess(options) {
   const out = new EventEmitter();

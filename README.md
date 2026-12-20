@@ -67,9 +67,9 @@ In the [shipping example](examples/node/shipping.mjs), all three tests pass with
 | [Claude Code](docs/claude-code.md) | The native hook checks routed calls. Start with `ringwall init --mode audit` to observe most denials without blocking. |
 | [Custom agent](docs/any-agent.md) | Wrap the tool executor with `ringwall check`. Execute only on an explicit allow in enforce mode. |
 | [Local MCP server](docs/mcp.md) | Route each Claude Code stdio server through the MCP proxy. |
-| [Service or private cloud](docs/setup-guides.md) | Ask the HTTP sidecar before dispatch. Your service must enforce the result and isolate tenants. |
+| [Service or private cloud](docs/setup-guides.md) | Your executor asks the [sidecar](docs/setup-guides.md#multi-tenant-http-sidecar) before dispatch. It must enforce the result and isolate tenants. |
 
-**Check the route.** Claude Code is the only native agent hook. Calls outside a configured route are invisible to Ringwall. [Test your integration](docs/check-route.md) before relying on it.
+**Check the route.** Claude Code is the only native agent hook. The sidecar accepts explicit HTTP checks on loopback by default. It cannot intercept arbitrary HTTPS traffic. Calls outside a configured route are invisible to Ringwall. [Test your integration](docs/check-route.md) before relying on it.
 
 **Read the evidence.** [`ringwall trust-view`](docs/trust-view.md) explains signed decisions in plain English. Run `ringwall verify` to check the local record. The application must separately verify what the tool did. A local key holder can rewrite history.
 
@@ -80,7 +80,7 @@ In the [shipping example](examples/node/shipping.mjs), all three tests pass with
 | Prompt and content checks | What did the agent read or say? |
 | Ringwall tool gate | May this tool run with these arguments? |
 | Application workflow | Who may change this state, and what evidence do they need? |
-| [OS sandbox](docs/kernel.md) | What can a process reach after launch? |
+| [OS sandbox](docs/kernel.md) | What can a process reach after launch? The Linux preview applies filesystem limits to a command started with `ringwall run` and its descendants. |
 
 <details>
 <summary>Architecture and developer setup</summary>

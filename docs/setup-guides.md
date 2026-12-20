@@ -150,6 +150,22 @@ already on this machine (`DIR` holds `bundle.json`); starting a stack is not pro
 
 ### Multi-tenant HTTP sidecar
 
+The sidecar can operate without a local or cloud control plane. It reads policy files
+from disk. Your trusted tool executor sends a proposed call for evaluation and
+dispatches that exact call only after an explicit allow in enforce mode. Stop on
+denial, timeout or an invalid response. [Try the support example](../examples/node/support-desk.mjs).
+
+The built-in listener uses HTTP on loopback by default. It does not inspect
+outbound HTTPS requests. Keep it private. If the executor is on another host,
+use an authenticated TLS proxy or service mesh. Bind tenant selection to the
+authenticated caller in your application. The shared bearer token authenticates
+access to the sidecar and does not identify a tenant.
+
+A third-party agent needs a blocking hook, a configurable tool endpoint or another
+route you control. A direct API call can bypass a standalone sidecar. Project
+Trust View and the sidecar's decision store are separate. For filesystem controls
+on a launched process and its descendants, see the [Linux kernel preview](kernel.md).
+
 Each tenant has its own policy: `tenants/<tenant>/policy.json` or `tenants/<tenant>.json`.
 
 ```sh
