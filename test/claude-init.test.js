@@ -127,6 +127,7 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
     // and lines[11]: the verify limit under it.
     'claude code  tier 1 requested (hooks wired; confirmed on your next claude session)',
     '! hook installed, no live decision seen yet',
+    'policy   Describe Claude permissions with ringwall policy draft, or an agent job with ringwall workflow draft --help',
     'other agents  call `ringwall check` before each tool call · docs/any-agent.md',
     'scripts      tier 2 kernel confinement is separate and per command (ringwall run -- COMMAND)',
     'denies        reading secret files; force-push, reset --hard, clean and recursive deletes of home, root or paths outside the project; direct edits to agent settings, hooks, MCP config and agent folders (commands, agents, skills); tool inputs holding listed injection or unsafe-content phrasings; personal data in calls that can send it off the machine',
@@ -134,7 +135,7 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
     'not contained scripts the agent writes and runs, subprocess I/O once allowed, deletes inside the project (rm -rf src, git restore .), env-var secrets, unlisted tools other than MCP recorded not blocked',
     'next: claude',
   ];
-  assert.equal(lines.length, 20, lines.join('\n'));
+  assert.equal(lines.length, 21, lines.join('\n'));
   assert.equal(lines[0], expected[0]);
   assert.equal(lines[1], expected[1]);
   assert.equal(lines[2], expected[2]);
@@ -162,6 +163,7 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
   assert.equal(lines[16], expected[12]);
   assert.equal(lines[17], expected[13]);
   assert.equal(lines[18], expected[14]);
+  assert.equal(lines[19], expected[15]);
 });
 
 // --json is unaffected by the self-test and the project/type/agent lines: they belong to the human
