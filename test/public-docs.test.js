@@ -537,9 +537,19 @@ test('the README keeps installation, starter profiles, benchmark evidence and th
   for (const link of ['https://codespaces.new/yadriworks/ringwall?quickstart=1', 'starters/developer/', 'starters/team/', 'starters/enterprise-security/', 'docs/benchmarks.md', '#how-ringwall-compares']) {
     assert.ok(top.includes('(' + link + ')'), link);
   }
-  assert.ok(intro.includes('### How Ringwall compares'));
+  const comparison = section(intro, '### How Ringwall compares');
+  assert.ok(comparison);
+  assert.ok(links(comparison).includes('docs/benchmarks.md#how-ringwall-compares'));
   assert.ok(intro.includes('docs/ringwall-architecture.svg'));
   const report = mustRead('docs/benchmarks.md');
+  const sources = section(report, '## How Ringwall compares');
+  assert.ok(sources);
+  for (const product of ['Ringwall', 'NeMo Guardrails', 'Guardrails AI', 'Lakera', 'Llama Guard', 'Docker', 'gVisor']) {
+    for (const table of [comparison, sources]) {
+      assert.ok(table.split('\n').some(line => line.startsWith('|') && line.split('|').at(1).includes(product)),
+        `missing comparison row for ${product}`);
+    }
+  }
   const n = numbers();
   for (const counts of [n.panel, n.builder, n.everyday, n.shouldDeny]) assert.ok(report.includes(ratio(counts)));
   assert.ok(report.includes('npm run check:calibration -- --release'));

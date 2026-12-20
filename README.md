@@ -2,7 +2,7 @@
 
 **Agent security. Verifiable trust.** Check shell, file and MCP calls before an agent runs them. Local rules allow or deny each routed call. Verify signed decisions offline.
 
-[Watch the demo](https://ringwall-demo.lively-llama-5677.chatgpt.site/) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [How Ringwall compares](#how-ringwall-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/ringwall?quickstart=1)
+[Watch the demo](https://ringwall-demo.lively-llama-5677.chatgpt.site/) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Ringwall, NeMo, Lakera and more](#how-ringwall-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/ringwall?quickstart=1)
 
 ### Install in one line
 **Free for personal use.** No Ringwall account, model or API key required. In your project folder on macOS or Linux with Node.js 22.14+, npm, Git and tar, run
@@ -18,7 +18,6 @@ The installer sets up the policy, runs sample calls and verifies signed receipts
 **Try without installing** · [Download the source ZIP](https://github.com/yadriworks/ringwall/archive/refs/heads/main.zip), extract it and run `node .` with Node.js 22.14+. Codespaces requires GitHub sign-in.
 
 ### Give an agent a job and a boundary
-
 | Agent | Let it do the work | Stop the shortcut |
 | --- | --- | --- |
 | [Claude Code](docs/claude-code.md) | Read a project README | Read a secret file |
@@ -29,7 +28,6 @@ The installer sets up the policy, runs sample calls and verifies signed receipts
 [Run all four examples](docs/four-agents.md) with fictional data. The examples use a hook replay, fixed code candidates and scripted tool calls. No real messages are sent.
 
 ### Draft a policy in English
-
 Keep the starter policy or [connect a local model](docs/policy-drafts.md#connect-a-local-model). With Ollama running and `qwen3:1.7b` installed, try this in a disposable project with a `src/` folder.
 
 ```sh
@@ -46,7 +44,6 @@ Review the differences. This example also disables Bash, search and MCP. If the 
 **Who confirmed the appointment?** A file policy cannot answer that. [Draft a stateful workflow](docs/policy-drafts.md#describe-the-agent-and-save-a-bundle) and require an authenticated customer reply before the calendar service can confirm. Your application must control every write to that state.
 
 ### Benchmarks
-
 [Reproduce the results](docs/benchmarks.md) for the default `claude-code` policy in enforce mode. These figures measure individual tool decisions.
 
 | Workload | Result |
@@ -75,15 +72,19 @@ In the [shipping example](examples/node/shipping.mjs), all three tests pass with
 
 ### How Ringwall compares
 
-| Control | Question it answers |
+| Product | What it can check or restrict |
 | --- | --- |
-| Prompt and content checks | What did the agent read or say? |
-| Ringwall tool gate | May this tool run with these arguments? |
-| Application workflow | Who may change this state, and what evidence do they need? |
-| [OS sandbox](docs/kernel.md) | What can a process reach after launch? The Linux preview applies filesystem limits to a command started with `ringwall run` and its descendants. |
+| **Ringwall** | Local rules gate routed shell, file and MCP calls. Verify signed project decisions offline. |
+| NVIDIA NeMo Guardrails | Configured rails check model inputs, outputs, tool calls and tool results. |
+| Guardrails AI | Validators check model inputs and outputs against rules or schemas. |
+| Lakera Guard | The Guard API screens messages, tool calls and results against a policy. |
+| Meta Llama Guard 4 | A safety model classifies prompts and responses, including images. |
+| Docker | Container settings limit the files, networks and resources a workload can access. |
+| gVisor | A userspace kernel handles system calls from sandboxed workloads. |
 
-<details>
-<summary>Architecture and developer setup</summary>
+[Compare capabilities and sources](docs/benchmarks.md#how-ringwall-compares). Only Ringwall was benchmarked. Its [Linux preview](docs/kernel.md) restricts file access for commands launched with `ringwall run` and their descendants.
+
+<details><summary>Architecture and developer setup</summary>
 
 ![Agent request, local policy gate, authorised execution and signed receipts](docs/ringwall-architecture.svg)
 
@@ -94,7 +95,6 @@ For a desktop install, extract the source ZIP and double-click `Install.command`
 </details>
 
 ### Open source and support
-
 [Ringwall is open source](#license-contributions-and-security). [Commercial support](COMMERCIAL-SUPPORT.md) includes weekly CVE fixes and security rule updates. Your agreement defines service levels for patches and mitigations.
 
 [Measure time saved](docs/pilot-value.md) · [Report setup friction](https://github.com/yadriworks/ringwall/issues/new?template=quickstart.md) · [Report a security issue privately](SECURITY.md) · [Contribute](CONTRIBUTING.md)

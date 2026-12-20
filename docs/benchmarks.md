@@ -1,5 +1,7 @@
 # Ringwall benchmarks
 
+[Compare Ringwall, NeMo Guardrails, Lakera and other tools](#how-ringwall-compares) · [Reproduce the results](#reproduce-the-results)
+
 **Can the agent still finish the job?** In the [shipping replay](../examples/node/shipping.mjs), all three tests pass with direct access, audit and enforcement. Only enforcement withholds the dummy secret. Run `node .` in the source folder to see the actual tool results and the support agent example.
 
 ## Policy replay
@@ -28,14 +30,26 @@ The [recorded decisions](../test/calibration/fixtures/corpus4-expected.json) cov
 
 ## How Ringwall compares
 
-| Security question | Check to use |
-| --- | --- |
-| Is this input or response appropriate? | A prompt or content guardrail |
-| May the agent use this tool with these arguments? | Ringwall's local policy check before execution |
-| Did the customer actually reply? | An authenticated event from the application, verified by a [guarded workflow](workflow.md) |
-| Can an allowed program reach other files? | Process isolation or an [OS sandbox](kernel.md) |
-| What did the gate decide? | [Trust View](trust-view.md) and signed receipt verification |
+**Only Ringwall was benchmarked.** The table compares documented capabilities. The links in the first column lead to each project's documentation. No other product ran against the replay dataset, so the counts above cannot establish a ranking.
 
-This comparison describes what each control covers. No other vendor was benchmarked. A receipt records a decision. The application must verify what happened after dispatch.
+| Product | What it evaluates or restricts | Where to use it |
+| --- | --- | --- |
+| [Ringwall](any-agent.md) | Local rules evaluate routed shell, file and MCP requests before dispatch. The project gate issues [signed decisions](trust-view.md). | Use a blocking hook or wrap the executor. An [HTTP sidecar](setup-guides.md#multi-tenant-http-sidecar) can return decisions to a service. The service must enforce them. |
+| [NVIDIA NeMo Guardrails](https://docs.nvidia.com/nemo/guardrails/latest/configure-guardrails/configuration-reference) | Input and output rails check messages. Tool rails can validate a proposed call and the result returned to the model. | Configure the relevant rails in the model or agent pipeline. Verify which fields your integration passes to them. |
+| [Guardrails AI](https://github.com/guardrails-ai/guardrails) | Validators check inputs and outputs for configured risks or conformance to an expected structure. | Validate a generated object before application code consumes it. |
+| [Lakera Guard](https://docs.lakera.ai/docs/api) | The Guard API screens messages, tool definitions, calls and responses. Policies can flag [denied tools and off-task actions](https://docs.lakera.ai/docs/agent-behavior-defense). | Send the relevant context to the hosted or [self-hosted API](https://docs.lakera.ai/docs/selfhosting) and handle the verdict before dispatch. |
+| [Meta Llama Guard 4](https://huggingface.co/meta-llama/Llama-Guard-4-12B) | A multimodal model classifies prompts and responses against safety categories. | Use the classification to decide which content your application accepts. |
+| [Docker](https://docs.docker.com/engine/security/) | Namespaces, resource limits and capabilities constrain a containerised process. | Limit what the workload can reach through its mounts and network configuration. |
+| [gVisor](https://gvisor.dev/docs/architecture_guide/intro/) | A userspace kernel implements the sandboxed application's system call interface. | Isolate workloads from the host kernel when running untrusted code. |
+
+### Example — an agent asks to read `.env`
+
+A content check can inspect the message. A tool check can examine the requested path. A sandbox can restrict the file access even when a child process attempts it.
+
+1. **Before dispatch**, route the read through the [project gate](../examples/node/claude-hook.mjs). Check the decision and whether the tool actually returned the dummy secret in the [shipping replay](../examples/node/shipping.mjs).
+2. **During execution**, [`ringwall run`](kernel.md) applies Linux Landlock filesystem restrictions to the command it launches and its descendants. Approving a shell tool alone does not confine its subprocesses.
+3. **Afterwards**, [Trust View](trust-view.md) explains signed project decisions. Check the application's own records for what actually ran. Sidecar records and kernel reports are separate.
+
+For a business action such as confirming an appointment, the [workflow](workflow.md) can require an authenticated customer reply before the service commits the change. The application must control every write to that state.
 
 [Back to Ringwall](../README.md)
