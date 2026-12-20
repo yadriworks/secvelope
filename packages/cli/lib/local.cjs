@@ -13,7 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {TextDecoder} = require('node:util');
-
+const { MIN_NODE_VERSION } = require('./version.cjs');
 const ACTIONS = ['up', 'status', 'stop', 'demo', 'bootstrap-code'];
 const OPTIONS = ['--bundle', '--project', '--app-image', '--json', '--help'];
 const VALUE_HINT = new Map([['--bundle', 'DIR'], ['--project', 'NAME'], ['--app-image', 'IMAGE']]);
@@ -208,7 +208,7 @@ async function runLocal({argv, stdout = process.stdout, stderr = process.stderr,
     catch (error) { reject(error); return; }
     for (const [signal, handler] of forwarders) process.on(signal, handler);
     child.once('error', error => { detach(); reject(error.code === 'ENOENT' || error.code === 'EACCES'
-      ? Object.assign(new Error('runtime'), {code: 'LOCAL_RUNTIME_UNAVAILABLE', publicMessage: 'The Node.js runtime running ringwall could not start the local bundle.', publicNext: 'Reinstall ringwall or Node.js 22.14 or newer, then retry.'})
+      ? Object.assign(new Error('runtime'), {code: 'LOCAL_RUNTIME_UNAVAILABLE', publicMessage: 'The Node.js runtime running ringwall could not start the local bundle.', publicNext: 'Reinstall ringwall or Node.js ' + MIN_NODE_VERSION + ' or newer, then retry.'})
       : error); });
     child.once('close', (exitCode, signal) => { detach(); resolve({exitCode, signal}); });
   });

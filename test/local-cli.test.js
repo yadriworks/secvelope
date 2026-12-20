@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { MIN_NODE_VERSION } = require('../packages/cli/lib/version.cjs');
 // ringwall local: real child processes against tiny temporary bundles. Every bundle here is a
 // test fixture created in a temporary folder; none is a production asset.
 const test = require('node:test');
@@ -267,7 +268,7 @@ test('a missing runtime is an actionable refusal, not a success', async t => {
   const before = process.exitCode;
   const sink = { write: () => true };
   await assert.rejects(local.runLocal({ argv: ['up', '--bundle', bundle], execPath: path.join(root, 'no-such-node'), stdout: sink, stderr: sink }),
-    error => error.code === 'LOCAL_RUNTIME_UNAVAILABLE' && /could not start the local bundle/.test(error.publicMessage) && /Node\.js 20/.test(error.publicNext));
+    error => error.code === 'LOCAL_RUNTIME_UNAVAILABLE' && /could not start the local bundle/.test(error.publicMessage) && error.publicNext.includes('Node.js ' + MIN_NODE_VERSION + ' or newer'));
   assert.equal(process.exitCode, before);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) assert.equal(process.listenerCount(signal), 0, `${signal} forwarder removed`);
 });
