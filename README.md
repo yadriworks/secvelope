@@ -2,7 +2,7 @@
 
 **Agent security. Verifiable trust.** Ringwall checks shell, file and MCP requests before your agent executes them. Local rules decide. Signed receipts let you verify the decisions offline.
 
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/yadriworks/ringwall?quickstart=1) · [Watch the 3-minute demo](https://ringwall-demo.lively-llama-5677.chatgpt.site/) · [Benchmarks](docs/benchmarks.md) · [How Ringwall compares](#how-ringwall-compares)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/yadriworks/ringwall?quickstart=1) · [Watch the 3-minute demo](https://ringwall-demo.lively-llama-5677.chatgpt.site/) · [Run four free agent demos](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [How Ringwall compares](#how-ringwall-compares)
 
 **Install in one line** · On macOS or Linux, run this from your project folder. Requires Node.js 22.14+, npm, Git and tar. [Review the installer](scripts/install.sh).
 ```sh

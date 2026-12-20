@@ -102,3 +102,11 @@ are checked. Start-up refuses the rest instead of running them unchecked:
 
 See [docs/any-agent.md](../../docs/any-agent.md) for the call shape, the exit codes
 and the deny sentences.
+
+## Booking agent
+
+Run the [four local examples](../../docs/four-agents.md) or just this one with
+`python3 -I -B examples/openai-agents/booking_agent.py`. Add `--sdk-test` for an
+offline Agents SDK run with scripted turns. Use `--live` with the SDK installed
+for a hosted model and a hidden key prompt. API charges may apply. All booking
+data is fictional. This example sends no messages and makes no appointments.

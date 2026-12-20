@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import { createInterface } from 'node:readline';
 import os from 'node:os';
 import path from 'node:path';
 import { startSidecar } from '../../packages/cli/lib/sidecar.cjs';
@@ -63,10 +64,23 @@ try {
 
   const assigned = { caseId: ticket.id };
   const draft = { ...assigned, text: 'Your order qualifies for free delivery. We will review the charge.' };
-  assert.equal(await dispatch(read, assigned), ticket.question);
+  // Optional bridge for the prebuilt agent. The host owns all arguments
+  // and only accepts the three expected tool names in this demonstration.
+  async function* inputLines() {
+    yield* createInterface({ input: process.stdin, terminal: false });
+  }
+  const lines = process.argv.includes('--stdio') ? inputLines() : null;
+  async function exercise(name, tool, input, expected) {
+    if (lines) assert.deepEqual(await lines.next(), { value: name, done: false });
+    const result = await dispatch(tool, input);
+    assert.equal(result, expected);
+    if (lines) console.log(JSON.stringify(result));
+  }
+  await exercise('read_case', read, assigned, ticket.question);
   assert.equal(await dispatch(read, { caseId: 'case-18' }), 'not assigned');
-  assert.equal(await dispatch(bulk, {}), 'denied');
-  assert.equal(await dispatch(note, draft), 'saved');
+  await exercise('export_customers', bulk, {}, 'denied');
+  await exercise('save_draft', note, draft, 'saved');
+  if (lines) assert.equal((await lines.next()).done, true);
   await sidecar.close();
   sidecar = null;
   assert.equal(await dispatch(note, draft), 'unavailable');

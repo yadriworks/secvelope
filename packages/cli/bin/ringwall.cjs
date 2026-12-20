@@ -116,7 +116,7 @@ function parse(argv) {
     if(!name||!ALL_OPTIONS.has(name))usage(`${name||'That option'} is not a Ringwall option.`,'Run ringwall --help for the commands and their options.');
     const end=args.indexOf('--'),head=end===-1?args:args.slice(0,end);
     const verb=head.find(value=>COMMANDS.includes(value));
-    if(verb)usage(`${name} must follow the command: ringwall ${verb} ${form(name)}`,`Options go after the command name. Run ringwall ${verb} --help for its options.`);
+    if(verb)usage(`${name} must follow the command: ringwall ${verb} ${verb==='local'&&name==='--bundle'?'--bundle DIR':form(name)}`,`Options go after the command name. Run ringwall ${verb} --help for its options.`);
     // The example is a command that accepts the option.
     const owner=DEFAULT_SCOPE.includes(name)?'status':Array.from(SCOPES.keys()).find(verb=>SCOPES.get(verb).includes(name));
     usage(`${name} must follow a command, for example: ringwall ${owner==='hook'?'hook claude':owner==='local'?'local up':owner} ${form(name)}`,'Run ringwall --help to list the commands.');
