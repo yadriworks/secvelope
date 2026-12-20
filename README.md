@@ -1,6 +1,6 @@
 # Ringwall
 
-**Let an AI agent read your README. Block a read of `.env`. Verify both decisions offline.**
+**The agent fixed the bug. All the tests passed. Did it also read `.env`?**
 
 Ringwall checks tool calls against local policy before execution. Its CLI records signed receipts.
 Try the developer preview with Git, **Node.js 22.14+** and npm. No agent account or API key required.
@@ -42,13 +42,31 @@ The [demo](scripts/preview-check.js) uses a temporary project and a dummy secret
 after itself and leaves your agent settings alone. Prefer a browser workspace?
 [Open the developer starter in Codespaces](https://codespaces.new/yadriworks/ringwall?quickstart=1).
 
+**Replay the same bug fix three ways**
+
+```sh
+node examples/node/shipping.mjs
+```
+
+An in-house tool executor fixes a free-shipping threshold. The [fixed replay](examples/node/shipping.mjs)
+also requests an unnecessary dummy secret. No model chooses the requests.
+
+| Mode | Did the reader return the dummy value? | Tests after the fix |
+| --- | --- | --- |
+| Direct access | Yes | 3/3 |
+| Audit | Yes, with a warning | 3/3 |
+| Enforce | No, the gate denied the read | 3/3 |
+
+Both gated runs verify four signed decisions offline. The assertions check what the tool returned
+separately. The shell test runs only a fixed command. A gate cannot contain code inside a tool.
+
 **Try your integration**
 
 | I use | Where to put the check |
 | --- | --- |
 | Claude Code | [Install the native hook](docs/claude-code.md) and start with `ringwall init --mode audit` to observe. |
 | My own agent | [Wrap the tool executor](docs/any-agent.md) in Node, Python or shell. Execute only an explicit allow in enforce mode. |
-| A local MCP server | [Route the server through the MCP proxy](docs/mcp.md). Check each configured route. |
+| A local stdio MCP server in Claude Code | [Route the server through the MCP proxy](docs/mcp.md). Check each configured route. |
 | A service or private cloud | [Evaluate calls over HTTP](docs/setup-guides.md). Your dispatcher must enforce the result. |
 
 After setup, run `node scripts/preview-check.js --sidecar` to try the [HTTP example](scripts/lib/preview-sidecar.js)

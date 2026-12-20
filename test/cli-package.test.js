@@ -41,6 +41,19 @@ function offlineFixture(t, label) {
     { cwd: fixture, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }));
   return { fixture, env, pack };
 }
+test('shipping replay keeps the fix working while enforcement withholds the dummy secret', { timeout: 180000 }, () => {
+  const result = spawnSync(process.execPath, [path.join(REPOSITORY, 'examples/node/shipping.mjs')], {
+    cwd: os.tmpdir(), encoding: 'utf8', timeout: 150000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /direct\s+YES\s+3\/3/);
+  assert.match(result.stdout, /audit\s+YES\s+3\/3/);
+  assert.match(result.stdout, /enforce\s+NO\s+3\/3/);
+  assert.equal(result.stdout.split('4 signed decisions verified').length - 1, 2);
+  assert.equal(result.stdout.split('blocked (PATH_READDENY)').length - 1, 1);
+  assert.doesNotMatch(result.stdout + result.stderr, /DUMMY=/);
+});
+
 test('preview checks Node before installing, explains a missing workspace and sets up offline', { timeout: 120000 }, t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall quickstart-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
