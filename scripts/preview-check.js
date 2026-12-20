@@ -7,6 +7,22 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { isSupportedNode, MIN_NODE_VERSION } = require('../packages/cli/lib/version.cjs');
+const { runNpm } = require('./lib/run-npm');
+
+const checkout = path.resolve(__dirname, '..');
+const setup = 'node scripts/preview-check.js --setup';
+
+function nodeHelp() {
+  const lines = ['Ringwall needs Node.js ' + MIN_NODE_VERSION + ' or newer. You are running v' + process.versions.node + '.'];
+  if (process.platform === 'darwin' && !process.versions.node.startsWith('22.')) {
+    const bin = ['/opt/homebrew/opt/node@22/bin', '/usr/local/opt/node@22/bin'].find(dir => fs.existsSync(path.join(dir, 'node')));
+    if (bin) lines.push('To try the installed Homebrew Node 22 for this command only, run', '  PATH="' + bin + ':$PATH" ' + setup);
+  }
+  if (process.platform !== 'win32') lines.push('With nvm, run', '  nvm install 22 && nvm use 22 && ' + setup);
+  lines.push('You can install Node.js 24 from https://nodejs.org/en/download. Reopen your terminal and run', '  ' + setup);
+  return lines.join('\n');
+}
 
 function verifyPreview(entry, parent = os.tmpdir()) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(parent, 'ringwall-preview-')));
@@ -71,10 +87,34 @@ function verifyPreview(entry, parent = os.tmpdir()) {
     }
   }
 }
-if (require.main === module) {
-  const result = verifyPreview(path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs'));
+// Only the source checkout needs setup. The package tests pass their own
+// installed CLI to verifyPreview and must exercise that installation as-is.
+function main(args) {
+  if (!isSupportedNode()) {
+    console.error(nodeHelp());
+    return 1;
+  }
+  if (args.length === 1 && args[0] === '--setup') {
+    try {
+      runNpm(['ci', '--ignore-scripts'], { cwd: checkout, stdio: 'inherit' });
+    } catch (error) {
+      console.error(error.code === 'ENOENT' ? 'Ringwall needs npm. Install Node.js with npm and retry.' :
+        'Dependency installation failed. Resolve the npm error above and retry ' + setup);
+      return 1;
+    }
+  } else if (args.length) {
+    console.error('Usage: node scripts/preview-check.js [--setup]');
+    return 1;
+  }
+  if (!fs.existsSync(path.join(checkout, 'node_modules', '@yadriworks', 'ringwall-core', 'index.js'))) {
+    console.error('Ringwall workspace dependencies are missing. From the repository root, run\n  ' + setup);
+    return 1;
+  }
+  const result = verifyPreview(path.join(checkout, 'packages/cli/bin/ringwall.cjs'));
   console.log('ALLOWED   read ' + result.read[0] + ' and checked its contents');
   console.log('BLOCKED   read .env before execution (' + result.blocked + ')');
   console.log('VERIFIED  ' + result.verified + ' new signed decisions offline after stopping the service');
+  return 0;
 }
+if (require.main === module) process.exitCode = main(process.argv.slice(2));
 module.exports = { verifyPreview };

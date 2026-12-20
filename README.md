@@ -8,8 +8,7 @@ Node.js 22.14+ and npm in a fresh checkout. No agent account or API key is requi
 ```sh
 git clone https://github.com/yadriworks/ringwall.git
 cd ringwall
-npm ci --ignore-scripts
-node scripts/preview-check.js
+node scripts/preview-check.js --setup
 ```
 
 ```text
@@ -17,6 +16,22 @@ ALLOWED   read README.md and checked its contents
 BLOCKED   read .env before execution (PATH_READDENY)
 VERIFIED  2 new signed decisions offline after stopping the service
 ```
+
+On a fresh checkout, `--setup` checks Node before running `npm ci --ignore-scripts`
+and the demo. This replaces the checkout's `node_modules`. To repeat the demo
+without reinstalling, run `node scripts/preview-check.js`.
+
+**If you see `EBADENGINE` or a missing `@yadriworks/ringwall-core`**, stay in the
+checkout. Check the active Node version with `node -v`. If you use nvm on macOS
+or Linux, run `nvm install && nvm use` here, then repeat the setup command.
+If you already have Homebrew's `node@22`, this selects it for one run.
+
+```sh
+PATH="$(brew --prefix node@22)/bin:$PATH" node scripts/preview-check.js --setup
+```
+
+Otherwise [install Node.js 24](https://nodejs.org/en/download), reopen your
+terminal and run `node scripts/preview-check.js --setup` from the checkout.
 
 The [example tool runner](scripts/preview-check.js) creates its own temporary project with
 a dummy secret, reads the allowed file, stops the service, checks the receipts and removes

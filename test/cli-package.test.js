@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const { git } = require('../scripts/lib/scan-utils');
 
@@ -41,6 +41,43 @@ function offlineFixture(t, label) {
     { cwd: fixture, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }));
   return { fixture, env, pack };
 }
+test('preview checks Node before installing, explains a missing workspace and sets up offline', { timeout: 120000 }, t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall quickstart-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+  for (const name of ['packages', 'scripts/preview-check.js', 'scripts/lib/run-npm.js', '.npmrc', 'package.json', 'package-lock.json']) {
+    fs.cpSync(path.join(REPOSITORY, name), path.join(root, name), { recursive: true, filter: file => path.basename(file) !== 'node_modules' });
+  }
+  const script = path.join(root, 'scripts', 'preview-check.js');
+  const env = { ...process.env, NODE_PATH: '', npm_config_offline: 'true', npm_config_omit: 'dev', npm_config_cache: path.join(root, 'cache') };
+  const run = (...args) => spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8', timeout: 60000 });
+  const old = path.join(root, 'old.cjs');
+  fs.writeFileSync(old, "Object.defineProperty(process.versions, 'node', { value: '20.19.5' });");
+  for (const args of [[], ['--setup']]) {
+    const result = run('--require', old, script, ...args);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /22\.14\.0.*20\.19\.5/);
+    assert.match(result.stderr, /node scripts\/preview-check\.js --setup/);
+    assert.doesNotMatch(result.stderr, /MODULE_NOT_FOUND|AssertionError|EBADENGINE/);
+    assert.equal(result.stdout, '');
+    assert.equal(fs.existsSync(path.join(root, 'node_modules')), false);
+  }
+  const missing = run(script);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /workspace dependencies are missing/);
+  assert.match(missing.stderr, /node scripts\/preview-check\.js --setup/);
+  assert.doesNotMatch(missing.stderr, /MODULE_NOT_FOUND|AssertionError/);
+  const installed = run(script, '--setup');
+  assert.equal(installed.status, 0, installed.stderr);
+  assert.match(installed.stdout, /VERIFIED  2 new signed decisions offline/);
+
+  // Even with old workspace links in place, a failed install must not run the demo.
+  fs.unlinkSync(path.join(root, 'package-lock.json'));
+  const failed = run(script, '--setup');
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /Dependency installation failed/);
+  assert.doesNotMatch(failed.stdout, /ALLOWED|VERIFIED/);
+});
+
 test('the preview reports the original init failure and cleans up a partial project', t => {
   const { verifyPreview } = require('../scripts/preview-check');
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-preview-test-'));
