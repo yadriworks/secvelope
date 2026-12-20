@@ -8,11 +8,12 @@ const { spawnSync } = require('node:child_process');
 // Windows CI runs disk, process latency and hook stress suites without other
 // test workers contending for the same cores. Preserve every test, budget
 // and exit status. A failure in either group still runs the other group.
+// The receipt suite includes the one-second dead-owner recovery check.
 // The segment test still races four independent writers against the production
 // lock timeout. Run it away from unrelated package installs and disk stress.
 function suiteGroups(args, platform = process.platform) {
   if (platform !== 'win32' || args.at(0) !== '--test' || args.slice(1).some(arg => !arg.endsWith('.test.js'))) return [args];
-  const timed = new Set(['test/claude-gate.test.js', 'test/cli/stop-tally.test.js', 'test/gate/subtree-bound.test.js', 'test/receipts/segments.test.js']);
+  const timed = new Set(['test/claude-gate.test.js', 'test/cli/stop-tally.test.js', 'test/gate/subtree-bound.test.js', 'test/receipts.test.js', 'test/receipts/segments.test.js']);
   const files = args.slice(1);
   const isolated = files.filter(file => timed.has(file));
   if (!isolated.length) return [args];
