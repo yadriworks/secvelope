@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('./private-fs.cjs');
 // The decision uploader behind `ringwall sync`: metadata about the project's signed gate decisions
 // (event 'ringwall.decision.v1') is sent to the connected control plane through POST /v1/audit.
 //
@@ -197,12 +198,11 @@ function validEvent(event) {
 
 // ------------------------------------------------------------ private files
 
-function uid() { return typeof process.getuid === 'function' ? process.getuid() : null; }
 function privateStat(stat, directory) {
   return !stat.isSymbolicLink() && (directory ? stat.isDirectory() : stat.isFile() && stat.nlink === 1) &&
-    (uid() === null || stat.uid === uid()) && (process.platform === 'win32' || (stat.mode & 0o777) === (directory ? 0o700 : 0o600));
+    privateFs.privateMode(stat, directory);
 }
-function syncDirectory(folder) { if (process.platform === 'win32') return; const fd = fs.openSync(folder, fs.constants.O_RDONLY); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+const syncDirectory = privateFs.syncDirectory;
 function uploadDir(stateDir) {
   const dir = path.join(stateDir, UPLOAD_DIR);
   try { fs.mkdirSync(dir, { mode: 0o700 }); syncDirectory(stateDir); } catch (error) { if (error.code !== 'EEXIST') throw error; }

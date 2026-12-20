@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('./private-path');
 // End to end: init --template, the standards line in init and status, ringwall policy explain and
 // ringwall policy test against the project's own running gate, and a weakened policy failing it.
 const test = require('node:test');
@@ -109,7 +110,7 @@ test('policy test holds on both templates, writes a private report whose receipt
     assert.doesNotMatch(result.stdout, BANNED);
     const reportPath = /^report {3}(\S+) /m.exec(result.stdout)[1];
     const file = path.resolve(project, reportPath);
-    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    assertPrivatePath(file, 0o600);
     const report = JSON.parse(fs.readFileSync(file, 'utf8'));
     assert.equal(report.policy.template, template);
     assert.match(report.sessionId, /^ringwall-standard-test-/);

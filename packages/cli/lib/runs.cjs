@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('./private-fs.cjs');
 // Reads .ringwall/runs (kernel run reports and their event streams) and the
 // signed gate receipt history (Claude Code hook sessions and `ringwall check`
 // sessions from any agent), for `ringwall runs` and `ringwall runs show`.
@@ -100,7 +101,7 @@ function statOrNull(file) {
 function readPrivateFile(file, max) {
   const before = statOrNull(file);
   if (!before) return { ok: false, present: false };
-  if (!before.isFile() || before.isSymbolicLink() || (typeof process.getuid === 'function' && before.uid !== process.getuid()) || (process.platform !== 'win32' && (before.mode & 0o077) !== 0) || before.nlink !== 1) return { ok: false, present: true };
+  if (!before.isFile() || before.isSymbolicLink() || !privateFs.privateAccess(before) || before.nlink !== 1) return { ok: false, present: true };
   let fd;
   try { fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); } catch (_) { return { ok: false, present: true }; }
   try {

@@ -30,7 +30,7 @@ function markRepository(root) {
   fs.mkdirSync(path.join(root, '.git/objects'), { recursive: true });
 }
 function project(t, files = {}, { git = false } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gate-subtree-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'gate-subtree-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const [rel, content] of Object.entries({ 'src/a.ts': 'x', 'src/lib/util.ts': 'x', 'a': 'x', 'b': 'x', ...files })) write(root, rel, content);
   if (git) markRepository(root);
@@ -188,7 +188,7 @@ test('SUBTREE-10: deletes and directory transfers check every entry they reach',
 });
 
 test('SUBTREE-11: symlinks are never followed, except by zip which follows them', t => {
-  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gate-subtree-out-')));
+  const outside = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'gate-subtree-out-')));
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
   write(outside, 'external.txt');
   const root = project(t, { '.env': 'K' });

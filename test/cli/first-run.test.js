@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { posixSh } = require('../posix-shell');
 // First run and removal: a missing kernel runtime or project folder is named with a next step, and a
 // Claude Code hook whose CLI or node is gone denies with one actionable line instead of a stack trace.
 const test = require('node:test');
@@ -128,7 +129,7 @@ function installedCommands(project) {
   const commandOf = event => new Map(Object.entries(settings.hooks)).get(event).find(group => group.hooks.some(hook => / # ringwall-managed:v\d+$/.test(hook.command))).hooks.at(0).command;
   return { preToolUse: commandOf('PreToolUse'), sessionStart: commandOf('SessionStart'), settings };
 }
-const shell = (command, input, project) => spawnRun('/bin/sh', ['-c', command], { input, cwd: project, env: { CLAUDE_PROJECT_DIR: project } });
+const shell = (command, input, project) => spawnRun(posixSh, ['-c', command], { input, cwd: project, env: { CLAUDE_PROJECT_DIR: project } });
 function assertGuidance(stderr) {
   const lines = stderr.split('\n');
   assert.equal(lines.length, 2, `expected exactly one line, got: ${stderr}`);

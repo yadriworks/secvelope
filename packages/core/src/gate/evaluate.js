@@ -845,7 +845,10 @@ function generatedNamesDeny(resolvedDir, generated, projectRoot, rules, external
   // A bounded run is exactly min long (splitOutputs sets max to min or null).
   const tail = [...Array.from({ length: generated.min }, () => ({ chars: run, loop: false })), ...(generated.max === null ? [{ chars: run, loop: true }] : [])];
   const spell = folder => [...literal(`${folder}${generated.prefix}`), ...tail, ...literal(generated.suffix)];
-  const within = folder => folder === '' || folder.endsWith('/') ? folder : `${folder}/`;
+  const within = folder => {
+    const prefix = folder.split(path.sep).join('/');
+    return prefix === '' || prefix.endsWith('/') ? prefix : prefix + '/';
+  };
   const relative = isContainedIn(resolvedDir, projectRoot) ? within(path.relative(projectRoot, resolvedDir)) : null;
   const grantRelative = [...externalGrants.filter(grant => isContainedIn(resolvedDir, grant.rootFact.resolved)).map(grant => within(path.relative(grant.rootFact.resolved, resolvedDir))),
     ...agentRoots.map(root => within(path.relative(root, resolvedDir)))];
@@ -913,7 +916,10 @@ function generatedAllowDeny(resolvedDir, generated, projectRoot, rules, external
   const run = [...new Set(units(generated.chars))];
   const tail = [...Array.from({ length: generated.min }, () => ({ chars: run, loop: false })), ...(generated.max === null ? [{ chars: run, loop: true }] : [])];
   const spell = folder => [...literal(`${folder}${generated.prefix}`), ...tail, ...literal(generated.suffix)];
-  const within = folder => folder === '' || folder.endsWith('/') ? folder : `${folder}/`;
+  const within = folder => {
+    const prefix = folder.split(path.sep).join('/');
+    return prefix === '' || prefix.endsWith('/') ? prefix : prefix + '/';
+  };
   const relative = isContainedIn(resolvedDir, projectRoot) ? within(path.relative(projectRoot, resolvedDir)) : null;
   if (relative !== null) {
     const inProject = spell(relative), absolute = spell(within(resolvedDir));

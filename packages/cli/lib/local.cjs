@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('./private-fs.cjs');
 // ringwall local up|status|stop|demo --bundle DIR: runs a Ringwall local bundle that is already on
 // this machine. The CLI only checks the bundle's manifest and the containment of its entrypoint, then
 // runs that entrypoint with this Node.js, in DIR, without a shell. It never downloads a bundle,
@@ -103,8 +104,7 @@ function parseLocal(argv) {
 }
 
 function bundleInvalid(message, next) { fail('LOCAL_BUNDLE_INVALID', message, next || 'Use the bundle folder exactly as it was released; Ringwall runs only a bundle whose bundle.json and entrypoint pass these checks.'); }
-// Windows reports a synthetic mode 0777 for every folder, so this POSIX check applies elsewhere only.
-function worldWritable(stat) { return process.platform !== 'win32' && (stat.mode & 0o002) !== 0; }
+function worldWritable(stat) { return !privateFs.matchesMode(stat, 0, 0o002); }
 function readManifest(root) {
   const file = path.join(root, MANIFEST);
   let fd;
@@ -117,6 +117,11 @@ function readManifest(root) {
   let raw;
   try {
     const stat = fs.fstatSync(fd);
+    // O_NOFOLLOW is unavailable on Windows. Compare the opened file with
+    // the directory entry before reading any manifest bytes.
+    const entry = fs.lstatSync(file);
+    if (entry.isSymbolicLink()) bundleInvalid(`${MANIFEST} in the bundle folder is a symbolic link; Ringwall reads only a regular file.`);
+    if (entry.dev !== stat.dev || entry.ino !== stat.ino) bundleInvalid('The manifest changed while opening the bundle.');
     if (!stat.isFile()) bundleInvalid(`${MANIFEST} in the bundle folder is not a regular file.`);
     if (worldWritable(stat)) bundleInvalid(`${MANIFEST} in the bundle folder can be changed by any user, so it is not trusted.`, `Remove write access for other users (chmod o-w ${MANIFEST}) if you trust its contents, then retry.`);
     const data = Buffer.alloc(MANIFEST_LIMIT + 1); let length = 0;
@@ -156,7 +161,7 @@ function resolveEntrypoint(root, entrypoint) {
     if (last ? !stat.isFile() : !stat.isDirectory()) bundleInvalid(last ? 'The bundle entrypoint is not a regular file.' : 'A part of the bundle entrypoint path is not a folder.');
     if (worldWritable(stat)) bundleInvalid('The bundle entrypoint, or a folder on its path, can be changed by any user, so it is not trusted.', 'Remove write access for other users (chmod o-w) if you trust the bundle, then retry.');
   }
-  const real = fs.realpathSync(current);
+  const real = fs.realpathSync.native(current);
   if (!real.startsWith(root + path.sep)) bundleInvalid('The bundle entrypoint resolves outside the bundle folder.');
   return real;
 }
@@ -170,7 +175,7 @@ function resolveBundle(dir, {cwd = process.cwd()} = {}) {
     throw error;
   }
   if (!stat.isDirectory()) fail('LOCAL_BUNDLE_NOT_FOUND', `${JSON.stringify(given)} is not a folder.`, 'Give --bundle the folder that holds bundle.json, not a file inside it or an archive.');
-  const root = fs.realpathSync(given);
+  const root = fs.realpathSync.native(given);
   if (worldWritable(fs.statSync(root))) bundleInvalid('The bundle folder can be changed by any user, so it is not trusted.', 'Move the bundle to a folder only you can write, or remove write access for other users (chmod o-w), then retry.');
   const manifest = readManifest(root);
   return {root, entrypoint: resolveEntrypoint(root, manifest.entrypoint)};

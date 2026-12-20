@@ -15,6 +15,21 @@ sidecar. Pick the track that matches your agent.
 | [3. General-purpose agents running locally](#track-3-general-purpose-agents-running-locally) | OpenClaw, local Python, Node, shell and MCP agents | `ringwall check`, typed argument rules, HTTP method rules, `approval-required` |
 | [4. Third-party, backend and enterprise agents](#track-4-third-party-backend-and-enterprise-agents) | Server-side and multi-tenant agents, fleets, SIEM | HTTP sidecar, in-process `server-sdk`, fleet baselines, OTLP, signed export |
 
+### Native Windows limitations
+
+Native Windows support is experimental. Run Ringwall in a private project folder. Restrict
+access to the project, its `.ringwall` state, and any local bundle using Windows ACLs.
+Ringwall does not verify those ACLs. Node reports synthetic POSIX permission bits on
+Windows, so Ringwall cannot use them to confirm file ownership or privacy. The agent-state
+profile requires a POSIX user ID and remains unbound when none is available.
+
+Ringwall flushes file contents on Windows. It cannot separately flush the containing
+directory, so a power loss can leave a rename or a new directory entry uncommitted.
+Kernel confinement requires Linux. Claude Code command hooks and the shell tests
+require Git for Windows. For a custom Git installation, set
+`CLAUDE_CODE_GIT_BASH_PATH` to the absolute path of its `bash.exe`. The hook checks
+tool requests. Its Bash rules do not provide a PowerShell command parser.
+
 ## Install once (all tracks)
 
 From a clone of this repository, with Node.js 22.14 or newer:

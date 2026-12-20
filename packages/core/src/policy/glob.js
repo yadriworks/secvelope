@@ -134,7 +134,9 @@ function evaluate(program, text, options) {
 }
 
 function normalize(p) {
-  return String(p).replace(/^\.\//, '').replace(/\/+/g, '/').replace(/\/+$/, '');
+  // Only filesystem globs use native separators. Commands and DNS use text mode.
+  const value = process.platform === 'win32' ? String(p).replaceAll('\\', '/') : String(p);
+  return value.replace(/^\.\//, '').replace(/\/+/g, '/').replace(/\/+$/, '');
 
 }
 

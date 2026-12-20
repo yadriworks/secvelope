@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('./private-fs.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -77,7 +78,7 @@ function committed(ack, record) {
 function releaseLock(lock, bootId) {
   try {
     const stat = fs.lstatSync(lock);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (process.platform !== 'win32' && (stat.mode & 0o777) !== 0o600)) return;
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || !privateFs.matchesMode(stat, 0o600)) return;
     const value = JSON.parse(fs.readFileSync(lock, 'utf8'));
     if (value.bootId === bootId && value.pid === process.pid) fs.unlinkSync(lock);
   } catch (_) { /* Preserve state whose ownership cannot be established. */ }
@@ -89,8 +90,7 @@ function releaseLock(lock, bootId) {
 const LOCK_MAX_BYTES = 4096;
 function readLockFile(lock) {
   const stat = fs.lstatSync(lock);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (process.platform !== 'win32' && (stat.mode & 0o777) !== 0o600) || stat.size > LOCK_MAX_BYTES ||
-      (typeof process.getuid === 'function' && stat.uid !== process.getuid())) throw failure('RINGWALL_SERVICE_LOCK_UNSAFE');
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || !privateFs.privateMode(stat, false) || stat.size > LOCK_MAX_BYTES) throw failure('RINGWALL_SERVICE_LOCK_UNSAFE');
   const fd = fs.openSync(lock, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
   try {
     const opened = fs.fstatSync(fd);
@@ -526,12 +526,11 @@ const RECEIPT_HASH = /^[0-9a-f]{64}$/;
 const FILE_TOOLS = new Map([['Read', ['file_path', 'read']], ['Write', ['file_path', 'write']], ['Edit', ['file_path', 'write']], ['MultiEdit', ['file_path', 'write']], ['NotebookEdit', ['notebook_path', 'write']]]);
 const CONTROL_RUNS = new RegExp('[\\u0000-\\u001f\\u007f]+', 'g');
 function isPlainObject(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
-function ownUid() { return typeof process.getuid === 'function' ? process.getuid() : null; }
 function privateDirectory(stateDir, { create = false } = {}) {
   const directory = path.join(stateDir, REPORTS);
   if (create) { try { fs.mkdirSync(directory, { mode: 0o700 }); } catch (error) { if (error.code !== 'EEXIST') throw error; } }
   const stat = fs.lstatSync(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || (ownUid() !== null && stat.uid !== ownUid()) || (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)) throw failure('RINGWALL_STATE_UNSAFE');
+  if (!stat.isDirectory() || stat.isSymbolicLink() || !privateFs.privateAccess(stat)) throw failure('RINGWALL_STATE_UNSAFE');
   return directory;
 }
 // Where the denial journal is kept (ringwall remove deletes it).
@@ -540,7 +539,7 @@ function journalFile(stateDir) { return path.join(stateDir, REPORTS, JOURNAL_FIL
 function readPrivateJSON(file, maximum) {
   let stat;
   try { stat = fs.lstatSync(file); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (ownUid() !== null && stat.uid !== ownUid()) || (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)) throw failure('RINGWALL_STATE_UNSAFE');
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || !privateFs.privateAccess(stat)) throw failure('RINGWALL_STATE_UNSAFE');
   if (stat.size > maximum) throw failure('RINGWALL_STATE_INVALID');
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
   try {

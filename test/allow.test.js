@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('./private-path');
 // ringwall allow RECEIPT (lib/allow.cjs): a denial becomes the narrowest rule that lets the same call
 // through, only after a person at a terminal confirms it; secret-file rules are never widened; an
 // expiring rule is ignored by the gate and undone by the service; the probe replay stays under its 2 s
@@ -351,8 +352,8 @@ test('the denial journal is private, bounded, redacted and kept 7 days', async t
   await call(root, 'Bash', { command: 'curl -H "Authorization: Bearer ' + 'abcdef0123456789abcdef' + '" https://example.com/x' });
   const outside = await call(root, 'Read', { file_path: path.join(os.tmpdir(), 'ringwall-allow-outside.txt') });
   const file = path.join(stateDir, 'reports', 'denials.json');
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  assert.equal(fs.statSync(path.dirname(file)).mode & 0o777, 0o700);
+  assertPrivatePath(file, 0o600);
+  assertPrivatePath(path.dirname(file), 0o700);
   const text = fs.readFileSync(file, 'utf8');
   assert.doesNotMatch(text, /abcdef0123456789abcdef/, 'no credential is written down');
   // A path outside the project is kept as its canonical absolute path: allow needs the folder that holds it.

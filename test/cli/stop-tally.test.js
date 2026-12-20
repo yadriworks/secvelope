@@ -44,7 +44,7 @@ function run(args, { env = {}, input = '' } = {}) {
 function runHook(command, payload, project) {
   return new Promise((resolve, reject) => {
     const started = process.hrtime.bigint();
-    const child = spawn('/bin/sh', ['-c', command], { env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1', CLAUDE_PROJECT_DIR: project }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(require('../posix-shell').posixSh, ['-c', command], { env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1', CLAUDE_PROJECT_DIR: project }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('HOOK_TIMEOUT')); }, 60000);
     child.stdout.on('data', data => { stdout += data; });

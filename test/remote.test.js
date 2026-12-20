@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('./private-path');
 // The upload-only connection to the Sentinel control plane: transport rules, the audit batch contract,
 // the saved connection, and the CLI's connect, disconnect, status and run behaviour against a local fixture.
 
@@ -337,7 +338,7 @@ test('the saved connection is a private file without the credential; the credent
   const conn = remote.connection({ url: 'https://example.test', token: TOKEN, tenant: 't', agentId: 'a1', developer: 'dev-a', device: 'device-b', project: 'project-c' });
   const saved = remote.saveConnection(root, conn, { connectedAt: '2026-10-12T00:00:00.000Z', keychain: keychainOptions });
   const file = path.join(root, '.ringwall', 'remote.json');
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assertPrivatePath(file, 0o600);
   const text = fs.readFileSync(file, 'utf8');
   assert.equal(text.includes(TOKEN), false, 'remote.json keeps no token');
   assert.deepEqual(JSON.parse(text), { v: 2, url: 'https://example.test', tenant: 't', agentId: 'a1', allowLoopbackHttp: false, timeoutMs: 5000,
@@ -355,9 +356,11 @@ test('the saved connection is a private file without the credential; the credent
   // Off macOS there is no credential store, so nothing loads or saves.
   assert.throws(() => remote.loadConnection(root, { keychain: { ...keychainOptions, platform: 'linux' } }), { code: 'REMOTE_KEYCHAIN_UNSUPPORTED' });
   assert.throws(() => remote.loadConnection(root, { keychain: { ...keychainOptions, env: { ...keychainOptions.env, FAKE_SECURITY_LOCKED: '1' } } }), { code: 'REMOTE_KEYCHAIN_UNAVAILABLE' });
-  fs.chmodSync(file, 0o644);
-  assert.throws(() => remote.loadConnection(root, { keychain: keychainOptions }), { code: 'REMOTE_CONNECTION_FILE_INVALID' });
-  fs.chmodSync(file, 0o600);
+  if (process.platform !== 'win32') {
+    fs.chmodSync(file, 0o644);
+    assert.throws(() => remote.loadConnection(root, { keychain: keychainOptions }), { code: 'REMOTE_CONNECTION_FILE_INVALID' });
+    fs.chmodSync(file, 0o600);
+  }
   // A version-1 file that held the credential itself is refused, never read for its token.
   const legacy = { v: 1, url: 'https://example.test', tenant: 't', agentId: 'a1', allowLoopbackHttp: false, timeoutMs: 5000, developer: 'dev-a', device: 'device-b', project: 'project-c', token: TOKEN };
   fs.writeFileSync(file, JSON.stringify(legacy), { mode: 0o600 });
@@ -375,8 +378,10 @@ test('the saved connection is a private file without the credential; the credent
   fs.writeFileSync(file, text, { mode: 0o600 });
   assert.deepEqual({ ...remote.removeConnection(root, { keychain: keychainOptions }) }, { removed: true, credential: 'deleted' });
   assert.equal(new Map(Object.entries(keychainItems())).has(`${location.service}|${location.account}`), false);
-  fs.chmodSync(path.join(root, '.ringwall'), 0o755);
-  assert.throws(() => remote.saveConnection(root, conn, { keychain: keychainOptions }), { code: 'REMOTE_STATE_DIRECTORY_INVALID' });
+  if (process.platform !== 'win32') {
+    fs.chmodSync(path.join(root, '.ringwall'), 0o755);
+    assert.throws(() => remote.saveConnection(root, conn, { keychain: keychainOptions }), { code: 'REMOTE_STATE_DIRECTORY_INVALID' });
+  }
 });
 
 test('the policy digest lives in its own module and matches the real core gate decision record', t => {
@@ -416,7 +421,7 @@ test('ringwall connect saves the connection only after the "connected" lifecycle
   assert.match(input.prj, /^project-[0-9a-f]{8}$/);
   assert.equal(lifecycle.toolInput.includes(root), false);
   assert.deepEqual(Object.keys(server.requests[1].headers).filter(name => name.startsWith('x-ringwall-')), []);
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assertPrivatePath(file, 0o600);
   assert.equal(fs.readFileSync(file, 'utf8').includes(TOKEN), false, 'remote.json keeps no token');
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).credential, 'keychain');
   assert.ok(Object.entries(keychainItems()).some(([key, value]) => key.startsWith(`${keychain.remoteServiceName(root)}|`) && value === TOKEN));

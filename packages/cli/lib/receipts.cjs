@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('./private-fs.cjs');
 // Looking up one signed decision receipt in a project's store, and the cut hint that lets
 // `ringwall verify --expected-cut FILE` prove, offline, that the receipt is still in the signed history.
 // A receipt's id is its record hash (64 hex characters); the hook's deny sentence shows its first 8.
@@ -71,7 +72,7 @@ function saveCutHint(stateDir, receipt) {
   const directory = path.join(stateDir, 'reports');
   if (!fs.existsSync(directory)) fs.mkdirSync(directory, { mode: 0o700 });
   const stat = fs.lstatSync(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || (typeof process.getuid === 'function' && stat.uid !== process.getuid())) throw failure('RINGWALL_STATE_UNSAFE');
+  if (!stat.isDirectory() || stat.isSymbolicLink() || !privateFs.owned(stat)) throw failure('RINGWALL_STATE_UNSAFE');
   const file = path.join(directory, `receipt-${receipt.id.slice(0, 16)}.cut.json`);
   const temporary = `${file}.${process.pid}.tmp`;
   const fd = fs.openSync(temporary, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('./private-path');
 // The decision uploader (packages/cli/lib/upload.cjs) and its transport (remote.uploader: the same
 // POST /v1/audit exchange ringwall connect uses), against
 // a fixture control plane that implements the POST /v1/audit batch contract: per-event receipts
@@ -332,8 +333,8 @@ test('offline: 20 decisions staged while the server is down all arrive exactly o
   assert.equal(fixture.store.size, 20);
   // The upload directory is part of the project's private state: every state check still accepts it.
   await state.loadState(root);
-  assert.equal(fs.lstatSync(path.join(root, '.ringwall', 'upload')).mode & 0o777, 0o700);
-  assert.equal(fs.lstatSync(path.join(root, '.ringwall', 'upload', 'checkpoint.json')).mode & 0o777, 0o600);
+  assertPrivatePath(path.join(root, '.ringwall', 'upload'), 0o700);
+  assertPrivatePath(path.join(root, '.ringwall', 'upload', 'checkpoint.json'), 0o600);
 });
 
 test('the queue advances only over the contiguous acknowledged prefix', async t => {

@@ -50,7 +50,7 @@ function fresh(base, name) {
 // plus the simulated out-of-project dirs the path placeholders map to.
 function buildProjects(t, only = null) {
   const spec = readJson('projects.json');
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(calibrationBase(), 'rw-calibration-')));
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(calibrationBase(), 'rw-calibration-')));
   if (t) t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const roots = new Map();
   for (const [name, project] of Object.entries(spec.projects)) {
@@ -82,7 +82,7 @@ function buildProjects(t, only = null) {
 // the real system /tmp (Linux), where a project would hold back init's /tmp grant (contains-project)
 // that a real project gets; then /var/tmp, so Linux and macOS measure the same grants.
 function calibrationBase() {
-  const temp = fs.realpathSync(os.tmpdir());
+  const temp = fs.realpathSync.native(os.tmpdir());
   let systemTmp = null;
   try { systemTmp = fs.realpathSync('/tmp'); } catch (_) { systemTmp = null; }
   if (process.platform === 'win32' || systemTmp === null || !(temp === systemTmp || temp.startsWith(systemTmp + path.sep))) return temp;

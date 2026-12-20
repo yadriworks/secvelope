@@ -76,16 +76,14 @@ jobs:
         # Node 20 is below the supported floor (engines >=22.14.0), so npm ci refuses it.
         node: ["22", "24"]
         # Every run is a manual workflow_dispatch, which runs all three operating systems.
-    # npm test chains the no-leak check with POSIX shell syntax (; s=$?; ... && exit $s),
-    # so every step runs under bash, which the Windows runner provides through Git.
     defaults:
       run:
         shell: bash
     steps:
-      # Windows runners set core.autocrlf=true, which would check text files out with CRLF.
-      - name: Keep LF line endings on checkout
-        shell: bash
+      - name: Keep tracked files LF on Windows
+        if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

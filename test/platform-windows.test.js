@@ -53,3 +53,66 @@ test('Item 5: scripts/install.sh and scripts/install.ps1 enforce Node >=22.14.0'
   assert.match(ps1, /ringwall\.cmd/);
   assert.match(ps1, /ringwall\.ps1/);
 });
+
+const privateFs = require('../packages/cli/lib/private-fs.cjs');
+const backend = require('../packages/core/src/store/local-backend');
+const { globMatch } = require('../packages/core/src/policy/glob');
+const { leakedServeLines } = require('../scripts/check-no-leak');
+const os = require('node:os');
+
+// Exercise the Windows branches on POSIX runners too. The temp files and
+// file flushes are real. Only the platform selection is simulated.
+function windows(t) {
+  const original = process.platform;
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  t.after(() => Object.defineProperty(process, 'platform', { value: original }));
+}
+
+test('Windows keeps file flushes and refuses linked state even without POSIX modes', t => {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rw fs-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'record');
+  windows(t);
+  const sync = fs.fsyncSync;
+  let files = 0;
+  t.mock.method(fs, 'fsyncSync', fd => {
+    assert.ok(fs.fstatSync(fd).isFile());
+    files++;
+    return sync(fd);
+  });
+  assert.equal(privateFs.privateMode({ mode: 0o777 }, true), true);
+  assert.equal(privateFs.privateAccess({ mode: 0o666 }), true);
+  privateFs.syncDirectory(dir);
+  backend.fsyncDir(dir);
+  backend.writeFileExclusive(file, Buffer.from('value'));
+  backend.fsyncFile(file, 5);
+  assert.equal(files, 2);
+  fs.linkSync(file, path.join(dir, 'second'));
+  assert.throws(() => backend.fsyncFile(file, 5), { code: 'RECEIPT_RECOVERY_REQUIRED' });
+  assert.throws(() => backend.fsyncDir(file), { code: 'RECEIPT_RECOVERY_REQUIRED' });
+  assert.equal(files, 2);
+});
+
+test('POSIX private files still require correct user, mode and directory flush', { skip: process.platform === 'win32' }, t => {
+  const uid = process.getuid();
+  assert.equal(privateFs.privateMode({ mode: 0o600, uid }, false), true);
+  assert.equal(privateFs.privateMode({ mode: 0o644, uid }, false), false);
+  assert.equal(privateFs.privateMode({ mode: 0o700, uid: uid + 1 }, true), false);
+  assert.equal(privateFs.privateAccess({ mode: 0o666, uid }), false);
+  t.mock.method(fs, 'fsyncSync', () => { throw new Error('failed directory sync'); });
+  assert.throws(() => privateFs.syncDirectory(ROOT), /failed directory sync/);
+});
+
+test('Windows globs accept path separators and preserve command text', t => {
+  windows(t);
+  assert.equal(globMatch('src\\nested\\app.js', 'src/**'), true);
+  assert.equal(globMatch('src\\nested\\app.js', 'src/*'), false);
+  assert.equal(globMatch('src\\.env', '**/.env'), true);
+  assert.equal(globMatch('echo a\\b', 'echo a/b', { commandMode: true }), false);
+});
+
+test('Windows service scan recognizes quoted paths, drive case and temp boundaries', () => {
+  const root = 'C:\\Temp Root';
+  const service = '42 "C:\\Program Files\\node.exe" "C:\\App Files\\ringwall.cjs" serve --project "c:\\Temp Root\\fixture"';
+  assert.deepEqual(leakedServeLines([service, service.replace('Root', 'Root2'), service.replace('serve', 'status')], [root], 'win32'), [service]);
+});

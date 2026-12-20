@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('../private-path');
 // ringwall policy export --sentinel: the ACCEPTED policy as a Sentinel policy definition. It is
 // read-only, refuses a policy nobody accepted, adds Sentinel's mandatory denies, lists what Sentinel
 // cannot express, and writes --out 0600 without following a symbolic link.
@@ -143,12 +144,12 @@ test('EXPORT-4: --out writes the definition 0600 (also over an existing file) an
   const written = await run(home, ['policy', 'export', '--sentinel', '--project', root, '--out', out]);
   assert.equal(written.code, 0, written.stderr);
   assert.equal(written.stdout, '');
-  assert.equal(fs.statSync(out).mode & 0o777, 0o600);
+  assertPrivatePath(out, 0o600);
   assert.equal(JSON.parse(fs.readFileSync(out, 'utf8')).agentId, 'claude-code');
   assert.match(written.stderr, /^wrote {4}.*\(0600\)$/m);
   const fresh = path.join(base, 'fresh.json');
   assert.equal((await run(home, ['policy', 'export', '--sentinel', '--project', root, '--json', '--out', fresh])).code, 0);
-  assert.equal(fs.statSync(fresh).mode & 0o777, 0o600);
+  assertPrivatePath(fresh, 0o600);
   assert.ok(Object.values(JSON.parse(fs.readFileSync(fresh, 'utf8')).deployBody).at(0).agentId);
   const target = path.join(base, 'target.txt'), link = path.join(base, 'link.json');
   fs.writeFileSync(target, 'keep\n');

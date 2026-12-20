@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('../private-path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -236,9 +237,13 @@ test('C5: settle never throws, and a ledger it cannot write leaves the reservati
   const dir = path.join(tempRoot(t), 'ai');
   const ledger = createCostLedger({ dir, now: clock().now });
   const held = reserveOk(ledger, 900);
-  fs.chmodSync(path.join(dir, 'cost.json'), 0o644);
+  const file = path.join(dir, 'cost.json');
+  const alias = path.join(dir, 'alias.json');
+  if (process.platform === 'win32') fs.linkSync(file, alias);
+  else fs.chmodSync(file, 0o644);
   assert.deepEqual(ledger.settle(held, { sent: false }), { ok: false, reason: 'AI_COST_LEDGER_UNSAFE' });
-  fs.chmodSync(path.join(dir, 'cost.json'), 0o600);
+  if (process.platform === 'win32') fs.unlinkSync(alias);
+  else fs.chmodSync(file, 0o600);
   assert.equal(stored(dir).reservations.length, 1);
 });
 
@@ -358,9 +363,9 @@ test('C8: the ledger is 0600 in a 0700 directory, and no temp or lock file remai
   const dir = path.join(root, 'deeper', 'ai');
   const ledger = createCostLedger({ dir, now: clock().now });
   ledger.settle(reserveOk(ledger, 10), { sent: false });
-  assert.equal(fs.statSync(path.join(dir, 'cost.json')).mode & 0o777, 0o600);
-  assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
-  assert.equal(fs.statSync(path.join(root, 'deeper')).mode & 0o777, 0o700);
+  assertPrivatePath(path.join(dir, 'cost.json'), 0o600);
+  assertPrivatePath(dir, 0o700);
+  assertPrivatePath(path.join(root, 'deeper'), 0o700);
   assert.deepEqual(fs.readdirSync(dir), ['cost.json']);
   const value = stored(dir);
   assert.deepEqual(Object.keys(value), ['version', 'owner', 'month', 'day', 'monthUsdMicros', 'dayUsdMicros', 'calls', 'reservations']);
@@ -379,7 +384,7 @@ test('C8: a symlinked, loosely permitted or hard-linked ledger is unsafe and lef
   const linked = path.join(root, 'linked');
   const linkedBytes = seed(linked, NOW);
   fs.linkSync(path.join(linked, 'cost.json'), path.join(root, 'second-name.json'));
-  for (const dir of [symlinked, loose, linked]) {
+  for (const dir of process.platform === 'win32' ? [symlinked, linked] : [symlinked, loose, linked]) {
     const ledger = createCostLedger({ dir, now: clock().now });
     assertCap(ledger.reserve({ usdMicros: 1 }), 'AI_COST_LEDGER_UNSAFE');
     assert.equal(ledger.status().ok, false);
@@ -399,13 +404,15 @@ test('C8: an unsafe directory is refused', t => {
   const real = path.join(root, 'real');
   seed(real, NOW);
   const alias = path.join(root, 'alias');
-  fs.symlinkSync(real, alias);
+  fs.symlinkSync(real, alias, 'dir');
   const file = path.join(root, 'file');
   fs.writeFileSync(file, 'x');
-  for (const dir of [open, alias, file, path.join(file, 'ai')]) {
+  const unsafe = [alias, file, path.join(file, 'ai')];
+  if (process.platform !== 'win32') unsafe.push(open);
+  for (const dir of unsafe) {
     assertCap(createCostLedger({ dir, now: clock().now }).reserve({ usdMicros: 1 }), 'AI_COST_LEDGER_UNSAFE');
   }
-  assert.equal(fs.statSync(open).mode & 0o777, 0o755);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(open).mode & 0o777, 0o755);
 });
 test('C8: corrupt JSON, a wrong shape or an oversized ledger is invalid and left untouched', t => {
   const root = tempRoot(t);

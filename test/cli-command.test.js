@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('./private-path');
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -367,7 +368,7 @@ test('CLI connect keeps credentials private and failed reconnect preserves exist
   assert.equal((connected.stdout + connected.stderr).includes('fixture-cli-credential'), false);
   const file = path.join(root, '.ringwall', 'remote.json');
   const original = fs.readFileSync(file);
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assertPrivatePath(file, 0o600);
   assert.equal(original.includes('fixture-cli-credential'), false, 'remote.json keeps no token');
   assert.equal(JSON.parse(original).credential, 'keychain');
   const status = await command(root, ['status', '--json']);

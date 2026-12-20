@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('../private-path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -53,7 +54,7 @@ test('events: NDJSON structure, base fields and ordering are preserved across ev
     assert.equal(line.policySource, 'local');
     assert.ok(!Number.isNaN(Date.parse(line.at)), 'at must be a parseable timestamp');
   }
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assertPrivatePath(file, 0o600);
 });
 
 test('events: workload text is redacted and capped before it is written', () => {
@@ -779,7 +780,7 @@ test('events: default streaming produces valid NDJSON whose first/last events an
   const run = report(result.stderr);
   assert.ok(run && run.runId, result.stderr);
   const ndjsonFile = path.join(root, '.ringwall/runs', `${run.runId}.ndjson`);
-  assert.equal(fs.statSync(ndjsonFile).mode & 0o777, 0o600);
+  assertPrivatePath(ndjsonFile, 0o600);
   const lines = readNdjson(ndjsonFile);
   assert.equal(lines.at(0).type, 'kernel.ruleset');
   assert.equal(lines.at(0).deniedPathsObservable, false);

@@ -28,7 +28,7 @@ if (mode === 'wait') {
 const MARKER_SOURCE = file => `require('node:fs').writeFileSync(${JSON.stringify(file)}, 'ran');\n`;
 
 function scratch(t, prefix = 'ringwall-local-') {
-  const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   return directory;
 }
@@ -97,7 +97,7 @@ test('the top-level help lists ringwall local beside the existing commands, and 
 });
 
 test('argv with spaces and shell metacharacters reaches the bundle verbatim, without a shell, in the bundle folder', async t => {
-  const root = scratch(t, 'ringwall local $(touch pwned) `x`; |&-');
+  const root = scratch(t, process.platform === 'win32' ? 'ringwall local %TEMP% ;&!^-' : 'ringwall local $(touch pwned) `x`; |&-');
   const bundle = makeBundle(root, "bun dle $HOME;'q'\"");
   const project = 'demo proj; touch "$PWNED" $(touch pwned2) `touch pwned3` | cat > pwned4 & *';
   const image = 'registry.local/app:1.0 && touch pwned5 || $((1+1)) > /dev/null';
@@ -196,9 +196,9 @@ test('invalid manifests and entrypoints that escape the bundle are refused befor
     fs.writeFileSync(path.join(dir, 'cli.cjs'), MARKER_SOURCE(marker)); return dir;
   });
   add('entrypoint missing', 'LOCAL_BUNDLE_ENTRYPOINT_MISSING', /not in the bundle folder/, dir => makeBundle(path.dirname(dir), path.basename(dir), { source: null }));
-  add('world-writable entrypoint', 'LOCAL_BUNDLE_INVALID', /can be changed by any user/, dir => { makeBundle(path.dirname(dir), path.basename(dir), { source: MARKER_SOURCE(marker) }); fs.chmodSync(path.join(dir, 'cli.cjs'), 0o666); return dir; });
-  add('world-writable manifest', 'LOCAL_BUNDLE_INVALID', /can be changed by any user/, dir => { makeBundle(path.dirname(dir), path.basename(dir), { source: MARKER_SOURCE(marker) }); fs.chmodSync(path.join(dir, 'bundle.json'), 0o666); return dir; });
-  add('world-writable folder', 'LOCAL_BUNDLE_INVALID', /can be changed by any user/, dir => { makeBundle(path.dirname(dir), path.basename(dir), { source: MARKER_SOURCE(marker) }); fs.chmodSync(dir, 0o777); return dir; });
+  if (process.platform !== 'win32') add('world-writable entrypoint', 'LOCAL_BUNDLE_INVALID', /can be changed by any user/, dir => { makeBundle(path.dirname(dir), path.basename(dir), { source: MARKER_SOURCE(marker) }); fs.chmodSync(path.join(dir, 'cli.cjs'), 0o666); return dir; });
+  if (process.platform !== 'win32') add('world-writable manifest', 'LOCAL_BUNDLE_INVALID', /can be changed by any user/, dir => { makeBundle(path.dirname(dir), path.basename(dir), { source: MARKER_SOURCE(marker) }); fs.chmodSync(path.join(dir, 'bundle.json'), 0o666); return dir; });
+  if (process.platform !== 'win32') add('world-writable folder', 'LOCAL_BUNDLE_INVALID', /can be changed by any user/, dir => { makeBundle(path.dirname(dir), path.basename(dir), { source: MARKER_SOURCE(marker) }); fs.chmodSync(dir, 0o777); return dir; });
   add('oversized manifest', 'LOCAL_BUNDLE_INVALID', /larger than 65536 bytes/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: manifest({ padding: 'x'.repeat(70000) }), source: MARKER_SOURCE(marker) }));
   for (const item of cases) {
     const result = await ringwall(['local', 'up', '--bundle', item.dir, '--json']);

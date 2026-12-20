@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { runNpm } = require('../../scripts/lib/run-npm');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const { npmInvocation } = require('../../packages/cli/lib/npm-invocation.cjs');
-const npmSync = (args, options) => { const call = npmInvocation(args); return execFileSync(call.file, call.args, options); };
 const core = require('@yadriworks/ringwall-core');
 const { checkGraph, collectSpecifiers } = require('../../scripts/check-require-graph');
 
@@ -25,13 +24,13 @@ test('GATE-PACKAGE-2: packed installation includes src/gate, retains license, an
   const packFolder = path.join(folder, 'archives'), installed = path.join(folder, 'installed');
   fs.mkdirSync(packFolder); fs.mkdirSync(installed);
   const env = { ...process.env, npm_config_cache: path.join(folder, 'cache'), npm_config_ignore_scripts: 'true', npm_config_audit: 'false', npm_config_fund: 'false' };
-  const packed = JSON.parse(npmSync(['pack', '--ignore-scripts', '--json', '--pack-destination', packFolder],
+  const packed = JSON.parse(runNpm(['pack', '--ignore-scripts', '--json', '--pack-destination', packFolder],
     { cwd: path.join(repo, 'packages/core'), env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })).at(0);
   assert.ok(packed.files.some(item => item.path.startsWith('src/gate/')||item.path.startsWith('src/receipts/')||item.path.startsWith('src/store/')));
   assert.ok(packed.files.every(item => ['index.js', 'package.json', 'LICENSE', 'LICENSES/MIT-derived.txt', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md'].includes(item.path) ||
     item.path.startsWith('src/policy/') || item.path.startsWith('src/gate/')||item.path.startsWith('src/receipts/')||item.path.startsWith('src/store/')));
   fs.writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', private: true }));
-  npmSync(['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', path.join(packFolder, packed.filename)], { cwd: installed, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  runNpm(['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', path.join(packFolder, packed.filename)], { cwd: installed, env, stdio: ['ignore', 'pipe', 'pipe'] });
   const destination = path.join(installed, 'node_modules/@yadriworks/ringwall-core');
   const metadata = JSON.parse(fs.readFileSync(path.join(destination, 'package.json'), 'utf8'));
   for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies', 'scripts', 'bin']) assert.equal(Object.hasOwn(metadata, field), false);

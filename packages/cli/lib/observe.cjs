@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('./private-fs.cjs');
 // `ringwall observe`: a live, read-only view of the calls in this project
 // that reach Ringwall. Two sources, both read in the formats their writers
 // already use, never changed here:
@@ -436,7 +437,7 @@ function storeFingerprint(storeDir) {
 function privateStat(file) {
   let stat;
   try { stat = fs.lstatSync(file); } catch (error) { return error.code === 'ENOENT' ? { missing: true } : { unsafe: true }; }
-  if (!stat.isFile() || stat.isSymbolicLink() || (typeof process.getuid === 'function' && stat.uid !== process.getuid()) || (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) || stat.nlink !== 1) return { unsafe: true };
+  if (!stat.isFile() || stat.isSymbolicLink() || !privateFs.privateAccess(stat) || stat.nlink !== 1) return { unsafe: true };
   return { stat };
 }
 function readRange(file, stat, from, to) {

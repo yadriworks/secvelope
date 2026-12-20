@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('./private-fs.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -49,8 +50,7 @@ function pause(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0
 // 'owned', 'replacing' (the only anomaly is nlink 0 on an otherwise owned regular file) or 'unsafe'.
 function ownership(stat, directory) {
   if (stat.isSymbolicLink() || (directory ? !stat.isDirectory() : !stat.isFile()) ||
-      (typeof process.getuid === 'function' && stat.uid !== process.getuid()) ||
-      (process.platform !== 'win32' && (stat.mode & 0o777) !== (directory ? 0o700 : 0o600))) return 'unsafe';
+      !privateFs.privateMode(stat, directory)) return 'unsafe';
   if (directory || stat.nlink === 1) return 'owned';
   return stat.nlink === 0 ? 'replacing' : 'unsafe';
 }
@@ -101,7 +101,7 @@ function parsePolicyBytes(bytes) {
   if (!Buffer.from(bytes.toString('utf8')).equals(bytes)) throw failure('RINGWALL_STATE_INVALID');
   try { return JSON.parse(bytes.toString('utf8')); } catch (_) { throw failure('RINGWALL_STATE_INVALID'); }
 }
-function syncDirectory(folder) { if (process.platform === 'win32') return; const fd = fs.openSync(folder, fs.constants.O_RDONLY); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+const syncDirectory = privateFs.syncDirectory;
 // removeOnFailure: a write or sync that fails (a full disk) removes the file this call created.
 function writeNew(file, value, { removeOnFailure = false } = {}) {
   const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
@@ -147,7 +147,7 @@ function removeTallyFile(stateDir, name) {
   fs.rmSync(path.join(stateDir, name), { force: true });
 }
 function projectPath(project) {
-  const resolved = fs.realpathSync(path.resolve(project));
+  const resolved = fs.realpathSync.native(path.resolve(project));
   if (!fs.statSync(resolved).isDirectory()) throw failure('RINGWALL_PROJECT_INVALID');
   return resolved;
 }
@@ -211,10 +211,10 @@ function defaultPolicy(mode) {
 function discoverProjectRoot(startDir = process.cwd(), homeDir = os.homedir()) {
   const fallback = path.resolve(startDir);
   let current;
-  try { current = fs.realpathSync(fallback); } catch { return fallback; }
+  try { current = fs.realpathSync.native(fallback); } catch { return fallback; }
   let homeReal = null;
   if (typeof homeDir === 'string' && homeDir) {
-    try { homeReal = fs.realpathSync(path.resolve(homeDir)); } catch { homeReal = path.resolve(homeDir); }
+    try { homeReal = fs.realpathSync.native(path.resolve(homeDir)); } catch { homeReal = path.resolve(homeDir); }
   }
   while (true) {
     const parent = path.dirname(current);
@@ -416,14 +416,20 @@ function templateVersion(template) { return TEMPLATES.has(template) ? templatePo
 // any folder and is skipped. A root that holds the project or lies inside it would widen in-project
 // access, and one that holds the home folder would grant all of it; both are skipped. Every skip is
 // reported, never thrown. Delete a grant line from .ringwall/policy.json to opt out.
-function insideOrSame(child, parent) { return child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep); }
+function insideOrSame(child, parent) {
+  const rel = path.relative(parent, child);
+  return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+}
 // The gate's external-grant rule (an absolute, wildcard-free prefix that is not the filesystem root),
 // plus a spelling the gate reads back unchanged: no percent or backslash escape, no control or
 // bidirectional-control character, NFC and already normal.
 function grantableRoot(root) {
+  // Store drive-letter paths with policy separators. Do not reinterpret UNC
+  // shares or device namespaces as a grant on the current drive.
+  if (process.platform === 'win32' && !/^[A-Za-z]:[\\/]/.test(root)) return false;
   return typeof root === 'string' && path.isAbsolute(root) && root !== path.parse(root).root && !root.includes('*') && !root.includes('?') &&
     root.length <= 4096 && root.isWellFormed() && root.normalize('NFC') === root && path.normalize(root) === root &&
-    !/[%\\\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(root);
+    !/[%\\\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(root.split(path.sep).join('/'));
 }
 // The real path of the longest existing ancestor joined with the missing rest; null when an existing
 // part is not a directory, is a link that leads nowhere, or cannot be read.
@@ -431,7 +437,7 @@ function realGrantRoot(candidate) {
   const missing = [];
   for (let current = candidate; ;) {
     let real = null;
-    try { real = fs.realpathSync(current); }
+    try { real = fs.realpathSync.native(current); }
     catch (error) {
       if (error.code !== 'ENOENT') return null;
       try { fs.lstatSync(current); return null; } catch (_) { /* missing: try the parent */ }
@@ -449,8 +455,8 @@ function userFolderProblem(folder, uid) {
   try { stat = fs.lstatSync(folder); } catch (error) { return error.code === 'ENOENT' ? null : 'unreadable'; }
   if (stat.isSymbolicLink()) return 'symlink';
   if (!stat.isDirectory()) return 'not-a-directory';
-  if (uid !== null && stat.uid !== uid) return 'other-owner';
-  return process.platform !== 'win32' && stat.mode & 0o022 ? 'group-or-other-writable' : null;
+  if (stat.uid !== uid) return 'other-owner';
+  return stat.mode & 0o022 ? 'group-or-other-writable' : null;
 }
 // The system temp folder (/tmp) as a grant root: its real path when it is a directory owned by root
 // with the sticky bit, reached directly or through exactly the macOS link /tmp -> /private/tmp;
@@ -478,7 +484,7 @@ function initGrants({ project, template, uid = typeof process.getuid === 'functi
   const grants = [], skipped = [];
   if (template !== 'claude-code' && template !== 'owasp-baseline') return { grants, skipped };
   const homes = [home];
-  try { homes.push(fs.realpathSync(home)); } catch (_) { /* a missing home is matched as written */ }
+  try { homes.push(fs.realpathSync.native(home)); } catch (_) { /* a missing home is matched as written */ }
   const isLink = folder => { try { return fs.lstatSync(folder).isSymbolicLink(); } catch (_) { return false; } };
   const consider = (spelled, root) => {
     if (root === null) skipped.push({ root: spelled, why: 'unusable' });
@@ -486,7 +492,10 @@ function initGrants({ project, template, uid = typeof process.getuid === 'functi
     else if (insideOrSame(project, root)) skipped.push({ root, why: 'contains-project' });
     else if (insideOrSame(root, project)) skipped.push({ root, why: 'inside-project' });
     else if (homes.some(folder => typeof folder === 'string' && path.isAbsolute(folder) && insideOrSame(folder, root))) skipped.push({ root, why: 'contains-home' });
-    else if (!grants.includes(`${root}/**`)) grants.push(`${root}/**`);
+    else {
+      const grant = root.split(path.sep).join('/') + '/**';
+      if (!grants.includes(grant)) grants.push(grant);
+    }
   };
   const base = (env && env.CLAUDE_CODE_TMPDIR) || '/tmp';
   if (!Number.isInteger(uid)) skipped.push({ root: base, why: 'no-user-id' });
@@ -499,7 +508,7 @@ function initGrants({ project, template, uid = typeof process.getuid === 'functi
     else consider(taskFolder, realGrantRoot(taskFolder));
   }
   let temp = null;
-  try { temp = fs.realpathSync(tmpdir); if (!fs.statSync(temp).isDirectory()) temp = null; } catch (_) { temp = null; }
+  try { temp = fs.realpathSync.native(tmpdir); if (!fs.statSync(temp).isDirectory()) temp = null; } catch (_) { temp = null; }
   if (temp === null) skipped.push({ root: tmpdir, why: 'missing' }); else consider(tmpdir, temp);
   if (typeof systemTemp === 'string') {
     const found = systemTempRoot(systemTemp, systemTempFs);
@@ -507,7 +516,7 @@ function initGrants({ project, template, uid = typeof process.getuid === 'functi
   }
   const plans = path.join(home, '.claude', 'plans');
   let realPlans = null;
-  try { realPlans = fs.realpathSync(plans); if (!fs.statSync(realPlans).isDirectory()) realPlans = null; } catch (_) { realPlans = null; }
+  try { realPlans = fs.realpathSync.native(plans); if (!fs.statSync(realPlans).isDirectory()) realPlans = null; } catch (_) { realPlans = null; }
   if (isLink(plans)) skipped.push({ root: plans, why: 'symlink' });
   else if (realPlans === null) skipped.push({ root: plans, why: 'missing' }); else consider(plans, realPlans);
   return { grants, skipped };

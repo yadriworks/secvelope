@@ -16,7 +16,7 @@ const TEMPLATES = path.join(__dirname, '..', '..', 'packages', 'cli', 'lib', 'te
 const load = name => JSON.parse(fs.readFileSync(path.join(TEMPLATES, `${name}.json`), 'utf8'));
 
 function tmpDir(t, prefix) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -71,13 +71,14 @@ test('GRANTS-5: an absolute deny and any other absolute allow form still refuse 
 
 const state = require('../../packages/cli/lib/state.cjs');
 const core = require('../../packages/core/index.js');
-const UID = typeof process.getuid === 'function' ? process.getuid() : 1000;
+const hasUid = typeof process.getuid === 'function';
+const UID = hasUid ? process.getuid() : 1000;
 const encode = project => project.replace(/[^A-Za-z0-9]/g, '-');
 // A folder outside the system /tmp on every OS. On Linux os.tmpdir() is /tmp itself, and a project or
 // home made there would make init skip the /tmp grant (contains-project, contains-home), so the grant
 // would never be exercised; calibrationBase() then picks /var/tmp.
 function outsideSystemTmp(t, prefix) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(calibrationBase(), prefix)));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(calibrationBase(), prefix)));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const tmp of ['/tmp', '/private/tmp']) assert.equal(dir.startsWith(`${tmp}/`), false, `${dir} lies inside ${tmp}`);
   return dir;
@@ -98,7 +99,9 @@ function systemTempGrant(project) {
 }
 const why = (result, root) => (result.skipped.find(item => item.root === root) || {}).why;
 
-test('GRANTS-1: the task folder, the OS temp folder and an existing plans folder, as real paths in both families', t => {
+const posixGrants = { skip: !hasUid && 'requires POSIX user IDs and modes' };
+
+test('GRANTS-1: the task folder, the OS temp folder and an existing plans folder, as real paths in both families', posixGrants, t => {
   const s = standIns(t);
   fs.mkdirSync(s.user, { mode: 0o700 }); fs.chmodSync(s.user, 0o700);
   const first = compute(s);
@@ -124,7 +127,7 @@ test('GRANTS-1: the task folder, the OS temp folder and an existing plans folder
   assert.equal(fs.existsSync(path.join(s.user, encode(s.P))), false);
 });
 
-test('GRANTS-2: unsafe, containing, contained and unusable roots are skipped and reported, never thrown', t => {
+test('GRANTS-2: unsafe, containing, contained and unusable roots are skipped and reported, never thrown', posixGrants, t => {
   const s = standIns(t);
   const taskOnly = result => result.grants.filter(grant => grant.startsWith(`${s.user}/`));
   // A per-user folder that is a link, writable by group or others, owned by someone else, or not a folder.
@@ -203,13 +206,22 @@ test('GRANTS-2: unsafe, containing, contained and unusable roots are skipped and
 const savedEnv = new WeakMap();
 function useStandIns(t, { B, T, H }) {
   if (!savedEnv.has(t)) {
-    const saved = { base: process.env.CLAUDE_CODE_TMPDIR, temp: process.env.TMPDIR, home: process.env.HOME };
+    const saved = { base: process.env.CLAUDE_CODE_TMPDIR, temp: process.env.TMPDIR, home: process.env.HOME,
+      tmp: process.env.TMP, winTemp: process.env.TEMP, profile: process.env.USERPROFILE };
     savedEnv.set(t, saved);
     t.after(() => {
+      if (process.platform === 'win32') {
+        if (saved.tmp === undefined) delete process.env.TMP; else process.env.TMP = saved.tmp;
+        if (saved.winTemp === undefined) delete process.env.TEMP; else process.env.TEMP = saved.winTemp;
+        if (saved.profile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = saved.profile;
+      }
       if (saved.base === undefined) delete process.env.CLAUDE_CODE_TMPDIR; else process.env.CLAUDE_CODE_TMPDIR = saved.base;
       if (saved.temp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = saved.temp;
       if (saved.home === undefined) delete process.env.HOME; else process.env.HOME = saved.home;
     });
+  }
+  if (process.platform === 'win32') {
+    process.env.TEMP = T; process.env.TMP = T; process.env.USERPROFILE = H;
   }
   process.env.CLAUDE_CODE_TMPDIR = B; process.env.TMPDIR = T; process.env.HOME = H;
 }
@@ -220,7 +232,8 @@ test('GRANTS-3: init writes the template plus the grants, once, and its self-tes
     const s = standIns(t);
     fs.mkdirSync(s.plans, { recursive: true });
     useStandIns(t, s);
-    const grants = [`${s.user}/${encode(s.P)}/**`, `${s.T}/**`, ...systemTempGrant(s.P), `${s.plans}/**`];
+    const expectedPaths = [`${s.user}/${encode(s.P)}/**`, `${s.T}/**`, ...systemTempGrant(s.P), `${s.plans}/**`];
+    const grants = (hasUid ? expectedPaths : expectedPaths.slice(1)).map(value => value.split(path.sep).join('/'));
     assert.deepEqual(state.initGrants({ project: s.P, template: name }).grants, grants);
     const initialized = await state.initialize(s.P, { mode: 'enforce', template: name });
     assert.equal(initialized.mode, 'enforce');
@@ -239,10 +252,10 @@ test('GRANTS-3: init writes the template plus the grants, once, and its self-tes
     fs.writeFileSync(path.join(s.user, encode(s.P), 'session', 'tasks', 'x.output'), 'done\n');
     const gate = core.createGate({ policy: JSON.parse(bytes), root: s.P });
     const decide = (toolName, toolInput) => gate.evaluate({ decisionId: 'g', sessionId: 's', toolName, toolInput, occurredAt: new Date().toISOString() }).record;
-    assert.equal(decide('Bash', { command: `tail -40 "${path.join(s.user, encode(s.P), 'session', 'tasks', 'x.output')}"` }).effectiveDecision, 'allow');
+    if (hasUid) assert.equal(decide('Bash', { command: `tail -40 "${path.join(s.user, encode(s.P), 'session', 'tasks', 'x.output')}"` }).effectiveDecision, 'allow');
     assert.equal(decide('Write', { file_path: path.join(s.T, 'notes.md'), content: 'x' }).effectiveDecision, 'allow');
     assert.deepEqual(decide('Read', { file_path: path.join(s.T, '.env') }).reasonCodes, ['PATH_READDENY']);
-    assert.deepEqual(decide('Bash', { command: `git -C ${s.T} status` }).reasonCodes, ['PATH_OUTSIDE_SCOPE']);
+    assert.deepEqual(decide('Bash', { command: `git -C ${s.T.split(path.sep).join('/')} status` }).reasonCodes, ['PATH_OUTSIDE_SCOPE']);
   }
   const s = standIns(t);
   useStandIns(t, s);
@@ -251,7 +264,7 @@ test('GRANTS-3: init writes the template plus the grants, once, and its self-tes
   assert.deepEqual([...stored.dataAccess.readAllow, ...stored.dataAccess.writeAllow].filter(pattern => path.isAbsolute(pattern)), []);
 });
 
-test('GRANTS-6: init adds no agent-state profile, and an enrolled profile leaves the run tier rules unchanged', t => {
+test('GRANTS-6: init adds no agent-state profile, and an enrolled profile leaves the run tier rules unchanged', posixGrants, t => {
   const s = standIns(t);
   fs.mkdirSync(s.plans, { recursive: true });
   for (const name of ['claude-code', 'owasp-baseline']) {
@@ -282,7 +295,7 @@ function fakeFs(entries) {
 }
 const ROOT_STICKY = { dir: true, uid: 0, mode: 0o41777 };
 
-test('GRANTS-7: the system /tmp is granted only as a root-owned sticky directory, directly or through /tmp -> /private/tmp', t => {
+test('GRANTS-7: the system /tmp is granted only as a root-owned sticky directory, directly or through /tmp -> /private/tmp', posixGrants, t => {
   const s = standIns(t);
   const withTmp = (entries, extra = {}) => compute(s, { systemTemp: '/tmp', systemTempFs: fakeFs(entries), ...extra });
   const tmpGrants = result => result.grants.filter(grant => grant === '/tmp/**' || grant === '/private/tmp/**');
@@ -359,4 +372,20 @@ test('GRANTS-8: the real /tmp on this host is granted exactly when it passes the
   const result = compute(s, { systemTemp: '/tmp' });
   // The stand-in project and home lie outside the system /tmp, so only the folder's own checks decide.
   assert.deepEqual(result.grants.filter(grant => grant === `${real}/**`), ok ? [`${real}/**`] : []);
+});
+
+test('without a POSIX user ID only eligible temp and plans roots are granted with policy separators', t => {
+  const s = standIns(t);
+  fs.mkdirSync(s.plans, { recursive: true });
+  const result = compute(s, { uid: null });
+  const pattern = folder => folder.split(path.sep).join('/') + '/**';
+  assert.deepEqual(result.grants, [pattern(s.T), pattern(s.plans)]);
+  assert.equal(why(result, s.B), 'no-user-id');
+  for (const folder of [s.P, path.dirname(s.P), s.H]) {
+    assert.deepEqual(compute(s, { uid: null, tmpdir: folder }).grants, [pattern(s.plans)]);
+  }
+  const prefix = pattern(s.T);
+  const next = require('../../packages/cli/lib/relocate.cjs').planPolicyRelocation(
+    { dataAccess: { writeAllow: [prefix] } }, { from: s.P, to: path.join(s.T, 'project'), uid: null });
+  assert.deepEqual(next.next.dataAccess.writeAllow, []);
 });

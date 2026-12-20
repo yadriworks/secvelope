@@ -13,7 +13,7 @@ function tmpRoot(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   // Native temp directories may be reached through a parent symlink. Facts
   // and fault-injection targets use the same canonical spelling as the gate.
-  return fs.realpathSync(dir);
+  return fs.realpathSync.native(dir);
 }
 function nowIso() { return new Date().toISOString(); }
 function decide(gate, toolName, toolInput) {
@@ -346,8 +346,8 @@ test('OBSERVATION-6: construction obeys the same root-plus-grant request bound b
   let calls = 0;
   const resolver = request => {
     calls += 1;
-    return { ok: true, resolved: request.path, normalized: request.path, leafExists: true, viaSymlink: false,
-      caseInsensitive: false, foldedResolved: request.path, contained: request.kind === 'project-root', entryType: 'directory',
+    return { ok: true, resolved: path.normalize(request.path), normalized: request.path, leafExists: true, viaSymlink: false,
+      caseInsensitive: false, foldedResolved: path.normalize(request.path), contained: request.kind === 'project-root', entryType: 'directory',
       deviceId: '1', inodeId: '1', existingAncestor: null, unresolvedSuffix: null };
   };
   const policy = count => openPolicy('enforce', { dataAccess: { writeAllow: Array.from({ length: count }, (_, index) => `/grant-${index}/**`) } });

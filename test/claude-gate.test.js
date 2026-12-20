@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { posixSh } = require('./posix-shell');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -393,7 +394,7 @@ test('state reads retry only a replace in flight; a hard link, a wrong mode or a
 
 function shell(command, input) {
   return new Promise((resolve, reject) => {
-    const child = spawn('/bin/sh', ['-c', command], { env: { PATH: '/usr/bin:/bin', HOME: os.homedir(), TMPDIR: os.tmpdir() }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(posixSh, ['-c', command], { env: { PATH: '/usr/bin:/bin', HOME: os.homedir(), TMPDIR: os.tmpdir() }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('HOOK_TIMEOUT')); }, 30000);
     child.stdout.on('data', data => { stdout += data; });

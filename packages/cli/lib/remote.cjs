@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('./private-fs.cjs');
 // The connection to the Sentinel control plane. It is upload-only: decisions leave the machine through the
 // control plane's existing audit endpoint (POST /v1/audit); no policy is ever read from it. The local
 // .ringwall/policy.json keeps deciding every call.
@@ -307,8 +308,7 @@ function connectionFile(projectRoot) { return path.join(projectRoot, '.ringwall'
 function readPrivate(file, limit, code) {
   let before;
   try { before = fs.lstatSync(file); } catch (error) { if (error.code === 'ENOENT') return null; throw failure(code); }
-  if (!before.isFile() || before.nlink !== 1 || (process.platform !== 'win32' && (before.mode & 0o077) !== 0) || before.size > limit ||
-      (typeof process.getuid === 'function' && before.uid !== process.getuid())) throw failure(code);
+  if (!before.isFile() || before.nlink !== 1 || !privateFs.privateAccess(before) || before.size > limit) throw failure(code);
   let fd;
   try { fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); } catch { throw failure(code); }
   try {
@@ -417,7 +417,7 @@ function loadConnection(projectRoot, { keychain: keychainOptions = {}, env = pro
 function privateDirectory(directory) {
   let st;
   try { st = fs.lstatSync(directory); } catch { throw failure('REMOTE_STATE_DIRECTORY_INVALID'); }
-  if (!st.isDirectory() || (process.platform !== 'win32' && (st.mode & 0o077) !== 0) || (typeof process.getuid === 'function' && st.uid !== process.getuid())) {
+  if (!st.isDirectory() || !privateFs.privateAccess(st)) {
     throw failure('REMOTE_STATE_DIRECTORY_INVALID');
   }
   return st;
@@ -450,10 +450,7 @@ function saveConnection(projectRoot, conn, { connectedAt = new Date().toISOStrin
     const after = fs.lstatSync(directory);
     if (after.dev !== before.dev || after.ino !== before.ino) throw failure('REMOTE_STATE_DIRECTORY_INVALID');
     fs.renameSync(temporary, file);
-    if (process.platform !== 'win32') {
-      const dfd = fs.openSync(directory, 'r');
-      try { fs.fsyncSync(dfd); } finally { fs.closeSync(dfd); }
-    }
+    privateFs.syncDirectory(directory);
   } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
   if (previous) {
     const old = credentialLocation(projectRoot, previous);

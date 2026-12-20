@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // Post-suite leak check. The "test" script runs it as its own step, AFTER the
-// whole `node --test` run has exited (`node --test <files...> ; s=$?; node
-// scripts/check-no-leak.js && exit $s`), never as one of that run's test files.
+// whole Node test run has exited, never as one of that run's test files.
 // It runs whether the tests passed or failed, so a leak in a failing run is
 // still reported, and the script exits with the test run's own code when no
 // leak is found.
@@ -38,23 +37,35 @@ const POLL_INTERVAL_MS = 500;
 
 function tempRoots() {
   const roots = new Set([path.resolve(os.tmpdir())]);
-  try { roots.add(fs.realpathSync(os.tmpdir())); } catch (_) { /* the plain form is still checked */ }
+  try { roots.add(fs.realpathSync.native(os.tmpdir())); } catch (_) { /* the plain form is still checked */ }
   return [...roots];
 }
 function listProcesses() {
+  if (process.platform === 'win32') {
+    const command = [
+      "$ErrorActionPreference = 'Stop'",
+      '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)',
+      `Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`,
+    ].join('; ');
+    const output = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command],
+      { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 30000, windowsHide: true });
+    return output.split(/\r?\n/).filter(Boolean);
+  }
   // -A: every process. -ww: never truncate the command column (BSD and procps
   // both accept it). pid=,command=: two columns, no header, on macOS and Linux.
   const output = execFileSync('ps', ['-Aww', '-o', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return output.split('\n').map(line => line.trim()).filter(Boolean);
 }
 // ringwall.cjs spawns its service as `<node> <bin>/ringwall.cjs serve --project <dir>`.
-function leakedServeLines(lines, roots) {
+function leakedServeLines(lines, roots, platform = process.platform) {
+  const windows = platform === 'win32';
+  const normalize = value => windows ? value.replaceAll('\\', '/').toLowerCase() : value;
   return lines.filter(line => {
-    if (!/ringwall\.cjs serve(?: |$)/.test(line)) return false;
+    if (!/ringwall\.cjs"? serve(?: |$)/.test(line)) return false;
     const at = line.indexOf(' --project ');
     if (at === -1) return false;
-    const project = line.slice(at + ' --project '.length);
-    return roots.some(root => project.startsWith(`${root}${path.sep}`));
+    const project = normalize(line.slice(at + ' --project '.length).replace(/^"|"$/g, ''));
+    return roots.some(root => project.startsWith(normalize(root) + '/'));
   });
 }
 function settleMs(argv) {
@@ -69,7 +80,7 @@ async function main() {
   try { lines = listProcesses(); }
   catch (error) {
     // Never a silent "no leaks" when the processes could not be listed at all.
-    console.error(`no-leak: could not list processes with ps to check for leaked ringwall serve processes (${error.code || error.message}).`);
+    console.error(`no-leak: could not list processes to check for leaked ringwall serve processes (${error.code || error.message}).`);
     return 1;
   }
   let leaked = leakedServeLines(lines, roots);

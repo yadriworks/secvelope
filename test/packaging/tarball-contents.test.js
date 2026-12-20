@@ -174,7 +174,7 @@ test('untracked files in a package folder never ship, and a tracked forbidden fi
   // A copy of the tracked files the pack needs, as its own git repository.
   const work = tempDir(t, 'tarball-untracked');
   const repo = path.join(work, 'repo');
-  const sources = gitIn(ROOT, ['ls-files', '-z', '--', 'scripts/pack-cli.js', 'scripts/lib/scan-utils.js', 'packages/core', 'packages/cli'])
+  const sources = gitIn(ROOT, ['ls-files', '-z', '--', 'scripts/pack-cli.js', 'scripts/lib/run-npm.js', 'scripts/lib/scan-utils.js', 'packages/core', 'packages/cli'])
     .split('\0').filter(Boolean);
   for (const rel of sources) {
     fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });

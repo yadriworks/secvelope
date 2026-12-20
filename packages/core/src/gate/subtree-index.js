@@ -719,7 +719,7 @@ function denyPrefilter(rules) {
     byFirst.get(run.charAt(0)).push(run);
   }
   // glob.normalize, skipped when it would change nothing.
-  const normalize = value => value.startsWith('./') || value.includes('//') || value.endsWith('/') ? glob.normalize(value) : value;
+  const normalize = value => process.platform === 'win32' || value.startsWith('./') || value.includes('//') || value.endsWith('/') ? glob.normalize(value) : value;
   // The rules that may match one of the values (as matchesFast reads them),
   // or null when none can. A deny is also matched against a value's NFC
   // spelling (evaluateTargetAccess), so each value selects for that too.

@@ -126,7 +126,10 @@ function externalGrantPrefix(pattern) {
   if (!prefix || prefix === path.parse(prefix).root || prefix.includes('*') || prefix.includes('?')) return null;
   return prefix;
 }
-function insideOrSame(child, parent) { return child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : `${parent}${path.sep}`); }
+function insideOrSame(child, parent) {
+  const rel = path.relative(parent, child);
+  return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+}
 function overlaps(prefix, project) { return insideOrSame(project, prefix) || insideOrSame(prefix, project); }
 // policy is the parsed policy.json as written; freshGrants are the grants init would write at `to`
 // (state.initGrants({ project: to, template: 'claude-code' }).grants, so every skip rule of init applies).

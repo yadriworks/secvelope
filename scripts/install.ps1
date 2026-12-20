@@ -65,7 +65,7 @@ try {
 
   Write-Host "Installed Ringwall CLI to $binDir"
   Write-Host "Add $binDir to your User PATH, then run 'ringwall --version' and 'ringwall init' inside a project folder."
-  Write-Host "Note: Tier 1 policy gate, signed receipts, OTLP export, fleet commands, and sidecar run natively on Windows; Tier 2 kernel confinement (ringwall run) requires Linux."
+  Write-Host "Native Windows support is experimental. Use a private project directory with restricted NTFS permissions. Kernel confinement (ringwall run) requires Linux."
 } finally {
   Remove-Item -Path $work -Recurse -Force -ErrorAction SilentlyContinue
 }

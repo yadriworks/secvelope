@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('../private-path');
 // The local service checks each call against the policy file the ringwall CLI last wrote (init, a
 // mode change) or a person accepted (ringwall policy accept). A policy file changed any other way,
 // or a missing or unreadable record of the accepted one, denies every call with
@@ -120,7 +121,7 @@ test('POLICY-GUARD-2: ringwall enforce keeps working, records its own change, an
 test('POLICY-GUARD-3: a missing or unreadable record denies with the same code; the record is written by init and is private', async t => {
   const root = await project(t);
   const record = path.join(root, '.ringwall', 'policy-accepted.json');
-  assert.equal(fs.statSync(record).mode & 0o777, 0o600);
+  assertPrivatePath(record, 0o600);
   const stored = JSON.parse(fs.readFileSync(record, 'utf8'));
   assert.equal(stored.by, 'init');
   assert.match(stored.sha256, /^[0-9a-f]{64}$/);

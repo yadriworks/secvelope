@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('./private-path');
 // ringwall mcp protect | unprotect | list (lib/mcp-config.cjs). Every fixture lives under os.tmpdir() with
 // its own HOME, and PATH starts with fake `security` and `claude` tools (test/fixtures/mcp-config), so no
 // test touches a real keychain or a real ~/.claude.json. The fakes record every argv they are given.
@@ -86,8 +87,8 @@ test('acceptance: protect --all --yes moves every plaintext secret out of .mcp.j
   assert.deepEqual(config.mcpServers.docs, JSON.parse(FIXTURE).mcpServers.docs, 'a remote server is left as it was');
 
   // The records are private, the state check accepts the mcp folder, and the proxy gets the secrets back.
-  assert.equal(fs.statSync(path.join(f.root, '.ringwall', 'mcp')).mode & 0o777, 0o700);
-  assert.equal(fs.statSync(path.join(f.root, '.ringwall', 'mcp', 'github.json')).mode & 0o777, 0o600);
+  assertPrivatePath(path.join(f.root, '.ringwall', 'mcp'), 0o700);
+  assertPrivatePath(path.join(f.root, '.ringwall', 'mcp', 'github.json'), 0o600);
   await state.loadState(f.root);
   const record = JSON.parse(fs.readFileSync(path.join(f.root, '.ringwall', 'mcp', 'postgres.json'), 'utf8'));
   assert.equal(record.original.args[2], 'postgresql://admin@localhost:5432/app', 'the recorded URL holds no password');

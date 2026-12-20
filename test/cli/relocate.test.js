@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-const currentUid = () => (typeof process.getuid === 'function' ? process.getuid() : null);
 // A project folder that was moved, renamed or copied after ringwall init (MOVE-n). Every fixture
 // lives in its own folder under os.tmpdir(); t.after stops every service it started and removes it.
 // Each spawn sets CLAUDE_PROJECT_DIR explicitly or removes it, and init and relocate get a
@@ -79,7 +78,7 @@ async function cleanup(root) {
   fs.rmSync(root, { recursive: true, force: true });
 }
 function fixture(t) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-move-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-move-')));
   t.after(() => cleanup(root));
   const taskBase = path.join(root, 'claude-tmp');
   fs.mkdirSync(taskBase, { mode: 0o700 });
@@ -132,7 +131,7 @@ function payload(cwd, toolName, toolInput, extra = {}) {
 }
 // Runs a hook command as Claude Code does: through /bin/sh, in the session folder, with CLAUDE_PROJECT_DIR.
 function runHook(command, body, { cwd, projectDir }) {
-  return collect(spawn('/bin/sh', ['-c', command], { cwd, env: spawnEnv({ CLAUDE_PROJECT_DIR: projectDir }), stdio: ['pipe', 'pipe', 'pipe'] }), JSON.stringify(body), 30000);
+  return collect(spawn(require('../posix-shell').posixSh, ['-c', command], { cwd, env: spawnEnv({ CLAUDE_PROJECT_DIR: projectDir }), stdio: ['pipe', 'pipe', 'pipe'] }), JSON.stringify(body), 30000);
 }
 function hookDenied(result) {
   assert.equal(result.code, 2, `${result.stdout}${result.stderr}`);
@@ -275,9 +274,10 @@ test('MOVE-3: relocate rebinds a moved project and re-pins its hooks; a rerun ch
   await stop(A);
   const before = configOf(A);
   // init wrote Claude Code's task folder for A (under the fixture's CLAUDE_CODE_TMPDIR) into both lists.
-  const taskOf = project => `${fx.taskBase}/claude-${currentUid()}/${relocateLib.encodeProject(project)}/**`;
+  const taskOf = project => `${fx.taskBase}/claude-${process.getuid()}/${relocateLib.encodeProject(project)}/**`;
   const lists = project => new Map(Object.entries(readJson(path.join(project, '.ringwall', 'policy.json')).dataAccess));
-  const grantIndex = new Map(['readAllow', 'writeAllow'].map(list => [list, lists(A).get(list).indexOf(taskOf(A))]));
+  const taskLists = typeof process.getuid === 'function' ? ['readAllow', 'writeAllow'] : [];
+  const grantIndex = new Map(taskLists.map(list => [list, lists(A).get(list).indexOf(taskOf(A))]));
   for (const [list, index] of grantIndex) assert.ok(index > 0, `${list} holds ${taskOf(A)}`);
   const B = fx.dir('proj-b');
   fs.renameSync(A, B);
@@ -290,9 +290,15 @@ test('MOVE-3: relocate rebinds a moved project and re-pins its hooks; a rerun ch
     assert.equal(entries.at(index), taskOf(B), list);
     assert.equal(entries.includes(taskOf(A)), false, list);
   }
-  assert.deepEqual(result.policy, { changed: true, accepted: true, dropped: [],
-    replaced: [{ list: 'readAllow', from: taskOf(A), to: taskOf(B) }, { list: 'writeAllow', from: taskOf(A), to: taskOf(B) }] });
-  assert.equal(readJson(path.join(B, '.ringwall', 'policy-accepted.json')).by, 'relocate');
+  if (taskLists.length) {
+    assert.deepEqual(result.policy, { changed: true, accepted: true, dropped: [],
+      replaced: [{ list: 'readAllow', from: taskOf(A), to: taskOf(B) }, { list: 'writeAllow', from: taskOf(A), to: taskOf(B) }] });
+    assert.equal(readJson(path.join(B, '.ringwall', 'policy-accepted.json')).by, 'relocate');
+  } else {
+    assert.equal(result.policy.changed, false);
+    assert.deepEqual(result.policy.replaced, []);
+    assert.deepEqual(result.policy.dropped, []);
+  }
   assert.equal(result.from, A);
   assert.equal(result.to, B);
   assert.equal(result.kind, 'moved');
@@ -619,7 +625,7 @@ const core = require('../../packages/core/index.js');
 const { parseExternalGrant } = require('../../packages/core/src/gate/file-tools.js');
 const template = () => JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../packages/cli/lib/templates/claude-code.json'), 'utf8'));
 function grantFixture(t) {
-  const fx = fixture(t), uid = currentUid();
+  const fx = fixture(t), uid = typeof process.getuid === 'function' ? process.getuid() : 1000;
   fs.mkdirSync(path.join(fx.taskBase, `claude-${uid}`), { mode: 0o700 });
   const tmp = path.join(fx.root, 'tmpx');
   fs.mkdirSync(tmp);
@@ -641,7 +647,8 @@ test('MOVE-13: encodeProject spells a project path as init\'s task-folder grant 
   const { fx, uid, to } = grantFixture(t);
   for (const project of [to, path.join(fx.root, 'out', 'My Project.v2_é')]) {
     const grants = state.initGrants({ project, template: 'claude-code', uid, env: { CLAUDE_CODE_TMPDIR: fx.taskBase }, tmpdir: fx.root, home: fx.root }).grants;
-    assert.ok(grants.includes(`${fx.taskBase}/claude-${uid}/${relocateLib.encodeProject(project)}/**`), grants.join(' '));
+    if (typeof process.getuid !== 'function') assert.deepEqual(grants, []);
+    else assert.ok(grants.includes(`${fx.taskBase}/claude-${uid}/${relocateLib.encodeProject(project)}/**`), grants.join(' '));
   }
   // relocate asks initGrants for the template the policy was made from; only the shipped coding templates have grants.
   assert.equal(relocateLib.projectTemplate(template()), 'claude-code');
@@ -715,7 +722,7 @@ test('MOVE-13: a grant that newly holds the project allows a write the policy do
   const write = gatePolicy => core.createGate({ policy: gatePolicy, root }).evaluate({ decisionId: `w-${crypto.randomUUID()}`, sessionId: 'move-13',
     toolName: 'Write', toolInput: { file_path: 'README.md', content: 'x' }, occurredAt: new Date().toISOString() }).record;
   assert.equal(write(policy).effectiveDecision, 'allow');
-  const relocated = relocateLib.planPolicyRelocation(policy, { from: path.join(path.dirname(tmp), 'out', 'P'), to: root, uid: currentUid(), freshGrants: [] });
+  const relocated = relocateLib.planPolicyRelocation(policy, { from: path.join(path.dirname(tmp), 'out', 'P'), to: root, uid: typeof process.getuid === 'function' ? process.getuid() : null, freshGrants: [] });
   assert.deepEqual(relocated.next.dataAccess.writeAllow, ['src/**']);
   const denied = write(relocated.next);
   assert.equal(denied.effectiveDecision, 'deny');
@@ -969,7 +976,7 @@ test('MOVE-9: a copied project\'s hook, which still pins the original, denies ev
   await assertMismatchSession(ownedCommand(C, 'PreToolUse'), ownedCommand(C, 'SessionStart'), { original: A, session: C });
 });
 test('MOVE-9: a session in a bind mount of the project (same directory, other path) is denied the same way', async t => {
-  if (process.platform !== 'linux' || currentUid() !== 0) { t.skip('a bind mount needs root on Linux'); return; }
+  if (process.platform !== 'linux' || process.getuid() !== 0) { t.skip('a bind mount needs root on Linux'); return; }
   const fx = fixture(t);
   const A = await fx.init('proj-a');
   const M = fx.dir('mount-of-a');

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('../lib/private-fs.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -375,7 +376,7 @@ function readBounded(fd,limit) {
 }
 function privateJson(file) {
   const st=fs.lstatSync(file);
-  if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||(process.platform !== 'win32' && (st.mode&0o077)!==0)||st.size>65536||(typeof process.getuid==='function'&&st.uid!==process.getuid())) fail('E_STATE','The connection file .ringwall/remote.json is not a regular file owned by you with mode 0600.','Remove .ringwall/remote.json and run ringwall connect again.');
+  if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||!privateFs.privateAccess(st)||st.size>65536) fail('E_STATE','The connection file .ringwall/remote.json is not a regular file owned by you with mode 0600.','Remove .ringwall/remote.json and run ringwall connect again.');
   const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
   try {const opened=fs.fstatSync(fd);if(st.dev!==opened.dev||st.ino!==opened.ino)fail('E_STATE','The connection file .ringwall/remote.json changed while Ringwall was reading it.','Retry; if a ringwall connect is running, let it finish first.');const raw=readBounded(fd,65536);try{return JSON.parse(raw);}catch{fail('E_STATE','The connection file .ringwall/remote.json is not valid JSON.','Remove .ringwall/remote.json and run ringwall connect again.');}}
   finally {fs.closeSync(fd);}
@@ -410,11 +411,11 @@ function publishPrivate(file,value) {
   let original=null;
   if(fs.existsSync(file)){privateJson(file);const beforeFile=fs.lstatSync(file);const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);try{const opened=fs.fstatSync(fd);if(beforeFile.dev!==opened.dev||beforeFile.ino!==opened.ino)fail('E_STATE','The connection file .ringwall/remote.json changed while Ringwall was reading it.','Retry; if a ringwall connect is running, let it finish first.');original={stat:opened,bytes:Buffer.from(readBounded(fd,65536))};}finally{fs.closeSync(fd);}}
   const directory=path.dirname(file);const before=fs.lstatSync(directory);
-  if(!before.isDirectory()||before.isSymbolicLink()||(typeof process.getuid==='function'&&before.uid!==process.getuid())||(process.platform !== 'win32' && (before.mode&0o077)!==0))fail('E_STATE','The directory Ringwall writes into (.ringwall or .ringwall/runs) is not a private directory owned by you (mode 0700).','Restore its owner and mode 0700 (chmod 700 .ringwall .ringwall/runs), then retry.');
+  if(!before.isDirectory()||before.isSymbolicLink()||!privateFs.privateAccess(before))fail('E_STATE','The directory Ringwall writes into (.ringwall or .ringwall/runs) is not a private directory owned by you (mode 0700).','Restore its owner and mode 0700 (chmod 700 .ringwall .ringwall/runs), then retry.');
   const temporary=path.join(directory,`.publish-${crypto.randomBytes(12).toString('hex')}`);
   const fd=fs.openSync(temporary,'wx',0o600);
   try {fs.writeFileSync(fd,JSON.stringify(value)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
-  try {const after=fs.lstatSync(directory);if(before.dev!==after.dev||before.ino!==after.ino)fail('E_STATE','The directory Ringwall was writing into was replaced during the write; nothing was published.','Retry, and make sure no other program is changing .ringwall.');if(original){privateJson(file);const current=fs.lstatSync(file);if(current.dev!==original.stat.dev||current.ino!==original.stat.ino||!fs.readFileSync(file).equals(original.bytes))fail('E_STATE_CONFLICT');}else if(fs.existsSync(file))fail('E_STATE_CONFLICT');fs.renameSync(temporary,file);if(process.platform!=='win32'){const dfd=fs.openSync(directory,'r');try{fs.fsyncSync(dfd);}finally{fs.closeSync(dfd);}}}
+  try {const after=fs.lstatSync(directory);if(before.dev!==after.dev||before.ino!==after.ino)fail('E_STATE','The directory Ringwall was writing into was replaced during the write; nothing was published.','Retry, and make sure no other program is changing .ringwall.');if(original){privateJson(file);const current=fs.lstatSync(file);if(current.dev!==original.stat.dev||current.ino!==original.stat.ino||!fs.readFileSync(file).equals(original.bytes))fail('E_STATE_CONFLICT');}else if(fs.existsSync(file))fail('E_STATE_CONFLICT');fs.renameSync(temporary,file);privateFs.syncDirectory(directory);}
   finally {if(fs.existsSync(temporary))fs.unlinkSync(temporary);}
 }
 // ringwall init --for-image, last step: stops the service the way ringwall stop does and confirms .ringwall
@@ -451,7 +452,7 @@ async function ensureService(project,{deadlineMs=8000,probeTimeoutMs=2000}={}) {
   const logFile=path.join(loaded.stateDir,'service.log');
   const logFd=fs.openSync(logFile,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_APPEND|fs.constants.O_NOFOLLOW,0o600);
   const logStat=fs.fstatSync(logFd);
-  if(!logStat.isFile()||logStat.nlink!==1||(typeof process.getuid==='function'&&logStat.uid!==process.getuid())||(process.platform !== 'win32' && (logStat.mode&0o077)!==0)){fs.closeSync(logFd);fail('E_STATE','The service log .ringwall/service.log is not a regular file owned by you with mode 0600.','Remove .ringwall/service.log, then run ringwall init again.');}
+  if(!logStat.isFile()||logStat.nlink!==1||!privateFs.privateAccess(logStat)){fs.closeSync(logFd);fail('E_STATE','The service log .ringwall/service.log is not a regular file owned by you with mode 0600.','Remove .ringwall/service.log, then run ringwall init again.');}
   // With --disable-sigusr1 where Node supports it: this process holds the receipt signing key (service.nodeArgv).
   const child=spawn(process.execPath,service.nodeArgv(__filename,['serve','--project',project]),{detached:true,stdio:['ignore',logFd,logFd]});
   fs.closeSync(logFd);let startupError,exited=false,exitedAt=0;child.once('error',e=>{startupError=e;});const closed=new Promise(resolve=>child.once('close',()=>{exited=true;exitedAt=Date.now();resolve();}));child.unref();
@@ -535,7 +536,7 @@ function hookAnswer(project,payload,installedCommand) {
     const started=Date.now();
     const via=typeof installedCommand==='string'&&installedCommand?'installed':'cli-handler';
     const child=via==='installed'
-      ?spawn(process.platform === 'win32' ? 'sh' : '/bin/sh',['-c',installedCommand],{cwd:project,env:{...process.env,CLAUDE_PROJECT_DIR:project},stdio:['pipe','pipe','pipe']})
+      ?spawn(claudeHook.hookShell(),['-c',installedCommand],{cwd:project,env:{...process.env,CLAUDE_PROJECT_DIR:project},stdio:['pipe','pipe','pipe']})
       :spawn(process.execPath,service.nodeArgv(__filename,['gate','--agent','claude','--project',project]),
         {cwd:project,env:{...process.env,CLAUDE_PROJECT_DIR:project},stdio:['pipe','pipe','pipe']});
     let stdout='',stderr='';

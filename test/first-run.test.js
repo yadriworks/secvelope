@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { posixSh } = require('./posix-shell');
+const { assertPrivatePath } = require('./private-path');
 // First run: managed settings that only allow managed hooks make init refuse to claim protection; the
 // first-block proof names its signed receipt and an offline verify line that passes; ringwall remove
 // takes the hook off and stops the service, and --purge refuses without the typed folder name.
@@ -186,7 +188,7 @@ test('init names the first block\'s signed receipt, and its verify line passes o
   // Offline: the service is stopped first, then the printed command runs as a person would paste it.
   await fx.run(['stop', '--project', fx.project]);
   const command = verifyLine[1].replace(/^ringwall /, `'${process.execPath}' '${cli}' `);
-  const verified = await spawnRun('/bin/sh', ['-c', command], { env: fx.env });
+  const verified = await spawnRun(posixSh, ['-c', command], { env: fx.env });
   assert.equal(verified.code, 0, verified.stdout + verified.stderr);
   // One line for a person on stderr; the report stays JSON on stdout.
   assert.match(verified.stderr, /^ok \d+ receipts verified offline with this project's key$/m);
@@ -261,18 +263,18 @@ test('remove --purge refuses without the typed folder name, and deletes .ringwal
   assert.deepEqual(owned(fx.project), []);
   assert.deepEqual(fs.readdirSync(fx.project).filter(name => name.endsWith('.tar.gz')), [], 'no archive inside the project');
   const archiveDir = path.join(home, '.ringwall', 'archive');
-  assert.equal(fs.statSync(archiveDir).mode & 0o777, 0o700);
+  assertPrivatePath(archiveDir, 0o700);
   const label = path.basename(fx.project).replace(/[^A-Za-z0-9._-]+/g, '-');
   const archive = fs.readdirSync(archiveDir).find(name => name.startsWith(`${label}-`) && /-\d{8}T\d{6}Z\.tar\.gz$/.test(name));
   assert.ok(archive, text);
   const archivePath = path.join(archiveDir, archive);
-  assert.equal(fs.statSync(archivePath).mode & 0o777, 0o600);
+  assertPrivatePath(archivePath, 0o600);
   assert.ok(text.includes(`ok archive     ${archivePath}: `), text);
   assert.match(text, /^ok archive {5}.*: \d+ signed decisions, verified before \.ringwall was deleted$/m);
   assert.match(text, /^! archive {5}it holds the receipt signing key .*kept outside the project/m);
   // The archive verifies offline as printed: the verify line runs as-is in a shell.
   const verifyLine = text.split('\n').find(line => line.startsWith('ok verify      ')).slice('ok verify      '.length);
-  const shell = await spawnRun('/bin/sh', ['-c', verifyLine.replace(/ringwall verify/, `"${process.execPath}" "${cli}" verify`)], { env: fx.env });
+  const shell = await spawnRun(posixSh, ['-c', verifyLine.replace(/ringwall verify/, `"${process.execPath}" "${cli}" verify`)], { env: fx.env });
   assert.equal(shell.code, 0, shell.stdout + shell.stderr);
   assert.equal(JSON.parse(shell.stdout).valid, true);
   const check = tempDir(t, 'ringwall-archive-');

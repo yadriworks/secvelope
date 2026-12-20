@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-const currentUid = () => (typeof process.getuid === 'function' ? process.getuid() : null);
 // dataAccess.agentState: agent-state folders a policy enrolls explicitly. Each
 // scenario runs in a child process whose HOME and CLAUDE_CODE_TMPDIR name
 // fixture folders under a private temporary folder, so the real home folder
@@ -38,7 +37,7 @@ function makeFolders(dir) {
 // Project P, task base B (CLAUDE_CODE_TMPDIR), temp folder and home H are
 // siblings under one private folder. T, C and L are the real-layout roots.
 function fixture() {
-  const base = fs.realpathSync(process.env.AGST_BASE), uid = String(currentUid());
+  const base = fs.realpathSync(process.env.AGST_BASE), uid = String(process.getuid());
   const P = path.join(base, 'project.my_app'), B = path.join(base, 'taskbase'), H = fs.realpathSync(os.homedir());
   const E = P.replace(/[^A-Za-z0-9]/g, '-');
   const T = path.join(B, `claude-${uid}`, E), C = path.join(H, '.claude', 'projects', E), L = path.join(H, '.claude', 'plans');
@@ -883,8 +882,11 @@ if (process.env.AGST_SCENARIO) {
     ['AGST-14', 'an extraction into a folder denied relative to a typed folder, a grant or the project is refused by that rule, as a direct write is'],
     ['AGST-16', 'reader options and find | xargs readers use the profile only as a plain typed read does; reached names keep typed denies, reached links and project aliases get no profile authority, and a node syntax check anywhere in the call stays an interpreter'],
   ]);
-  for (const [name, title] of titles) test(`${name}: ${title}`, t => runChild(t, name));
-  test('AGST-15: fixture folders have explicit modes, so typed decisions hold under an ambient umask of 0002', t => {
+  // Binding these real folders requires an observed UID. Without it Ringwall
+  // deliberately leaves the profile unbound, as checked independently below.
+  const needsUid = { skip: typeof process.getuid !== 'function' && 'agent-state enrollment requires a POSIX user ID' };
+  for (const [name, title] of titles) test(`${name}: ${title}`, needsUid, t => runChild(t, name));
+  test('AGST-15: fixture folders have explicit modes, so typed decisions hold under an ambient umask of 0002', needsUid, t => {
     for (const name of ['AGST-15', 'AGST-2', 'AGST-4', 'AGST-13', 'AGST-16']) runChild(t, name, { AGST_UMASK: '0002' });
   });
 

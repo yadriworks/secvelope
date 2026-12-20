@@ -195,7 +195,7 @@ test('LICENSE-SPLIT-2: SPDX identifiers are Apache-2.0 exactly under examples/ a
 
 test('LICENSE-SPLIT-3: check-headers.js accepts Apache-2.0 only inside examples/ and policies/', t => {
   const { checkHeaders } = require('../scripts/check-headers.js');
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-license-split-')));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-license-split-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const write = (rel, text) => {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
@@ -257,7 +257,7 @@ test('check-require-graph.js passes', () => {
 // with the suites it was meant to check, and passed while 11 services leaked.
 test('the no-leak check runs as its own step after the whole node --test run, never as one of its files', () => {
   const script = readJson('package.json').scripts.test;
-  const match = /^node --test ((?:test\/[\w/.-]+\.test\.js ?)+); s=\$\?; node scripts\/check-no-leak\.js && exit \$s$/.exec(script);
+  const match = /^node scripts\/run-tests\.js ((?:test\/[\w/.-]+\.test\.js ?)+)$/.exec(script);
   assert.ok(match, script);
   assert.deepEqual(match[1].trim().split(' ').filter(file => /leak/.test(file)), []);
   assert.equal(fs.existsSync(path.join(ROOT, 'test/cli/no-leak.test.js')), false);
@@ -266,14 +266,19 @@ test('the no-leak check runs as its own step after the whole node --test run, ne
 // The check runs after a failing node --test run as well (a leak in a failing
 // run is still reported), and the script keeps the test run's exit code.
 test('the no-leak check runs even when node --test fails, and the test exit code is kept', t => {
-  const script = readJson('package.json').scripts.test;
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-noleak-chain-')));
+  const { runSuite } = require('../scripts/run-tests');
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-noleak-chain-')));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-  // Same script, with the node --test run replaced by one that fails with exit code 3.
-  const failingRun = script.replace(/^node --test [^;]*/, 'node -e "process.exit(3)" ');
-  const result = spawnSync('/bin/sh', ['-c', failingRun], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, TMPDIR: tmp } });
-  assert.match(result.stdout, /no-leak: ok/, result.stdout + result.stderr);
-  assert.equal(result.status, 3);
+  const calls = [];
+  const status = runSuite(['-e', 'process.exit(3)'], (exe, args) => {
+    const result = spawnSync(exe, args, { cwd: ROOT, encoding: 'utf8', env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+    calls.push(result);
+    return result;
+  });
+  assert.equal(calls.length, 2);
+  assert.match(calls.at(1).stdout, /no-leak: ok/);
+  assert.equal(status, 3);
+  assert.equal(runSuite(['--test'], (_exe, args) => ({ status: args.includes('--test') ? 0 : 1 })), 1);
 });
 
 function fakeServe(t, project) {
@@ -286,14 +291,14 @@ function fakeServe(t, project) {
   return { child, exited, ready };
 }
 test('scripts/check-no-leak.js names a leaked serve under its temp root only, and passes once it is gone', async t => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-noleak-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-noleak-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const leaked = fakeServe(t, path.join(root, 'fixture'));
   // A sibling directory sharing the temp root's name as a prefix is not under it.
   const sibling = fakeServe(t, path.join(`${root}-sibling`, 'fixture'));
   await Promise.all([leaked.ready, sibling.ready]);
   const check = () => spawnSync(process.execPath, [path.join(ROOT, 'scripts/check-no-leak.js'), '--settle-ms=0'],
-    { encoding: 'utf8', env: { ...process.env, TMPDIR: root } });
+    { encoding: 'utf8', env: { ...process.env, TMPDIR: root, TEMP: root, TMP: root } });
   const failing = check();
   assert.equal(failing.status, 1, failing.stdout + failing.stderr);
   assert.match(failing.stderr, new RegExp(`^ {2}${leaked.child.pid} `, 'm'));

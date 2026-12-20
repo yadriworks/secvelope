@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('./private-fs.cjs');
 // The OWASP Top 10 mapping: which risks each shipped template limits, the rules that serve each
 // risk, and the probes that check those claims against a project's own local gate. A mapping is
 // never a certification: every level is capped by what the hook can see.
@@ -261,7 +262,7 @@ function writeReport(stateDir, report) {
   const directory = path.join(stateDir, 'reports');
   if (!fs.existsSync(directory)) fs.mkdirSync(directory, { mode: 0o700 });
   const stat = fs.lstatSync(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || (typeof process.getuid === 'function' && stat.uid !== process.getuid())) { const error = new Error('reports directory unsafe'); error.code = 'RINGWALL_STATE_UNSAFE'; throw error; }
+  if (!stat.isDirectory() || stat.isSymbolicLink() || !privateFs.owned(stat)) { const error = new Error('reports directory unsafe'); error.code = 'RINGWALL_STATE_UNSAFE'; throw error; }
   const stamp = report.at.replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const file = path.join(directory, `standard-owasp-${stamp}-${crypto.randomBytes(3).toString('hex')}.json`);
   const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);

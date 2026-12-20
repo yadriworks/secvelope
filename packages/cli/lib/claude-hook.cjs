@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('./private-fs.cjs');
+const { isSupportedNode, MIN_NODE_VERSION } = require('./version.cjs');
 // The Claude Code side of Ringwall: `ringwall gate --agent claude` answers one PreToolUse hook call
 // (with --event session-start, one SessionStart call; with --event stop, one Stop call that prints the
 // session tally); `ringwall hook claude` installs and removes the three owned hook entries. The
@@ -682,7 +684,13 @@ const EVENT_FLAGS = new Map([['SessionStart', 'session-start'], ['Stop', 'stop']
 function eventFlag(event) { return EVENT_FLAGS.get(event); }
 const EXCLUDE_LINES = ['# ringwall-managed:v1 per-user Claude Code hook', '**/.claude/settings.local.json'];
 const VERSION_SPECIFIC = /(\/Cellar\/|\/\.nvm\/|\/fnm\/|\/\.volta\/|\/asdf\/)/;
-const NODE_CANDIDATES = ['/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node'];
+const NODE_CANDIDATES = process.platform === 'win32' ? [] : [
+  '/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node',
+  // A keg-only Homebrew installation has no unversioned bin link. Its opt
+  // link follows patch upgrades without pinning a path inside the Cellar.
+  ...(process.platform === 'darwin' ? ['/opt/homebrew', '/usr/local'].map(prefix =>
+    path.join(prefix, 'opt', 'node@' + process.versions.node.split('.').at(0), 'bin', 'node')) : []),
+];
 const isOwned = hook => Boolean(hook) && typeof hook === 'object' && typeof hook.command === 'string' && OWNED.test(hook.command);
 const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
 
@@ -694,12 +702,10 @@ function assertProjectScope(project, home = os.homedir()) {
   if (real === realOrSelf(home) || real === path.parse(real).root) throw failure('E_PROJECT_SCOPE');
   return real;
 }
-function nodeMajor(file) {
+function nodeVersion(file) {
   try {
-    const out = execFileSync(file, ['--version'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    const match = /^v(\d+)\./.exec(out);
-    return match ? Number(match[1]) : 0;
-  } catch { return 0; }
+    return execFileSync(file, ['--version'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch { return ''; }
 }
 function majorOf(version) { const match = /^v?(\d+)\./.exec(version || ''); return match ? Number(match[1]) : 0; }
 // The hook must survive `brew upgrade`, nvm and friends: pin a stable node when one exists, else the
@@ -707,29 +713,31 @@ function majorOf(version) { const match = /^v?(\d+)\./.exec(version || ''); retu
 // they could pin a node on this machine the invoking shell would never resolve to, and a different
 // major than the one the user chose to run Ringwall on. PATH entries (skipping version-manager
 // directories such as nvm/fnm/volta/asdf/Cellar) are walked first, then the fixed candidates; among
-// the stable (>=20) candidates found, one whose major matches the node currently running Ringwall
+// the stable supported candidates found, one whose major matches the node currently running Ringwall
 // wins outright, so the hook keeps running the same major the user picked instead of merely "any
 // stable one".
-function stableNodePath({ execPath = process.execPath, candidates = NODE_CANDIDATES, versionOf = nodeMajor, env = process.env, runningVersion = process.version } = {}) {
-  const search = new Map(Object.entries(env || {})).get('PATH');
+function stableNodePath({ execPath = process.execPath, candidates = NODE_CANDIDATES, versionOf = nodeVersion, env = process.env, runningVersion = process.version } = {}) {
+  const environment = new Map(Object.entries(env || {}));
+  const search = environment.get('PATH') ?? (process.platform === 'win32' ? environment.get('Path') : null);
+  const versionSpecific = file => VERSION_SPECIFIC.test(file.split(path.sep).join('/'));
   const pathDirs = typeof search === 'string' ? search.split(path.delimiter).filter(Boolean) : [];
-  const pathCandidates = pathDirs.filter(dir => !VERSION_SPECIFIC.test(dir)).map(dir => path.join(dir, 'node'));
+  const pathCandidates = pathDirs.filter(dir => !versionSpecific(dir)).map(dir => path.join(dir, process.platform === 'win32' ? 'node.exe' : 'node'));
   const ordered = [...pathCandidates, ...candidates];
   const runningMajor = majorOf(runningVersion);
   let firstStable = null;
   for (const candidate of ordered) {
-    if (VERSION_SPECIFIC.test(candidate)) continue;
+    if (!path.isAbsolute(candidate) || versionSpecific(candidate)) continue;
     try {
       if (!fs.statSync(candidate).isFile()) continue;
       fs.accessSync(candidate, fs.constants.X_OK);
     } catch { continue; }
-    const major = versionOf(candidate);
-    if (major < 20) continue;
-    if (major === runningMajor) return { nodePath: candidate, warning: null };
+    const version = versionOf(candidate);
+    if (!version || !isSupportedNode(version)) continue;
+    if (majorOf(version) === runningMajor) return { nodePath: candidate, warning: null };
     if (!firstStable) firstStable = candidate;
   }
   if (firstStable) return { nodePath: firstStable, warning: null };
-  return { nodePath: execPath, warning: `No stable node 20 or newer was found on PATH or in ${candidates.join(', ')}; the hook uses the node running Ringwall (${execPath}), so run ringwall init again if that node moves.` };
+  return { nodePath: execPath, warning: `No stable node ${MIN_NODE_VERSION} or newer was found on PATH or in ${candidates.join(', ')}; the hook uses the node running Ringwall (${execPath}), so run ringwall init again if that node moves.` };
 }
 // What the hook says when the CLI or the pinned node it runs is gone (Ringwall uninstalled or moved, Node
 // upgraded): one line with the fix, instead of a Node stack trace on every tool call.
@@ -737,6 +745,15 @@ const HOOK_MISSING_CLI = `ringwall denied this call: the Ringwall CLI or the Nod
 // A POSIX guard runs first: a missing node or CLI fails with HOOK_MISSING_CLI and the same exit as the
 // gate's own failure (2 denies PreToolUse; SessionStart and Stop stay 0, since exit 2 on Stop would
 // keep Claude Code from stopping). The marker stays at the end.
+// Match Claude Code's Git Bash command hooks. Never resolve a shell from the project.
+function hookShell(platform = process.platform, env = process.env) {
+  if (platform !== 'win32') return '/bin/sh';
+  const bash = env.CLAUDE_CODE_GIT_BASH_PATH || path.win32.join(env.ProgramFiles || 'C:\Program Files', 'Git', 'bin', 'bash.exe');
+  if (path.win32.isAbsolute(bash) && path.win32.basename(bash).toLowerCase() === 'bash.exe') {
+    try { if (fs.statSync(bash).isFile()) return bash; } catch (_) { /* require an installed shell */ }
+  }
+  throw failure('RINGWALL_HOOK_PLATFORM');
+}
 function hookCommand({ nodePath, binPath, project, event }) {
   const flag = GATE_EVENTS.has(event) ? event : null;
   const code = flag ? 0 : 2;
@@ -767,7 +784,9 @@ function gitRootOf(project) {
 }
 function detectClaude(project, env = process.env) {
   try { if (fs.statSync(path.join(project, '.claude')).isDirectory()) return true; } catch { /* not a directory */ }
-  const search = new Map(Object.entries(env || {})).get('PATH');
+  const environment = new Map(Object.entries(env || {}));
+  const search = environment.get('PATH') ?? (process.platform === 'win32' ? environment.get('Path') : null);
+  const versionSpecific = file => VERSION_SPECIFIC.test(file.split(path.sep).join('/'));
   for (const entry of typeof search === 'string' ? search.split(path.delimiter) : []) {
     if (!entry) continue;
     try {
@@ -879,7 +898,7 @@ function sameBytes(file, bytes) {
   catch (error) { if (error.code === 'ENOENT') return bytes === null; throw error; }
 }
 function conflict() { return failure('RINGWALL_HOOK_SETTINGS_CONFLICT', 'The settings file changed while Ringwall was writing it; nothing was overwritten.', 'Run the same ringwall command again.'); }
-function syncFolder(folder) { if (process.platform === 'win32') return; const fd = fs.openSync(folder, fs.constants.O_RDONLY); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+const syncFolder = privateFs.syncDirectory;
 // Compare-and-swap: Claude Code itself writes this file when a user picks "always allow".
 function writeSettings(settings, value) {
   if (!settings.directoryExists) { fs.mkdirSync(settings.directory, { mode: 0o755 }); settings.bytes = null; }
@@ -924,7 +943,7 @@ function gitExclude(project, { remove = false } = {}) {
 }
 
 async function installHook({ project, binPath, nodePath, execPath = process.execPath, candidates, versionOf, env = process.env, platform = process.platform, home = os.homedir() }) {
-  if (platform === 'win32') throw failure('RINGWALL_HOOK_PLATFORM');
+  hookShell(platform, env);
   const real = assertProjectScope(project, home);
   try { await state.loadState(real); }
   catch (error) { throw error.code === 'RINGWALL_STATE_INCOMPLETE' || error.code === 'RINGWALL_PROJECT_INVALID' ? failure('E_NOT_INITIALIZED') : error; }
@@ -935,7 +954,7 @@ async function installHook({ project, binPath, nodePath, execPath = process.exec
     if (within(real, realOrSelf(binPath)) || within(real, realOrSelf(pinned))) throw failure('RINGWALL_HOOK_BINARY_IN_PROJECT');
     const settings = readSettings(real);
     const value = settings.value || {};
-    const wanted = EVENTS.map(([event, timeout]) => [event, { type: 'command', command: hookCommand({ nodePath: pinned, binPath, project: real, event: eventFlag(event) }), timeout }]);
+    const wanted = EVENTS.map(([event, timeout]) => [event, { type: 'command', ...(process.platform === 'win32' ? { shell: 'bash' } : {}), command: hookCommand({ nodePath: pinned, binPath, project: real, event: eventFlag(event) }), timeout }]);
     const existing = wanted.some(([event]) => ownedIn(eventGroups(value, event)).length > 0);
     const shown = '.claude/settings.local.json';
     const command = wanted.at(0).at(1).command;
@@ -1042,7 +1061,7 @@ function inspect(project, { binPath, nodePath, execPath = process.execPath, cand
   }
   let pinned = nodePath;
   if (!pinned) { const stable = stableNodePath({ execPath, candidates, versionOf }); pinned = stable.nodePath; }
-  const wanted = EVENTS.map(([event, timeout]) => [event, { type: 'command', command: hookCommand({ nodePath: pinned, binPath, project: real, event: eventFlag(event) }), timeout }]);
+  const wanted = EVENTS.map(([event, timeout]) => [event, { type: 'command', ...(process.platform === 'win32' ? { shell: 'bash' } : {}), command: hookCommand({ nodePath: pinned, binPath, project: real, event: eventFlag(event) }), timeout }]);
   // The env key counts wherever Claude Code would read it (it merges env from both files).
   const envCurrent = currentEnvValue(value) === '1' || (Boolean(shared) && currentEnvValue(shared) === '1');
   // One record per project settings file that holds an owned entry. `current`
@@ -1106,7 +1125,7 @@ function initSelfTest({ command, project, timeoutMs = INIT_SELF_TEST_TIMEOUT_MS 
     let settled = false, timer;
     const done = result => { if (settled) return; settled = true; clearTimeout(timer); resolve({ ms: Date.now() - started, code: null, sentence: '', decisionId: payload.tool_use_id, ...result }); };
     let child;
-    try { child = spawn(process.platform === 'win32' ? 'sh' : '/bin/sh', ['-c', command], { stdio: ['pipe', 'pipe', 'pipe'] }); }
+    try { child = spawn(hookShell(), ['-c', command], { stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (error) { done({ error: error.message }); return; }
     timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* already gone */ } done({ error: 'timed out' }); }, timeoutMs);
     let stderr = '';
@@ -1156,6 +1175,7 @@ function hookNodePath(command) {
 }
 
 module.exports = {
+  hookShell,
   HOOK_DEADLINE_MS, HOOK_CODES, eventDeadlineMs, CORE_PREFIX_FALLBACKS, PLAIN_REASONS, REFUSAL_REASONS, NAME_STEPS, ENV_KEY,
   denyOutput, toGateCall, parseGateArgs, policySentence, hookSentence, plainReason, policyReason, targetOf, shownPath, resolvePattern, isRefusal,
   runGate, failure, installHook, removeHook, hookCommand, stableNodePath, detectClaude, assertProjectScope, gitExclude, hookSummary, quote,

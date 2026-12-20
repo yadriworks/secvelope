@@ -35,7 +35,7 @@ function exactKeys(value, keys) {
 function withinBounds(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= MAX_PATH_UNITS &&
     value.isWellFormed() && !value.includes('\0') && Buffer.byteLength(value) <= MAX_PATH_BYTES &&
-    value.split('/').filter(Boolean).length <= MAX_COMPONENTS;
+    value.split(process.platform === 'win32' ? /[\\/]/ : '/').filter(Boolean).length <= MAX_COMPONENTS;
 }
 function validatePathString(value) {
   if (!withinBounds(value)) return false;

@@ -259,7 +259,7 @@ async function developer(t, base) {
   assert.equal(init.code, 0, `ringwall init: ${init.stdout}${init.stderr}`);
   const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.local.json'), 'utf8'));
   const command = event => new Map(Object.entries(settings.hooks)).get(event).at(0).hooks.at(0).command;
-  const hook = (event, payload) => exec('/bin/sh', ['-c', command(event)], { env: { ...env, CLAUDE_PROJECT_DIR: root }, cwd: root, input: JSON.stringify(payload) });
+  const hook = (event, payload) => exec(require('../posix-shell').posixSh, ['-c', command(event)], { env: { ...env, CLAUDE_PROJECT_DIR: root }, cwd: root, input: JSON.stringify(payload) });
   let index = 0;
   dev.preTool = (session, toolName, toolInput) => { index += 1; return hook('PreToolUse', { hook_event_name: 'PreToolUse', session_id: session, tool_use_id: `toolu_canary_${index}`, tool_name: toolName, tool_input: toolInput, cwd: root }); };
   dev.sessionStart = session => hook('SessionStart', { hook_event_name: 'SessionStart', session_id: session, cwd: root, source: 'startup' });

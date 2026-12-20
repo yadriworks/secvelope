@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('../private-path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -39,7 +40,7 @@ test('a refused launch writes its JSON report and ringwall runs lists it as refu
   assert.equal(saved.refused.code, 'KERNEL_SHARED_HOME_PROJECT_REQUIRED');
   assert.match(saved.refused.message, /outside your home directory/);
   assert.equal(saved.exitCode, null);
-  assert.equal(fs.statSync(path.join(runsDir, reports.at(0))).mode & 0o777, 0o600);
+  assertPrivatePath(path.join(runsDir, reports.at(0)), 0o600);
   const listed = spawnSync(process.execPath, [cli, 'runs', '--project', root], { encoding: 'utf8' });
   assert.equal(listed.status, 0, listed.stderr);
   assert.match(listed.stdout, /refused \(KERNEL_SHARED_HOME_PROJECT_REQUIRED\)/);

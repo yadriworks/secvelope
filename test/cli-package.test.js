@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { runNpm } = require('../scripts/lib/run-npm');
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,15 +9,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const { npmInvocation } = require('../packages/cli/lib/npm-invocation.cjs');
-const npmSync = (args, options) => { const call = npmInvocation(args); return execFileSync(call.file, call.args, options); };
 const crypto = require('node:crypto');
 const { git } = require('../scripts/lib/scan-utils');
 
 const REPOSITORY = path.resolve(__dirname, '..');
 function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 function offlineFixture(t, label) {
-  const fixture = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `ringwall-${label}-`)));
+  const fixture = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `ringwall-${label}-`)));
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
   const env = { ...process.env, TMPDIR: fixture, NODE_PATH: '', RINGWALL_TOKEN: '',
     npm_config_registry: 'http://127.0.0.1:9/', npm_config_cache: path.join(fixture, 'cache'),
@@ -40,7 +39,7 @@ function expectedVersionLine(pack) {
 
 test('packed CLI installs offline with bundled exact core and runs the installed control-plane lifecycle', { timeout: 180000 }, t => {
   const repository = path.resolve(__dirname, '..');
-  const fixture = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-cli-package-')));
+  const fixture = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-cli-package-')));
   const installed = path.join(fixture, 'installed'), project = path.join(fixture, 'project');
   fs.mkdirSync(installed); fs.mkdirSync(project);
   const env = { ...process.env, TMPDIR: fixture, NODE_PATH: '', RINGWALL_TOKEN: '',
@@ -60,7 +59,7 @@ test('packed CLI installs offline with bundled exact core and runs the installed
     { cwd: fixture, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }));
   assert.ok(fs.statSync(pack.cli).isFile());
   fs.writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ name: 'packed-cli-fixture', private: true, version: '1.0.0' }));
-  npmSync(['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', installed, pack.cli],
+  runNpm(['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', installed, pack.cli],
     { cwd: fixture, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
 
   const packageRoot = path.join(installed, 'node_modules', '@yadriworks', 'ringwall-cli');
@@ -175,7 +174,7 @@ test('a global install from the tarball alone works offline and ignores a malfor
   let launched = false;
   const run = args => execFileSync(binary, args, { cwd: project, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
   t.after(() => { if (launched) { try { run(['stop', '--json']); } catch {} } });
-  npmSync(['install', '--global', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', '--prefix', prefix, pack.cli],
+  runNpm(['install', '--global', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', '--prefix', prefix, pack.cli],
     { cwd: fixture, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
   const installedRoot = path.join(prefix, 'lib', 'node_modules', '@yadriworks', 'ringwall-cli');
   assert.ok(fs.realpathSync(binary).startsWith(fs.realpathSync(installedRoot) + path.sep));
@@ -203,7 +202,7 @@ test('npm exec runs the tarball from an empty cache, which is the future npx pat
   const elsewhere = path.join(fixture, 'elsewhere');
   fs.mkdirSync(elsewhere);
   const execEnv = { ...env, npm_config_cache: path.join(fixture, 'exec-cache') };
-  const exec = extra => npmSync(['exec', '--yes', '--offline', '--no-update-notifier', `--package=${pack.cli}`, '--', 'ringwall', '--version', ...extra],
+  const exec = extra => runNpm(['exec', '--yes', '--offline', '--no-update-notifier', `--package=${pack.cli}`, '--', 'ringwall', '--version', ...extra],
     { cwd: elsewhere, env: execEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
   assert.equal(exec([]).trim(), expectedVersionLine(pack));
   assert.equal(JSON.parse(exec(['--json'])).version, '0.3.0');

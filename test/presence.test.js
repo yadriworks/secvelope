@@ -396,7 +396,7 @@ test('two-step script route: a script the agent wrote that runs ringwall init --
   const root = await initialized(t);
   const script = path.join(root, 'loosen.sh');
   fs.writeFileSync(script, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(CLI)} init --project ${JSON.stringify(root)} --mode audit --no-hooks\n`, { mode: 0o755 });
-  const result = await collect(spawn('/bin/sh', [script], { env: { ...CLEAN_ENV, NO_COLOR: '1' }, stdio: ['pipe', 'pipe', 'pipe'] }));
+  const result = await collect(spawn(require('./posix-shell').posixSh, [script], { env: { ...CLEAN_ENV, NO_COLOR: '1' }, stdio: ['pipe', 'pipe', 'pipe'] }));
   refusedLines(result);
   assert.match(result.stderr, /ringwall init --mode audit loosens .+ is not a terminal/);
   assert.equal(result.stdout, '');

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { posixSh } = require('./posix-shell');
+const { assertPrivatePath } = require('./private-path');
 // `ringwall check`: the agent-neutral gate contract (docs/any-agent.md), against the shipped default
 // and claude-code templates, plus the runnable Python, Node and shell examples.
 const test = require('node:test');
@@ -297,13 +299,13 @@ test('the Python, Node and shell examples allow src and deny .env through ringwa
   assert.match(nodeLines[1], /^denied {3}read \.env: ringwall denied read \.env: secret files are off-limits to agents/);
 
   const guard = path.join(root, 'examples/shell/ringwall-guard.sh');
-  const missing = await spawnRun('/bin/sh', [guard, '--project', project, '--', 'echo', 'hello world'], { env: { ...env, RINGWALL_BIN: path.join(bin, 'absent') } });
+  const missing = await spawnRun(posixSh, [guard, '--project', project, '--', 'echo', 'hello world'], { env: { ...env, RINGWALL_BIN: path.join(bin, 'absent') } });
   assert.notEqual(missing.code, 0, 'a ringwall that cannot run fails closed');
   assert.equal(missing.stdout, '');
-  const ran = await spawnRun('/bin/sh', [guard, '--project', project, '--', 'echo', 'hello world'], { env });
+  const ran = await spawnRun(posixSh, [guard, '--project', project, '--', 'echo', 'hello world'], { env });
   assert.equal(ran.code, 0, ran.stderr);
   assert.equal(ran.stdout, 'hello world\n');
-  const stopped = await spawnRun('/bin/sh', [guard, '--project', project, '--', 'cat', '.env'], { env });
+  const stopped = await spawnRun(posixSh, [guard, '--project', project, '--', 'cat', '.env'], { env });
   assert.equal(stopped.code, 2);
   assert.equal(stopped.stdout, '');
   assert.match(stopped.stderr, /^ringwall denied shell `cat \.env`: secret files are off-limits to agents/);
@@ -1068,9 +1070,9 @@ test('PILOT-3 pilot-local refuses a stale expected HEAD and tracked changes befo
   assert.equal(control.status, 1, control.stderr);
   const failure = JSON.parse(control.stderr);
   assert.deepEqual({ ok: failure.ok, category: failure.category, exit: failure.exit, retained: failure.retained }, { ok: false, category: 'pack', exit: 1, retained: [out] });
-  assert.equal(fs.statSync(out).mode & 0o777, 0o700);
+  assertPrivatePath(out, 0o700);
   const evidence = path.join(out, 'evidence', 'failure.json');
-  assert.equal(fs.statSync(evidence).mode & 0o777, 0o600);
+  assertPrivatePath(evidence, 0o600);
   const recorded = JSON.parse(fs.readFileSync(evidence, 'utf8'));
   assert.equal(recorded.category, 'pack');
   assert.deepEqual(recorded.steps.map(step => [step.category, step.command, step.exit]), [['pack', 'node scripts/pack-cli.js', 1]]);

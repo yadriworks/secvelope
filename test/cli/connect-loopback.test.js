@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { assertPrivatePath } = require('../private-path');
 // W2.12 acceptance: ringwall connect, status, the SessionStart heartbeat and ringwall sync against a real
 // Sentinel API on loopback (engine/api/server.js run as a plain Node process: local storage in a temporary
 // folder, a test agent key, test JWT and hash-chain secrets, bound to 127.0.0.1; no containers).
@@ -115,7 +116,7 @@ test('W2.12: connect over loopback keeps the credential in the Keychain; status 
   const saved = JSON.parse(text);
   assert.equal(Object.hasOwn(saved, 'token'), false);
   assert.equal(saved.credential, 'keychain');
-  assert.equal(fs.statSync(connectionFile(root)).mode & 0o777, 0o600);
+  assertPrivatePath(connectionFile(root), 0o600);
   const service = keychain.remoteServiceName(root);
   assert.match(service, /^ringwall\.remote\.[0-9a-f]{12}$/);
   const items = Object.entries(kc.items());

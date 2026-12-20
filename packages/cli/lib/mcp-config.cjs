@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const privateFs = require('./private-fs.cjs');
 // ringwall mcp protect | unprotect | list: routes a Claude Code stdio MCP server through the Ringwall
 // gateway. protect keeps the server's name (the agent's tool names mcp__<name>__<tool> do not change),
 // moves its original entry into .ringwall/mcp/<name>.json with every secret value replaced by a Keychain
@@ -62,7 +63,7 @@ function withKey(object, key, value) {
   const at = entries.findIndex(entry => entry.at(0) === key);
   return Object.fromEntries(at === -1 ? [...entries, [key, value]] : entries.with(at, [key, value]));
 }
-function syncDirectory(folder) { if (process.platform === 'win32') return; const fd = fs.openSync(folder, fs.constants.O_RDONLY); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+const syncDirectory = privateFs.syncDirectory;
 
 // ---- secrets ------------------------------------------------------------------------------------
 function secretValue(value) { return typeof value === 'string' && value !== '' && !ENV_REFERENCE.test(value); }
@@ -256,8 +257,7 @@ function currentEntry(inv, scope, name) { const row = inv.rows.find(item => item
 function recordFile(stateDir, name) { return path.join(stateDir, 'mcp', `${name}.json`); }
 function checkOwned(stat, directory) {
   if (stat.isSymbolicLink() || (directory ? !stat.isDirectory() : !stat.isFile()) ||
-      (typeof process.getuid === 'function' && stat.uid !== process.getuid()) ||
-      (process.platform !== 'win32' && (stat.mode & 0o777) !== (directory ? 0o700 : 0o600)) || (!directory && stat.nlink !== 1)) throw failure('RINGWALL_MCP_RECORD_UNSAFE');
+      !privateFs.privateMode(stat, directory) || (!directory && stat.nlink !== 1)) throw failure('RINGWALL_MCP_RECORD_UNSAFE');
 }
 function recordDir(stateDir, { create = false } = {}) {
   const dir = path.join(stateDir, 'mcp');

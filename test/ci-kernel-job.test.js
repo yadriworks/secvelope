@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { posixBash } = require('./posix-shell');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -47,7 +48,7 @@ function stepScript(lines, stepName) {
 }
 
 function runScript(script, runnerTemp) {
-  return spawnSync('bash', ['--noprofile', '--norc', '-e', '-c', script],
+  return spawnSync(posixBash, ['--noprofile', '--norc', '-e', '-c', script],
     { env: { PATH: process.env.PATH, RUNNER_TEMP: runnerTemp }, encoding: 'utf8', timeout: 30000 });
 }
 
@@ -287,6 +288,10 @@ test('CIK-4: the prepare step prints the kernel and an integer Landlock ABI, and
 
 test('CIK-5: the ordinary test job is unchanged and never sets the live flag', () => {
   const lines = jobLines(WORKFLOW, 'test');
+  const configure = lines.indexOf('        run: git config --global core.autocrlf false');
+  assert.ok(configure > 0 && configure < lines.indexOf('      - name: Checkout'));
+  assert.equal(lines.at(configure - 1), "        if: runner.os == 'Windows'");
+  assert.equal(fs.readFileSync(path.join(ROOT, '.gitattributes'), 'utf8').trim(), '* text=auto eol=lf');
   assert.ok(lines.includes('        run: npm test'));
   assert.ok(lines.includes('        os: [ubuntu-latest, macos-latest, windows-latest]'));
   assert.ok(lines.includes('        node: ["22", "24"]'));

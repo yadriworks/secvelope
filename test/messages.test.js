@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { posixSh } = require('./posix-shell');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -141,7 +142,7 @@ function tmp(t, prefix) {
 function install(cwd, home, prefix, extraPath) {
   const env = { ...process.env, HOME: home, PATH: (extraPath ? extraPath + ':' : '') + process.env.PATH };
   delete env.RINGWALL_PROJECT;
-  return spawnSync('sh', [installer, '--source', root, '--profile', 'developer', '--prefix', prefix], { cwd, env, encoding: 'utf8', timeout: 300000 });
+  return spawnSync(posixSh, [installer, '--source', root, '--profile', 'developer', '--prefix', prefix], { cwd, env, encoding: 'utf8', timeout: 300000 });
 }
 function userRuntimeHome(t) {
   const home = tmp(t, 'ringwall-home-');

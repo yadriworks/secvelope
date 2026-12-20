@@ -89,7 +89,12 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
   fs.mkdirSync(path.join(project, '.claude'));
   // Empty managed-settings fixture channels: the golden never depends on the machine's managed settings.
   const managed = managedFixture.fixtureSources(tmp(t));
-  const result = await run(['init', '--project', project, '--mode', 'enforce'], { nodeArgs: managedFixture.preloadArgs(), env: { PATH: '/usr/bin:/bin', ...managedFixture.preloadEnv(managed) } });
+  // Pin a known supported runtime so this exact transcript does not depend
+  // on the host's global Node installations or a version manager warning.
+  const bin = tmp(t);
+  fs.symlinkSync(process.execPath, path.join(bin, process.platform === 'win32' ? 'node.exe' : 'node'), 'file');
+  const result = await run(['init', '--project', project, '--mode', 'enforce'], { nodeArgs: managedFixture.preloadArgs(),
+    env: { PATH: [bin, '/usr/bin', '/bin'].join(path.delimiter), ...managedFixture.preloadEnv(managed) } });
   assert.equal(result.code, 0, result.stderr);
   const lines = result.stdout.trimEnd().split('\n');
   // The standards line follows the template line; the rest keeps its golden shape.

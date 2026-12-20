@@ -13,7 +13,7 @@ const path = require('node:path');
 const core = require('../../packages/core/index.js');
 
 function tmpDir(t, prefix) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -81,12 +81,12 @@ test('GRANTS-4: an injected resolver reporting a missing grant root is read the 
   const resolver = request => {
     requests.push(request.kind);
     if (request.kind === 'project-root') {
-      return { ok: true, resolved: request.path, normalized: request.path, leafExists: true, viaSymlink: false, caseInsensitive: false,
-        foldedResolved: request.path, contained: true, entryType: 'directory', deviceId: '1', inodeId: '1', existingAncestor: null, unresolvedSuffix: null };
+      return { ok: true, resolved: path.normalize(request.path), normalized: request.path, leafExists: true, viaSymlink: false, caseInsensitive: false,
+        foldedResolved: path.normalize(request.path), contained: true, entryType: 'directory', deviceId: '1', inodeId: '1', existingAncestor: null, unresolvedSuffix: null };
     }
-    return { ok: true, resolved: request.path, normalized: request.path, leafExists: false, viaSymlink: false, caseInsensitive: false,
-      foldedResolved: request.path, contained: false, entryType: 'missing', deviceId: null, inodeId: null,
-      existingAncestor: { resolved: path.dirname(request.path), deviceId: '1', inodeId: '2' }, unresolvedSuffix: [path.basename(request.path)] };
+    return { ok: true, resolved: path.normalize(request.path), normalized: request.path, leafExists: false, viaSymlink: false, caseInsensitive: false,
+      foldedResolved: path.normalize(request.path), contained: false, entryType: 'missing', deviceId: null, inodeId: null,
+      existingAncestor: { resolved: path.dirname(path.normalize(request.path)), deviceId: '1', inodeId: '2' }, unresolvedSuffix: [path.basename(request.path)] };
   };
   assert.doesNotThrow(() => core.createGate({ policy: policy(['/srv/scratch/task']), root: '/srv/project', resolvePath: resolver }));
   assert.deepEqual(requests, ['project-root', 'grant-root']);

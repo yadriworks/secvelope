@@ -25,7 +25,11 @@ Ringwall follows Semantic Versioning (`MAJOR.MINOR.PATCH`):
 ## Runtime Requirements
 
 - **Node.js:** `>=22.14.0` (Node.js 22 Active LTS or newer). Node.js 20 is end-of-life and is not supported.
-- **Operating Systems:** Linux (x86_64, arm64), macOS (arm64, x86_64), and Windows (x86_64 via PowerShell / Node.js for Tier 1 policy gate, receipts, and CLI; Tier 2 kernel confinement remains Linux-only).
+- Linux and macOS support x86_64 and arm64. Tier 2 kernel confinement requires Linux.
+- Native Windows x86_64 support is experimental. The Tier 1 CLI and receipt store need
+  validation on both Windows CI jobs before general release. See the [setup guide](setup-guides.md#native-windows-limitations)
+  for permission and durability limits and the [commercial support policy](../COMMERCIAL-SUPPORT.md#4-supported-versions--lts-support-window)
+  for supported platforms.
 
 ## Signed Packages, Provenance & SBOM
 

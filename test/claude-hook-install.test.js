@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { posixSh } = require('./posix-shell');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -183,7 +184,7 @@ test('the installed command runs as Claude Code would, from a project path with 
   const command = JSON.parse(installed.stdout).command;
 
   const exec = payload => new Promise((resolve, reject) => {
-    const child = spawn('/bin/sh', ['-c', command], { env: { PATH: '/usr/bin:/bin', HOME: os.homedir() }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(posixSh, ['-c', command], { env: { PATH: '/usr/bin:/bin', HOME: os.homedir() }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('TIMEOUT')); }, 15000);
     child.stdout.on('data', d => { stdout += d; }); child.stderr.on('data', d => { stderr += d; });
@@ -267,8 +268,8 @@ test('stableNodePath prefers a stable node symlink over one that is version-spec
     const goodLink = path.join(directory, 'good-node');
     fs.symlinkSync(real, goodLink);
     const badLink = path.join(directory, 'bad-node');
-    fs.symlinkSync('/usr/bin/env', badLink);
-    const versionOf = file => (fs.realpathSync(file) === fs.realpathSync(real) ? 20 : 0);
+    fs.writeFileSync(badLink, '', { mode: 0o755 });
+    const versionOf = file => (fs.realpathSync(file) === fs.realpathSync(real) ? 'v22.14.0' : '');
     const chosen = claudeHook.stableNodePath({ execPath: real, candidates: [badLink, goodLink], versionOf, env: NO_PATH_ENV });
     assert.equal(fs.realpathSync(chosen.nodePath), fs.realpathSync(goodLink));
     const none = claudeHook.stableNodePath({ execPath: real, candidates: [badLink], versionOf, env: NO_PATH_ENV });
@@ -285,12 +286,12 @@ test('stableNodePath prefers a stable node found on PATH over the fixed candidat
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-node-path-'));
   try {
     const real = process.execPath;
-    const onPath = path.join(directory, 'node');
+    const onPath = path.join(directory, process.platform === 'win32' ? 'node.exe' : 'node');
     fs.symlinkSync(real, onPath);
     const fixedOnly = path.join(directory, 'fixed-node');
     fs.symlinkSync(real, fixedOnly);
-    const versionOf = file => (fs.realpathSync(file) === fs.realpathSync(real) ? 20 : 0);
-    const chosen = claudeHook.stableNodePath({ execPath: real, candidates: [fixedOnly], versionOf, env: { PATH: directory }, runningVersion: 'v20.0.0' });
+    const versionOf = file => (fs.realpathSync(file) === fs.realpathSync(real) ? 'v22.14.0' : '');
+    const chosen = claudeHook.stableNodePath({ execPath: real, candidates: [fixedOnly], versionOf, env: { PATH: directory }, runningVersion: 'v22.14.0' });
     assert.equal(chosen.nodePath, onPath);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
@@ -303,7 +304,7 @@ test('stableNodePath skips a version-manager directory on PATH (nvm/fnm/volta/as
     fs.symlinkSync(real, path.join(nvmDir, 'node'));
     const goodLink = path.join(directory, 'good-node');
     fs.symlinkSync(real, goodLink);
-    const versionOf = file => (fs.realpathSync(file) === fs.realpathSync(real) ? 20 : 0);
+    const versionOf = file => (fs.realpathSync(file) === fs.realpathSync(real) ? 'v22.14.0' : '');
     const chosen = claudeHook.stableNodePath({ execPath: real, candidates: [goodLink], versionOf, env: { PATH: nvmDir } });
     assert.equal(chosen.nodePath, goodLink);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
@@ -311,14 +312,14 @@ test('stableNodePath skips a version-manager directory on PATH (nvm/fnm/volta/as
 test('stableNodePath prefers the candidate whose major matches the node running Ringwall', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-node-major-'));
   try {
-    const node20 = path.join(directory, 'node20'), node22 = path.join(directory, 'node22');
-    fs.writeFileSync(node20, ''); fs.chmodSync(node20, 0o755);
+    const node24 = path.join(directory, 'node24'), node22 = path.join(directory, 'node22');
+    fs.writeFileSync(node24, ''); fs.chmodSync(node24, 0o755);
     fs.writeFileSync(node22, ''); fs.chmodSync(node22, 0o755);
-    const versionOf = file => (file === node20 ? 20 : file === node22 ? 22 : 0);
-    const chosen = claudeHook.stableNodePath({ execPath: '/does/not/matter', candidates: [node20, node22], versionOf, env: NO_PATH_ENV, runningVersion: 'v22.5.0' });
+    const versionOf = file => (file === node24 ? 'v24.0.0' : file === node22 ? 'v22.14.0' : '');
+    const chosen = claudeHook.stableNodePath({ execPath: '/does/not/matter', candidates: [node24, node22], versionOf, env: NO_PATH_ENV, runningVersion: 'v22.14.0' });
     assert.equal(chosen.nodePath, node22);
-    const chosenOther = claudeHook.stableNodePath({ execPath: '/does/not/matter', candidates: [node20, node22], versionOf, env: NO_PATH_ENV, runningVersion: 'v20.19.5' });
-    assert.equal(chosenOther.nodePath, node20);
+    const chosenOther = claudeHook.stableNodePath({ execPath: '/does/not/matter', candidates: [node24, node22], versionOf, env: NO_PATH_ENV, runningVersion: 'v24.0.0' });
+    assert.equal(chosenOther.nodePath, node24);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
@@ -349,4 +350,19 @@ test('(SHOULD) the per-user settings file is git-excluded on install and un-excl
 
 test('a fixture that is a git worktree fixture under the home directory never touches an enclosing repository', () => {
   assert.equal(claudeHook.gitExclude(os.tmpdir()), 'skipped');
+});
+
+test('stableNodePath rejects every runtime below the CLI floor even when it matches the running major', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-hook-floor-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const candidate = path.join(dir, 'node');
+  fs.writeFileSync(candidate, '', { mode: 0o755 });
+  assert.equal(claudeHook.stableNodePath({ candidates: [candidate], versionOf: () => 'v22.14.0',
+    runningVersion: 'v22.14.0', env: NO_PATH_ENV }).nodePath, candidate);
+  for (const version of ['v20.19.5', 'v22.13.9', '', 'garbage']) {
+    const result = claudeHook.stableNodePath({ execPath: 'fallback', candidates: [candidate],
+      versionOf: () => version, runningVersion: 'v22.14.0', env: NO_PATH_ENV });
+    assert.equal(result.nodePath, 'fallback');
+    assert.match(result.warning, /22\.14\.0/);
+  }
 });
