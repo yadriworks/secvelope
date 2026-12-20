@@ -1,22 +1,22 @@
 # Ringwall
 
-**Can your agent fix a bug without reading `.env`? Can it promise a refund that never happened?**
+**Agent security. Verifiable trust.** Ringwall checks shell, file and MCP requests before your agent executes them. Local rules decide. Signed receipts let you verify the decisions offline.
 
-Ringwall checks agent tool calls against local policy and records signed decisions.
-The [support app](docs/agent-trust.md) adds a second check. Does the order history back up the reply?
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/yadriworks/ringwall?quickstart=1) · [Watch the 3-minute demo](https://ringwall-demo.lively-llama-5677.chatgpt.site/) · [Benchmarks](docs/benchmarks.md) · [How Ringwall compares](#how-ringwall-compares)
 
-**[Watch the 3-minute demo](https://ringwall-demo.lively-llama-5677.chatgpt.site/)** · Three tests passed. Nobody picked up. See a false call handoff and a booking confirmed before the customer replied. Both scenarios use simulated events.
-
-**[Open in GitHub Codespaces](https://codespaces.new/yadriworks/ringwall?quickstart=1)** · GitHub sign-in required. The workspace installs the CLI and runs a demo automatically.
-
-[Download the source ZIP](https://github.com/yadriworks/ringwall/archive/refs/heads/main.zip) and extract it, or clone this repository. In the source folder, run this with **Node.js 22.14+**.
-No package install, account, model or API key required.
-
+**Install in one line** · On macOS or Linux, run this from your project folder. Requires Node.js 22.14+, npm, Git and tar. [Review the installer](scripts/install.sh).
 ```sh
-node .
+curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh | sh -s -- --profile developer
 ```
+The installer sets up the developer policy, runs sample checks and verifies signed receipts. Codespaces installs a demo workspace after GitHub sign-in. Run `ringwall verify` to check them again. Only calls routed through Ringwall are covered.
 
-**Install locally** · From the extracted source folder, open `Install.command` on macOS or `Install.cmd` on Windows. On Linux run `sh Install.command`. This installs the CLI for your account. Choose a project and run `ringwall init` when you are ready to connect an agent. [Prerequisites and terminal commands](#install-and-start).
+| Choose a starter | Install profile | What you get |
+| --- | --- | --- |
+| [Developers](starters/developer/) | `--profile developer` | Coding policy, Claude Code hook and wrappers for your own tools |
+| [Teams](starters/team/) | `--profile team` | Shared policy, manual CI and a log collector |
+| [Enterprise security](starters/enterprise-security/) | `--profile enterprise` | OWASP baseline, offline setup and receipt export |
+
+**Desktop** · [Download the source ZIP](https://github.com/yadriworks/ringwall/archive/refs/heads/main.zip) and extract it. Double-click `Install.command` on macOS or `Install.cmd` on Windows. [Prerequisites](#install-and-start). **Try without installing** · Run `node .` in the source folder with Node.js 22.14+. No account, model or API key required.
 
 | What you try | What you can verify |
 | --- | --- |
@@ -28,21 +28,21 @@ Only routed calls are checked. The demo cannot send messages or move money. Run 
 
 **Who confirmed the appointment?** · [Try the offline workflow simulation](docs/workflow.md). The agent can ask. Only a separate service with evidence of the customer’s reply can confirm. This opt-in preview requires a guarded application writer.
 
-**Try your own integration** · In a fresh development checkout with Git and npm, run the setup once.
+### How Ringwall compares
 
-```sh
-git clone https://github.com/yadriworks/ringwall.git
-cd ringwall
-node scripts/preview-check.js --setup
-```
+| Control | What it checks | Evidence to look for |
+| --- | --- | --- |
+| Prompt and text guardrails | What the agent reads or says | Content checks on the input and response |
+| Ringwall tool gate | The requested action before dispatch | A signed allow or deny decision for the routed call |
+| Application workflow | Who may act in the current state | Independent evidence and a guarded commit |
+| OS sandbox | What a process can reach after launch | Runtime isolation and system events |
 
-This checks your Node version, replaces the checkout's `node_modules` using `npm ci --ignore-scripts`, then runs an allowed read, a denied read and offline verification. To repeat without reinstalling,
-run `node scripts/preview-check.js`.
+![Agent request, local policy gate, authorised execution and signed receipts](docs/ringwall-architecture.svg)
 
 <details>
-<summary>Using Node 20 or seeing EBADENGINE?</summary>
+<summary>Developer checkout and Node 20 troubleshooting</summary>
 
-Check `node -v`. With nvm on macOS or Linux, run `nvm install && nvm use` in the checkout. With Homebrew's `node@22` already installed, try the demo without changing your default.
+In a fresh checkout, run `node scripts/preview-check.js --setup` once to install workspace dependencies and test an allowed read, a blocked read and offline verification. With Node 20, run `nvm install && nvm use` first or try the installed Homebrew Node 22 for this demo.
 
 ```sh
 PATH="$(brew --prefix node@22)/bin:$PATH" node .
@@ -56,8 +56,8 @@ Otherwise [install Node.js 24](https://nodejs.org/en/download), reopen your term
 
 **Developers** · After setup, run `node examples/node/shipping.mjs`. **Business app users** · [Try the support desk](docs/check-route.md#support-desk) with `node examples/node/support-desk.mjs`.
 
-An in-house tool executor fixes a free-shipping threshold. The [fixed replay](examples/node/shipping.mjs)
-also requests an unnecessary dummy secret. No model chooses the requests.
+### Benchmarks
+The [shipping example](examples/node/shipping.mjs) fixes a bug and requests a dummy secret. The requests are fixed.
 
 | Mode | Did the reader return the dummy value? | Tests after the fix |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ are invisible to the gate. Scripts can perform additional actions. For isolation
 [the Linux kernel tier](docs/kernel.md). A local key holder can rewrite the receipt history.
 Read the [known gaps](KNOWN-ISSUES.md) before relying on a policy.
 
-**Calibration.** On recorded Claude Code calls, the default `claude-code` policy in
+**[Benchmark results and reproduction steps](docs/benchmarks.md)** · On recorded Claude Code calls, the default `claude-code` policy in
 enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,045/2,247 benign calls
 from agents building this repository, and 243/245 everyday calls. It denies 50/50 should-deny calls
 kept in the corpus (3 more allowed should-deny calls were dropped as outside the claimed boundary). 243/245 is the everyday suite's live result, which the ratchet does not record.
@@ -212,7 +212,7 @@ Use Node.js 22.14+ (tested on 22 and 24). The local launcher on macOS and Linux 
 
 No project changes are required to install. Use the full path printed by the installer if the command is outside your PATH.
 
-After publication (not yet available), with Node 22.14 or newer:
+For a starter policy in your project, use the [one-line installer](docs/setup-guides.md#install-once-all-tracks). The following npm commands apply only after publication and are unavailable today.
 
 ```sh
 npm i -g @yadriworks/ringwall-cli
