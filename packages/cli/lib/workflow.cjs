@@ -158,12 +158,23 @@ async function apply(project, operation, principal, input) {
   const ctx = await open(project);
   try {
     const row = current(ctx,true);
+    // A database acknowledgement can outlive a restored receipt store.
+    // Check both sides before each operation. The in-lock predicate below
+    // also detects concurrent commits after this verification snapshot.
+    const history = await verifyHistory(ctx);
+    if (!history.verified || history.active?.digest !== row.digest)
+      return { decision:'deny', code:'HISTORY_UNVERIFIED' };
     const active = ctx.db.prepare('SELECT digest FROM workflow_plan WHERE active=1');
     // Prevent the next step from using a local commit whose receipt did
     // not persist. The runtime rechecks this predicate under its write lock.
-    const signedThrough = () => operation === 'start' ||
-      !ctx.db.prepare(`SELECT 1 FROM envelope_commit c LEFT JOIN workflow_signed s ON s.id=c.id
-        WHERE c.request=? AND c.version<? AND s.id IS NULL LIMIT 1`).get(input?.request ?? null,input?.version ?? null);
+    const signedThrough = () => {
+      // Only the current transition can be newer than the verified ledger.
+      const previous = ctx.db.prepare(`SELECT count(*) AS total FROM envelope_commit
+        WHERE NOT (request=? AND version=?)`).get(input?.request ?? null,input?.version ?? -1);
+      const total = ctx.db.prepare('SELECT count(*) AS total FROM envelope_commit').get().total;
+      return total === history.stats.allowed ||
+        (operation === 'execute' && previous.total === history.stats.allowed && total === previous.total + 1);
+    };
     const isCurrent = () => active.get()?.digest === row.digest && signedThrough() &&
       crypto.createHash('sha256').update(fs.readFileSync(path.join(ctx.loaded.stateDir,'policy.json')))
         .digest('hex') === ctx.loaded.policyDigest;
@@ -187,11 +198,16 @@ async function apply(project, operation, principal, input) {
       return { decision:'deny', code:'RECEIPT_UNAVAILABLE', reconcile:result.id || null };
     }
     if (!isCurrent()) return { decision:'deny', code:'POLICY_CHANGED', reconcile:result.id || null };
+    if (result.id) {
+      const final = await verifyHistory(ctx);
+      if (!final.verified || final.active?.digest !== row.digest || !isCurrent())
+        return { decision:'deny', code:'HISTORY_UNVERIFIED', reconcile:result.id };
+    }
     return result;
   } finally { ctx.db.close(); }
 }
-async function trust(project,expectedCut) {
-  const ctx = await open(project);
+async function verifyHistory(ctx,expectedCut) {
+  const hold = { scope:'workflow', verified:false, review:'hold', active:null, executionVerified:false };
   try {
     const stats = {audit:0,wouldBlock:0,allowed:0,blocked:0};
     const signed = new Set();
@@ -205,7 +221,6 @@ async function trust(project,expectedCut) {
       }
       else stats.blocked++;
     }});
-    const hold = { scope:'workflow', verified:false, review:'hold', active:null, executionVerified:false };
     if (!check.valid || !check.signaturesVerified || !check.chainVerified) return hold;
     const active = ctx.db.prepare('SELECT version,digest FROM workflow_plan WHERE active=1').get() || null;
     if (active) {
@@ -220,6 +235,11 @@ async function trust(project,expectedCut) {
     if (pendingReceipts || signed.size) return { ...hold, pendingReceipts };
     return { scope:'workflow', verified:true, executionVerified:false, active, review:'review',
       stats, pendingReceipts, cut:check.cut, coverageVerified:false };
-  } finally { ctx.db.close(); }
+  } catch { return hold; }
+}
+async function trust(project,expectedCut) {
+  const ctx = await open(project);
+  try { return await verifyHistory(ctx,expectedCut); }
+  finally { ctx.db.close(); }
 }
 module.exports = { HELP, manage, describe, apply, trust };

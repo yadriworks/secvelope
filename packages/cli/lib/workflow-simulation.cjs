@@ -35,7 +35,7 @@ function replay(plan, root, trace) {
           gate.observe(actor, { ...input, event: 'event-' + tick, kind: event, occurred: tick }) :
           gate.execute(actor, input);
         if (result.decision === 'allow' && actor !== 'source') version++;
-        rows.push({ actor, action, expected: expect, decision: result.decision, code: result.code,
+        rows.push({ scenario:sequence, actor, action, expected: expect, decision: result.decision, code: result.code,
           passed: result.decision === expect && !['INVALID_INPUT','STATE_UNAVAILABLE','POLICY_CHANGED'].includes(result.code) });
       }
     }

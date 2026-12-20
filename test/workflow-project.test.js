@@ -118,7 +118,7 @@ test('a reviewed project rejects self-confirmation, commits once and verifies sc
   await assert.rejects(execute('execute','agent',first));
   assert.equal((await workflow.trust(project)).verified,false);
 });
-test('a lost signature withholds dispatch and Trust View flags the unmatched local commit',async t=>{
+test('unavailable history stops the writer before mutating state',async t=>{
   const {project,execute} = await live(t);
   const dir = path.join(project,'.ringwall','workflows','history');
   const keys = path.join(dir,'keys');
@@ -127,11 +127,25 @@ test('a lost signature withholds dispatch and Trust View flags the unmatched loc
   try {
     const result = await execute('execute','agent',first);
     assert.equal(result.decision,'deny');
-    assert.equal(result.code,'RECEIPT_UNAVAILABLE');
-    assert.ok(result.reconcile);
+    assert.equal(result.code,'HISTORY_UNVERIFIED');
   } finally { fs.renameSync(parked,keys); }
+  assert.equal((await execute('execute','agent',first)).state,'pending');
+});
+test('restoring an earlier signed history prevents progress even when database acknowledgements survive',async t=>{
+  const {project,execute} = await live(t);
+  const dir = path.join(project,'.ringwall','workflows','history');
+  const saved = path.join(project,'before');
+  fs.cpSync(dir,saved,{recursive:true});
+  if (process.platform !== 'win32') {
+    for (const file of ['', ...fs.readdirSync(dir,{recursive:true})])
+      fs.chmodSync(path.join(saved,file),fs.statSync(path.join(dir,file)).mode & 0o777);
+  }
+  assert.equal((await execute('execute','agent',first)).state,'pending');
+  fs.renameSync(dir,path.join(project,'after'));
+  fs.renameSync(saved,dir);
   const later = { ...first,version:1,action:confirm,event:'another',kind:'inbound-yes',occurred:Date.now() };
-  assert.equal((await execute('observe','customer',later)).decision,'deny');
+  assert.equal((await execute('observe','customer',later)).code,'HISTORY_UNVERIFIED');
+  assert.equal((await execute('execute','writer',{...first,version:1,action:confirm})).code,'HISTORY_UNVERIFIED');
   const report = await workflow.trust(project);
   assert.equal(report.verified,false);
   assert.equal(report.pendingReceipts,1);
@@ -148,4 +162,30 @@ test('an incomplete trace and a conditional approval cannot turn missing argumen
   policy.toolActions.argumentRules = [{tool:request,argument:'amount',action:'approval-required',maxAmount:10}];
   const plan = planAgent({specification:spec,ceilings:{agent:policy,service:policy}});
   assert.throws(()=>replay(plan,project),{code:'WORKFLOW_ARGUMENTS_REQUIRED'});
+});
+test('a missing acknowledgement after signing holds dispatch and prevents subsequent progress',async t=>{
+  const { project,execute } = await live(t);
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(path.join(project,'.ringwall','workflows','state.sqlite'));
+  try {
+    db.exec("CREATE TRIGGER skip_ack BEFORE INSERT ON workflow_signed BEGIN SELECT RAISE(IGNORE); END");
+  } finally { db.close(); }
+  const result = await execute('execute','agent',first);
+  assert.equal(result.code,'RECEIPT_UNAVAILABLE');
+  assert.equal(result.decision,'deny');
+  assert.ok(result.reconcile);
+  const report = await workflow.trust(project);
+  assert.equal(report.verified,false);
+  assert.equal(report.pendingReceipts,1);
+  assert.equal((await execute('execute','writer',{...first,version:1,action:confirm})).code,'HISTORY_UNVERIFIED');
+});
+test('restoring the application database alone cannot replay a previously signed transition',async t=>{
+  const { project,execute } = await live(t);
+  const db = path.join(project,'.ringwall','workflows','state.sqlite');
+  const backup = path.join(project,'before.db');
+  fs.copyFileSync(db,backup);
+  assert.equal((await execute('execute','agent',first)).state,'pending');
+  fs.copyFileSync(backup,db);
+  assert.equal((await workflow.trust(project)).verified,false);
+  assert.equal((await execute('execute','agent',first)).code,'HISTORY_UNVERIFIED');
 });

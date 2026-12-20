@@ -26,6 +26,13 @@ console.log(specification.features.join('. ') + '.');
 for (const edge of plan.machine.envelopes) {
   for (const step of edge.actions) console.log(edge.state, '->', step.to, 'by',step.actor);
 }
-for (const row of result.rows) console.log(row.decision.toUpperCase(),row.actor,row.action,row.code);
+let scenario;
+for (const row of result.rows) {
+  if (scenario !== row.scenario) {
+    scenario = row.scenario;
+    console.log('\nTest',scenario,'· fresh simulated case');
+  }
+  console.log(row.decision.toUpperCase(),row.actor,row.action,row.code);
+}
 console.log(result.passed ? 'PASS  The sample decisions matched the policy.' : 'FAIL  Review the unexpected decisions.');
 if (!result.passed) process.exitCode = 1;
