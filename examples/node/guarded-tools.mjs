@@ -45,7 +45,12 @@ function answerOf(stdout) {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
 }
 
-export function guardedTools(project, { agent = 'node-agent', session = null, ringwall = process.env.RINGWALL_BIN || 'ringwall' } = {}) {
+// Set requireEnforce for tools that must stop even on an audit-mode allow.
+// The receipt field is a reference. Use offline verification to check signatures.
+export function guardedTools(project, {
+  agent = 'node-agent', session = null, ringwall = process.env.RINGWALL_BIN || 'ringwall', requireEnforce = false,
+} = {}) {
+  if (typeof requireEnforce !== 'boolean') throw new TypeError('requireEnforce must be a boolean');
   const root = path.resolve(project);
   const check = call => {
     const args = ['check', '--project', root, '--agent', agent, '--json', ...(session ? ['--session', session] : [])];
@@ -59,7 +64,15 @@ export function guardedTools(project, { agent = 'node-agent', session = null, ri
     // Exit 0 and decision allow, together, are the only allow. In audit mode that includes a recorded
     // would-deny (wouldDeny: true): audit mode records denies and does not block them.
     if (result.status === 0) {
-      if (decision === 'allow') return answer;
+      if (decision === 'allow') {
+        if (requireEnforce) {
+          if (answer.mode !== 'enforce' || answer.wouldDeny !== false)
+            throw unusable('RINGWALL_ENFORCEMENT_REQUIRED', 'this tool requires an enforce-mode allow');
+          if (answer.tool !== call.tool || typeof answer.receipt !== 'string' || !/^[a-f0-9]{64}$/.test(answer.receipt))
+            throw unusable('RINGWALL_CHECK_ANSWER_INVALID', 'expected a matching tool and a receipt reference');
+        }
+        return answer;
+      }
       throw decision === 'deny' ? unusable('RINGWALL_CHECK_ANSWER_CONTRADICTORY', 'ringwall check exited 0 with a deny decision')
         : unusable('RINGWALL_CHECK_ANSWER_INVALID', 'ringwall check exited 0 without one JSON allow decision');
     }

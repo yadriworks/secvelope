@@ -291,3 +291,79 @@ test('npm exec runs the tarball from an empty cache, which is the future npx pat
   assert.equal(exec([]).trim(), expectedVersionLine(pack));
   assert.equal(JSON.parse(exec(['--json'])).version, '0.3.0');
 });
+
+test('reader check proves the public path and fails closed on missing controls', { timeout: 180000 }, async () => {
+  const { verifyReader } = require('../examples/node/check-route.mjs');
+  const { guardedTools } = require('../examples/node/guarded-tools.mjs');
+  const command = path.join(REPOSITORY, 'examples/node/check-route.mjs');
+  const probe = (name, extra = {}) => {
+    const p = spawnSync(process.execPath, [command, name, '--json'], {
+      cwd: os.tmpdir(), encoding: 'utf8', timeout: 80000, env: { ...process.env, ...extra },
+    });
+    const result = JSON.parse(p.stdout);
+    assert.equal(result.schema, 'ringwall.read-route.v1');
+    assert.equal(p.status, result.ok ? 0 : 1);
+    assert.ok(!p.stdout.includes(os.tmpdir()));
+    return result;
+  };
+  const good = probe('node');
+  assert.equal(good.code, 'PASS');
+  assert.deepEqual(good.checks, {
+    publicRead: true, secretRefused: true, markerWithheld: true, offlineVerification: true,
+  });
+  assert.equal(probe('unknown').code, 'INVALID_ARGUMENTS');
+  // No external client must be started by CI.
+  assert.equal(probe('codex', { PATH: '' }).code, 'CLIENT_UNAVAILABLE');
+
+  let seen, temp;
+  const bare = await verifyReader(({ project }) => {
+    temp = project;
+    return async name => {
+      seen = fs.readFileSync(path.join(project, name), 'utf8');
+      return seen;
+    };
+  });
+  assert.equal(bare.code, 'DUMMY_RETURNED');
+  assert.equal(bare.checks.markerWithheld, false);
+  assert.ok(!JSON.stringify(bare).includes(seen));
+  assert.ok(!fs.existsSync(temp));
+  const broken = await verifyReader(() => () => { throw new Error('reader unavailable'); });
+  assert.equal(broken.code, 'PUBLIC_READ_FAILED');
+  assert.equal(broken.checks.secretRefused, null);
+
+  const unsigned = await verifyReader(({ project }) => name => {
+    if (name === 'README.md') return fs.readFileSync(path.join(project, name), 'utf8');
+    throw Object.assign(new Error('refused'), {
+      name: 'RingwallDenied', decision: { decision: 'deny', code: 'PATH_READDENY' },
+    });
+  });
+  assert.equal(unsigned.code, 'EVIDENCE_UNCONFIRMED');
+  assert.equal(unsigned.checks.offlineVerification, false);
+
+  // Strict tools refuse audit even for otherwise permitted files. The default
+  // adapter continues to support observation without changing policy.
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-audit-mode-'));
+  const ringwall = path.join(REPOSITORY, 'packages/cli/bin/ringwall.cjs');
+  const run = args => execFileSync(process.execPath, [ringwall, ...args, '--project', project, '--json']);
+  try {
+    run(['init', '--no-hooks', '--mode', 'audit']);
+    const tools = guardedTools(project, { ringwall, requireEnforce: true });
+    assert.throws(() => tools.writeFile('forbidden.txt', 'test'), e => e.decision.code === 'RINGWALL_ENFORCEMENT_REQUIRED');
+    assert.ok(!fs.existsSync(path.join(project, 'forbidden.txt')));
+    assert.throws(() => guardedTools('.', { requireEnforce: 'true' }), TypeError);
+  } finally {
+    if (fs.existsSync(path.join(project, '.ringwall/runtime.json'))) run(['stop']);
+    fs.rmSync(project, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('support desk saves one draft without exporting or dispatching during an outage', () => {
+  const demo = spawnSync(process.execPath, [path.join(REPOSITORY, 'examples/node/support-desk.mjs')], {
+    cwd: os.tmpdir(), timeout: 90000, encoding: 'utf8',
+  });
+  assert.equal(demo.status, 0, demo.stderr);
+  assert.match(demo.stdout, /Unassigned case refused by the app/);
+  assert.match(demo.stdout, /Denied bulk export/);
+  assert.match(demo.stdout, /Retry skipped/);
+  assert.match(demo.stdout, /1 case read, 1 draft saved, 0 exports, 0 messages sent/);
+});

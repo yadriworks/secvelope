@@ -22,7 +22,7 @@ const c4 = require('./calibration/corpus4.js');
 const CHECKLIST = 'PRE-PUBLIC-CHECKLIST.md';
 const STATUS = 'docs/pre-public-status.md';
 const THREAT = 'docs/threat-model.md';
-const EDITED = ['README.md', 'docs/pilot-value.md', 'docs/reference.md', 'SECURITY.md', 'CHANGELOG.md', THREAT, STATUS, 'docs/observe.md', 'docs/claude-code.md', 'docs/kernel.md', 'docs/any-agent.md', 'docs/qualification.md', 'examples/openai-agents/README.md'];
+const EDITED = ['README.md', 'docs/pilot-value.md', 'docs/check-route.md', 'docs/reference.md', 'SECURITY.md', 'CHANGELOG.md', THREAT, STATUS, 'docs/observe.md', 'docs/claude-code.md', 'docs/kernel.md', 'docs/any-agent.md', 'docs/qualification.md', 'examples/openai-agents/README.md'];
 const TEMPLATES = ['claude-code', 'owasp-baseline'];
 
 function read(rel) {

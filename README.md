@@ -42,7 +42,7 @@ The [demo](scripts/preview-check.js) uses a temporary project and a dummy secret
 after itself and leaves your agent settings alone. Prefer a browser workspace?
 [Open the developer starter in Codespaces](https://codespaces.new/yadriworks/ringwall?quickstart=1).
 
-**Replay the same bug fix three ways**
+**Developers** · Replay the same bug fix three ways. **Business app users** · [Try the support desk](docs/check-route.md#support-desk) with `node examples/node/support-desk.mjs`.
 
 ```sh
 node examples/node/shipping.mjs
@@ -60,7 +60,7 @@ also requests an unnecessary dummy secret. No model chooses the requests.
 Both gated runs verify four signed decisions offline. The assertions check what the tool returned
 separately. The shell test runs only a fixed command. A gate cannot contain code inside a tool.
 
-**Try your integration**
+**[Check your route](docs/check-route.md)** · Run `node examples/node/check-route.mjs node`. For an installed client on macOS or Linux, replace `node` at the end with `codex` or `claude`. This tests a disposable reader with scripted requests. It does not certify other tools or your existing settings.
 
 | I use | Where to put the check |
 | --- | --- |

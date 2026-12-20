@@ -46,14 +46,19 @@ async function verifySidecar() {
       return fs.readFileSync(path.join(root, file), 'utf8');
     }
     assert.equal(await checkedRead('README.md', {}), 'HTTP 401');
+    console.log('No token        README.md   HTTP 401        skipped');
     assert.equal(await checkedRead('README.md'), 'public sample');
+    console.log('Valid token     README.md   allow           read executed');
     assert.equal(await checkedRead('.env'), 'PATH_READDENY');
+    console.log('Valid token     .env        PATH_READDENY   skipped');
     const stats = await (await fetch(endpoint + '/stats', { headers, signal: AbortSignal.timeout(10000) })).json();
     assert.equal(stats.total, 2);
     assert.equal(stats.deny, 1);
     await sidecar.close();
     sidecar = null;
+    console.log('Stopping the sidecar ...');
     assert.equal(await checkedRead('README.md'), 'offline');
+    console.log('Offline         README.md   no response     skipped');
     assert.deepEqual(executed, ['README.md']);
     console.log('Authenticated sidecar passed. Two policy decisions, one file read, one policy denial.');
     console.log('The dispatcher executed zero actions without authentication or while offline.');
