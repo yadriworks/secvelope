@@ -597,7 +597,7 @@ function bracketNamesExisting(spelling, observation, instance, observe) {
 // A directory operand of a recursive operation is decided on what is present
 // in it. Listings need only the anchored-root check; reads and deletes also
 // walk the entries the tool would reach.
-function subtreeCheck(instance, subtree, observation, observe) {
+function subtreeCheck(instance, subtree, observation, observe, decisions) {
   // A recursive write at the project volume root already reaches Ringwall's
   // own state. Refuse even in audit without indexing the entire drive during
   // the init probe. Enforce keeps the normal command-rule precedence.
@@ -612,8 +612,13 @@ function subtreeCheck(instance, subtree, observation, observe) {
     walked = observe.index({ kind: 'index', path: observation.resolved, root: instance.root.resolved, profile: profileKey(subtree, spec) }, spec);
     if (!walked.ok) return { failure: denied(walked.reasonCode, 'observation', null, true) };
   }
-  return { decision: decideSubtree({ directory: observation.resolved, subtree, spec, walked, rules: instance.rules,
-    projectRoot: instance.root.resolved, externalGrants: instance.externalGrants, contextRoots: agentStateWalkRoots(instance, observation.resolved) }), walked };
+  // observe.index returns the same object only for an identical directory
+  // and walk profile in this call. Never reuse a decision across calls.
+  if (walked && decisions.has(walked)) return { decision: decisions.get(walked), walked };
+  const decision = decideSubtree({ directory, subtree, spec, walked, rules: instance.rules,
+    projectRoot: instance.root.resolved, externalGrants: instance.externalGrants, contextRoots: agentStateWalkRoots(instance, directory) });
+  if (walked) decisions.set(walked, decision);
+  return { decision, walked };
 }
 // xargs after find hands the reader every name find prints below a root (see
 // findEmission in bash.js). Returns null when a printed name could split into
@@ -712,26 +717,26 @@ function transferNamesDeny(instance, sourceObservation, resolved, observe) {
   const walked = observe.index({ kind: 'index', path: sourceObservation.resolved, root: instance.root.resolved, profile: profileKey({ klass: 'content', profile: 'plain' }, spec) }, spec);
   if (!walked.ok) return { failure: denied(walked.reasonCode, 'observation', null, true) };
   const projectRoot = instance.root.resolved;
-  // The first deny of a name, over the given rules: every rule in today's
-  // order for deny, and the hard rules alone for hardDeny (the hard pass).
-  const firstDeny = rules => {
-    const prefilter = denyPrefilter(rules);
-    for (const entry of walked.entries) {
-      const value = path.join(resolved, entry.rel);
-      const agentRoots = contextRoots(instance.agentState, value);
-      const contexts = [value, ...isContainedIn(value, projectRoot) ? [path.relative(projectRoot, value)] : [],
-        ...instance.externalGrants.filter(grant => isContainedIn(value, grant.rootFact.resolved)).map(grant => path.relative(grant.rootFact.resolved, value)),
-        ...agentRoots.map(root => path.relative(root, value))];
-      // The deny check also matches each spelling in NFC (evaluateTargetAccess), so the prefilter sees both.
-      const selected = prefilter.select([...new Set(contexts.flatMap(item => [item, item.normalize('NFC')]))]);
-      if (!selected) continue;
-      const deny = evaluateLexicalDeny({ value, decode: false, projectRoot, rules, externalGrants: instance.externalGrants,
-        fast: true, ruleFilter: rule => selected.has(rule), contextRoots: agentRoots });
-      if (deny) return deny;
-    }
-    return null;
-  };
-  const hardDeny = firstDeny(hardRulesOf(instance.rules)), deny = firstDeny(instance.rules);
+  // The hard rules are a subset of the same rule objects. Select candidates
+  // once per destination, keeping the first match of each pass independently.
+  // An ordinary denial must never conceal a later self-protection match.
+  const hard = hardRulesOf(instance.rules), prefilter = denyPrefilter(instance.rules);
+  let hardDeny = null, deny = null;
+  for (const entry of walked.entries) {
+    const value = path.join(resolved, entry.rel);
+    const agentRoots = contextRoots(instance.agentState, value);
+    const contexts = [value, ...isContainedIn(value, projectRoot) ? [path.relative(projectRoot, value)] : [],
+      ...instance.externalGrants.filter(grant => isContainedIn(value, grant.rootFact.resolved)).map(grant => path.relative(grant.rootFact.resolved, value)),
+      ...agentRoots.map(root => path.relative(root, value))];
+    // select includes the NFC spelling of each context.
+    const selected = prefilter.select(contexts);
+    if (!selected) continue;
+    const check = rules => evaluateLexicalDeny({ value, decode: false, projectRoot, rules, externalGrants: instance.externalGrants,
+      fast: true, ruleFilter: rule => selected.has(rule), contextRoots: agentRoots });
+    if (!deny) deny = check(instance.rules);
+    if (!hardDeny && [...selected].some(rule => rule.hard)) hardDeny = check(hard);
+    if (deny && hardDeny) break;
+  }
   if (deny) return { deny, hardDeny };
   return { deny: walked.overflow ? INDEX_LIMIT_DENY : null, hardDeny, links: walked.entries.some(entry => entry.kind === 'link') };
 }
@@ -994,7 +999,7 @@ function collectObservations(instance, profile, observe) {
     if (!sameIdentity(grant.rootFact, fresh)) return { failure: integrityFailure(fresh.reasonCode || 'GATE_GRANT_CHANGED'), targets: [] };
   }
   const targets = [], pending = [...profile.paths, ...profile.transfers.map(transfer => ({ transfer }))], generatedBudget = { entries: 0, names: 0 };
-  const checkedRoots = new Set(), xargsWalked = new Set();
+  const checkedRoots = new Set(), xargsWalked = new Set(), subtreeDecisions = new WeakMap();
   // What git grep run in a folder reads in its default mode (gitSearch), once
   // per folder; { from: null } when that is no folder (git then fails, and the
   // folders named are walked all the same).
@@ -1093,7 +1098,7 @@ function collectObservations(instance, profile, observe) {
     }
     let subtreeDecision = null;
     if (subtree && observation.leafExists && observation.entryType === 'directory' && (!target.subtreeViaLink || observation.viaSymlink)) {
-      const checked = subtreeCheck(instance, subtree, observation, observe);
+      const checked = subtreeCheck(instance, subtree, observation, observe, subtreeDecisions);
       if (checked.failure) return { failure: checked.failure, targets };
       subtreeDecision = checked.decision;
       // A link the reader reaches is read through like a named operand, and a

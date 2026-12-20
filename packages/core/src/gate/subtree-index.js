@@ -718,8 +718,6 @@ function denyPrefilter(rules) {
     if (!byFirst.has(run.charAt(0))) byFirst.set(run.charAt(0), []);
     byFirst.get(run.charAt(0)).push(run);
   }
-  // glob.normalize, skipped when it would change nothing.
-  const normalize = value => (process.platform === 'win32' && value.includes('\\')) || value.startsWith('./') || value.includes('//') || value.endsWith('/') ? glob.normalize(value) : value;
   // The rules that may match one of the values (as matchesFast reads them),
   // or null when none can. A deny is also matched against a value's NFC
   // spelling (evaluateTargetAccess), so each value selects for that too.
@@ -728,7 +726,7 @@ function denyPrefilter(rules) {
     for (const given of values) {
       const nfc = /^[\x00-\x7f]*$/.test(given) ? given : given.normalize('NFC');
       for (const raw of nfc === given ? [given] : [given, nfc]) {
-        const value = foldValue(normalize(raw));
+        const value = foldValue(glob.normalize(raw));
         if (alternation && !alternation.test(value)) continue;
         if (!selected) selected = new Set(always);
         scanner.lastIndex = 0;

@@ -541,6 +541,27 @@ test('BOUND-7: a directory check with the prefilter reports exactly today\'s den
   assert.ok(denies > 20 && denies < compared - 20, `${denies} of ${compared} directories deny`);
 });
 
+test('BOUND-7: a later protected destination still blocks a move after an ordinary deny', t => {
+  const root = tree(t, { files: { 'seed/.env': 'sample' } });
+  const g = gate(root, { mode: 'audit' });
+  const move = () => decide(t, g, ...rg('mv seed .claude'));
+  const ordinary = move();
+  assert.equal(ordinary.originalDecision, 'deny');
+  assert.equal(ordinary.effectiveDecision, 'allow');
+  fs.writeFileSync(path.join(root, 'seed', 'settings.json'), '{}');
+  const protectedMove = move();
+  assert.equal(protectedMove.effectiveDecision, 'deny');
+  assert.equal(protectedMove.layer, 'self-protection');
+});
+
+test('BOUND-7: repeated searches see a new denied file on the next call', t => {
+  const root = tree(t, {}), g = gate(root);
+  const search = () => decide(t, g, ...rg('grep -r x src && grep -rn x src'));
+  assert.equal(outcome(search()), 'allow');
+  fs.writeFileSync(path.join(root, 'src', '.env'), 'sample');
+  assert.equal(outcome(search()), 'PATH_READDENY');
+});
+
 test('BOUND-7: an absolute deny matches a nested file under the native directory prefix', t => {
   const projectRoot = tree(t, { files: { 'work/build/hidden.txt': 'sample' } });
   const directory = path.join(projectRoot, 'work');
