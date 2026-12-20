@@ -143,9 +143,7 @@ test('native PowerShell installation runs the gate, verifies its decisions and l
 
 test('Windows drive paths retain numeric and escape-like file names', t => {
   const { decodeInputStringEx } = require('../packages/core/src/policy/canonical-path');
-  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
-  t.after(() => Object.defineProperty(process, 'platform', platform));
-  Object.defineProperty(process, 'platform', { value: 'win32' });
+  windows(t);
   for (const name of ['2026-10.1', 'x4A.txt', 'u1234.txt']) {
     assert.deepEqual(decodeInputStringEx('C:\\project\\' + name), { ok: true, value: 'C:/project/' + name });
   }
