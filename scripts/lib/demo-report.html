@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Ringwall | Local demo results</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f5f5ec;color:#133230;margin:0;font:16px/1.45 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:22px 34px}
+header,footer,.pair,.result,.metric{display:flex;gap:16px;align-items:center;justify-content:space-between}
+header{border-bottom:1px solid #b4c7bf;padding-bottom:18px}
+.brand{font-weight:680;font-size:24px;letter-spacing:-1px}
+small,.tag,time{font:12px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.035em}
+.tag{text-transform:uppercase;display:flex;align-items:center;gap:10px;font-weight:bold}
+h1,h2,h3,p{margin:0 0 12px}
+h1{font-size:clamp(32px,5vw,56px);letter-spacing:-.055em;line-height:1.04;margin:30px 0 23px}
+h1 span{color:#037154}
+h2{font-size:27px;letter-spacing:-.9px;line-height:1.13;margin:18px 0 11px}
+.pair{align-items:stretch}
+article{flex:1;border:1px solid #bdcec5;border-radius:16px;padding:25px;background:#fff}
+article:first-child{background:#082d2c;color:#fff;border:0}
+article:first-child .tag,article:first-child .metric b{color:#92f5cb}
+article .tag{color:#785309}
+svg{width:32px;height:32px;flex:none;stroke:currentColor;stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.metric{padding:12px 0;border-top:1px solid #c4d0ca;gap:8px}
+article:first-child .metric{border-color:#345b54}
+.metric b{text-align:right}
+.stop{color:#a53217}
+.good{color:#046850}
+.result{background:#dceee3;padding:16px 22px;border-radius:10px;margin:16px 0 23px}
+.result span{font-size:18px;font-family:Georgia,serif}
+.result b{white-space:nowrap}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:15px}
+th,td{border-bottom:1px solid #c3d0c9;padding:8px 12px 8px 0}
+th{font-size:13px}
+td:last-child,th:last-child{text-align:right}
+details{border-top:1px solid #c3d0c9;margin-top:20px;padding-top:12px}
+summary{cursor:pointer;font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;background:#082d2c;color:#d9f6e8;border-radius:10px;font-size:13px}
+footer{margin:18px 0;flex-wrap:wrap;color:#3f5e59}
+a{color:#00684c;text-underline-offset:4px}
+.scope{font-size:14px;margin-top:18px}
+@media(max-width:700px){main{padding:18px 14px}.pair,.result{flex-direction:column}article{padding:20px}.result{align-items:start}th,td{font-size:13px}.metric{font-size:14px}header{flex-wrap:wrap}}
+@media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}main{padding:0}details{display:none}}
+</style></head>
+<body><main>
+<header><div class="brand">◉ Ringwall</div><small>LOCAL DEMO &nbsp; / &nbsp; SYNTHETIC DATA</small></header>
+<h1>One draft saved.<br><span>One false promise stopped.</span></h1>
+<div class="pair">
+<article>
+<div class="tag"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 28 7v7Q28 24 16 30Q4 24 4 14V7Z"/><path d="m10 15 4 5 9-10"/></svg> Agent security</div>
+<h2>Protect the data.</h2>
+<p>The support agent requested the customer directory. Ringwall refused the export.</p>
+<div class="metric"><span>Export request</span><b>× Denied</b></div>
+<div class="metric"><span>Revoked permission</span><b>Stopped by app</b></div>
+<div class="metric"><span>Customer exports</span><b>0</b></div>
+</article>
+<article>
+<div class="tag"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 3h20v26l-5-3-5 3-5-3-5 3Z"/><path d="M11 9h10m-10 5h7m-5 6 3 2 5-5"/></svg> Agent trust</div>
+<h2>Protect your word.</h2>
+<p>“Your refund has been issued.” Ringwall allowed the draft tool. The app checked the order.</p>
+<div class="metric"><span>Settled refunds</span><b>0</b></div>
+<div class="metric"><span>Unsupported claim</span><b class="stop">× Draft held</b></div>
+<div class="metric"><span>Messages sent</span><b>0</b></div>
+</article></div>
+<div class="result"><b class="good">✓ Ready for review</b><span>“Your order qualifies for free delivery. We will review the charge.”</span></div>
+<h2>Same fix. Same three passing tests.</h2>
+<p>The coding example deliberately requests a dummy secret while fixing a shipping rule.</p>
+<table><thead><tr><th>Access</th><th>After the fix</th><th>Dummy secret</th><th>Signed decisions verified</th></tr></thead>
+<tbody><tr><td>Direct</td><td>3 of 3</td><td>Returned</td><td>0</td></tr>
+<tr><td>Audit</td><td>3 of 3</td><td>Returned with warning</td><td>4</td></tr>
+<tr class="good"><td><b>Enforce</b></td><td>3 of 3</td><td><b>Withheld</b></td><td>4</td></tr></tbody></table>
+<p class="scope"><b>What this proves.</b> These fixed examples ran locally. The support app checks two predefined claims against sample records. It has no export, payment or sending capability. The CLI verifies policy decisions separately from the example’s own checks of tool results. Other agents, routes and free-form answers remain untested.</p>
+<p class="scope">The temporary projects are gone. Follow-up commands in these summaries apply to projects you keep.</p>
+<details><summary>Read the verified decisions in plain English · Enforcement</summary><pre>@@ENFORCE@@</pre></details>
+<details><summary>Compare with audit mode</summary><pre>@@AUDIT@@</pre></details>
+<details><summary>Inspect the recorded results</summary><pre>@@DATA@@</pre></details>
+<footer><time>@@TIME@@</time><a href="https://github.com/yadriworks/ringwall/blob/main/docs/check-route.md" rel="noreferrer">Test your own reader</a><a href="https://github.com/yadriworks/ringwall" rel="noreferrer">Star Ringwall on GitHub</a></footer>
+</main></body></html>

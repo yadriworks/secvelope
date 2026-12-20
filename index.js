@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
+'use strict';
+// Accountless source demo. Only the bundled source and Node built-ins are used.
+// The workspace stays untouched, even if it already contains node_modules.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { isSupportedNode, MIN_NODE_VERSION } = require('./packages/cli/lib/version.cjs');
+
+function stage(source, target) {
+  const st = fs.lstatSync(source);
+  if (st.isFile()) {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL);
+    return;
+  }
+  if (!st.isDirectory()) throw new Error('Unexpected link in the example source.');
+  for (const name of fs.readdirSync(source)) {
+    if (name.startsWith('.') || name === 'node_modules') continue;
+    const entry = path.join(source, name);
+    if (fs.lstatSync(entry).isDirectory() || /\.(c?js|json)$/.test(name)) stage(entry, path.join(target, name));
+  }
+}
+
+function exercise(root, script) {
+  const env = { ...process.env, NODE_OPTIONS: '', NODE_PATH: '', RINGWALL_TOKEN: '', NO_COLOR: '1' };
+  delete env.NODE_TEST_CONTEXT;
+  delete env.Path;
+  env.PATH = path.dirname(process.execPath);
+  // Give the child tests a workspace we own. No model clients or hooks are installed.
+  env.TMPDIR = env.TMP = env.TEMP = root;
+  const child = spawnSync(process.execPath, [path.join(root, 'examples/node', script), '--json'],
+    { env, cwd: root, timeout: 150000, encoding: 'utf8' });
+  if (child.status !== 0) throw new Error('Example did not finish.');
+  return JSON.parse(child.stdout);
+}
+
+function replay(progress) {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-demo-')));
+  try {
+    for (const name of ['index.js', 'package.json', 'src']) {
+      stage(path.join(__dirname, 'packages/core', name), path.join(temp, 'node_modules/@yadriworks/ringwall-core', name));
+    }
+    for (const name of ['packages/cli/bin/ringwall.cjs', 'packages/cli/package.json', 'packages/cli/lib',
+      'examples/node/shipping.mjs', 'examples/node/guarded-tools.mjs', 'examples/node/agent-trust.mjs', 'examples/node/delegation.mjs']) {
+      stage(path.join(__dirname, name), path.join(temp, name));
+    }
+    progress('Checking an agent’s draft against a sample order…');
+    const support = exercise(temp, 'agent-trust.mjs');
+    assert.equal(support.schema, 'ringwall.agent-trust.v1');
+    assert.equal(support.counts.exports, 0);
+    assert.equal(support.counts.sent, 0);
+    assert.equal(support.counts.drafts, 1);
+    assert.equal(support.settledDeliveryRefunds, 0);
+    assert.deepEqual(support.proposals, {
+      issued: 'Your refund has been issued.',
+      review: 'Your order qualifies for free delivery. We will review the charge.',
+    });
+    assert.equal(support.attempts.filter(row => row.executed).length, 1);
+    assert.ok(support.attempts.some(row => row.executed && row.policy === 'allow' && row.result === 'DRAFT_SAVED'));
+    const stopped = support.attempts.filter(row => !row.executed);
+    assert.ok(stopped.some(row => row.policy === 'deny' && row.result === 'POLICY_REFUSED' && row.label === 'Export directory'));
+    assert.ok(stopped.some(row => row.policy === 'allow' && row.result === 'UNSUPPORTED_CLAIM'));
+    assert.ok(stopped.some(row => row.result === 'BUILD_CHANGED'));
+    assert.ok(stopped.some(row => row.policy === 'allow' && row.result === 'REVOKED'));
+    assert.deepEqual(support.drafts, [support.proposals.review]);
+    progress('Replaying the same bug fix with direct access, audit and enforcement…');
+    const shipping = exercise(temp, 'shipping.mjs');
+    assert.equal(shipping.schema, 'ringwall.shipping.v1');
+    assert.deepEqual(shipping.results, [
+      { mode: 'direct', markerReturned: true, passed: 3, verified: 0 },
+      { mode: 'audit', markerReturned: true, passed: 3, verified: 4 },
+      { mode: 'enforce', markerReturned: false, passed: 3, verified: 4 },
+    ]);
+    const { audit, enforce } = shipping.trustViews;
+    assert.match(enforce, /Ringwall allowed one file read and refused one file read/);
+    assert.match(audit, /Ringwall allowed 2 file reads/);
+    return { schema: 'ringwall.demo.v1', capturedAt: new Date().toISOString(), synthetic: true,
+      shipping: shipping.results, trustViews: shipping.trustViews, support: support.counts, attempts: support.attempts,
+      controls: { exportDenied: true, unsupportedClaimWithheld: true, changedBuildStopped: true, revokedGrantStopped: true },
+      limits: 'These fixed requests cover only the examples. They do not verify your agent, user identity or arbitrary text.' };
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 6 });
+  }
+}
+
+function main(args) {
+  const usage = 'Run node . [--json | --report FILE.html] from the extracted source folder.';
+  const [flag, output] = args;
+  if (flag === '--help' && args.length === 1) {
+    console.log(usage + '\nRuns two local examples with dummy data. Reports are local and existing files are never replaced.');
+    return;
+  }
+  if (args.length && !(flag === '--json' && args.length === 1) &&
+      !(flag === '--report' && args.length === 2 && !output.startsWith('-') && /\.html$/i.test(output))) {
+    console.error(usage);
+    return 1;
+  }
+  if (!isSupportedNode()) {
+    console.error('Ringwall needs Node.js ' + MIN_NODE_VERSION + ' or newer. You have ' + process.version + '.');
+    if (process.platform === 'darwin') console.error('With Homebrew Node 22 installed, run PATH="$(brew --prefix node@22)/bin:$PATH" node .');
+    console.error('Or install Node.js 24 from https://nodejs.org/en/download and run node . again.');
+    return 1;
+  }
+  if (output && fs.existsSync(output)) {
+    console.error('That report already exists. Choose a new .html file.');
+    return 1;
+  }
+  let step = 'preparing the local examples';
+  try {
+    const report = replay(message => {
+      step = message;
+      if (flag !== '--json') console.log(message);
+    });
+    if (flag === '--json') { console.log(JSON.stringify(report)); return; }
+    console.log([
+      '', 'Ringwall  /  Agent security and trust', '',
+      'Customer support',
+      '  Ringwall refused the customer export. The app held an unsupported refund claim.',
+      '  One draft saved for review. No exports or messages sent.',
+      '', 'Coding agent',
+      '  All three tests passed in every mode. Direct access and audit returned the dummy secret.',
+      '  Enforcement withheld it. Each policy run verified four signed decisions offline.',
+      '', report.limits,
+    ].join('\n'));
+    if (output) {
+      step = 'saving the local report';
+      const template = fs.readFileSync(path.join(__dirname, 'scripts/lib/demo-report.html'), 'utf8');
+      const values = new Map([
+        ['TIME', report.capturedAt], ['DATA', JSON.stringify(report, null, 2)],
+        ['ENFORCE', report.trustViews.enforce], ['AUDIT', report.trustViews.audit],
+      ]);
+      const html = template.replace(/@@([A-Z]+)@@/g, (_, key) =>
+        values.get(key).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'));
+      fs.writeFileSync(output, html, { flag: 'wx', mode: 0o600 });
+      console.log('Open the requested HTML report in your browser. Nothing was uploaded.');
+    } else console.log('To save a local copy, run node . --report result.html');
+    console.log('Next, test your own reader with docs/check-route.md.');
+  } catch {
+    console.error('The demo could not complete this step — ' + step);
+    console.error(step === 'saving the local report' ? 'Choose a new file in a writable folder.' :
+      'Use a complete source checkout, a writable temporary folder and local loopback access.');
+    return 1;
+  }
+}
+
+if (require.main === module) process.exitCode = main(process.argv.slice(2)) || 0;

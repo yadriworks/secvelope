@@ -677,3 +677,174 @@ test('runs: E6 fake runtime with --no-events: the synthesized finish takes the c
   const refusedHuman = await timedCommand(['observe', refusedRun.runId, '--project', refused.root], { timeoutMs: 15000 });
   assert.ok(refusedHuman.stdout.trim().endsWith('finished  refused (KERNEL_ENFORCEMENT_NOT_ESTABLISHED) · kernel ruleset not confirmed · from the run report; no events were recorded'), refusedHuman.stdout);
 });
+
+test('trust-view separates test traffic, decisions and outcomes across labels and checkpoints', { timeout: 120000 }, async t => {
+  const root = await project(t);
+  const run = (args, input) => command([...args, '--project', root, '--json'], { input });
+  const empty = JSON.parse((await run(['trust-view'])).stdout);
+  assert.equal(empty.review, 'no-evidence');
+  assert.equal(empty.excludedSelfTests, 3);
+  fs.writeFileSync(path.join(root, 'README.md'), 'public sample');
+  const read = name => JSON.stringify({ tool: 'read', path: name });
+  const ok = await run(['check', '--agent', 'sample'], read('README.md'));
+  assert.equal(ok.code, 0, ok.stderr);
+  const checkpoint = path.join(root, 'point.json');
+  const proof = JSON.parse((await run(['verify'])).stdout);
+  fs.writeFileSync(checkpoint, JSON.stringify(proof.cut), { mode: 0o600 });
+  assert.equal((await run(['check', '--agent', 'sample'], read('.env'))).code, 2);
+  assert.equal((await run(['check', '--session', 'private-session'], read('README.md'))).code, 0);
+  await run(['stop']);
+  const view = await run(['trust-view', '--agent', 'sample', '--expected-cut', checkpoint]);
+  assert.equal(view.code, 0, view.stderr);
+  assert.doesNotMatch(view.stdout, /sample|private-session|README|\.env|decisionId/);
+  const result = JSON.parse(view.stdout);
+  assert.equal(result.verified, true);
+  assert.equal(result.externalCutVerified, true);
+  assert.equal(result.executionVerified, false);
+  assert.equal(result.identityVerified, false);
+  assert.equal(result.outcomeVerified, false);
+  assert.equal(result.summary.decisions, 2);
+  assert.equal(result.summary.protectedReadsRefused, 1);
+  assert.deepEqual(result.actions, [{ name: 'reads', allowed: 1, refused: 1, approvalRequired: 0 }]);
+  const subset = await run(['trust-view', '--session', 'private-session']);
+  assert.equal(JSON.parse(subset.stdout).summary.decisions, 1);
+  const text = await command(['trust-view', '--project', root]);
+  assert.match(text.stdout, /allowed 2 file reads and refused one file read/);
+  assert.match(text.stdout, /whether a tool ran/);
+  assert.equal((await command(['trust-view', '--project', root])).stdout, text.stdout);
+  assert.doesNotMatch(text.stdout, /private-session|README|\.env/);
+  assert.notEqual((await run(['trust-view', '--local-model', 'model'])).code, 0);
+  assert.notEqual((await run(['trust-view', '--agent', 'a', '--session', 'b'])).code, 0);
+  const other = await project(t);
+  const filtered = await run(['trust-view', '--agent', 'missing', '--expected-cut', checkpoint]);
+  assert.equal(filtered.code, 0);
+  assert.equal(JSON.parse(filtered.stdout).review, 'no-evidence');
+  assert.equal(JSON.parse(filtered.stdout).externalCutVerified, true);
+  assert.notEqual((await run(['trust-view', '--session', 'unsafe\nname'])).code, 0);
+  assert.notEqual((await command(['trust-view', '--project', root, '--local-model', 'model:cloud'])).code, 0);
+  const failed = await command(['trust-view', '--project', other, '--expected-cut', checkpoint, '--json']);
+  assert.equal(failed.code, 1, failed.stderr);
+  const bad = JSON.parse(failed.stdout);
+  assert.equal(bad.error, 'checkpoint-mismatch');
+  assert.equal(bad.verified, false);
+  assert.equal(bad.summary, undefined);
+  assert.equal(bad.actions, undefined);
+});
+
+test('trust-view reports audit exposure without claiming execution or a successful outcome', async t => {
+  const root = await project(t, { mode: 'audit' });
+  const args = ['--project', root, '--json'];
+  const request = await command(['check', ...args], { input: JSON.stringify({ tool: 'read', path: '.env' }) });
+  assert.equal(request.code, 0);
+  await command(['stop', ...args]);
+  const report = JSON.parse((await command(['trust-view', ...args])).stdout);
+  assert.equal(report.review, 'audit');
+  assert.equal(report.summary.audit, 1);
+  assert.equal(report.summary.allowedDespiteDenial, 1);
+  assert.equal(report.summary.refused, 0);
+  assert.equal(report.coverageVerified, false);
+  const file = path.join(root, '.ringwall', 'policy.json');
+  fs.appendFileSync(file, ' ');
+  const changed = JSON.parse((await command(['trust-view', ...args])).stdout);
+  assert.equal(changed.review, 'policy-changed');
+});
+
+test('trust-view separates enforce advisories from denials and identifies frozen and changed policies', async t => {
+  const root = await project(t);
+  const args = ['--project', root, '--json'];
+  const request = await command(['check', ...args], { input: JSON.stringify({ tool: 'shell', command: 'python3 src/t.py' }) });
+  assert.equal(request.code, 0, request.stderr + request.stdout);
+  await command(['stop', ...args]);
+  const report = JSON.parse((await command(['trust-view', ...args])).stdout);
+  assert.equal(report.summary.advisory, 1);
+  assert.equal(report.summary.allowedDespiteDenial, 0);
+  assert.equal(report.summary.unchecked, 0);
+  assert.equal(report.review, 'review');
+  const text = await command(['trust-view', '--project', root]);
+  assert.match(text.stdout, /allowed one request with an advisory/);
+  assert.doesNotMatch(text.stdout, /python3|src|flagged|audit mode/);
+  await state.setMode(root, 'frozen');
+  const frozen = JSON.parse((await command(['trust-view', ...args])).stdout);
+  assert.equal(frozen.review, 'frozen');
+  assert.equal(frozen.summary.otherPolicy, 1);
+  const empty = JSON.parse((await command(['trust-view', ...args, '--session', 'unmatched'])).stdout);
+  assert.equal(empty.review, 'frozen');
+  assert.equal(empty.summary.decisions, 0);
+  assert.match((await command(['trust-view', '--project', root])).stdout, /refuses all requests/);
+});
+
+test('trust-view distinguishes required approval from audit permission without exposing MCP inputs', async t => {
+  for (const mode of ['enforce', 'audit']) {
+    const root = await project(t, { mode });
+    const args = ['--project', root, '--json'];
+    state.rewritePolicy(await state.loadState(root), current => ({
+      ...current, toolActions: {
+        ...current.toolActions, allowed: [...current.toolActions.allowed, 'mcp__payments__charge'],
+        argumentRules: [{ tool: 'mcp__payments__charge', argument: 'amount', action: 'approval-required', maxAmount: 500 }],
+      },
+    }), 'test');
+    const input = JSON.stringify({ tool: 'mcp', server: 'payments', name: 'charge', arguments: { amount: 750 } });
+    const request = await command(['check', ...args], { input });
+    assert.equal(request.code, mode === 'enforce' ? 3 : 0, request.stderr);
+    await command(['stop', ...args]);
+    const result = await command(['trust-view', ...args]);
+    assert.equal(result.code, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.summary.approvalRequired, mode === 'enforce' ? 1 : 0);
+    assert.equal(report.summary.allowedDespiteApproval, mode === 'audit' ? 1 : 0);
+    assert.equal(report.summary.allowedDespiteDenial, 0);
+    assert.equal(report.summary.refused, 0);
+    const text = await command(['trust-view', '--project', root]);
+    assert.match(text.stdout, mode === 'enforce' ? /required approval for one MCP request/ : /allowed one request that called for approval/);
+    assert.doesNotMatch(result.stdout + text.stdout, /payments|charge|750|amount|apr-/);
+  }
+});
+
+test('trust-view withholds the entire summary on a damaged project, including when the label does not match', async t => {
+  const root = await project(t);
+  const folder = path.join(root, '.ringwall', 'store', 'receipts');
+  const file = path.join(folder, fs.readdirSync(folder).filter(name => /^events-.*\.jsonl$/.test(name)).sort().at(-1));
+  fs.truncateSync(file, fs.statSync(file).size - 4);
+  const args = ['trust-view', '--project', root, '--agent', 'unrelated'];
+  const result = await command([...args, '--json']);
+  assert.equal(result.code, 1, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.verified, false);
+  assert.equal(report.error, 'history-unverified');
+  assert.equal(report.summary, undefined);
+  assert.equal(report.actions, undefined);
+  const text = await command(args);
+  assert.equal(text.code, 1);
+  assert.match(text.stdout, /could not verify/);
+  assert.doesNotMatch(text.stdout, /allowed|refused|unrelated/);
+});
+
+test('trust-view only accepts approved phrases and never sends project facts', async t => {
+  const { chooseWords } = require('../../packages/cli/lib/trust-view.cjs');
+  const http = require('node:http');
+  let capture = '', scenario = 'valid';
+  const server = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const data of req) body += data;
+    capture = body;
+    const fields = JSON.parse(body).format.properties;
+    const selected = Object.fromEntries(Object.entries(fields).map(([name, f]) => [name, f.enum.at(0)]));
+    if (scenario === 'false') selected.question = 'Everything was approved';
+    if (scenario === 'extra') selected.claim = 'Export completed';
+    if (scenario === 'malformed') return res.end('{');
+    if (scenario === 'incomplete') return res.end(JSON.stringify({ done: false, response: JSON.stringify(selected) }));
+    if (scenario === 'oversize') return res.end('x'.repeat(20000));
+    if (scenario === 'redirect') { res.writeHead(302, { location: '/other' }); res.end(); return; }
+    res.end(JSON.stringify({ done: true, response: JSON.stringify(selected) }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const ask = () => chooseWords('test-model', server.address().port);
+  assert.equal((await ask()).question, 'What did Ringwall decide?');
+  const first = capture;
+  assert.doesNotMatch(first, /sessionId|decisionId|projectPath|inputDigest|\.env|README/);
+  for (scenario of ['false', 'extra', 'malformed', 'incomplete', 'oversize', 'redirect']) {
+    assert.equal(await ask(), null);
+    assert.equal(capture, first);
+  }
+});

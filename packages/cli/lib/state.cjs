@@ -315,7 +315,7 @@ function samePosition(position, candidate) {
 // single-segment `verifySegmentBundle`/`verifyReceipts` cut option; this walk
 // is what lets a CLI cut recorded on an old tip keep verifying as the store
 // legitimately grows.
-async function verifySegments(state, { expectedCut } = {}) {
+async function verifySegments(state, { expectedCut, visitDecision } = {}) {
   let authority;
   try { authority = await receipts.keys.open({ root: state.storeDir, streamId: state.config.streamId }); }
   catch (error) {
@@ -342,6 +342,14 @@ async function verifySegments(state, { expectedCut } = {}) {
       for (const record of file.records) {
         if (seen.has(record.eventId)) return segmentFailure({ reason: 'duplicate', brokenEventId: record.eventId }, recordCount, index);
         seen.add(record.eventId);
+        // Aggregate from the same bytes we verified. Callers must discard all
+        // provisional results unless the entire walk and optional cut pass.
+        if (visitDecision) {
+          const explained = receipts.explain(Buffer.from(record.rawBytes, 'base64'),
+            { publicKeys: authority.publicKeys, expectedStreamId: authority.streamId });
+          if (!explained?.valid || !explained.record) return segmentFailure({ reason: 'decision' }, recordCount, index);
+          visitDecision(explained.record);
+        }
         recordCount += 1;
         if (expectedCut && cutRecord === null && recordCount === expectedCut.streamRecordCount) {
           cutRecord = { fileKey: file.key, ordinal: record.ordinal, eventId: record.eventId, hash: record.hash };

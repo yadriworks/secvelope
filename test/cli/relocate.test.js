@@ -107,7 +107,24 @@ function fixture(t) {
     },
   };
 }
-async function stop(project) { await run(['stop', '--project', project, '--json']); }
+async function stop(project) {
+  const previous = runtimeOf(project);
+  const stopped = json(await run(['stop', '--project', project, '--json']));
+  assert.equal(stopped.stopped, true);
+  assert.equal(stopped.bootId, previous.bootId);
+  if (process.platform === 'win32') assert.ok(await waitGone(previous.pid, 8000), 'service still holds the project');
+}
+// Windows can briefly retain a service log handle after the process exits.
+// Only retry a stopped fixture's rename. Live moves exercise the lock directly.
+async function renameStopped(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try { return fs.renameSync(from, to); }
+    catch (error) {
+      if (process.platform !== 'win32' || attempt >= 6 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+      await pause(25 * (2 ** attempt));
+    }
+  }
+}
 async function recordCount(project) {
   const report = json(await run(['verify', '--project', project, '--json']));
   assert.equal(report.valid, true);
@@ -152,7 +169,7 @@ test('MOVE-1: a moved project names both folders and ringwall relocate; a malfor
   const A = await fx.init('proj-a');
   await stop(A);
   const B = fx.dir('proj-b');
-  fs.renameSync(A, B);
+  await renameStopped(A, B);
   for (const command of [['status'], ['init'], ['hook', 'claude'], ['enforce'], ['runs']]) {
     const body = refusal(await run([...command, '--project', B, '--json']), 'RINGWALL_PROJECT_MOVED');
     const text = `${body.message} ${body.next}`;
@@ -251,7 +268,7 @@ test('MOVE-2: verify checks the signed history from a moved folder and names bot
   assert.equal(Object.hasOwn(json(await run(['verify', '--project', A, '--json'])), 'projectMoved'), false);
   await stop(A);
   const B = fx.dir('proj-b');
-  fs.renameSync(A, B);
+  await renameStopped(A, B);
   const report = json(await run(['verify', '--project', B, '--json']));
   assert.equal(report.valid, true);
   assert.equal(report.recordCount, before);
@@ -280,7 +297,7 @@ test('MOVE-3: relocate rebinds a moved project and re-pins its hooks; a rerun ch
   const grantIndex = new Map(taskLists.map(list => [list, lists(A).get(list).indexOf(taskOf(A))]));
   for (const [list, index] of grantIndex) assert.ok(index > 0, `${list} holds ${taskOf(A)}`);
   const B = fx.dir('proj-b');
-  fs.renameSync(A, B);
+  await renameStopped(A, B);
   const result = json(await fx.relocate(B));
   assert.equal(result.relocated, true);
   // The task-folder grant now names B's task folder, at the same index, in both lists; the change is
@@ -332,7 +349,7 @@ test('MOVE-3: relocate rebinds a moved project and re-pins its hooks; a rerun ch
   const P = await fx.init('proj-p', { args: ['--no-hooks'] });
   await stop(P);
   const Q = fx.dir('proj-q');
-  fs.renameSync(P, Q);
+  await renameStopped(P, Q);
   const plain = json(await fx.relocate(Q));
   assert.equal(plain.relocated, true);
   assert.deepEqual(plain.hooks, { action: 'absent' });
@@ -364,9 +381,7 @@ function freePort() {
 async function movableService(fx, env = {}) {
   const project = await fx.init('proj-a', { env });
   if (process.platform !== 'win32') return project;
-  const previous = runtimeOf(project);
   await stop(project);
-  assert.ok(await waitGone(previous.pid, 8000));
   const child = spawn(process.execPath, [cli, 'serve', '--project', project], {
     cwd: fx.root, env: spawnEnv(env), stdio: 'ignore',
   });
@@ -415,7 +430,7 @@ test('MOVE-4c: a live PID that the old service record names but nothing proves i
   const A = await fx.init('proj-a');
   await stop(A);
   const E = fx.dir('proj-e');
-  fs.renameSync(A, E);
+  await renameStopped(A, E);
   const runtimeFile = path.join(E, '.ringwall', 'runtime.json');
   fs.writeFileSync(runtimeFile, `${JSON.stringify({ version: 2, owner: 'ringwall-cli', enrollmentId: configOf(E).enrollmentId, port: await freePort(), pid: process.pid,
     bootId: crypto.randomUUID(), token: crypto.randomBytes(32).toString('hex'), build: require('../../packages/cli/lib/build-id.cjs').buildId() })}\n`, { mode: 0o600, flag: 'wx' });
@@ -465,7 +480,7 @@ async function movedStopped(fx) {
   const A = await fx.init('proj-a');
   await stop(A);
   const E = fx.dir('proj-e');
-  fs.renameSync(A, E);
+  await renameStopped(A, E);
   return E;
 }
 const stateFiles = project => ['runtime.json', 'service.lock'].map(name => fs.readFileSync(path.join(project, '.ringwall', name)));
@@ -580,7 +595,7 @@ test('MOVE-5: relocate refuses a copy that shares its original\'s history and ch
 
   // (b) The original was given a new history: the copy may be rebound, with no adoption notice.
   await stop(A);
-  fs.renameSync(path.join(A, '.ringwall'), path.join(fx.root, 'proj-a-ringwall-aside'));
+  await renameStopped(path.join(A, '.ringwall'), path.join(fx.root, 'proj-a-ringwall-aside'));
   json(await run(['init', '--project', A, '--json', '--mode', 'enforce'], { env: { CLAUDE_CODE_TMPDIR: fx.taskBase } }));
   const rebound = json(await fx.relocate(C));
   assert.equal(rebound.relocated, true);
@@ -609,7 +624,7 @@ test('MOVE-6: a folder reached through a leftover link is rebound as an alias; l
   const A = await fx.init('proj-a');
   await stop(A);
   const B = fx.dir('proj-b');
-  fs.renameSync(A, B);
+  await renameStopped(A, B);
   fs.symlinkSync(B, A);
   refusal(await run(['status', '--project', B, '--json']), 'RINGWALL_PROJECT_MOVED');
   const result = json(await fx.relocate(B));
@@ -785,7 +800,7 @@ test('MOVE-13: rewritePolicy re-records an accepted policy and never accepts one
   editPolicy(P, access => { access.readAllow.push(tempGrant(tmp)); access.writeAllow.push(tempGrant(tmp)); });
   await state.acceptPolicy(P);
   const movedP = path.join(tmp, 'P');
-  fs.renameSync(P, movedP);
+  await renameStopped(P, movedP);
   const contained = await relocatePolicy(P, movedP);
   // sha256: the file the rewrite wrote, as recorded under the lock.
   assert.deepEqual(contained.result, { changed: true, accepted: true, sha256: sha256(fs.readFileSync(path.join(movedP, '.ringwall', 'policy.json'))) });
@@ -806,7 +821,7 @@ test('MOVE-13: rewritePolicy re-records an accepted policy and never accepts one
   const R = hasTaskOwner ? path.join(fx.root, 'out', 'R') : path.join(tmp, 'R');
   await stop(Q);
   editPolicy(Q, access => { access.readDeny.push('**/private-notes/**'); });
-  fs.renameSync(Q, R);
+  await renameStopped(Q, R);
   const unaccepted = await relocatePolicy(Q, R);
   assert.deepEqual(unaccepted.result, { changed: true, accepted: false });
   assert.deepEqual(unaccepted.plan.replaced, swapped(Q, R));
@@ -828,7 +843,7 @@ test('MOVE-13: relocate drops a temp-folder grant that init wrote and that now h
   const initial = new Map(Object.entries(readJson(path.join(P, '.ringwall', 'policy.json')).dataAccess));
   for (const list of ['readAllow', 'writeAllow']) assert.ok(initial.get(list).includes(tempGrant(tmp)), list);
   const moved = path.join(tmp, 'P');
-  fs.renameSync(P, moved);
+  await renameStopped(P, moved);
   const result = json(await fx.relocate(moved, { env: tempEnv(tmp) }));
   assert.equal(result.relocated, true);
   assert.equal(result.policy.changed, true);
@@ -851,7 +866,7 @@ test('MOVE-13: relocate rewrites a policy nobody accepted and leaves it for revi
   // A hand edit (the template already denies **/*.pem, so a rule it does not hold).
   editPolicy(A, access => { access.readDeny.push('**/*.p12.bak'); });
   const B = hasTaskOwner ? fx.dir('proj-b') : path.join(tmp, 'proj-b');
-  fs.renameSync(A, B);
+  await renameStopped(A, B);
   const result = json(await fx.relocate(B));
   assert.equal(result.relocated, true);
   assert.deepEqual(result.policy, { changed: true, accepted: false,
@@ -878,7 +893,7 @@ test('MOVE-13: after relocate the installed hook reads Claude Code task output i
   const A = await fx.init('proj-a');
   await stop(A);
   const B = fx.dir('proj-b');
-  fs.renameSync(A, B);
+  await renameStopped(A, B);
   json(await fx.relocate(B));
   // Claude Code writes a task's output under <task base>/claude-<uid>/<encoded project path>/<session>/tasks/.
   const output = project => {
@@ -905,7 +920,7 @@ test('MOVE-7: relocate appends one signed relocation record that no report count
     await stop(A);
     const before = await recordCount(A), { enrollmentId } = configOf(A);
     const B = fx.dir(`proj-b-${template}`);
-    fs.renameSync(A, B);
+    await renameStopped(A, B);
     const result = json(await fx.relocate(B));
     assert.match(result.record.eventId, /^relocate-[0-9a-f-]{36}$/);
     assert.match(result.record.hash, /^[0-9a-f]{64}$/);
@@ -958,7 +973,7 @@ test('MOVE-8: the hook of a moved project names the move and ringwall relocate, 
   await stop(A);
   const command = ownedCommand(A, 'PreToolUse'), start = ownedCommand(A, 'SessionStart');
   const B = fx.dir('proj-b');
-  fs.renameSync(A, B);
+  await renameStopped(A, B);
   const read = payload(B, 'Read', { file_path: path.join(B, 'README.md') });
   const moved = hookDenied(await runHook(command, read, { cwd: B, projectDir: B }));
   assert.match(moved, /\(RINGWALL_PROJECT_MOVED\)\. Tell the user to run ringwall relocate in the project folder\.$/);

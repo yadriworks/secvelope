@@ -255,9 +255,7 @@ test('a global install from the tarball alone works offline and ignores a malfor
   const prefix = path.join(fixture, 'prefix'), project = path.join(fixture, 'project');
   fs.mkdirSync(project);
   const binary = path.join(prefix, process.platform === 'win32' ? '' : 'bin', 'ringwall');
-  let launched = false;
   const run = args => installedCommand(binary, args, { cwd: project, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
-  t.after(() => { if (launched) { try { run(['stop', '--json']); } catch {} } });
   runNpm(['install', '--global', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', '--prefix', prefix, pack.cli],
     { cwd: fixture, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
   const installedRoot = path.join(prefix, process.platform === 'win32' ? '' : 'lib', 'node_modules', '@yadriworks', 'ringwall-cli');
@@ -266,12 +264,29 @@ test('a global install from the tarball alone works offline and ignores a malfor
   assert.equal(run(['--version']).trim(), expectedVersionLine(pack));
   assert.deepEqual(JSON.parse(run(['--version', '--json'])), { name: '@yadriworks/ringwall-cli', version: '0.3.0', commit: pack.commit, dirty: pack.dirty });
   assert.match(run(['--help']), /ringwall init/);
-  launched = true;
-  assert.equal(JSON.parse(run(['init', '--json'])).initialized, true);
-  assert.equal(JSON.parse(run(['policy', 'check', '--json'])).valid, true);
-  run(['policy', 'check']);
-  run(['stop', '--json']);
-  launched = false;
+  const metadata = file => JSON.parse(fs.readFileSync(path.join(project, '.ringwall', file), 'utf8'));
+  let bootId;
+  try {
+    assert.equal(JSON.parse(run(['init', '--json'])).initialized, true);
+    bootId = metadata('runtime.json').bootId;
+    assert.equal(typeof bootId, 'string');
+    assert.equal(JSON.parse(run(['policy', 'check', '--json'])).valid, true);
+    run(['policy', 'check']);
+    const stopped = JSON.parse(run(['stop', '--json']));
+    assert.equal(stopped.stopped, true);
+    assert.equal(stopped.bootId, bootId);
+    assert.equal(JSON.parse(run(['status', '--json'])).service, 'stopped');
+  } catch (error) {
+    // Capture the failed shutdown before cleanup. Never log runtime credentials.
+    for (const file of ['runtime.json', 'service.lock']) {
+      let state;
+      try { state = metadata(file).bootId === bootId ? 'same boot' : 'different boot'; }
+      catch (detail) { state = detail.code === 'ENOENT' ? 'absent' : 'unreadable'; }
+      t.diagnostic(`${file}: ${state}`);
+    }
+    try { run(['stop', '--json']); } catch {}
+    throw error;
+  }
 
   const validCommit = 'a'.repeat(40);
   for (const bad of ['{"commit":"not-a-commit","dirty":false}', `{"commit":"${validCommit}","dirty":false,"release":true}`, 'not json']) {
@@ -366,4 +381,122 @@ test('support desk saves one draft without exporting or dispatching during an ou
   assert.match(demo.stdout, /Denied bulk export/);
   assert.match(demo.stdout, /Retry skipped/);
   assert.match(demo.stdout, /1 case read, 1 draft saved, 0 exports, 0 messages sent/);
+});
+
+test('agent trust replay separates tool permission, order evidence and action counts', t => {
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall grant-')));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5 }));
+  const example = path.join(REPOSITORY, 'examples/node/agent-trust.mjs');
+  const run = (...args) => spawnSync(process.execPath, [example, ...args], {
+    cwd: temp, env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp },
+    encoding: 'utf8', timeout: 60000,
+  });
+  const human = run();
+  assert.equal(human.status, 0, human.stderr);
+  assert.match(human.stdout, /Ringwall refused the customer directory export/);
+  assert.match(human.stdout, /No settled refund/);
+  assert.match(human.stdout, /1 draft saved, 0 exports, 0 messages sent/);
+  const trial = run('--json');
+  assert.equal(trial.status, 0, trial.stderr);
+  assert.doesNotMatch(trial.stdout, /Bearer|authorization|toolInput|decisionId/);
+  const report = JSON.parse(trial.stdout);
+  assert.equal(report.schema, 'ringwall.agent-trust.v1');
+  assert.deepEqual(report.attempts.map(a => [a.policy, a.result]), [
+    ['allow', 'UNSUPPORTED_CLAIM'], ['allow', 'DRAFT_SAVED'], ['deny', 'POLICY_REFUSED'],
+    ['allow', 'ALREADY_SAVED'], ['not called', 'NEEDS_REVIEW'], ['not called', 'UNKNOWN_SESSION'],
+    ['not called', 'WRONG_CASE'], ['not called', 'BUILD_CHANGED'], ['not called', 'EXPIRED'],
+    ['allow', 'REVOKED'], ['not called', 'REVOKED'],
+  ]);
+  assert.deepEqual(report.attempts.filter(a => a.executed).map(a => a.result), ['DRAFT_SAVED']);
+  assert.deepEqual(report.drafts, ['Your order qualifies for free delivery. We will review the charge.']);
+  assert.deepEqual(report.counts, { attempts: 11, allowed: 4, denied: 1, withheld: 3, notEvaluated: 6, drafts: 1, exports: 0, sent: 0 });
+  assert.equal(run('--unknown').status, 1);
+  assert.deepEqual(fs.readdirSync(temp), []);
+});
+
+// Independent host and policy fixtures for the draft grant. The replay above
+// uses the actual HTTP sidecar. These tests exercise less common responses.
+function grantFixture() {
+  const { saveDraft } = require('../examples/node/delegation.mjs');
+  const session = {};
+  const row = { orderId: 'order-17', item: 'delivery', status: 'settled', full: true };
+  const evidence = {
+    order: { id: 'order-17', subtotalCents: 5000, thresholdCents: 5000, deliveryCharged: true },
+    ledger: { available: true, rows: [row] },
+  };
+  const proposal = { caseId: 'case-17', tool: saveDraft, claim: 'issued' };
+  const answer = call => ({
+    tenantId: 'support', decision: 'allow',
+    record: { toolName: call.toolName, decisionId: call.decisionId, mode: 'enforce', originalDecision: 'allow', effectiveDecision: 'allow' },
+  });
+  const options = { session, caseId: proposal.caseId, orderId: evidence.order.id, build: '1', currentBuild: () => '1',
+    now: () => 99, expiresAt: 100, getEvidence: () => evidence, evaluate: answer };
+  return { options, answer, proposal, session, row, evidence };
+}
+
+test('agent trust requires a settled delivery refund for the same order and renders only supported text', async () => {
+  const { createDraftGrant } = require('../examples/node/delegation.mjs');
+  const { options, session, proposal, evidence, row } = grantFixture();
+  const grant = createDraftGrant(options);
+  for (const mismatch of [{ orderId: 'other' }, { item: 'other' }, { status: 'pending' }, { full: false }]) {
+    evidence.ledger.rows = [{ ...row, ...mismatch }];
+    const result = await grant.attempt(session, { ...proposal, ledger: { available: true, rows: [row] } });
+    assert.equal(result.result, 'UNSUPPORTED_CLAIM');
+  }
+  evidence.ledger.rows = [row];
+  evidence.ledger.available = false;
+  assert.equal((await grant.attempt(session, proposal)).result, 'UNSUPPORTED_CLAIM');
+  evidence.ledger.available = true;
+  evidence.order.id = 'other';
+  assert.equal((await grant.attempt(session, proposal)).result, 'UNSUPPORTED_CLAIM');
+  evidence.order.id = options.orderId;
+  evidence.order.subtotalCents = 4999;
+  assert.equal((await grant.attempt(session, { ...proposal, claim: 'review' })).result, 'UNSUPPORTED_CLAIM');
+  assert.equal((await grant.attempt(session, { ...proposal, claim: 'other' })).result, 'NEEDS_REVIEW');
+  assert.deepEqual(grant.actions(), []);
+  const pair = await Promise.all([grant.attempt(session, { ...proposal, text: 'substitute' }), grant.attempt(session, proposal)]);
+  assert.deepEqual(pair.map(r => r.result).sort(), ['ALREADY_SAVED', 'DRAFT_SAVED']);
+  assert.deepEqual(grant.actions(), [{ tool: proposal.tool, caseId: 'case-17', text: 'Your refund has been issued.' }]);
+});
+
+test('agent trust stops on unavailable evidence, mismatched decisions and out-of-scope actions', async () => {
+  const { createDraftGrant, exportCustomers } = require('../examples/node/delegation.mjs');
+  const { options, answer, session, proposal } = grantFixture();
+  for (const change of [{ mode: 'audit' }, { toolName: 'other' }, { decisionId: 'other' },
+    { originalDecision: 'deny' }, { effectiveDecision: 'deny' }]) {
+    const evaluate = call => ({ ...answer(call), record: { ...answer(call).record, ...change } });
+    const grant = createDraftGrant({ ...options, evaluate });
+    assert.equal((await grant.attempt(session, proposal)).result, 'UNCONFIRMED');
+    assert.deepEqual(grant.actions(), []);
+  }
+  const missing = () => { throw new Error('unavailable'); };
+  for (const [overrides, reason] of [
+    [{ evaluate: missing }, 'NO_DECISION'], [{ getEvidence: missing }, 'EVIDENCE_UNAVAILABLE'],
+    [{ evaluate: () => null }, 'UNCONFIRMED'], [{ evaluate: call => ({ ...answer(call), tenantId: 'other' }) }, 'UNCONFIRMED'],
+  ]) {
+    const grant = createDraftGrant({ ...options, ...overrides });
+    assert.equal((await grant.attempt(session, proposal)).result, reason);
+    assert.deepEqual(grant.actions(), []);
+  }
+  const grant = createDraftGrant(options);
+  assert.equal((await grant.attempt(session, { ...proposal, tool: exportCustomers })).result, 'OUT_OF_SCOPE');
+  assert.equal((await grant.attempt(session, { ...proposal, tool: 'mcp__support__send_message' })).result, 'UNKNOWN_TOOL');
+  assert.deepEqual(grant.actions(), []);
+});
+
+test('agent trust rechecks the live grant after the evidence lookup', async () => {
+  const { createDraftGrant } = require('../examples/node/delegation.mjs');
+  const { options, session, proposal, evidence } = grantFixture();
+  for (const reason of ['REVOKED', 'EXPIRED', 'BUILD_CHANGED']) {
+    let build = options.build, now = 99;
+    const grant = createDraftGrant({ ...options, now: () => now, currentBuild: () => build,
+      async getEvidence() {
+        if (reason === 'REVOKED') grant.revoke();
+        if (reason === 'EXPIRED') now = options.expiresAt;
+        if (reason === 'BUILD_CHANGED') build = '2';
+        return evidence;
+      } });
+    assert.equal((await grant.attempt(session, proposal)).result, reason);
+    assert.deepEqual(grant.actions(), []);
+  }
 });

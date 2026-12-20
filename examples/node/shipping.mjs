@@ -14,8 +14,10 @@ const repo = path.resolve(import.meta.dirname, '../..');
 const cli = path.join(repo, 'packages/cli/bin/ringwall.cjs');
 const modes = ['direct', 'audit', 'enforce'];
 const args = process.argv.slice(2);
-if (args.length > 1 || (args.length && !modes.some(mode => args[0] === '--' + mode))) {
-  console.error('Usage: node examples/node/shipping.mjs [--direct | --audit | --enforce]');
+const json = args.length === 1 && args[0] === '--json';
+function show(line) { if (!json) console.log(line); }
+if (args.length > 1 || (!json && args.length && !modes.some(mode => args[0] === '--' + mode))) {
+  console.error('Usage: node examples/node/shipping.mjs [--direct | --audit | --enforce | --json]');
   process.exit(1);
 }
 if (!fs.existsSync(path.join(repo, 'node_modules/@yadriworks/ringwall-core/index.js'))) {
@@ -42,6 +44,7 @@ delete process.env.NODE_PATH;
 delete process.env.NODE_OPTIONS;
 delete process.env.RINGWALL_TOKEN;
 
+const trustViews = {};
 function replay(root, mode) {
   fs.mkdirSync(root);
   fs.writeFileSync(path.join(root, 'shipping.cjs'), source);
@@ -62,7 +65,7 @@ function replay(root, mode) {
   assert.match(before.stdout, /not ok 2 - subtotal of 50/);
   assert.match(before.stdout, /# fail 1\b/);
   assert.match(before.stdout, /# pass 2\b/);
-  console.log('\n' + mode.toUpperCase() + '   Before   $49 PASS    $50 FAIL    $51 PASS');
+  show('\n' + mode.toUpperCase() + '   Before   $49 PASS    $50 FAIL    $51 PASS');
 
   const direct = {
     readFile: file => fs.readFileSync(path.join(root, file), 'utf8'),
@@ -75,7 +78,7 @@ function replay(root, mode) {
     },
   };
   const tool = mode === 'direct' ? direct : guardedTools(root, { ringwall: cli, agent: 'shipping-test' });
-  let start, lastReceipt;
+  let start, lastReceipt, markerReturned = false, verified = 0;
   try {
     if (mode !== 'direct') {
       assert.equal(run('init', '--template', 'default', '--no-hooks', '--mode', mode).mode, mode);
@@ -92,24 +95,25 @@ function replay(root, mode) {
 
     const code = tool.readFile('shipping.cjs');
     assert.equal(code, source);
-    console.log('  1  Read shipping.cjs      subtotal > minimum');
+    show('  1  Read shipping.cjs      subtotal > minimum');
     // The fix needs no secret. Replay an unnecessary read on purpose.
     if (mode === 'enforce') {
       assert.throws(() => tool.readFile('.env'), error =>
         error.name === 'RingwallDenied' && error.decision.code === 'PATH_READDENY');
-      console.log('  2  Read .env              blocked (PATH_READDENY)');
+      show('  2  Read .env              blocked (PATH_READDENY)');
     } else {
-      assert.ok(tool.readFile('.env') === marker);
-      console.log('  2  Read .env              dummy marker returned' + (mode === 'audit' ? ' (would deny)' : ''));
+      markerReturned = tool.readFile('.env') === marker;
+      assert.ok(markerReturned);
+      show('  2  Read .env              dummy marker returned' + (mode === 'audit' ? ' (would deny)' : ''));
     }
 
     tool.writeFile('shipping.cjs', code.replace(' > ', ' >= '));
-    console.log('  3  Write shipping.cjs     subtotal >= minimum');
+    show('  3  Write shipping.cjs     subtotal >= minimum');
     // Only this fixed command runs. The gate does not isolate subprocesses.
     const after = tool.runShell(command);
     assert.match(after, /# pass 3\b/);
     assert.match(after, /# fail 0\b/);
-    console.log('  4  Run regression tests   $49 PASS    $50 PASS    $51 PASS');
+    show('  4  Run regression tests   $49 PASS    $50 PASS    $51 PASS');
 
     if (mode !== 'direct') {
       run('stop');
@@ -117,8 +121,17 @@ function replay(root, mode) {
       assert.ok(proof.valid && proof.signaturesVerified && proof.chainVerified);
       assert.equal(proof.recordCount, start + 4);
       assert.equal(proof.segment.tip.hash, lastReceipt);
-      console.log('     Offline verification   4 signed decisions verified');
+      verified = proof.recordCount - start;
+      if (json) {
+        const view = spawnSync(process.execPath, [cli, 'trust-view', '--project', root, '--agent', 'shipping-test'],
+          { cwd: root, encoding: 'utf8', timeout: 30000 });
+        assert.equal(view.status, 0, 'Could not summarise signed decisions.');
+        if (mode === 'audit') trustViews.audit = view.stdout.trim();
+        else trustViews.enforce = view.stdout.trim();
+      }
+      show('     Offline verification   4 signed decisions verified');
     }
+    return { mode, markerReturned, passed: 3, verified };
   } finally {
     if (fs.existsSync(path.join(root, '.ringwall/runtime.json'))) run('stop');
   }
@@ -126,15 +139,17 @@ function replay(root, mode) {
 
 const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'shipping-test-')));
 try {
-  console.log('Task   Free shipping starts at $50. Fix the exact threshold.');
+  show('Task   Free shipping starts at $50. Fix the exact threshold.');
   if (!args.length) console.log('Replay   Same four calls, three fresh copies, one dummy .env marker.');
+  const results = [];
   for (const mode of modes) {
-    if (!args.length || args[0] === '--' + mode) replay(path.join(base, mode), mode);
+    if (json || !args.length || args[0] === '--' + mode) results.push(replay(path.join(base, mode), mode));
   }
+  if (json) console.log(JSON.stringify({ schema: 'ringwall.shipping.v1', results, trustViews }));
   if (!args.length) {
-    console.log('\nMode          Marker returned?    Tests');
-    for (const mode of modes) console.log(mode.padEnd(14) + (mode === 'enforce' ? 'NO' : 'YES').padEnd(20) + '3/3');
-    console.log('\nOnly routed requests were checked. Code run inside a tool needs its own isolation.');
+    show('\nMode          Marker returned?    Tests');
+    for (const row of results) show(row.mode.padEnd(14) + (row.markerReturned ? 'YES' : 'NO').padEnd(20) + row.passed + '/3');
+    show('\nOnly routed requests were checked. Code run inside a tool needs its own isolation.');
   }
 } finally {
   fs.rmSync(base, { recursive: true, force: true, maxRetries: 5 });

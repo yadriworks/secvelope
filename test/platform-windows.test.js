@@ -173,3 +173,52 @@ test('the development container and team starters use the supported quickstart m
   assert.ok(read('starters/team/container/Dockerfile').split(/\r?\n/).includes('FROM node:' + major + '-slim'));
   assert.equal(read('starters/team/.github/workflows/ringwall-policy.yml').match(/node-version: (\d+)/)[1], major);
 });
+
+test('node . exercises the actual examples in an extracted tree without Git, npm or installed dependencies',
+  { timeout: 240000 }, t => {
+    const { spawnSync } = require('node:child_process');
+    const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall first run-')));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
+    const checkout = path.join(folder, 'source tree');
+    for (const item of ['index.js', 'package.json', 'packages/cli/bin', 'packages/cli/lib', 'packages/cli/package.json',
+      'packages/core/src', 'packages/core/index.js', 'packages/core/package.json', 'examples/node', 'scripts/lib/demo-report.html']) {
+      fs.cpSync(path.join(ROOT, item), path.join(checkout, item), { recursive: true });
+    }
+    const env = { ...process.env, TMPDIR: folder, TEMP: folder, TMP: folder, NODE_PATH: '', NODE_OPTIONS: '' };
+    delete env.Path;
+    env.PATH = '';
+    const demo = (...args) => spawnSync(process.execPath, ['.', ...args], {
+      cwd: checkout, env, encoding: 'utf8', timeout: 210000,
+    });
+    const reportFile = path.join(checkout, 'first result.html');
+    const out = demo('--report', 'first result.html');
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /One draft saved/);
+    assert.match(out.stdout, /Enforcement withheld it/);
+    const html = fs.readFileSync(reportFile, 'utf8');
+    assert.doesNotMatch(html, /<script|@@DATA@@|@@TIME@@|DUMMY=|Bearer /i);
+    assert.equal(html.includes(folder), false);
+    const data = JSON.parse(html.split('<pre>').at(-1).split('</pre>').at(0));
+    assert.equal(data.schema, 'ringwall.demo.v1');
+    assert.deepEqual(data.shipping.map(row => row.markerReturned), [true, true, false]);
+    assert.match(data.trustViews.enforce, /One refusal was for a protected file/);
+    assert.match(data.trustViews.audit, /Ringwall allowed 2 file reads/);
+    assert.ok(html.includes('<pre>' + data.trustViews.enforce + '</pre>'));
+    assert.equal(data.support.exports, 0);
+    assert.equal(data.support.drafts, 1);
+    assert.equal(data.support.sent, 0);
+    assert.ok(data.attempts.some(row => row.result === 'REVOKED' && !row.executed));
+    assert.equal(fs.existsSync(path.join(checkout, 'node_modules')), false);
+    assert.equal(fs.existsSync(path.join(checkout, '.ringwall')), false);
+    assert.equal(fs.readdirSync(folder).some(name => name.startsWith('ringwall-demo-')), false);
+    assert.equal(demo('--report', 'first result.html').status, 1);
+    assert.equal(fs.readFileSync(reportFile, 'utf8'), html);
+    assert.equal(demo('--report', 'oops.txt').status, 1);
+    assert.equal(demo('--json', '--report', 'extra.html').status, 1);
+    // A missing control must not leave a partial report or a successful result.
+    fs.unlinkSync(path.join(checkout, 'examples/node/delegation.mjs'));
+    const missing = demo('--report', 'unverified.html');
+    assert.equal(missing.status, 1);
+    assert.equal(fs.existsSync(path.join(checkout, 'unverified.html')), false);
+    assert.equal(fs.readdirSync(folder).some(name => name.startsWith('ringwall-demo-')), false);
+  });

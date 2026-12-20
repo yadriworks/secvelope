@@ -1,9 +1,26 @@
 # Ringwall
 
-**The agent fixed the bug. All the tests passed. Did it also read `.env`?**
+**Can your agent fix a bug without reading `.env`? Can it promise a refund that never happened?**
 
-Ringwall checks tool calls against local policy before execution. Its CLI records signed receipts.
-Try the developer preview with Git, **Node.js 22.14+** and npm. No agent account or API key required.
+Ringwall checks agent tool calls against local policy and records signed decisions.
+The [support app](docs/agent-trust.md) adds a second check. Does the order history back up the reply?
+
+[Download the source ZIP](https://github.com/yadriworks/ringwall/archive/refs/heads/main.zip) and extract it, or clone this repository. In the source folder, run this with **Node.js 22.14+**.
+No package install, account, model or API key required.
+
+```sh
+node .
+```
+
+| What you try | What you can verify |
+| --- | --- |
+| **Agent security** · Fix a shipping bug | All three tests pass in every mode. Only enforcement withholds the dummy secret. |
+| **Agent trust** · Reply to a customer | Ringwall refuses the customer export. The app holds the unsupported refund claim and saves one supported draft for review. |
+
+Run `node . --report result.html` to inspect the results in a browser. Both replays use fixed requests and sample data on your machine. The support app checks two structured claims.
+It cannot send messages or move money. Only calls you route through Ringwall are checked.
+
+**Try your own integration** · In a fresh development checkout with Git and npm, run the setup once.
 
 ```sh
 git clone https://github.com/yadriworks/ringwall.git
@@ -11,42 +28,25 @@ cd ringwall
 node scripts/preview-check.js --setup
 ```
 
-```text
-ALLOWED   read README.md and checked its contents
-BLOCKED   read .env before execution (PATH_READDENY)
-VERIFIED  2 new signed decisions offline after stopping the service
-```
-
-On a fresh checkout, `--setup` checks Node before running `npm ci --ignore-scripts`
-and the demo. This replaces the checkout's `node_modules`. To repeat the demo
-without reinstalling, run `node scripts/preview-check.js`.
+This checks your Node version, replaces the checkout's `node_modules` using `npm ci --ignore-scripts`, then runs an allowed read, a denied read and offline verification. To repeat without reinstalling,
+run `node scripts/preview-check.js`. [Open in Codespaces](https://codespaces.new/yadriworks/ringwall?quickstart=1).
 
 <details>
-<summary>Using Node 20, or seeing a missing workspace package?</summary>
+<summary>Using Node 20 or seeing EBADENGINE?</summary>
 
-**If you see `EBADENGINE` or a missing `@yadriworks/ringwall-core`**, stay in the
-checkout. Check the active Node version with `node -v`. If you use nvm on macOS
-or Linux, run `nvm install && nvm use` here, then repeat the setup command.
-If you already have Homebrew's `node@22`, this selects it for one run.
+Check `node -v`. With nvm on macOS or Linux, run `nvm install && nvm use` in the checkout. With Homebrew's `node@22` already installed, try the demo without changing your default.
 
 ```sh
-PATH="$(brew --prefix node@22)/bin:$PATH" node scripts/preview-check.js --setup
+PATH="$(brew --prefix node@22)/bin:$PATH" node .
 ```
 
-Otherwise [install Node.js 24](https://nodejs.org/en/download), reopen your
-terminal and run `node scripts/preview-check.js --setup` from the checkout.
+Otherwise [install Node.js 24](https://nodejs.org/en/download), reopen your terminal and run `node .`. If the CLI reported a missing `@yadriworks/ringwall-core` after a failed install, repeat `node scripts/preview-check.js --setup` with the supported Node version.
 
 </details>
 
-The [demo](scripts/preview-check.js) uses a temporary project and a dummy secret, cleans up
-after itself and leaves your agent settings alone. Prefer a browser workspace?
-[Open the developer starter in Codespaces](https://codespaces.new/yadriworks/ringwall?quickstart=1).
+**Review an agent's history** · [`ringwall trust-view`](docs/trust-view.md) verifies local signed records and explains permission decisions in plain English. A decision alone cannot prove what a tool actually did.
 
-**Developers** · Replay the same bug fix three ways. **Business app users** · [Try the support desk](docs/check-route.md#support-desk) with `node examples/node/support-desk.mjs`.
-
-```sh
-node examples/node/shipping.mjs
-```
+**Developers** · After setup, run `node examples/node/shipping.mjs`. **Business app users** · [Try the support desk](docs/check-route.md#support-desk) with `node examples/node/support-desk.mjs`.
 
 An in-house tool executor fixes a free-shipping threshold. The [fixed replay](examples/node/shipping.mjs)
 also requests an unnecessary dummy secret. No model chooses the requests.
