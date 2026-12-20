@@ -317,10 +317,20 @@ function templateShape(policy) {
 }
 // The human ringwall init summary for one project. --json keeps the machine output (the `result`
 // object) unchanged; this is the human view only.
-function initSummary(result, { mode, policy, projectType, gitRoot, agents, selfTest, selfTestOutcome, hookNode, color, standardLine, mcpServers, managed, receipt, live, cursor, mcpLabels, mcpLiteral } = {}) {
+function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, agents, selfTest, selfTestOutcome, hookNode, color, standardLine, mcpServers, managed, receipt, live, cursor, mcpLabels, mcpLiteral } = {}) {
   const lines = [];
   const agentsShown = agents && agents.length ? agents.join(', ') : 'none';
   lines.push('project  ' + gitRoot + (projectType ? ' · ' + projectType : '') + ' · agents: ' + agentsShown);
+  if (policyHold) {
+    lines.push('mode     ' + mode + ' · every routed call is blocked pending policy review');
+    lines.push(policyHold === 'missing' ? 'policy   No usable acceptance record was found. This alone does not show that the policy was edited.' :
+      'policy   The current policy differs from the last accepted file.');
+    lines.push('review   Inspect .ringwall/policy.json and run ringwall policy check.');
+    for (const text of mcpRows(mcpLabels)) lines.push('mcp      ' + text);
+    if (selfTest) lines.push('self-test failed  The gate requires an accepted policy before the hook can be tested.');
+    lines.push('next: only if you approve this policy, run ringwall policy accept in a terminal, then ringwall init again');
+    return lines.join('\n');
+  }
   lines.push('template ' + result.template + ' · mode ' + (INIT_MODE_TEXT.get(mode) || mode));
   if (standardLine) lines.push('policy   ' + standardLine);
   // init allows no MCP tool on its own: each configured server is named with the way to allow one tool.
@@ -406,6 +416,7 @@ function initSummary(result, { mode, policy, projectType, gitRoot, agents, selfT
   if (wired && !blocked && !failed && live && !live.seen) lines.push(liveText(live, color));
   const cursorShown = Boolean(wired && cursor && cursor.present);
   if (cursorShown) lines.push(paint(color, '33', '!') + ' cursor  ' + CURSOR_TEXT);
+  if (wired && !failed) lines.push('policy   Describe Claude permissions with ringwall policy draft, or an agent job with ringwall workflow draft --help');
   lines.push('other agents  call `ringwall check` before each tool call · docs/any-agent.md');
   lines.push('scripts      tier 2 kernel confinement is separate and per command (ringwall run -- COMMAND)');
   if (result.template === 'claude-code' || result.template === 'owasp-baseline') {

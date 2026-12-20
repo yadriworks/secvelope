@@ -320,7 +320,10 @@ async function requireHuman({ command, io = {}, env = process.env, platform = pr
     const tighten = Boolean(given) && typeof given === 'object' && given.direction === 'tighten';
     const shown = given && typeof given === 'object' ? given.text : given;
     if (shown) terminal.write(`${shown}\n`);
-    terminal.write(tighten ? `ringwall ${command} only tightens this project's policy.\n` : `! ringwall ${command} loosens this project's policy.\n`);
+    if (command === 'policy apply') terminal.write('Review the policy changes above before confirming this version.\n');
+    else if (command === 'workflow confirm') terminal.write('Confirm this version for offline review only. The active workflow stays unchanged.\n');
+    else if (command === 'workflow enforce') terminal.write('Activate this version for integrated workflow hosts.\n');
+    else terminal.write(tighten ? `ringwall ${command} only tightens this project's policy.\n` : `! ringwall ${command} loosens this project's policy.\n`);
     terminal.write(`${chainLine(processChain({ pid: start, platform, readProcess: io.readProcess }))}\n${CLOSE_LINE}\n`);
     if (tighten) {
       terminal.write('accept it? [y/N] ');

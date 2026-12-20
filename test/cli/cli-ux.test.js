@@ -51,7 +51,7 @@ test('usage errors name the offending option and the correct form', async t => {
     [['init', '--project'], '--project needs a value: ringwall init --project DIR'],
     [['init', '--project=' + fresh], '--project takes its value after a space: ringwall init --project DIR'],
     [['status', '--json=yes'], '--json takes no value: ringwall status --json'],
-    [['policy', 'replace'], 'replace is not a policy subcommand; the subcommands are check, explain, test, accept and export: ringwall policy check'],
+    [['policy', 'replace'], 'replace is not a policy subcommand; run ringwall policy --help to list the available subcommands'],
     [['policy', '--json', 'check'], '--json must follow the subcommand: ringwall policy check --json'],
     [['run', 'node', 'x.js'], 'Put the workload command after --: ringwall run -- COMMAND [ARGS...]'],
     [['run'], 'ringwall run needs a command after --: ringwall run -- COMMAND [ARGS...]'],

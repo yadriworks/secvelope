@@ -26,7 +26,7 @@ The installer sets up the developer policy, runs sample checks and verifies sign
 Run `node . --report result.html` to inspect the results in a browser. Both replays use fixed requests and sample data on your machine. The support app checks two structured claims.
 Only routed calls are checked. The demo cannot send messages or move money. Run `node . --check draft` to [match a saved draft to its decision](docs/check-draft.md).
 
-**Who confirmed the appointment?** · [Try the offline workflow simulation](docs/workflow.md). The agent can ask. Only a separate service with evidence of the customer’s reply can confirm. This opt-in preview requires a guarded application writer.
+**Describe an agent’s job** · [Draft permissions in English](docs/policy-drafts.md) or try `ringwall workflow draft --template coding` without a model. **Who confirmed the appointment?** · [Try the offline workflow simulation](docs/workflow.md). The agent can ask. Only a separate service with evidence of the customer’s reply can confirm. This opt-in preview requires a guarded application writer.
 
 ### How Ringwall compares
 

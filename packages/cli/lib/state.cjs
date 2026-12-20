@@ -666,6 +666,32 @@ function rewritePolicy(loaded, edit, by) {
     return { changed: true, accepted: true, sha256: record.sha256 };
   });
 }
+// Commit only the version a person reviewed. Never accept a different file
+// if an external editor changes policy.json during the review or replacement.
+function applyPolicyDraft(loaded, baseDigest, policy, beforeWrite) {
+  const expected = Buffer.from(JSON.stringify(policy, null, 2) + '\n');
+  if (expected.length > 1048576) throw failure('RINGWALL_STATE_INVALID');
+  const next = parsePolicyBytes(expected);
+  loadPolicy(next);
+  return withPolicyLock(loaded, () => {
+    const conflict = () => { throw failure('RINGWALL_STATE_CONFLICT'); };
+    const file = path.join(loaded.stateDir, 'policy.json');
+    const original = readOwnedBytes(file);
+    const current = readJSON(path.join(loaded.stateDir, 'config.json'), 16384);
+    const accepted = readAccepted(loaded.stateDir, current);
+    if (!isDeepStrictEqual(current, loaded.config) || !accepted || accepted.sha256 !== baseDigest ||
+        loaded.acceptedDigest !== baseDigest || sha256(original) !== baseDigest ||
+        next.mode !== parsePolicyBytes(original).mode || typeof beforeWrite !== 'function') conflict();
+    const result = beforeWrite();
+    if (result === false || (result && typeof result.then === 'function')) conflict();
+    if (!readOwnedBytes(file).equals(original) || readAccepted(loaded.stateDir, current)?.sha256 !== baseDigest) conflict();
+    if (expected.equals(original)) return { changed: false, accepted: true, sha256: baseDigest };
+    replaceJSON(file, next, original);
+    if (!readOwnedBytes(file).equals(expected)) conflict();
+    const record = writeAccepted(loaded.stateDir, current.enrollmentId, expected, 'policy apply');
+    return { changed: true, accepted: true, sha256: record.sha256 };
+  });
+}
 // ringwall relocate: config.json names `root` from now on. `loaded` comes from loadState(root, { allowMoved: true });
 // the file is compare-and-swapped only while it still holds exactly the config that was loaded, and it keeps
 // init's six keys in init's order, so its format (version 1) is unchanged and an older CLI reads it at `root`.
@@ -788,4 +814,4 @@ async function recordAgentHook(project, agent, record) {
     pause(crypto.randomInt(1, Math.min(25, 5 * attempt) + 1));
   }
 }
-module.exports = { discoverProjectRoot, TALLY, TALLY_SHOWN, writeTallyFile, readTallyFile, removeTallyFile, policyChanged, reviewPolicy, acceptPolicy, policyChanges, DEFAULT_INIT_MODE, templateVersion, recordAgentHook, findDecision, initialize, initGrants, systemTempRoot, status, setMode, loadState, readRuntime, writeRuntime, clearRuntime, verifySegments, rebindProject, rewritePolicy };
+module.exports = { discoverProjectRoot, TALLY, TALLY_SHOWN, writeTallyFile, readTallyFile, removeTallyFile, policyChanged, reviewPolicy, acceptPolicy, policyChanges, DEFAULT_INIT_MODE, templateVersion, recordAgentHook, findDecision, initialize, initGrants, systemTempRoot, status, setMode, loadState, readRuntime, writeRuntime, clearRuntime, verifySegments, rebindProject, rewritePolicy, applyPolicyDraft, withPolicyLock, readOwnedBytes, readAccepted, writeNew, replaceJSON };

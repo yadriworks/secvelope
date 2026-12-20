@@ -61,7 +61,8 @@ function loosenMessage(detail, message, next) {
     ['PID', Number.isSafeInteger(detail.pid) ? String(detail.pid) : 'unknown']]);
   const reason = why.replace(/\b(MARKER|EDITOR|AGENT|HOST|PID)\b/g, name => values.get(name));
   const elsewhere = detail.reason === 'editor-terminal' ? editorElsewhere(detail, editor) : null;
-  const text = `${what} loosens the project's policy, so it runs only for a person typing at a terminal; ${reason}${elsewhere ? `. ${elsewhere.run}` : ''}. Nothing was changed.`;
+  const effect = ['policy apply','workflow confirm','workflow enforce'].includes(detail.command) ? 'changes' : 'loosens';
+  const text = `${what} ${effect} the project's policy, so it runs only for a person typing at a terminal; ${reason}${elsewhere ? `. ${elsewhere.run}` : ''}. Nothing was changed.`;
   if (detail.reason === 'phrase-mismatch') return { message: text, next: 'Run the same command again and type the phrase exactly as it is shown.' };
   if (elsewhere) return { message: text, next: elsewhere.next };
   if (detail.reason === 'agent-environment') return { message: text, next: `Ask the person who owns this project to run the same command themselves, in a terminal window that no coding agent started (if they set ${quoted(detail.marker)} in their own shell, without it).` };

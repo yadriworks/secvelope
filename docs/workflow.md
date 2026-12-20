@@ -18,6 +18,14 @@ The example uses a temporary in-memory database and named sample tools.
 A simulated commit changes only the model. No calls, messages, deployments
 or live project changes occur. Node may print an experimental SQLite notice.
 
+## Describe a job in your own words
+
+[Draft a workflow](policy-drafts.md) with an optional local language model, or
+run `ringwall workflow draft --template appointments` without one. The model
+can suggest catalogue steps or sketch an unbound design. Only an owner
+catalogue supplies the executable actions. Review the actor, proof and time
+window for every state before loading a specification below.
+
 ## From a template to an active version
 
 An ordinary Ringwall project keeps its existing policy. The workflow feature

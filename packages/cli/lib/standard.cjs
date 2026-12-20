@@ -182,7 +182,7 @@ function explainText(report) {
   out.push(`policy   ${report.policy.version || 'unnamed policy'} · sha256 ${report.policy.sha256.slice(0, 12)} · .ringwall/policy.json · mode ${report.policy.mode}`);
   out.push(report.policy.template ? report.mappedTo : 'not a shipped template (claude-code or owasp-baseline), so no mapping applies');
   if (report.policy.template && report.policy.edited) out.push(`edited   mapped rules of the ${report.policy.template} template are missing; the risks they serve are shown at a lower level`);
-  if (report.policy.mode !== 'enforce') out.push(`mode     ${report.policy.mode}: nothing is blocked, so no risk is limited until ringwall enforce`);
+  if (report.policy.mode !== 'enforce') out.push(`mode     ${report.policy.mode}: policy denies are recorded until ringwall enforce. Self-defence rules can still block calls`);
   if (Object.hasOwn(report, 'contentGuardrails')) out.push(guardrailLine(report.contentGuardrails));
   if (Array.isArray(report.exceptions) && report.exceptions.length) {
     out.push(`except   ${report.exceptions.length} exact-match exception${report.exceptions.length === 1 ? '' : 's'}: this policy's own deny patterns skip exactly these targets; hard entries and secret files still deny`);
