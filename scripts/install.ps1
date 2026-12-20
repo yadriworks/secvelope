@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
-# Ringwall Windows PowerShell installer (Tier 1 policy gate, receipts, and CLI).
-# Usage:
-#   irm https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.ps1 | iex
-#   .\scripts\install.ps1 -Profile developer -Prefix "$env:LOCALAPPDATA\Ringwall"
+# Double-click Install.cmd in the extracted source folder, or use PowerShell:
+#   .\scripts\install.ps1 -Source . -Prefix "$env:LOCALAPPDATA\Ringwall"
+# -NoSetup skips the disposable demo. Installation never initializes the current folder.
 param(
   [ValidateSet('developer', 'team', 'enterprise')]
-  [string]$Profile = 'developer',
+  [Alias('Profile')]
+  [string]$InstallProfile = 'developer',
   [string]$Prefix = "$env:LOCALAPPDATA\Ringwall",
   [string]$Ref = 'main',
   [string]$Source = '',
@@ -15,56 +15,77 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $RepoUrl = 'https://github.com/yadriworks/ringwall'
-
-function Assert-SupportedNode {
-  $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
-  if (-not $nodeCmd) {
-    throw "Node.js 22.14.0 or newer is required. Install Node.js 22 LTS from https://nodejs.org/ and retry."
-  }
-  $verRaw = (& node -p "process.versions.node").Trim()
-  $parts = $verRaw.Split('.')
-  $major = [int]$parts[0]
-  $minor = [int]$parts[1]
-  if ($major -lt 22 -or ($major -eq 22 -and $minor -lt 14)) {
-    throw "Node.js 22.14.0 or newer is required (Node 20 is end-of-life; found v$verRaw)."
-  }
-  Write-Host "Using Node.js v$verRaw"
+$upgrade = 'Install Node.js 24 from https://nodejs.org/en/download and reopen Install.cmd.'
+$node = Get-Command -Name node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $node) { throw "Node.js 22.14.0 or newer is required. $upgrade" }
+$nodePath = $node.Source
+$version = & $nodePath -p 'process.versions.node'
+if ($LASTEXITCODE -ne 0 -or $version -notmatch '^(\d+)\.(\d+)\.\d+$') {
+  throw "Could not check Node.js. $upgrade"
 }
-
-Assert-SupportedNode
+if ([version]$version -lt [version]'22.14.0') {
+  throw "Node.js 22.14.0 or newer is required. Found v$version. $upgrade"
+}
+Write-Host "Using Node.js v$version"
 
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("ringwall-install-" + [System.Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $work -Force | Out-Null
-
+New-Item -ItemType Directory -Path $work | Out-Null
 try {
   if ($Source) {
-    $srcDir = (Resolve-Path -LiteralPath $Source -ErrorAction Stop).Path
+    $srcDir = (Resolve-Path -LiteralPath $Source).Path
   } else {
     $zipPath = Join-Path $work "ringwall.zip"
     Write-Host "Downloading Ringwall ($Ref) from $RepoUrl ..."
     Invoke-WebRequest -Uri "$RepoUrl/archive/$Ref.zip" -OutFile $zipPath -UseBasicParsing
-    Expand-Archive -Path $zipPath -DestinationPath (Join-Path $work "src") -Force
-    $srcDir = (Get-ChildItem -Path (Join-Path $work "src") -Directory | Select-Object -First 1).FullName
+    Expand-Archive -LiteralPath $zipPath -DestinationPath (Join-Path $work "src")
+    $srcDir = (Get-ChildItem -LiteralPath (Join-Path $work "src") -Directory | Select-Object -First 1).FullName
   }
 
-  $appDir = Join-Path $Prefix "app"
-  $binDir = Join-Path $Prefix "bin"
-  New-Item -ItemType Directory -Path $appDir -Force | Out-Null
-  New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+  $cli = Join-Path $srcDir 'packages\cli'
+  $core = Join-Path $srcDir 'packages\core'
+  $preview = Join-Path $srcDir 'scripts\preview-check.js'
+  foreach ($file in @((Join-Path $cli 'bin\ringwall.cjs'), (Join-Path $core 'index.js'), $preview)) {
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Extract the complete source archive and reopen Install.cmd.' }
+  }
 
-  Copy-Item -Path (Join-Path $srcDir "packages\cli\*") -Destination $appDir -Recurse -Force
-  $coreDest = Join-Path $appDir "node_modules\@yadriworks\ringwall-core"
-  New-Item -ItemType Directory -Path $coreDest -Force | Out-Null
-  Copy-Item -Path (Join-Path $srcDir "packages\core\*") -Destination $coreDest -Recurse -Force
+  $appDir = Join-Path $Prefix 'app'
+  $binDir = Join-Path $Prefix 'bin'
+  $coreDest = Join-Path $appDir 'node_modules\@yadriworks\ringwall-core'
+  foreach ($folder in @($appDir, $binDir, $coreDest)) {
+    New-Item -ItemType Directory -Path $folder -Force | Out-Null
+  }
+  foreach ($item in @($cli, $core)) {
+    $destination = if ($item -eq $cli) { $appDir } else { $coreDest }
+    foreach ($entry in (Get-ChildItem -LiteralPath $item)) {
+      if ($entry.Name -ne 'node_modules') {
+        Copy-Item -LiteralPath $entry.FullName -Destination $destination -Recurse -Force
+      }
+    }
+  }
 
-  $cmdShim = "@echo off`r`nsetlocal`r`nnode `"%~dp0..\app\bin\ringwall.cjs`" %*`r`nexit /b %ERRORLEVEL%`r`n"
-  $ps1Shim = '& node (Join-Path $PSScriptRoot "../app/bin/ringwall.cjs") @args' + "`r`nexit `$LASTEXITCODE`r`n"
-  Set-Content -Path (Join-Path $binDir "ringwall.cmd") -Value $cmdShim -Encoding ASCII -NoNewline
-  Set-Content -Path (Join-Path $binDir "ringwall.ps1") -Value $ps1Shim -Encoding UTF8 -NoNewline
+  $cmdShim = "@echo off`r`nsetlocal DisableDelayedExpansion`r`nset NoDefaultCurrentDirectoryInExePath=1`r`nnode.exe `"%~dp0..\app\bin\ringwall.cjs`" %*`r`nexit /b %ERRORLEVEL%`r`n"
+  $ps1Shim = '& node.exe (Join-Path $PSScriptRoot "../app/bin/ringwall.cjs") @args' + "`r`nexit `$LASTEXITCODE`r`n"
+  $launcher = Join-Path $binDir 'ringwall.cmd'
+  Set-Content -LiteralPath $launcher -Value $cmdShim -Encoding ASCII -NoNewline
+  Set-Content -LiteralPath (Join-Path $binDir 'ringwall.ps1') -Value $ps1Shim -Encoding UTF8 -NoNewline
 
-  Write-Host "Installed Ringwall CLI to $binDir"
-  Write-Host "Add $binDir to your User PATH, then run 'ringwall --version' and 'ringwall init' inside a project folder."
-  Write-Host "Native Windows support is experimental. Use a private project directory with restricted NTFS permissions. Kernel confinement (ringwall run) requires Linux."
+  $installed = & $launcher --version
+  if ($LASTEXITCODE -ne 0 -or $installed -notmatch '^ringwall \d+\.\d+\.\d+') {
+    throw 'Ringwall did not pass its installed version check.'
+  }
+  if (-not $NoSetup) {
+    $entry = Join-Path $appDir 'bin\ringwall.cjs'
+    & $nodePath -e 'require(process.argv[1]).verifyPreview(process.argv[2], process.argv[3])' $preview $entry $work
+    if ($LASTEXITCODE -ne 0) { throw 'The installed CLI did not pass its offline demo.' }
+    Write-Host 'Allowed README.md. Blocked .env. Verified two signed decisions offline.'
+  }
+  $invoke = "& '" + (Resolve-Path -LiteralPath $launcher).Path.Replace("'", "''") + "'"
+  Write-Host "Installed $installed. Your PATH and projects are unchanged."
+  Write-Host 'Run this in PowerShell to see the commands.'
+  Write-Host "$invoke --help"
+  Write-Host 'To start protecting a project, open its folder in PowerShell and run'
+  Write-Host "$invoke init"
+  Write-Host 'Native Windows support is experimental. Use a private folder with restricted NTFS permissions. Kernel confinement requires Linux.'
 } finally {
-  Remove-Item -Path $work -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

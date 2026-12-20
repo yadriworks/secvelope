@@ -7,12 +7,16 @@ The [support app](docs/agent-trust.md) adds a second check. Does the order histo
 
 **[Watch the 3-minute demo](https://ringwall-demo.lively-llama-5677.chatgpt.site/)** · Three tests passed. Nobody picked up. See a false call handoff and a booking confirmed before the customer replied. Both scenarios use simulated events.
 
+**[Open in GitHub Codespaces](https://codespaces.new/yadriworks/ringwall?quickstart=1)** · GitHub sign-in required. The workspace installs the CLI and runs a demo automatically.
+
 [Download the source ZIP](https://github.com/yadriworks/ringwall/archive/refs/heads/main.zip) and extract it, or clone this repository. In the source folder, run this with **Node.js 22.14+**.
 No package install, account, model or API key required.
 
 ```sh
 node .
 ```
+
+**Install locally** · From the extracted source folder, open `Install.command` on macOS or `Install.cmd` on Windows. On Linux run `sh Install.command`. This installs the CLI for your account. Choose a project and run `ringwall init` when you are ready to connect an agent. [Prerequisites and terminal commands](#install-and-start).
 
 | What you try | What you can verify |
 | --- | --- |
@@ -33,7 +37,7 @@ node scripts/preview-check.js --setup
 ```
 
 This checks your Node version, replaces the checkout's `node_modules` using `npm ci --ignore-scripts`, then runs an allowed read, a denied read and offline verification. To repeat without reinstalling,
-run `node scripts/preview-check.js`. [Open in Codespaces](https://codespaces.new/yadriworks/ringwall?quickstart=1).
+run `node scripts/preview-check.js`.
 
 <details>
 <summary>Using Node 20 or seeing EBADENGINE?</summary>
@@ -198,6 +202,15 @@ The core library has zero external runtime dependencies. The CLI bundles the exa
 core package so a locally built tarball can be installed without registry lookup.
 
 ## Install and start
+
+Use Node.js 22.14+ (tested on 22 and 24). The local launcher on macOS and Linux also uses npm, Git and tar. The Windows launcher uses PowerShell. Run installers only from a reviewed source. If a desktop launcher is unavailable, use the appropriate command below in the source folder. Keep your operating system’s security settings in place.
+
+| Platform | Install for your account | Check the installed CLI |
+| --- | --- | --- |
+| macOS or Linux | `sh Install.command` | `"$HOME/.local/bin/ringwall" --version` |
+| Windows PowerShell | `.\scripts\install.ps1 -Source . -NoSetup` | `& "$env:LOCALAPPDATA\Ringwall\bin\ringwall.cmd" --version` |
+
+No project changes are required to install. Use the full path printed by the installer if the command is outside your PATH.
 
 After publication (not yet available), with Node 22.14 or newer:
 

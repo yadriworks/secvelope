@@ -54,6 +54,16 @@ test('Item 5: scripts/install.sh and scripts/install.ps1 enforce Node >=22.14.0'
   assert.match(ps1, /ringwall\.ps1/);
 });
 
+test('the Windows launcher installs the extracted copy without changing machine settings', () => {
+  const cmd = fs.readFileSync(path.join(ROOT, 'Install.cmd'), 'utf8');
+  const ps = fs.readFileSync(path.join(ROOT, 'scripts', 'install.ps1'), 'utf8');
+  assert.match(cmd, /-NonInteractive -File "%~dp0scripts\\install\.ps1" -Source "%~dp0\."/i);
+  assert.doesNotMatch(cmd + ps, /-ExecutionPolicy|Set-ExecutionPolicy|SetEnvironmentVariable|\bsetx\b|HKCU:|HKLM:|Invoke-Expression/i);
+  assert.match(ps, /Install Node\.js 24 from https:\/\/nodejs\.org\/en\/download/);
+  assert.match(ps, /& \$launcher --version/);
+  assert.match(ps, /verifyPreview\(/);
+});
+
 const privateFs = require('../packages/cli/lib/private-fs.cjs');
 const backend = require('../packages/core/src/store/local-backend');
 const { globMatch } = require('../packages/core/src/policy/glob');
@@ -130,15 +140,49 @@ test('native PowerShell installation runs the gate, verifies its decisions and l
     const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-install-')));
     t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
     const prefix = path.join(tmp, "developer's tools");
-    const ps = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File'];
+    const ps = ['-NoProfile', '-NonInteractive', '-File'];
     const options = { cwd: tmp, encoding: 'utf8', timeout: 60000 };
-    execFileSync('powershell.exe', [...ps, path.join(ROOT, 'scripts', 'install.ps1'),
+    const output = execFileSync('powershell.exe', [...ps, path.join(ROOT, 'scripts', 'install.ps1'),
       '-Source', ROOT, '-Prefix', prefix, '-NoSetup'], options);
+    assert.ok(output.includes("& '" + path.join(prefix, 'bin', 'ringwall.cmd').replaceAll("'", "''") + "' init"));
+    assert.doesNotMatch(output, /Verified two signed decisions/);
     assert.deepEqual(fs.readdirSync(tmp), [path.basename(prefix)]);
     assert.match(execFileSync('powershell.exe', [...ps, path.join(prefix, 'bin', 'ringwall.ps1'), '--version'], options), /ringwall 0\./);
     assert.match(execFileSync('cmd.exe', ['/d', '/c', 'ringwall.cmd', '--version'], { ...options, cwd: path.join(prefix, 'bin') }), /ringwall 0\./);
     assert.deepEqual(verifyPreview(path.join(prefix, 'app', 'bin', 'ringwall.cjs'), tmp),
       { read: ['README.md'], blocked: 'PATH_READDENY', verified: 2 });
+  });
+
+test('Install.cmd rejects Node 20 before copying and verifies a local installation without touching the source',
+  { skip: process.platform !== 'win32' && 'Requires Windows command and PowerShell hosts', timeout: 150000 }, t => {
+    const { spawnSync } = require('node:child_process');
+    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall click-')));
+    t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
+    const source = path.join(tmp, "developer's source");
+    const local = path.join(tmp, 'local apps');
+    for (const file of ['Install.cmd', 'packages', 'scripts']) {
+      fs.cpSync(path.join(ROOT, file), path.join(source, file), {
+        recursive: true, filter: entry => path.basename(entry) !== 'node_modules',
+      });
+    }
+    const run = nodeOptions => spawnSync('cmd.exe', ['/d', '/c', 'Install.cmd'], {
+      cwd: source, encoding: 'utf8', timeout: 65000,
+      env: { ...process.env, CI: 'true', LOCALAPPDATA: local, NODE_OPTIONS: nodeOptions, NODE_PATH: '' },
+    });
+    const old = path.join(tmp, 'old.cjs');
+    fs.writeFileSync(old, "Object.defineProperty(process.versions, 'node', { value: '20.19.5' });");
+    const bad = run('--require="' + old.replaceAll('\\', '/') + '"');
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.stderr, /22\.14\.0/);
+    assert.match(bad.stderr, /Node\.js 24/);
+    assert.equal(fs.existsSync(path.join(local, 'Ringwall')), false);
+    const result = run('');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Installed ringwall 0\./);
+    assert.match(result.stdout, /Allowed README\.md\. Blocked \.env\. Verified two signed decisions offline\./);
+    assert.ok(fs.existsSync(path.join(local, 'Ringwall', 'bin', 'ringwall.cmd')));
+    assert.equal(fs.existsSync(path.join(source, '.ringwall')), false);
+    assert.equal(fs.existsSync(path.join(source, 'node_modules')), false);
   });
 
 test('Windows drive paths retain numeric and escape-like file names', t => {

@@ -9,16 +9,20 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 prefix="$HOME/.local"
 started=$(date +%s)
 
-sh "$repo/scripts/install.sh" --source "$repo" --prefix "$prefix" --no-setup
 export PATH="$prefix/bin:$PATH"
-grep -qs "$prefix/bin" "$HOME/.bashrc" || echo "export PATH=\"$prefix/bin:\$PATH\"" >> "$HOME/.bashrc"
 
 demo="$HOME/ringwall-demo"
 mkdir -p "$demo/src"
 [ -f "$demo/README.md" ] || printf '# Ringwall demo project\n' > "$demo/README.md"
 [ -f "$demo/src/app.py" ] || printf 'print("hello from the demo project")\n' > "$demo/src/app.py"
 sh "$repo/scripts/install.sh" --source "$repo" --prefix "$prefix" --profile developer --project "$demo"
-cp -R "$repo/starters/." "$demo/" 2>/dev/null || true
+grep -Fqs "$prefix/bin" "$HOME/.bashrc" || echo "export PATH=\"$prefix/bin:\$PATH\"" >> "$HOME/.bashrc"
+
+# Rebuilding a Codespace must preserve local edits in existing starter packs.
+for pack in developer team enterprise-security; do
+  if [ -e "$demo/$pack" ] || [ -L "$demo/$pack" ]; then continue; fi
+  cp -R "$repo/starters/$pack" "$demo/$pack"
+done
 
 elapsed=$(( $(date +%s) - started ))
 cat <<MENU
