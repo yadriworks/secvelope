@@ -151,7 +151,7 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
   const receipt = /^ok receipt {5}([0-9a-f]{16}) signed for this decision \(the receipt in the sentence above\)$/.exec(lines[9]);
   assert.ok(receipt, lines[9]);
   assert.ok(receipt[1].startsWith(shortId), lines[9]);
-  assert.equal(lines[10], `   verify offline: ringwall verify --project '${project}' --expected-cut '${project}/.ringwall/reports/receipt-${receipt[1]}.cut.json'`);
+  assert.equal(lines[10], `   verify offline: ringwall verify --project '${project}' --expected-cut '${path.join(project, '.ringwall', 'reports', 'receipt-' + receipt[1] + '.cut.json')}'`);
   assert.equal(lines[11], '   it detects damage to this store, but a rewrite by someone who holds this machine\'s key is caught only against a saved cut like this one');
   lines.splice(11, 1);
   assert.equal(lines[11], expected[7]);

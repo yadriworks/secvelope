@@ -89,7 +89,7 @@ function assertNewOutput(output, { home = os.homedir(), root = ROOT } = {}) {
 // local replace ref cannot change what a commit SHA means. A failure is reported under `category`.
 function gitIn(root, args, { category = 'refused', input, encoding = 'utf8' } = {}) {
   const result = spawnSync('git', ['--no-replace-objects', '-c', 'core.fsmonitor=false', '-C', root, ...args], { input: input === undefined ? undefined : Buffer.from(input), encoding, timeout: 60000, maxBuffer: LIMITS.gitBytes,
-    env: { PATH: process.env.PATH || SYSTEM_PATH.join(':'), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0', GIT_NO_REPLACE_OBJECTS: '1' } });
+    env: { PATH: process.env.PATH || SYSTEM_PATH.join(':'), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null', GIT_OPTIONAL_LOCKS: '0', GIT_NO_REPLACE_OBJECTS: '1' } });
   if (result.error || result.status !== 0) fail(category, `git ${args.at(0)} failed in ${root}; the pilot runs from a git checkout of the candidate.`);
   return result.stdout;
 }

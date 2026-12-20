@@ -483,7 +483,13 @@ test('runSelfTest: a canary fixture that cannot be created is reported as unavai
   const root = await makeProject(t);
   const loaded = await state.loadState(root);
   const gate = createGate({ policy: loaded.policy, root: loaded.project });
-  fs.chmodSync(root, 0o555);
+  if (process.platform === 'win32') {
+    const mkdir = fs.mkdirSync;
+    t.mock.method(fs, 'mkdirSync', (dir, ...options) => {
+      if (path.dirname(dir) === root) throw Object.assign(new Error('unwritable'), { code: 'EACCES' });
+      return mkdir(dir, ...options);
+    });
+  } else fs.chmodSync(root, 0o555);
   try {
     const report = await selftest.runSelfTest({
       loaded, evaluate: evaluateVia(gate), hooks: { inspect: NOT_WIRED, answer: fakeAnswer(gate, root) },
@@ -943,7 +949,13 @@ test('runSelfTest: a canary fixture that cannot be created is reported "in this 
   const root = await makeProject(t);
   const loaded = await state.loadState(root);
   const gate = createGate({ policy: loaded.policy, root: loaded.project });
-  fs.chmodSync(root, 0o555);
+  if (process.platform === 'win32') {
+    const mkdir = fs.mkdirSync;
+    t.mock.method(fs, 'mkdirSync', (dir, ...options) => {
+      if (path.dirname(dir) === root) throw Object.assign(new Error('unwritable'), { code: 'EACCES' });
+      return mkdir(dir, ...options);
+    });
+  } else fs.chmodSync(root, 0o555);
   try {
     const report = await selftest.runSelfTest({ loaded, evaluate: evaluateVia(gate), hooks: { inspect: NOT_WIRED, answer: fakeAnswer(gate, root) }, gateHistory: async () => [],
       kernel: { runKernel: async () => { throw new Error('must not be called'); }, compileRules: kernelLib.compileRules, assertSharedRoot: value => value }, skipKernel: false });

@@ -352,6 +352,14 @@ function createCostLedger({ dir, caps = DEFAULT_CAPS, now = Date.now, lockWaitMs
   }
   function acquireLock(directory) {
     const file = path.join(directory, LOCK_NAME), id = crypto.randomUUID();
+    // Windows has no O_NOFOLLOW. Check the lock entry itself before an
+    // exclusive create can reach a dangling reparse point.
+    if (process.platform === 'win32') {
+      try {
+        const entry = fs.lstatSync(file);
+        if (fileVerdict(entry) === 'unsafe' || entry.size > MAX_LOCK_BYTES) throw failure('AI_COST_LEDGER_UNSAFE');
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
     const deadline = performance.now() + lockWaitMs;
     let breaks = 0, quickRetries = 0;
     for (;;) {

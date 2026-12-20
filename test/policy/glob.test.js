@@ -22,16 +22,24 @@ function interpret(program, raw) {
   }
   return active.has(program.states.length - 1);
 }
-test('GLOB-1: all 4720 frozen cases and exact portable programs', () => {
+test('GLOB-1: all 4720 frozen cases and exact portable programs', t => {
+  // The frozen portable programs use POSIX semantics, including one
+  // literal backslash pattern. Exercise native separators independently.
+  if (process.platform === 'win32') {
+    const check = glob.compileGlobProgram('a\\b');
+    assert.equal(interpret(check, 'a/b'), true);
+    assert.equal(interpret(check, 'a\\b'), true);
+    assert.equal(interpret(check, 'a/b/c'), false);
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    t.after(() => Object.defineProperty(process, 'platform', { value: 'win32' }));
+  }
   assert.equal(vectors.patterns.length, 20); assert.equal(vectors.paths.length, 236);
   for (const [i, pattern] of vectors.patterns.entries()) {
     const program = glob.compileGlobProgram(pattern);
     assert.deepEqual(program, vectors.programs.at(i));
     assert.ok(Object.isFrozen(program) && Object.isFrozen(program.states) && Object.isFrozen(program.states.at(0).epsilon));
     for (const [j, value] of vectors.paths.entries()) {
-      // The frozen corpus treats backslash as filename data on POSIX.
-      const expected = process.platform === 'win32' && value.includes('\\') ? glob.globToRegex(pattern).test(value.replaceAll('\\', '/'))
-        : vectors.expected.at(i).at(j) === '1';
+      const expected = vectors.expected.at(i).at(j) === '1';
       assert.equal(glob.globMatch(value, pattern), expected, JSON.stringify({pattern,value}));
       assert.equal(interpret(program,value), expected);
     }

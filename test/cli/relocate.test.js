@@ -358,9 +358,28 @@ function freePort() {
     server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
   });
 }
+// Windows locks the containing directory of a service log opened for
+// redirection. Run the same serve command with no project-local log handle
+// so the live move itself can be exercised.
+async function movableService(fx, env = {}) {
+  const project = await fx.init('proj-a', { env });
+  if (process.platform !== 'win32') return project;
+  const previous = runtimeOf(project);
+  await stop(project);
+  assert.ok(await waitGone(previous.pid, 8000));
+  const child = spawn(process.execPath, [cli, 'serve', '--project', project], {
+    cwd: fx.root, env: spawnEnv(env), stdio: 'ignore',
+  });
+  for (let i = 0; i < 200 && child.exitCode === null; i++) {
+    if (fs.existsSync(path.join(project, '.ringwall', 'runtime.json')) && runtimeOf(project).pid === child.pid) return project;
+    await pause(50);
+  }
+  if (child.exitCode === null) child.kill('SIGKILL');
+  assert.fail('the movable service did not start');
+}
 test('MOVE-4a: relocate stops the live service that ran before the move', async t => {
   const fx = fixture(t);
-  const A = await fx.init('proj-a');
+  const A = await movableService(fx);
   assert.equal(JSON.parse((await run(['check', '--project', A, '--json'], { input: READ })).stdout).decision, 'allow');
   const old = runtimeOf(A);
   const E = fx.dir('proj-e');
@@ -376,7 +395,7 @@ test('MOVE-4a: relocate stops the live service that ran before the move', async 
 });
 test('MOVE-4b: a service that idled out after the move is cleared by relocate', async t => {
   const fx = fixture(t);
-  const A = await fx.init('proj-a', { env: { RINGWALL_SERVE_IDLE_MS: '2000' } });
+  const A = await movableService(fx, { RINGWALL_SERVE_IDLE_MS: '5000' });
   const old = runtimeOf(A);
   const E = fx.dir('proj-e');
   fs.renameSync(A, E);
@@ -462,7 +481,7 @@ function serviceIdentity(pid) {
 }
 test('MOVE-4d: a service killed after the move is cleared by relocate, with or without a recorded process identity', async t => {
   const fx = fixture(t);
-  const A = await fx.init('proj-a');
+  const A = await movableService(fx);
   const old = runtimeOf(A), lock = readJson(path.join(A, '.ringwall', 'service.lock'));
   // The lock and runtime.json name the same live service child, which this fixture started.
   assert.equal(lock.pid, old.pid);
@@ -736,36 +755,41 @@ function editPolicy(project, change) {
   change(policy.dataAccess);
   fs.writeFileSync(file, `${JSON.stringify(policy, null, 2)}\n`);
 }
+// A host without POSIX ownership receives no automatic task-folder
+// grant. Exercise the same drop and acceptance paths with a temp grant.
+const hasTaskOwner = typeof process.getuid === 'function';
+const tempEnv = dir => ({ TMPDIR: dir, TEMP: dir, TMP: dir });
+const tempGrant = dir => dir.split(path.sep).join('/') + '/**';
 test('MOVE-13: rewritePolicy re-records an accepted policy and never accepts one nobody accepted', async t => {
   const { fx, uid, tmp, task } = grantFixture(t);
   // The grants init would write at `project` with this fixture's task base: only the task folder (the
   // fixture holds the temp folder and has no plans folder).
-  const freshAt = project => state.initGrants({ project, template: 'claude-code', uid, env: { CLAUDE_CODE_TMPDIR: fx.taskBase }, tmpdir: fx.root, home: fx.root, systemTemp: null }).grants;
+  const freshAt = project => state.initGrants({ project, template: 'claude-code', uid: hasTaskOwner ? uid : null, env: { CLAUDE_CODE_TMPDIR: fx.taskBase }, tmpdir: fx.root, home: fx.root, systemTemp: null }).grants;
   const relocatePolicy = async (from, to) => {
     const loaded = await state.loadState(to, { allowMoved: true });
     assert.equal(loaded.recordedProject, from);
     const freshGrants = freshAt(to);
-    assert.deepEqual(freshGrants, [task(to)]);
+    assert.deepEqual(freshGrants, hasTaskOwner ? [task(to)] : []);
     const plans = [];
     const result = await state.rewritePolicy(loaded, policy => { const planned = relocateLib.planPolicyRelocation(policy, { from, to, uid, freshGrants }); plans.push(planned); return planned.next; }, 'relocate');
     state.rebindProject(loaded, to);
     return { result, plan: plans.at(0) };
   };
   const decide = async project => JSON.parse((await run(['check', '--project', project, '--json'], { input: READ })).stdout);
-  const swapped = (from, to) => ['readAllow', 'writeAllow'].map(list => ({ list, from: task(from), to: task(to) }));
+  const swapped = (from, to) => !hasTaskOwner ? [] : ['readAllow', 'writeAllow'].map(list => ({ list, from: task(from), to: task(to) }));
 
   // An accepted policy whose grant now holds the project: rewritten and still accepted. init (through the
   // CLI, with the fixture's task base) wrote the task-folder grant, which moves too.
   const P = await fx.init('out/P', { args: ['--no-hooks'] });
   await stop(P);
-  editPolicy(P, access => { access.readAllow.push(`${tmp}/**`); access.writeAllow.push(`${tmp}/**`); });
+  editPolicy(P, access => { access.readAllow.push(tempGrant(tmp)); access.writeAllow.push(tempGrant(tmp)); });
   await state.acceptPolicy(P);
   const movedP = path.join(tmp, 'P');
   fs.renameSync(P, movedP);
   const contained = await relocatePolicy(P, movedP);
   // sha256: the file the rewrite wrote, as recorded under the lock.
   assert.deepEqual(contained.result, { changed: true, accepted: true, sha256: sha256(fs.readFileSync(path.join(movedP, '.ringwall', 'policy.json'))) });
-  assert.deepEqual(contained.plan.dropped, [{ list: 'readAllow', entry: `${tmp}/**` }, { list: 'writeAllow', entry: `${tmp}/**` }]);
+  assert.deepEqual(contained.plan.dropped, [{ list: 'readAllow', entry: tempGrant(tmp) }, { list: 'writeAllow', entry: tempGrant(tmp) }]);
   assert.deepEqual(contained.plan.replaced, swapped(P, movedP));
   assert.equal(state.policyChanged(await state.loadState(movedP)), false);
   assert.equal(readJson(path.join(movedP, '.ringwall', 'policy-accepted.json')).by, 'relocate');
@@ -778,7 +802,8 @@ test('MOVE-13: rewritePolicy re-records an accepted policy and never accepts one
 
   // A policy edited by hand and never accepted: the grant still moves, the file stays unaccepted, the gate
   // keeps denying, and policy review shows the hand edit next to the grant swap.
-  const Q = await fx.init('out/Q', { args: ['--no-hooks'] }), R = path.join(fx.root, 'out', 'R');
+  const Q = await fx.init('out/Q', { args: ['--no-hooks'], env: hasTaskOwner ? {} : tempEnv(tmp) });
+  const R = hasTaskOwner ? path.join(fx.root, 'out', 'R') : path.join(tmp, 'R');
   await stop(Q);
   editPolicy(Q, access => { access.readDeny.push('**/private-notes/**'); });
   fs.renameSync(Q, R);
@@ -789,7 +814,7 @@ test('MOVE-13: rewritePolicy re-records an accepted policy and never accepts one
   const review = await state.reviewPolicy(R);
   assert.deepEqual(review.changes.filter(change => change.path === 'dataAccess.readDeny'), [{ path: 'dataAccess.readDeny', added: ['**/private-notes/**'], removed: [] }]);
   for (const list of ['readAllow', 'writeAllow']) {
-    assert.deepEqual(review.changes.filter(change => change.path === `dataAccess.${list}`), [{ path: `dataAccess.${list}`, added: [task(R)], removed: [task(Q)] }]);
+    assert.deepEqual(review.changes.filter(change => change.path === `dataAccess.${list}`), [{ path: `dataAccess.${list}`, added: hasTaskOwner ? [task(R)] : [], removed: [hasTaskOwner ? task(Q) : tempGrant(tmp)] }]);
   }
   await state.acceptPolicy(R);
   assert.equal((await decide(R)).decision, 'allow');
@@ -798,39 +823,40 @@ test('MOVE-13: rewritePolicy re-records an accepted policy and never accepts one
 test('MOVE-13: relocate drops a temp-folder grant that init wrote and that now holds the moved project', async t => {
   const { fx, tmp, task } = grantFixture(t);
   // init with TMPDIR inside the fixture writes that temp folder as a grant: it holds neither the project nor home.
-  const P = await fx.init('out/P', { env: { TMPDIR: tmp } });
+  const P = await fx.init('out/P', { env: tempEnv(tmp) });
   await stop(P);
   const initial = new Map(Object.entries(readJson(path.join(P, '.ringwall', 'policy.json')).dataAccess));
-  for (const list of ['readAllow', 'writeAllow']) assert.ok(initial.get(list).includes(`${tmp}/**`), list);
+  for (const list of ['readAllow', 'writeAllow']) assert.ok(initial.get(list).includes(tempGrant(tmp)), list);
   const moved = path.join(tmp, 'P');
   fs.renameSync(P, moved);
-  const result = json(await fx.relocate(moved, { env: { TMPDIR: tmp } }));
+  const result = json(await fx.relocate(moved, { env: tempEnv(tmp) }));
   assert.equal(result.relocated, true);
   assert.equal(result.policy.changed, true);
   assert.equal(result.policy.accepted, true);
-  assert.deepEqual(result.policy.dropped, [{ list: 'readAllow', entry: `${tmp}/**` }, { list: 'writeAllow', entry: `${tmp}/**` }]);
-  assert.deepEqual(result.policy.replaced, ['readAllow', 'writeAllow'].map(list => ({ list, from: task(P), to: task(moved) })));
+  assert.deepEqual(result.policy.dropped, [{ list: 'readAllow', entry: tempGrant(tmp) }, { list: 'writeAllow', entry: tempGrant(tmp) }]);
+  assert.deepEqual(result.policy.replaced, !hasTaskOwner ? [] : ['readAllow', 'writeAllow'].map(list => ({ list, from: task(P), to: task(moved) })));
   assert.equal(result.adopted.accepted, true);
   assert.equal(result.adopted.policySha256, sha256(fs.readFileSync(path.join(moved, '.ringwall', 'policy.json'))));
   const access = readJson(path.join(moved, '.ringwall', 'policy.json')).dataAccess;
-  for (const list of ['readAllow', 'writeAllow', 'editAllow']) assert.equal((new Map(Object.entries(access)).get(list) || []).includes(`${tmp}/**`), false, list);
+  for (const list of ['readAllow', 'writeAllow', 'editAllow']) assert.equal((new Map(Object.entries(access)).get(list) || []).includes(tempGrant(tmp)), false, list);
   json(await run(['status', '--project', moved, '--json']));
   const checked = JSON.parse((await run(['check', '--project', moved, '--json'], { input: READ })).stdout);
   assert.equal(checked.decision, 'allow', JSON.stringify(checked));
 });
 
 test('MOVE-13: relocate rewrites a policy nobody accepted and leaves it for review', async t => {
-  const { fx, task } = grantFixture(t);
-  const A = await fx.init('proj-a');
+  const { fx, task, tmp } = grantFixture(t);
+  const A = await fx.init('proj-a', { env: hasTaskOwner ? {} : tempEnv(tmp) });
   await stop(A);
   // A hand edit (the template already denies **/*.pem, so a rule it does not hold).
   editPolicy(A, access => { access.readDeny.push('**/*.p12.bak'); });
-  const B = fx.dir('proj-b');
+  const B = hasTaskOwner ? fx.dir('proj-b') : path.join(tmp, 'proj-b');
   fs.renameSync(A, B);
   const result = json(await fx.relocate(B));
   assert.equal(result.relocated, true);
-  assert.deepEqual(result.policy, { changed: true, accepted: false, dropped: [],
-    replaced: ['readAllow', 'writeAllow'].map(list => ({ list, from: task(A), to: task(B) })),
+  assert.deepEqual(result.policy, { changed: true, accepted: false,
+    dropped: hasTaskOwner ? [] : ['readAllow', 'writeAllow'].map(list => ({ list, entry: tempGrant(tmp) })),
+    replaced: !hasTaskOwner ? [] : ['readAllow', 'writeAllow'].map(list => ({ list, from: task(A), to: task(B) })),
     next: 'review .ringwall/policy.json, then run ringwall policy accept in a terminal' });
   assert.equal(result.adopted.accepted, false);
   assert.notEqual(readJson(path.join(B, '.ringwall', 'policy-accepted.json')).by, 'relocate', 'no acceptance was recorded');
@@ -839,7 +865,7 @@ test('MOVE-13: relocate rewrites a policy nobody accepted and leaves it for revi
   const review = await state.reviewPolicy(B);
   assert.deepEqual(review.changes.filter(change => change.path === 'dataAccess.readDeny'), [{ path: 'dataAccess.readDeny', added: ['**/*.p12.bak'], removed: [] }]);
   for (const list of ['readAllow', 'writeAllow']) {
-    assert.deepEqual(review.changes.filter(change => change.path === `dataAccess.${list}`), [{ path: `dataAccess.${list}`, added: [task(B)], removed: [task(A)] }]);
+    assert.deepEqual(review.changes.filter(change => change.path === `dataAccess.${list}`), [{ path: `dataAccess.${list}`, added: hasTaskOwner ? [task(B)] : [], removed: [hasTaskOwner ? task(A) : tempGrant(tmp)] }]);
   }
   await stop(B);
   await state.acceptPolicy(B);
@@ -863,7 +889,9 @@ test('MOVE-13: after relocate the installed hook reads Claude Code task output i
   };
   const fresh = output(B), stale = output(A);
   const command = ownedCommand(B, 'PreToolUse');
-  hookAllowed(await runHook(command, payload(B, 'Read', { file_path: fresh }), { cwd: B, projectDir: B }));
+  const current = await runHook(command, payload(B, 'Read', { file_path: fresh }), { cwd: B, projectDir: B });
+  if (hasTaskOwner) hookAllowed(current);
+  else assert.match(hookDenied(current), /PATH_OUTSIDE_SCOPE/);
   assert.match(hookDenied(await runHook(command, payload(B, 'Read', { file_path: stale }), { cwd: B, projectDir: B })), /PATH_OUTSIDE_SCOPE/);
   assert.match(hookDenied(await runHook(command, payload(B, 'Read', { file_path: path.join(B, '.env') }), { cwd: B, projectDir: B })), /PATH_READDENY/);
 });

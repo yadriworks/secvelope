@@ -98,6 +98,11 @@ function gitConfigReadKey(verbText) {
 }
 function commandSpellings(segment) {
   const texts = [segment.text, segment.normalizedText || segment.text, ...(segment.commandTexts || [])];
+  // A deny such as rm -*r* /* also covers a drive-qualified absolute
+  // operand. Keep the original spelling for every existing deny rule.
+  if (process.platform === 'win32' && segment.command === 'rm') {
+    for (const text of texts.slice()) texts.push(text.replace(/(^|\s)[A-Za-z]:[\\/]/g, '$1/'));
+  }
   if (segment.command !== 'git') return texts;
   const verb = (segment.commandTexts || []).findLast(text => /^git config(?: |$)/i.test(text));
   if (verb === undefined) return texts;
@@ -283,6 +288,11 @@ function inCwds(value, cwds) {
 }
 // Operands of a reading command (mode 'read') are checked against the read
 // denies only; an option value is always checked as a write.
+function opaqueScheme(value) {
+  // A Windows drive is a filesystem operand, even in a command whose
+  // remaining arguments the gate cannot interpret.
+  return !path.isAbsolute(value) && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(value);
+}
 function opaqueLiteralPaths(operands, output, cwds = [''], mode = 'write') {
   let options = true;
   for (const operand of operands) {
@@ -297,7 +307,7 @@ function opaqueLiteralPaths(operands, output, cwds = [''], mode = 'write') {
         if (letters && !operand.startsWith('--'))
           for (let index = 2; index <= letters[1].length + 1 && index < operand.length; index += 1) {
             const attached = operand.slice(index);
-            if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(attached))
+            if (!opaqueScheme(attached))
               for (const candidate of inCwds(attached, cwds)) output.push(denyOnlyCandidate(candidate, 'write'));
           }
         continue;
@@ -306,7 +316,7 @@ function opaqueLiteralPaths(operands, output, cwds = [''], mode = 'write') {
     }
     // A bare literal or explicit long-option value can be a file operand.
     // URLs and Git object syntax are opaque, not claimed as worktree paths.
-    if (value && !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(value))
+    if (value && !opaqueScheme(value))
       for (const candidate of inCwds(value, cwds)) output.push(denyOnlyCandidate(candidate, operandMode));
   }
 }
@@ -1025,6 +1035,16 @@ function collectObservations(instance, profile, observe) {
     if (!observation.ok && target.denyOnly && !target.generated && observation.reasonCode === 'GATE_TARGET_UNRESOLVED') { targets.push({ ...target, lexical: true, observation: null }); continue; }
     if (!observation.ok) return { failure: denied(observation.reasonCode, 'observation', null, true), targets };
     if (target.bracket && !bracketNamesExisting(target.path, observation, instance, observe)) profile.failure = denied('BASH_UNSUPPORTED_SYNTAX', 'bash');
+    // Win32 may collapse '..' before following a link while Bash follows
+    // the link first. Never authorize one file and dispatch to the other.
+    if (process.platform === 'win32' && observation.viaSymlink && observation.normalized.split('/').includes('..')) {
+      const lexical = path.resolve(instance.root.resolved, observation.normalized);
+      const alternate = observe({ kind: 'target', path: lexical, root: instance.root.resolved });
+      if (!sameIdentity(observation, alternate)) {
+        const code = !observation.contained || !alternate.contained ? 'PATH_OUTSIDE_SCOPE' : 'GATE_TARGET_CHANGED';
+        return { failure: denied(code, 'observation', null, true), targets };
+      }
+    }
     if (target.refuseExistingSubtree && observation.leafExists && observation.entryType === 'directory')
       profile.failure = denied('BASH_DESTINATION_SUBTREE_UNPROVEN', 'bash');
     if (target.expected && !sameIdentity(target.expected, observation))

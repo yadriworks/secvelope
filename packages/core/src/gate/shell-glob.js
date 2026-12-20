@@ -33,7 +33,9 @@ function readEntries(directory) {
 function expandGlob(root, cwd, pattern) {
   const absolute = path.isAbsolute(pattern);
   const spell = (state, name) => state.spell === null ? name : `${state.spell}/${name}`;
-  let states = [{ dir: absolute ? '/' : path.resolve(root, cwd || '.'), spell: absolute ? '' : null }];
+  const anchor = absolute ? path.parse(pattern).root : '';
+  let states = [{ dir: absolute ? path.resolve(root, anchor) : path.resolve(root, cwd || '.'),
+    spell: absolute ? anchor.slice(0, -1) : null }];
   const components = pattern.split('/');
   let walked = 0, unlisted = false;
   for (let k = absolute ? 1 : 0; k < components.length; k += 1) {

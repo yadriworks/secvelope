@@ -336,7 +336,7 @@ test('node example reports a missing file in one line without a stack', async t 
   assert.equal(result.stderr, '');
   const lines = result.stdout.trimEnd().split(/\r?\n/);
   assert.equal(lines.length, 2, result.stdout);
-  assert.equal(lines[0], `read_file src/app.js: not found (${project}/src/app.js)`);
+  assert.equal(lines[0], `read_file src/app.js: not found (${path.join(project, 'src', 'app.js')})`);
   // The .env read is still the gate's deny, not "not found", and its content is never printed.
   assert.match(lines[1], /^denied {3}read \.env: ringwall denied read \.env: secret files are off-limits to agents/);
   assert.doesNotMatch(output, /TOKEN=x/);
@@ -402,7 +402,7 @@ test('the OpenAI Agents SDK example --selftest allows src and denies .env three 
   const nokey = await spawnRun('python3', [example, '--project', project], { env });
   assert.equal(nokey.code, 2);
   assert.equal(nokey.stdout, '');
-  assert.equal(nokey.stderr, 'OPENAI_API_KEY is not set. Export it in your own shell, then run this again.\n');
+  assert.equal(nokey.stderr.replaceAll('\r\n', '\n'), 'OPENAI_API_KEY is not set. Export it in your own shell, then run this again.\n');
 });
 
 // Every child the tools start gets child_env(): no OPENAI_ variable, even from a process that has them. Two
@@ -441,7 +441,7 @@ print(json.dumps({"shown": shown.returncode}))
   assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
   const [first, second] = result.stdout.trimEnd().split(/\r?\n/).map(line => JSON.parse(line));
   assert.deepEqual(first, { wrote: 'wrote 121 characters to src/leak.py', ran: 'None\n[]\n', redirected: '', kept: true });
-  assert.equal(fs.readFileSync(path.join(project, 'src/out.txt'), 'utf8'), 'None\n[]\n');
+  assert.equal(fs.readFileSync(path.join(project, 'src/out.txt'), 'utf8').replaceAll('\r\n', '\n'), 'None\n[]\n');
   assert.deepEqual(second, { shown: 0 });
   // Every ringwall child (three checks, then runs show) started without an OPENAI_ variable.
   assert.deepEqual(fs.readFileSync(record, 'utf8').split('\n').map(line => line.trimEnd()), ['check:', 'check:', 'check:', 'runs:', '']);
@@ -780,7 +780,9 @@ for op, file in json.loads(sys.argv[3]):
     const [read, write, twin] = result.stdout.trimEnd().split(/\r?\n/).map(line => JSON.parse(line));
     assert.deepEqual(read, { op: 'read', file: 'x/../secret.txt', denied: true, code: 'PATH_OUTSIDE_SCOPE' }, name);
     assert.deepEqual(write, { op: 'write', file: 'x/../secret.txt', denied: true, code: 'PATH_OUTSIDE_SCOPE' }, name);
-    assert.deepEqual(twin, { op: 'read', file: 'y/../../src/app.js', value: 'module.exports = 1;\n' }, `${name} opened a different file than it checked`);
+    if (process.platform === 'win32')
+      assert.deepEqual(twin, { op: 'read', file: 'y/../../src/app.js', denied: true, code: 'PATH_OUTSIDE_SCOPE' }, name);
+    else assert.deepEqual(twin, { op: 'read', file: 'y/../../src/app.js', value: 'module.exports = 1;\n' }, `${name} opened a different file than it checked`);
     assert.equal(fs.readFileSync(path.join(outside, 'secret.txt'), 'utf8'), 'outside\n', name);
     assert.equal(fs.readFileSync(path.join(project, 'secret.txt'), 'utf8'), 'inside\n', name);
     assert.deepEqual(fs.readdirSync(outside), ['secret.txt'], name);
@@ -1053,7 +1055,7 @@ test('PILOT-3 pilot-local refuses a stale expected HEAD and tracked changes befo
   assert.match(head, /^[0-9a-f]{40}$/);
   const script = path.join(repo, 'scripts/pilot-local.js');
   const out = path.join(dir, 'out');
-  const env = { TMPDIR: dir };
+  const env = { TMPDIR: dir, USERPROFILE: path.join(dir, 'fixture-home') };
 
   const stale = runPilot(['--output', out, '--expected-head', `${head.startsWith('0') ? '1' : '0'}${head.slice(1)}`], { script, env });
   assert.equal(stale.status, 2, stale.stderr);
@@ -1118,7 +1120,7 @@ test('PILOT-3 pilot-local refuses hidden index changes and untracked or ignored 
   const dir = pilotDir(t, 'inputs');
   const { repo, git, head } = pilotRepo(dir, { 'scripts/pilot-local.js': fs.readFileSync(pilotScript, 'utf8'), 'scripts/pack-cli.js': "require('./lib/scan-utils');\n",
     'scripts/lib/scan-utils.js': 'exports.tracked = true;\n', 'packages/cli/lib/a.js': 'a\n' });
-  const script = path.join(repo, 'scripts/pilot-local.js'), out = path.join(dir, 'out'), env = { TMPDIR: dir };
+  const script = path.join(repo, 'scripts/pilot-local.js'), out = path.join(dir, 'out'), env = { TMPDIR: dir, USERPROFILE: path.join(dir, 'fixture-home') };
   const refused = (label, pattern) => {
     const result = runPilot(['--output', out, '--expected-head', head], { script, env });
     assert.equal(result.status, 2, `${label}: ${result.stderr}`);

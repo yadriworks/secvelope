@@ -25,29 +25,15 @@ const human=require('../lib/human.cjs');
 const {agentHooks,liveDecision,cursorPresence}=require('../lib/agent-hooks.cjs');
 const claudeHook=require('../lib/claude-hook.cjs');
 const runsLib=require('../lib/runs.cjs');
-const selftest=require('../lib/selftest.cjs');
 const genericGate=require('../lib/generic-gate.cjs');
-const standard=require('../lib/standard.cjs');
-const mcpAllow=require('../lib/mcp-allow.cjs');
-const observeLib=require('../lib/observe.cjs');
-const relocateLib=require('../lib/relocate.cjs');
 const localLib=require('../lib/local.cjs');
 const presence=require('../lib/presence.cjs');
 const managedSettings=require('../lib/managed-settings.cjs');
-const receiptsLib=require('../lib/receipts.cjs');
 const mcpConfig=require('../lib/mcp-config.cjs');
 const mcpProxy=require('../lib/mcp-proxy.cjs');
-const mcpTest=require('../lib/mcp-test.cjs');
 const allowLib=require('../lib/allow.cjs');
-const approvalsLib=require('../lib/approvals.cjs');
-const hollow=require('../lib/hollow-policy.cjs');
 const uploadLib=require('../lib/upload.cjs');
-const sentinelExport=require('../lib/sentinel-export.cjs');
 const retentionLib=require('../lib/retention.cjs');
-const fleetLib=require('../lib/fleet.cjs');
-const evidenceLib=require('../lib/evidence.cjs');
-const sidecarLib=require('../lib/sidecar.cjs');
-const serverSdkLib=require('../lib/server-sdk.cjs');
 // The template init installs when Claude Code is detected; flip to 'owasp-baseline' to make it the default.
 const DEFAULT_CODING_TEMPLATE='claude-code';
 const INIT_TEMPLATES=['default','claude-code','owasp-baseline'];
@@ -812,6 +798,21 @@ async function main() {
   cliVersion.assertSupportedNode();
   // The gate reads its own arguments inside its fail-closed boundary: a usage error must never reach main().catch.
   if(process.argv.at(2)==='gate')return claudeHook.runGate({argv:process.argv.slice(3),ensureService,env:process.env});
+  // Installed hooks, including Stop, need none of these CLI-only commands.
+  const selftest=require('../lib/selftest.cjs');
+  const standard=require('../lib/standard.cjs');
+  const mcpAllow=require('../lib/mcp-allow.cjs');
+  const observeLib=require('../lib/observe.cjs');
+  const relocateLib=require('../lib/relocate.cjs');
+  const receiptsLib=require('../lib/receipts.cjs');
+  const mcpTest=require('../lib/mcp-test.cjs');
+  const approvalsLib=require('../lib/approvals.cjs');
+  const hollow=require('../lib/hollow-policy.cjs');
+  const sentinelExport=require('../lib/sentinel-export.cjs');
+  const fleetLib=require('../lib/fleet.cjs');
+  const evidenceLib=require('../lib/evidence.cjs');
+  const sidecarLib=require('../lib/sidecar.cjs');
+  const serverSdkLib=require('../lib/server-sdk.cjs');
   // ringwall check answers one generic tool call inside its own fail-closed boundary, like the gate.
   if(process.argv.at(2)==='check'&&!['--help','-h'].includes(process.argv.at(3)))return genericGate.runCheck({argv:process.argv.slice(3),ensureService,env:process.env});
   // ringwall local runs a trusted local bundle the person names with --bundle (lib/local.cjs); it has

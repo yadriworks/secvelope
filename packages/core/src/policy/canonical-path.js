@@ -37,7 +37,11 @@ function decodeInputStringEx(raw) {
 
   // Drive-qualified Win32 input uses backslashes as separators even
   // before a numeric filename. Decode escaped text only after separating it.
-  let s = process.platform === 'win32' && /^[A-Za-z]:[\\/]/.test(raw) ? raw.replaceAll('\\', '/') : raw;
+  let s = raw;
+  if (process.platform === 'win32' && /^[A-Za-z]:[\\/]/.test(raw)) {
+    // An escaped component after a slash still requires shell decoding.
+    s = raw.split('/').map(part => part.startsWith('\\') ? part : part.replaceAll('\\', '/')).join('/');
+  }
 
   for (let i = 0; i < 8; i += 1) {
     let next;
@@ -73,7 +77,8 @@ function failure(error) {
 function resolveComponents(value, root) {
   const anchor = path.isAbsolute(value) ? path.parse(value).root : '';
   const components = value.slice(anchor.length).split('/').filter(Boolean);
-  let current = anchor || root, missing = false, viaSymlink = false;
+  // Work from a native drive root even for a slash-only absolute path.
+  let current = anchor ? path.resolve(root, anchor) : root, missing = false, viaSymlink = false;
   for (const component of components) {
     if (missing) {
       if (component === '..' || component === '.') return { ok: false, reason: 'unresolvable' };

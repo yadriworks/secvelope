@@ -47,7 +47,7 @@ test('the template lists granted folders, masks private state and mounts writes 
     fs.mkdirSync(path.join(root,'.venv/bin'),{recursive:true});
     fs.symlinkSync('/opt/homebrew/bin/python3.12',path.join(root,'.venv/bin/python'));
     assert.throws(()=>compileRules(root,template()),err=>err.code==='KERNEL_SYMLINK_OUTSIDE_PROJECT'&&err.detail.link==='.venv/bin/python'&&
-      err.detail.target==='/opt/homebrew/bin/python3.12'&&/\.venv\/bin\/python/.test(err.publicMessage)&&/created on macOS cannot run inside the Linux sandbox/.test(err.publicNext));
+      err.detail.target===fs.readlinkSync(path.join(root,'.venv/bin/python')).split(path.sep).join('/')&&/\.venv\/bin\/python/.test(err.publicMessage)&&/created on macOS cannot run inside the Linux sandbox/.test(err.publicNext));
     fs.rmSync(path.join(root,'.venv'),{recursive:true});
     fs.symlinkSync('../../outside',path.join(root,'src/up'));
     assert.throws(()=>compileRules(root,template()),err=>err.code==='KERNEL_SYMLINK_OUTSIDE_PROJECT'&&err.detail.link==='src/up'&&err.detail.target==='../../outside');

@@ -640,7 +640,13 @@ test('BLOOP-13: a git writer before or after a loop is refused hard in every mod
 
 test('BLOOP-14: in a call holding a loop git reads its file operands with the checks cat gets, so an implicit --no-index outside file is refused (R3-FF-OBS-1)', t => {
   const { base, root } = project(t);
-  const outside = ['git diff ../outside/notes.txt src/app.js', 'git diff src/app.js ../outside/notes.txt', `git diff ${quote(path.join(base, 'outside', 'notes.txt'))} src/app.js`,
+  // A colon in a git history operand can also name a revision. On Windows
+  // keep that conservative refusal separate from the local outside read.
+  const notes = path.join(base, 'outside', 'notes.txt');
+  if (process.platform === 'win32') refusesEverywhere(root,
+    [`for f in a; do git diff ${quote(notes)} src/app.js; done`], 'BASH_UNSUPPORTED_SYNTAX');
+  const operand = process.platform === 'win32' ? path.relative(root, notes) : notes;
+  const outside = ['git diff ../outside/notes.txt src/app.js', 'git diff src/app.js ../outside/notes.txt', `git diff ${quote(operand)} src/app.js`,
     'git diff src/outside-link src/app.js', 'git -C src diff ../../outside/notes.txt app.js', 'git diff --stat -- src/app.js ../outside/notes.txt'];
   decidesEverywhere(root, [...everyPosition(outside), 'for f in ../outside/notes.txt; do git diff "$f" src/app.js; done',
     'for f in src/app.js; do git log --oneline -3 -- "$f"; done; git diff src/app.js ../outside/notes.txt'], refused(OUTSIDE_READ));

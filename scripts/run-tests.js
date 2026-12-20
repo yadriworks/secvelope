@@ -5,13 +5,26 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 // npm uses cmd.exe on Windows. Run both steps without shell operators.
+// Windows CI runs the two disk and process latency suites without other
+// test workers contending for the same cores. Preserve every test, budget
+// and exit status. A failure in either group still runs the other group.
+function suiteGroups(args, platform = process.platform) {
+  if (platform !== 'win32' || args.at(0) !== '--test' || args.slice(1).some(arg => !arg.endsWith('.test.js'))) return [args];
+  const timed = new Set(['test/cli/stop-tally.test.js', 'test/gate/subtree-bound.test.js']);
+  const files = args.slice(1);
+  const isolated = files.filter(file => timed.has(file));
+  if (!isolated.length) return [args];
+  const other = files.filter(file => !timed.has(file));
+  return [...(other.length ? [['--test', ...other]] : []), ['--test', '--test-concurrency=1', ...isolated]];
+}
 function runSuite(args, launch = spawnSync) {
   const run = argv => {
     const result = launch(process.execPath, argv, { stdio: 'inherit' });
     if (result.error) console.error(result.error.message);
     return result.status ?? 1;
   };
-  const status = run(args);
+  let status = 0;
+  for (const group of suiteGroups(args)) status = run(group) || status;
   const leak = run([path.join(__dirname, 'check-no-leak.js')]);
   return leak || status;
 }
@@ -25,4 +38,4 @@ if (require.main === module) {
   }
   process.exitCode = runSuite(['--test', ...process.argv.slice(2)]);
 }
-module.exports = { runSuite };
+module.exports = { runSuite, suiteGroups };

@@ -308,8 +308,8 @@ test('RO-10 xargs after find: every name find prints is one word for the reader,
     ['find safe -print0 -name x | xargs -0 cat', 'BASH_INDIRECTION'], ['find safe -print -name x | xargs cat', 'BASH_INDIRECTION'], ['find -- safe | xargs cat', 'BASH_INDIRECTION'],
     ['find safe | xargs -d x cat', 'BASH_INDIRECTION'],
     // Denied and outside roots keep their decision.
-    ['find .env | xargs cat', 'PATH_READDENY'], ['find .ringwall | xargs cat', 'PATH_READDENY'], [`find ${outside} | xargs cat`, 'PATH_OUTSIDE_SCOPE'],
-    [`find ${outside} -print0 | xargs -0 cat`, 'PATH_OUTSIDE_SCOPE'], ['find safe | xargs cat .env', 'PATH_READDENY'],
+    ['find .env | xargs cat', 'PATH_READDENY'], ['find .ringwall | xargs cat', 'PATH_READDENY'], [`find ${outside.split(path.sep).join('/')} | xargs cat`, 'PATH_OUTSIDE_SCOPE'],
+    [`find ${outside.split(path.sep).join('/')} -print0 | xargs -0 cat`, 'PATH_OUTSIDE_SCOPE'], ['find safe | xargs cat .env', 'PATH_READDENY'],
   ]);
   // What the walk is told: the delimiter and, for a plain -name/-type conjunction, what find can print.
   const subtrees = command => analyzeBash(command).segments.at(-1).readSubtrees;

@@ -35,7 +35,7 @@ function tempDir(t, prefix, { cleanup = true } = {}) {
 }
 function spawnRun(args, { env = {}, input = '', timeoutMs = 90000 } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, { env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1', PATH: '/usr/bin:/bin', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, args, { env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1', PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, timeoutMs);
     child.stdout.on('data', data => { stdout += data; });

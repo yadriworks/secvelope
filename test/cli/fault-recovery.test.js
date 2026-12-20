@@ -46,6 +46,7 @@ function run(args, { input = '', env = {}, timeoutMs = 60000 } = {}) {
 }
 async function check(project, env = {}) {
   const result = await run(['check', '--project', project, '--json'], { input: READ, env });
+  assert.ok(result.stdout, result.stderr);
   return JSON.parse(result.stdout);
 }
 // A project initialized through the CLI (enforce, claude-code template, service started).
@@ -70,7 +71,7 @@ async function recordCount(project) {
 test('FAULT-6: a service whose clock ran two days ahead, then a corrected clock, keeps allowing and verifying', async t => {
   const project = await initProject(t);
   assert.equal((await run(['stop', '--project', project, '--json'])).code, 0);
-  const ahead = await check(project, { NODE_OPTIONS: `--require "${SKEW}"`, RINGWALL_TEST_CLOCK_SKEW_MS: '172800000' });
+  const ahead = await check(project, { NODE_OPTIONS: `--require "${SKEW.split(path.sep).join('/')}"`, RINGWALL_TEST_CLOCK_SKEW_MS: '172800000' });
   assert.equal(ahead.decision, 'allow', JSON.stringify(ahead));
   assert.equal((await run(['stop', '--project', project, '--json'])).code, 0);
   const days = fs.readdirSync(path.join(project, '.ringwall', 'store', 'receipts')).sort();
@@ -278,6 +279,7 @@ test('FAULT-8m: without a process identity, a legacy lock naming a zombie is hon
 
 test('FAULT-8: EPERM never escapes; only a recorded identity can prove an unsignalable holder gone', async t => {
   const project = await stoppedProject(t), pid = await sleeper(t), original = process.kill;
+  const start = otherStart(pid);
   const mock = t.mock.method(process, 'kill', function kill(target, signal) {
     if (target === pid) throw Object.assign(new Error('fixture: operation not permitted'), { code: 'EPERM' });
     return original.call(process, target, signal);
@@ -285,7 +287,7 @@ test('FAULT-8: EPERM never escapes; only a recorded identity can prove an unsign
   // A legacy lock records no identity: EPERM leaves the holder unknown, so it is honoured.
   await plantService(project, pid);
   await assert.rejects(startService(project), error => error.code === 'RINGWALL_SERVICE_ALREADY_RUNNING');
-  await plantService(project, pid, { host: os.hostname(), process: identityOf(pid, { start: otherStart(pid) }) });
+  await plantService(project, pid, { host: os.hostname(), process: identityOf(pid, { start }) });
   if (OWN_IDENTITY === null) {
     // This host cannot compare a recorded identity, so the PID rule decides and EPERM leaves it unknown.
     await assert.rejects(startService(project), error => error.code === 'RINGWALL_SERVICE_ALREADY_RUNNING');
