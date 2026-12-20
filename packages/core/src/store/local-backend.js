@@ -433,9 +433,18 @@ function countLinesInBuffer(bytes) { let count = 0; for (const byte of bytes) if
 // it created). A complete line, bytes that are not this line's prefix, and
 // anything that changed identity stay as they are and require recovery.
 function rollbackPartialAppend(fd, opened, line, isNewFile, file, dir) {
+  let repair;
   try {
+    // Windows append-only handles cannot truncate. Reopen under the writer
+    // lock and verify the file and the entire partial prefix before repair.
+    if (process.platform === 'win32' && !isNewFile) {
+      const named = lstat(file);
+      if (!same(named, opened) || !named.isFile() || named.nlink !== 1) return;
+      repair = fs.openSync(file, fs.constants.O_RDWR | fs.constants.O_NOFOLLOW);
+      fd = repair;
+    }
     const now = fstat(fd);
-    if (!same(now, opened)) return;
+    if (!same(now, opened) || !now.isFile() || now.nlink !== 1) return;
     const extra = now.size - opened.size;
     if (!Number.isSafeInteger(extra) || extra < 0 || extra >= line.length) return;
     if (extra > 0) {
@@ -458,6 +467,7 @@ function rollbackPartialAppend(fd, opened, line, isNewFile, file, dir) {
     fs.ftruncateSync(fd, opened.size);
     fs.fsyncSync(fd);
   } catch (_) { /* the bytes stay; the original error is returned */ }
+  finally { if (repair !== undefined) { try { fs.closeSync(repair); } catch { /* retain original error */ } } }
 }
 // A day file that lies in a lower layer of an overlay filesystem (a container image built after
 // `ringwall init`, Docker overlay2 or containerd) is copied up to the writable layer by the first

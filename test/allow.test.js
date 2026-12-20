@@ -759,7 +759,8 @@ test('the strict renderer shows control and bidi characters as visible escapes, 
   assert.match(text, /control, bidirectional or line-break characters/);
   assert.equal(who.shown(), '');
 
-  fs.writeFileSync(path.join(root, 'src', 'a*b.js'), 'x');
+  // Windows cannot create a literal star. Check the proposed path before it exists.
+  if (process.platform !== 'win32') fs.writeFileSync(path.join(root, 'src', 'a*b.js'), 'x');
   const star = await call(root, 'Read', { file_path: path.join(root, 'src', 'a*b.js') });
   assert.equal(star.record.reasonCodes[0], 'PATH_NOT_ALLOWED');
   const refused = await runAllow(root, star.receipt.hash, { exact: true });

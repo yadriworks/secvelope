@@ -35,7 +35,9 @@ function decodeInputStringEx(raw) {
   if (raw.indexOf('\0') !== -1) return { ok: false, reason: 'null-byte' };
   if (BIDI_CONTROL_RE.test(raw)) return { ok: false, reason: 'bidi-control' };
 
-  let s = raw;
+  // Drive-qualified Win32 input uses backslashes as separators even
+  // before a numeric filename. Decode escaped text only after separating it.
+  let s = process.platform === 'win32' && /^[A-Za-z]:[\\/]/.test(raw) ? raw.replaceAll('\\', '/') : raw;
 
   for (let i = 0; i < 8; i += 1) {
     let next;

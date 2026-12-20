@@ -325,7 +325,7 @@ function gitDirectory(folder) {
   if (stat.isSymbolicLink()) {
     let target;
     try { target = fs.readlinkSync(head, 'latin1'); } catch (_) { return null; }
-    if (!target.startsWith('refs/')) return null;
+    if (!target.split(path.sep).join('/').startsWith('refs/')) return null;
   } else {
     const text = leadingText(head, HEAD_BYTES);
     if (text === null || !VALID_HEAD.test(text)) return null;
@@ -337,7 +337,7 @@ function gitDirectory(folder) {
     if (typeof text !== 'string' || !text.length) return 'refused';
     let place = text.replace(/[\r\n]+$/, '');
     if (place.includes('\0')) place = place.slice(0, place.indexOf('\0'));
-    try { common = fs.realpathSync.native(place.startsWith('/') ? place : `${folder}/${place}`); } catch (_) { return 'unknown'; }
+    try { common = fs.realpathSync.native(path.isAbsolute(place) ? place : `${folder}/${place}`); } catch (_) { return 'unknown'; }
   }
   if (!enterable(`${common}/objects`) || !enterable(`${common}/refs`)) return null;
   const config = readRegular(`${common}/config`, MAX_CONFIG_BYTES);
@@ -356,7 +356,7 @@ function gitFile(file, folder) {
   let place = text.replace(/[\r\n]+$/, '').slice(GITDIR_PREFIX.length);
   if (place.includes('\0')) place = place.slice(0, place.indexOf('\0'));
   if (!place) return 'index';
-  const found = gitDirectory(place.startsWith('/') ? place : `${folder}/${place}`);
+  const found = gitDirectory(path.isAbsolute(place) ? place : `${folder}/${place}`);
   return found === null || found === 'index' ? 'index' : 'refused';
 }
 // What git finds in one folder: its .git entry, then the folder as a bare repository.

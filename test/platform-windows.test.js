@@ -140,3 +140,15 @@ test('native PowerShell installation runs the gate, verifies its decisions and l
     assert.deepEqual(verifyPreview(path.join(prefix, 'app', 'bin', 'ringwall.cjs'), tmp),
       { read: ['README.md'], blocked: 'PATH_READDENY', verified: 2 });
   });
+
+test('Windows drive paths retain numeric and escape-like file names', t => {
+  const { decodeInputStringEx } = require('../packages/core/src/policy/canonical-path');
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  t.after(() => Object.defineProperty(process, 'platform', platform));
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  for (const name of ['2026-10.1', 'x4A.txt', 'u1234.txt']) {
+    assert.deepEqual(decodeInputStringEx('C:\\project\\' + name), { ok: true, value: 'C:/project/' + name });
+  }
+  assert.equal(decodeInputStringEx('C:\\project\\%00.txt').ok, false);
+  assert.equal(decodeInputStringEx('\\x00').ok, false);
+});

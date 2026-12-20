@@ -3378,7 +3378,7 @@ function scanCode(code, context, lang, cwds = ['']) {
           paths.push(normalized); continue;
         }
         if (!(s.includes('/') || s.startsWith('.') || SECRETISH.test(s) || /^[A-Za-z0-9._@+-]{1,255}$/.test(s))) continue;
-        if (path.normalize(s).split('/').at(0) === '..') return null;
+        if (path.normalize(s).split(path.sep).at(0) === '..') return null;
         paths.push(s);
       }
     }

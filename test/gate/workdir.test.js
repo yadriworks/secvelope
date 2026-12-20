@@ -96,6 +96,9 @@ test('WORKDIR-1: a grant never provides a working directory or a git repository;
 test('WORKDIR-1: a grant never provides a link, so a link made in the same command cannot lead git or cd into it', t => {
   const base = tmpDir(t, 'workdir project with spaces-');
   const root = project(t, base), { G, grants } = standIns(t, root, true);
+  // rsync reserves the colon for remote transfers. Keep its local
+  // operands relative on drive-letter filesystems.
+  const local = process.platform === 'win32' ? path.relative(root, G) : G;
   fs.mkdirSync(path.join(G, '.git')); fs.mkdirSync(path.join(G, 'clean')); fs.mkdirSync(path.join(G, 'dir'));
   fs.symlinkSync(path.join(G, 'clean'), path.join(G, 'l'));
   fs.symlinkSync(path.join(G, 'clean'), path.join(G, 'dir', 'inner'));
@@ -106,11 +109,11 @@ test('WORKDIR-1: a grant never provides a link, so a link made in the same comma
       `ln -s ${quote(G)}/clean t9 && timeout 5 git -C t9 status`, `ln -s ${quote(G)}/clean src/t7 && git -C src -C t7 status`, `cp -s ${quote(G)}/clean t4 && git -C t4 status`,
       `ln -sf ${quote(G)}/clean t`, `ln -s -- ${quote(G)}/clean t`, `ln -t src -s ${quote(G)}/clean`, `timeout 5 ln -s ${quote(G)}/clean t`, `ln -s ${quote(G)} t`, `ln ${quote(G)}/notes.txt t`,
       `mv ${quote(G)}/l t && git -C t status`, `cp -a ${quote(G)}/l t && git -C t status`, `cp -P ${quote(G)}/l t`, `cp -d ${quote(G)}/l t`, `cp -R ${quote(G)}/dir t`, `cp -rP ${quote(G)}/dir t`,
-      `rsync -a ${quote(G)}/l t`, `rsync -l ${quote(G)}/l t`]) {
+      `rsync -a ${quote(local)}/l t`, `rsync -l ${quote(local)}/l t`]) {
       assert.equal(bash(command), 'PATH_OUTSIDE_SCOPE', `${name}: ${command.replaceAll(G, '<G>')}`);
     }
     // A copy of a file's content out of a grant, an rsync that skips links, and links inside the project still work.
-    for (const command of [`cp ${quote(G)}/notes.txt t.txt`, `rsync -r ${quote(G)}/dir t`, 'ln -s src lib', 'ln -sf app.ts src/app-link.ts', 'cd src && ln -s app.ts link.ts',
+    for (const command of [`cp ${quote(G)}/notes.txt t.txt`, `rsync -r ${quote(local)}/dir t`, 'ln -s src lib', 'ln -sf app.ts src/app-link.ts', 'cd src && ln -s app.ts link.ts',
       'cp -a src src2', 'cp -R src/lib src/lib2', 'mv src/app.ts src/main.ts', 'rsync -a src/ out/']) {
       assert.equal(bash(command), 'allow', `${name}: ${command.replaceAll(G, '<G>')}`);
     }

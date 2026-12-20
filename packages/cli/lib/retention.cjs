@@ -301,6 +301,8 @@ async function archiveStoreVerified(loaded, stateApi, { archiveDir, dryRun }) {
     file = path.join(dir, `${label}-retention-${stamp}-${seq}.tar.gz`);
     seq += 1;
   }
+  // The Git for Windows tar interprets a drive letter as a remote host.
+  const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
   const members = ['.ringwall', ...ARCHIVE_FILES.map(name => `.ringwall/${name}`).filter(rel => fs.existsSync(path.join(project, rel)))];
   function walkRel(rel) {
     members.push(rel);
@@ -313,7 +315,7 @@ async function archiveStoreVerified(loaded, stateApi, { archiveDir, dryRun }) {
   if (fs.existsSync(path.join(project, '.ringwall', 'reports'))) walkRel('.ringwall/reports');
   const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
   try {
-    execFileSync('tar', ['--no-recursion', '-czf', '-', '-C', project, '-T', '-'], { input: `${members.join('\n')}\n`, stdio: ['pipe', fd, 'pipe'] });
+    execFileSync(tar, ['--no-recursion', '-czf', '-', '-C', project, '-T', '-'], { input: `${members.join('\n')}\n`, stdio: ['pipe', fd, 'pipe'] });
     fs.fsyncSync(fd);
   } catch {
     fs.closeSync(fd);
@@ -326,7 +328,7 @@ async function archiveStoreVerified(loaded, stateApi, { archiveDir, dryRun }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-retention-verify-'));
   let verified = false;
   try {
-    execFileSync('tar', ['-xzf', file, '-C', tmpDir], { stdio: ['ignore', 'ignore', 'pipe'] });
+    execFileSync(tar, ['-xzf', file, '-C', tmpDir], { stdio: ['ignore', 'ignore', 'pipe'] });
     const report = await stateApi.verifySegments(await stateApi.loadState(tmpDir, { allowMoved: true }));
     verified = report && report.valid === true;
   } catch {
