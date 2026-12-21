@@ -17,7 +17,7 @@ const { buildProject, everyday, negative, MISS } = require('./gate/fixtures/ever
 
 const TEMPLATES = path.join(__dirname, '..', 'packages', 'cli', 'lib', 'templates');
 const OWASP_FILE = path.join(TEMPLATES, 'owasp-baseline.json');
-const OWASP_SHA256 = 'beebfe93575879e81f637d1534d7c083a66288952fa2c208f215ac2af279e4e2';
+const OWASP_SHA256 = 'f62243ba59ca3ddde92ec17b455e1c365b45b155c27518e8bc6d489f2d0da257';
 const load = name => JSON.parse(fs.readFileSync(path.join(TEMPLATES, `${name}.json`), 'utf8'));
 const KNOWN_MISSES = new Set(Object.values(MISS));
 const IDS = ['LLM01', 'LLM02', 'LLM03', 'LLM04', 'LLM05', 'LLM06', 'LLM07', 'LLM08', 'LLM09', 'LLM10',

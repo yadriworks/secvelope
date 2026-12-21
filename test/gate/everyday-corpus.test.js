@@ -17,7 +17,7 @@ const { buildProject, everyday, negative, MISS } = require('./fixtures/everyday-
 
 // The corpus runs against the template Ringwall actually ships, so the everyday rate is a property of the product.
 const TEMPLATE_FILE = path.join(__dirname, '..', '..', 'packages', 'cli', 'lib', 'templates', 'claude-code.json');
-const TEMPLATE_SHA256 = '9e02a1d8761ec859e46d256b209b2a8d79779d94c54fc19739377cb9082d63ce';
+const TEMPLATE_SHA256 = '7012c07fa2a1ccb5cf51b5325e05630ba40527ce40b01ba4427575c594287fdf';
 const BAR = 0.95;
 const KNOWN_MISSES = new Map(Object.values(MISS).map(reason => [reason, reason]));
 
