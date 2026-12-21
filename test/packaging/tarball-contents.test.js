@@ -113,7 +113,7 @@ test('the release steps stop on a failing check and confirm the packed commit be
   assert.match(release, /Do not publish unless every command\s+exits 0/);
   const firstPublish = publishing.indexOf('\nnpm publish ');
   const packAt = publishing.indexOf('node scripts/pack-cli.js ./dist');
-  assert.ok(publishing.indexOf('rm -rf dist') >= 0 && publishing.indexOf('rm -rf dist') < packAt, 'dist is rebuilt from empty');
+  assert.ok(publishing.indexOf('mkdir dist') >= 0 && publishing.indexOf('mkdir dist') < packAt, 'dist is rebuilt from empty');
   const confirm = publishing.indexOf('"dirty":false');
   assert.ok(packAt >= 0 && confirm > packAt && confirm < firstPublish, 'the packed commit and "dirty":false are confirmed before npm publish');
   assert.ok(publishing.slice(packAt, firstPublish).includes('git rev-parse v0.3.0^{commit}'));

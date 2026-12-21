@@ -39,6 +39,14 @@ test('Item 1: release-npm.yml is strictly workflow_dispatch-only with provenance
   assert.match(wf, /id-token:\s*write/);
   assert.match(wf, /npm publish .*--provenance --access public/);
   assert.match(wf, /generate-sbom.js/);
+  assert.ok(wf.includes('default: dry-run'));
+  assert.ok(wf.includes('test "$GITHUB_REF" = "refs/tags/v$version"'));
+  assert.ok(wf.includes('node scripts/pack-cli.js dist'));
+  assert.doesNotMatch(wf, /pack-cli\.js --out-dir|secrets\.NPM_TOKEN/);
+  assert.ok(wf.includes('for pkg in core cli; do'));
+  assert.ok(wf.includes("if: inputs.mode == 'prepare'"));
+  assert.ok(wf.includes("if: inputs.mode == 'publish'"));
+  assert.ok(wf.includes('await verifyProvenance(subject, file)'));
 });
 
 test('Item 1: docs/release-policy.md documents support windows, provenance, SBOM, and Node >=22.14.0', () => {

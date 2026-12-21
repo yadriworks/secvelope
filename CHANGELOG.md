@@ -117,7 +117,7 @@ still decides every call; nothing is downloaded.
 
 ### Known limits in 0.3.0
 
-- Not published, and no npm provenance for a 0.x publish.
+- Until the owner publishes the signed tarballs, install from source. Check npm provenance against the release commit.
 - The Keychain custody, and so `ringwall connect`, are macOS only.
 - Labels are self-reported, and the lead's view is unattested telemetry, not
   audit evidence.

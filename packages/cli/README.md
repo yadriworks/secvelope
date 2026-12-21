@@ -9,8 +9,8 @@ or newer.
 
 ## Install
 
-For the developer preview, follow the [source quickstart](https://github.com/yadriworks/ringwall#ringwall).
-Use the following command only after the scoped package is published.
+Install the scoped CLI. The unscoped npm package named `ringwall` belongs to another project.
+See the [source quickstart](https://github.com/yadriworks/ringwall#ringwall) for an alternative.
 
 ```sh
 npm install --global @yadriworks/ringwall-cli

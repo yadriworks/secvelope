@@ -33,7 +33,7 @@ Ringwall follows Semantic Versioning (`MAJOR.MINOR.PATCH`):
 
 ## Signed Packages, Provenance & SBOM
 
-1. **npm Provenance:** Official releases of `@yadriworks/ringwall-cli` are published from GitHub Actions (`.github/workflows/release-npm.yml`, triggered manually via `workflow_dispatch`) using OIDC `id-token: write` and `npm publish --provenance --access public`. Evaluators can verify package provenance with:
+1. **npm Provenance:** The manual GitHub Actions workflow signs both scoped tarballs using OIDC. The first release uses `npm publish --provenance-file` with the signed bundles. Subsequent releases can use npm trusted publishing after the owner configures both packages. See [publishing](publishing.md). Evaluators can verify package provenance with:
    ```sh
    npm audit signatures
    ```

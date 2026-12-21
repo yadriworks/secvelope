@@ -1,77 +1,135 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
-name: Release npm package (manual)
+name: Release npm packages (manual)
 
-# Strictly manual dispatch only; no automatic push, PR, tag, or scheduled triggers.
 on:
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: "Run pack, SBOM, and npm publish --dry-run without publishing"
-        required: false
-        type: boolean
-        default: true
-      tag:
-        description: "npm dist-tag (e.g. latest, next)"
-        required: false
-        type: string
-        default: latest
+      mode:
+        description: "Dry run, prepare signed tarballs for owner publication, or publish with npm OIDC"
+        type: choice
+        required: true
+        default: dry-run
+        options:
+          - dry-run
+          - prepare
+          - publish
 
 permissions:
   contents: read
   id-token: write
 
-jobs:
-  publish-cli:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+concurrency:
+  group: release-npm
+  cancel-in-progress: false
 
-      - name: Setup Node.js 22.14+
+jobs:
+  npm-packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MODE: ${{ inputs.mode }}
+      REGISTRY: https://registry.npmjs.org/
+    steps:
+      - name: Checkout the complete release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Use the pinned Node and npm toolchain
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: "22.14.0"
-          registry-url: "https://registry.npmjs.org"
+          node-version: "24.15.0"
+          package-manager-cache: false
 
-      - name: Install devDependencies
-        run: npm ci --no-audit --no-fund
-
-      - name: Run static verification gates
+      - name: Check release identity and version
         run: |
+          set -euo pipefail
+          test "$(npm --version)" = 11.12.1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          version=$(node -p "require('./packages/cli/package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          case "$MODE" in
+            dry-run) ;;
+            prepare|publish)
+              test "$GITHUB_REPOSITORY" = yadriworks/ringwall
+              test "$GITHUB_REF" = "refs/tags/v$version"
+              test "$(git rev-parse "v$version^{commit}")" = "$GITHUB_SHA"
+              test "$(git cat-file -t "v$version")" = tag
+              ;;
+            *) exit 1 ;;
+          esac
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Verify the checkout and package contract
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
           npm run check:identity
           npm run check:headers
           npm run check:scaffold
           npm run check:require-graph
-          node scripts/check-no-leak.js
+          npm run check:scrub
+          RINGWALL_RELEASE=1 node --test test/packaging/*.test.js
+          npm run release:check
+          test -z "$(git status --porcelain)"
 
-      - name: Pack CLI tarball
-        env:
-          RINGWALL_RELEASE: "1"
+      - name: Pack both tarballs and generate the CycloneDX SBOM
         run: |
-          mkdir -p dist
-          node scripts/pack-cli.js --out-dir dist
+          set -euo pipefail
+          node scripts/pack-cli.js dist
+          node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball "dist/yadriworks-ringwall-cli-$VERSION.tgz"
+          cd dist
+          for pkg in core cli; do
+            archive="yadriworks-ringwall-$pkg-$VERSION.tgz"
+            test -s "$archive"
+            npm publish "./$archive" --dry-run --ignore-scripts --access public --registry "$REGISTRY"
+          done
+          sha512sum ./*.tgz > SHA512SUMS
 
-      - name: Generate CycloneDX 1.5 SBOM
+      # npm trust requires an existing package. Build the initial release on
+      # the hosted runner and let the owner pass these bundles to npm locally.
+      - name: Sign both tarballs with the pinned npm provenance implementation
+        if: inputs.mode == 'prepare'
+        working-directory: dist
         run: |
-          TARBALL=$(ls dist/yadriworks-ringwall-cli-*.tgz | head -n 1)
-          node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball "$TARBALL"
+          set -euo pipefail
+          NPM_CLI=$(realpath "$(command -v npm)")
+          export NPM_CLI
+          node <<'NODE'
+          const fs = require('node:fs');
+          const npm = require('node:module').createRequire(process.env.NPM_CLI);
+          const npa = npm('npm-package-arg');
+          const { generateProvenance, verifyProvenance } = npm('libnpmpublish/lib/provenance.js');
+          async function sign(pkg) {
+            const version = process.env.VERSION;
+            const name = npa.toPurl('@yadriworks/ringwall-' + pkg + '@' + version);
+            const archive = 'yadriworks-ringwall-' + pkg + '-' + version + '.tgz';
+            const sha512 = require('node:crypto').createHash('sha512').update(fs.readFileSync(archive)).digest('hex');
+            const subject = { name, digest: { sha512 } };
+            const bundle = await generateProvenance([subject], {});
+            const file = archive + '.sigstore.json';
+            fs.writeFileSync(file, JSON.stringify(bundle), { flag: 'wx' });
+            await verifyProvenance(subject, file);
+          }
+          sign('core').then(() => sign('cli')).catch(error => { console.error(error.message); process.exitCode = 1; });
+          NODE
 
-      - name: Upload SBOM artifact
+      - name: Archive the exact release files
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ringwall-cli-sbom
-          path: dist/sbom.cdx.json
+          name: ringwall-npm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
 
-      - name: Publish @yadriworks/ringwall-cli with npm provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          DRY_RUN: ${{ inputs.dry_run }}
-          DIST_TAG: ${{ inputs.tag }}
+      - name: Publish through established npm trusted publishers
+        if: inputs.mode == 'publish'
+        working-directory: dist
         run: |
-          TARBALL=$(ls dist/yadriworks-ringwall-cli-*.tgz | head -n 1)
-          if [ "$DRY_RUN" = "true" ]; then
-            npm publish "$TARBALL" --provenance --access public --tag "$DIST_TAG" --dry-run
-          else
-            npm publish "$TARBALL" --provenance --access public --tag "$DIST_TAG"
-          fi
+          set -euo pipefail
+          sha512sum --check SHA512SUMS
+          for pkg in core cli; do
+            archive="yadriworks-ringwall-$pkg-$VERSION.tgz"
+            npm publish "./$archive" --provenance --access public --ignore-scripts --registry "$REGISTRY"
+          done

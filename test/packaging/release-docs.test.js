@@ -104,7 +104,7 @@ test('the README install, first run, MVP-1 commands, CI job and Cursor/Codex rou
   assert.match(route, /not\s+checked/, 'the route says what it does not check');
 });
 
-test('docs/publishing.md gives the owner the flip, a one-time password on every publish, and says there is no provenance', () => {
+test('the release uses scoped, signed tarballs and manual CI on the release commit', () => {
   const doc = read('docs/publishing.md');
   assert.ok(doc.includes('npm run release:check'));
   const release = doc.slice(doc.indexOf('## The release commit'), doc.indexOf('## Publishing'));
@@ -116,26 +116,22 @@ test('docs/publishing.md gives the owner the flip, a one-time password on every 
   const publishing = doc.slice(doc.indexOf('## Publishing'), doc.indexOf('## Verify from a clean machine'));
   const publishes = publishing.split('\n').filter(line => /^npm publish /.test(line) && line.endsWith('.tgz'));
   assert.equal(publishes.length, 4);
-  for (const line of publishes) {
-    assert.ok(line.endsWith(`-${VERSION}.tgz`), line);
-    if (!line.includes('--dry-run')) assert.ok(line.includes('--otp '), `${line} passes a one-time password`);
+  const live = publishes.filter(line => !line.includes('--dry-run'));
+  assert.equal(live.length, 2);
+  for (const [i, pkg] of ['core', 'cli'].entries()) {
+    const archive = './yadriworks-ringwall-' + pkg + '-' + VERSION + '.tgz';
+    assert.ok(publishes.at(i).includes('--dry-run') && publishes.at(i).endsWith(archive));
+    assert.ok(live.at(i).endsWith('--provenance-file ' + archive + '.sigstore.json ' + archive));
+    assert.ok(live.at(i).includes('--access public'));
   }
-  assert.doesNotMatch(publishing.replace(/Do not add `--provenance`/, ''), /--provenance/);
-  const at = doc.indexOf('**Register the unscoped name `ringwall`**');
-  assert.ok(at >= 0 && at < doc.indexOf('## The release commit'), 'the placeholder is registered in the one-time setup');
-  const placeholder = doc.slice(at, doc.indexOf('## The release commit'));
-  assert.ok(placeholder.includes('"name": "ringwall"'));
-  assert.match(placeholder, /after both scoped packages have been\s+published/);
-  assert.doesNotMatch(placeholder, /^   npm publish --otp /m, 'preparation does not publish the placeholder');
-  assert.ok(publishing.includes('npm publish --otp <6-digit code from the authenticator>'), 'the owner publishes the placeholder with a one-time password');
-  assert.ok(publishing.indexOf('After core and CLI are published and verified') > publishing.lastIndexOf('.tgz'), 'the placeholder publish follows the scoped tarballs');
-  assert.ok(release.indexOf('git tag --annotate') > release.indexOf('release checks passed'), 'tag creation follows the local checks');
+  assert.ok(doc.includes('unscoped npm name `ringwall` belongs to another project'));
+  assert.ok(release.indexOf('git tag --annotate') > release.indexOf('release checks passed'));
+  assert.ok(release.includes('gh workflow run ci.yml --ref release/v' + VERSION));
+  assert.ok(release.includes('gh workflow run release-npm.yml --ref v' + VERSION + ' -f mode=prepare'));
   assert.match(release, /Only after the local gates and exact-SHA hosted checks are green/);
-  assert.match(release, /extra macOS minutes need separate approval/);
-  assert.match(release, /Branch push, tag creation\/push, and each real npm publish\s+are separate approval items/);
   assert.match(publishing, /The owner performs each real npm publication/);
-  assert.match(doc, /\*\*The first 0\.x publish has no provenance\.\*\*/);
-  assert.match(doc.slice(0, doc.indexOf('## What each tarball contains')), /carries no npm provenance/);
+  assert.match(publishing, /2FA/);
+  assert.ok(doc.includes('npm audit signatures'));
 });
 
 test('the CHANGELOG has a 0.2.0 entry that names the MVP-1 set and the missing provenance', () => {
@@ -151,7 +147,7 @@ test('the CHANGELOG has an entry for this version, MVP-2, above 0.2.0, naming wh
   const changelog = read('CHANGELOG.md');
   const entry = section(changelog, `## [${VERSION}] - MVP-2, not yet published`);
   for (const command of MVP2) assert.ok(entry.includes(`ringwall ${command}`), `CHANGELOG ${VERSION} names ringwall ${command}`);
-  assert.match(entry, /no npm provenance/);
+  assert.match(entry, /Check npm provenance against the release commit/);
   assert.match(entry, /input digest/, 'the entry says the input digest is never uploaded');
   assert.ok(changelog.indexOf(`## [${VERSION}]`) < changelog.indexOf('## [0.2.0]'));
 });

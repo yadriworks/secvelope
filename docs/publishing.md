@@ -2,15 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 # Publishing the npm packages
 
-Nothing has been published. This page is the owner's release procedure for the two
-packages, `@yadriworks/ringwall-core` and `@yadriworks/ringwall-cli` (the `ringwall`
-command), and for the unscoped `ringwall` placeholder.
+Release only `@yadriworks/ringwall-core` and `@yadriworks/ringwall-cli`.
+The unscoped npm name `ringwall` belongs to another project. Our installed
+executable is still called `ringwall`.
 
-Both packages are version 0.3.0, the MVP-2 release, and both stay `"private": true`
-until the owner flips them in the release commit below. The first 0.x publish is made
-by hand from the owner's machine and **carries no npm provenance**: provenance needs a
-public source repository and a hosted CI runner, and neither is available yet (see
-[Provenance](#provenance)).
+The default branch keeps both manifests private. Use the release branch for
+0.3.0. GitHub Actions builds the packages and signs their provenance. The
+owner completes the first publication with npm authentication and 2FA.
+Every workflow requires a manual dispatch.
 
 ## Check that the tarball installs: `npm run release:check`
 
@@ -75,60 +74,12 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
 
 ## One-time setup
 
-1. **Turn on two-factor authentication** for the npm account that will publish:
-   npmjs.com, Account, Two-Factor Authentication, mode "Authorization and writes",
-   with an authenticator app or a hardware key.
-2. **Create the npm organization `yadriworks`**: npmjs.com, Add Organization, name
-   `yadriworks`, the free plan (public packages). Only members of the organization
-   can then publish under `@yadriworks/`, and every member who can publish turns on
-   two-factor authentication as in step 1.
-3. **Register the unscoped name `ringwall`** after both scoped packages have been
-   published. Prepare a placeholder that points users to `@yadriworks/ringwall-cli`,
-   so that a look-alike package cannot take the name that people will type. First check, while logged out, that `npm view ringwall` and
-   `npm view ringwall-cli` return 404. If a name is taken, say so in the README
-   instead. In an empty directory outside the repository, create two files and copy
-   the root `LICENSE` beside them:
-
-   `package.json`
-
-   ```json
-   {
-     "name": "ringwall",
-     "version": "0.0.1",
-     "description": "Ringwall is published as @yadriworks/ringwall-cli; this name points there",
-     "license": "AGPL-3.0-only",
-     "repository": {"type": "git", "url": "git+https://github.com/yadriworks/ringwall.git"},
-     "homepage": "https://github.com/yadriworks/ringwall#readme",
-     "files": ["README.md", "LICENSE"]
-   }
-   ```
-
-   `README.md`
-
-   ````markdown
-   # ringwall
-
-   Ringwall is published as `@yadriworks/ringwall-cli`:
-
-   ```sh
-   npm install --global @yadriworks/ringwall-cli
-   ```
-
-   See https://github.com/yadriworks/ringwall#readme.
-   ````
-
-   Then, in that directory:
-
-   ```sh
-   npm login
-   npm whoami
-   npm publish --dry-run --ignore-scripts
-   ```
-
-   Check that the dry run lists only `LICENSE`, `README.md` and `package.json`, and that
-   `npm whoami` names the publishing account. Keep the prepared directory for the
-   owner to publish after core and CLI, as described below. Nothing is published
-   during this preparation.
+Use an organisation publishing account with two-factor authentication and
+write access to the npm scope `@yadriworks`. Check the public account name
+and email before publishing. npm records the maintainer identity publicly.
+Keep credentials and one-time passwords out of the source, shell history and
+workflow logs. Use `npm login --registry=https://registry.npmjs.org/` and
+`npm whoami --registry=https://registry.npmjs.org/` on the owner's machine.
 
 ## The release commit
 
@@ -191,128 +142,88 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    test requires `"private": true`, which is why a plain `npm test` fails on the release
    commit and why the flip stays off `main`.
 
-3. Review the exact local commit and its gate receipts before requesting the owner's
-   approval to push the release branch. A `release/**` push starts the full Linux and
-   macOS matrix; the extra macOS minutes need separate approval. Do not dispatch a
-   workflow manually. After approval, push this unchanged commit:
+3. Review the exact local commit and gate receipts. Confirm owner approval for
+   the release branch, the tag and the scoped packages. Push the release branch
+   without force and dispatch the full matrix manually.
 
    ```sh
-   git rev-parse HEAD
    git push origin release/v0.3.0
+   gh workflow run ci.yml --ref release/v0.3.0
    ```
 
-   Wait for the hosted checks on that exact SHA, including the test matrix and native
-   kernel jobs, to pass. A green run on an earlier SHA is not release evidence. If a
-   correction changes the commit, rerun its required local and hosted checks.
-4. Only after the local gates and exact-SHA hosted checks are green, obtain the
-   owner's separate approval to create and push the annotated tag. The tag push also
-   starts macOS CI and needs explicit approval for those minutes:
+4. Only after the local gates and exact-SHA hosted checks are green, tag that
+   same commit. Check the Linux, macOS and Windows jobs on Node 22 and 24
+   plus both kernel architectures. Repeat validation if the commit changes.
 
    ```sh
-   GIT_COMMITTER_NAME=YadriWorks GIT_COMMITTER_EMAIL=support@yadriworks.ai git tag --annotate v0.3.0 --message "Ringwall 0.3.0 (MVP-2)"
-   git push origin v0.3.0
+   GIT_COMMITTER_NAME=YadriWorks GIT_COMMITTER_EMAIL=support@yadriworks.ai git tag --annotate v0.3.0 --message "Ringwall 0.3.0"
+   git push origin refs/tags/v0.3.0
+   gh workflow run release-npm.yml --ref v0.3.0 -f mode=prepare
    ```
-
-   Verify the tag resolves to the checked commit and wait for its hosted checks to
-   pass before publishing. Branch push, tag creation/push, and each real npm publish
-   are separate approval items; approval of one does not authorize the others.
 
 ## Publishing
 
-Build the tarballs into an empty `./dist` from the tagged release commit:
+Use an empty temporary directory for a second build from the tagged commit.
+Use the workflow's Node and npm versions for a byte-for-byte comparison.
 
 ```sh
-rm -rf dist
+mkdir dist
 node scripts/pack-cli.js ./dist
 git rev-parse v0.3.0^{commit}
 ```
 
-The pack prints one JSON line. Before any `npm publish`, confirm that its `"commit"` is
-the commit printed by `git rev-parse` and that it shows `"dirty":false`. If either
-differs, or the pack exits non-zero, do not publish: check out the tag with no
-uncommitted changes and build `./dist` again from `rm -rf dist`.
-
-The owner performs each real npm publication, with separate approval for core, CLI
-and the unscoped placeholder in that order. Preparation only runs the dry runs.
-Publish the tarballs, core first, because the CLI depends on it:
+Confirm the packed commit matches the tag and the pack output includes
+`"dirty":false`. Check the GitHub run's repository, workflow, tag and commit.
+Download its artifact to a separate, empty directory. Check the two tarballs
+against the local build and verify the manifest and CLI build stamp before
+publishing. Never publish from a workspace directory.
 
 ```sh
-npm whoami
-npm publish --dry-run --ignore-scripts --access public ./dist/yadriworks-ringwall-core-0.3.0.tgz
-npm publish --access public --otp <6-digit code> ./dist/yadriworks-ringwall-core-0.3.0.tgz
-npm publish --dry-run --ignore-scripts --access public ./dist/yadriworks-ringwall-cli-0.3.0.tgz
-npm publish --access public --otp <6-digit code> ./dist/yadriworks-ringwall-cli-0.3.0.tgz
+gh run download "$RUN_ID" --pattern 'ringwall-npm-*' --dir "$ARTIFACT"
+cmp dist/yadriworks-ringwall-core-0.3.0.tgz "$ARTIFACT/yadriworks-ringwall-core-0.3.0.tgz"
+cmp dist/yadriworks-ringwall-cli-0.3.0.tgz "$ARTIFACT/yadriworks-ringwall-cli-0.3.0.tgz"
+cd "$ARTIFACT"
+shasum -a 512 -c SHA512SUMS
 ```
 
-Each dry run lists the files and says "public access". Check that it lists `LICENSE`,
-`NOTICE`, `COMMERCIAL-LICENSE.md` and `README.md`. Read a fresh one-time password from
-the authenticator for each `--otp`; without `--otp`, npm prompts for it at each publish
-(or opens the browser for a security key). Do not add `--provenance`: a publish from a
-laptop cannot carry it, and npm refuses the flag outside a supported CI runner.
-
-**Publish the tarball, never the directory.** `npm publish` inside `packages/cli`, or
-with `--workspace`, bundles nothing, and it would pack whatever is in the folder rather
-than the checked tarball.
-
-After core and CLI are published and verified, the owner publishes the prepared
-placeholder from its directory outside the repository, with separate approval:
+The owner performs each real npm publication from this directory. Check the
+dry runs for both scoped names, version 0.3.0, the licence files, the CLI's
+bundled core and public access. Complete 2FA in npm's interactive prompt.
+Use the signed bundle for the matching tarball. Verify the published core
+version and integrity before uploading the CLI. If interrupted, verify the
+already published version before resuming with the missing package.
 
 ```sh
-npm whoami
-npm publish --dry-run --ignore-scripts
-npm publish --otp <6-digit code from the authenticator>
+npm publish --dry-run --ignore-scripts --access public ./yadriworks-ringwall-core-0.3.0.tgz
+npm publish --dry-run --ignore-scripts --access public ./yadriworks-ringwall-cli-0.3.0.tgz
+npm publish --ignore-scripts --access public --provenance-file ./yadriworks-ringwall-core-0.3.0.tgz.sigstore.json ./yadriworks-ringwall-core-0.3.0.tgz
+npm view @yadriworks/ringwall-core@0.3.0 dist.integrity
+npm publish --ignore-scripts --access public --provenance-file ./yadriworks-ringwall-cli-0.3.0.tgz.sigstore.json ./yadriworks-ringwall-cli-0.3.0.tgz
 ```
-
-Check that this dry run still lists only `LICENSE`, `README.md` and `package.json`.
-Read a fresh one-time password for this publish too.
-
-After the first publish, set each package's publishing access to "Require two-factor
-authentication and disallow tokens" (the package's Settings page on npmjs.com).
 
 ## Verify from a clean machine
 
-On a machine, container or new user account with no Ringwall installed and an empty
-npm cache:
+Run from a fresh temporary folder and cache. Compare the installed build's
+commit with the checked tag. Both licences must be AGPL-3.0-only.
 
 ```sh
-npx --yes @yadriworks/ringwall-cli --version
-npm view @yadriworks/ringwall-cli license
-npm view @yadriworks/ringwall-core license
-npm view ringwall description
+npm init -y
+npm install --ignore-scripts @yadriworks/ringwall-core@0.3.0 @yadriworks/ringwall-cli@0.3.0
+npm audit signatures
+./node_modules/.bin/ringwall --version --json
+npm view @yadriworks/ringwall-cli@0.3.0 license
+npm view @yadriworks/ringwall-core@0.3.0 license
 ```
-
-The first line prints `ringwall 0.3.0 (commit <first 12 characters of the release
-commit>)` and never "plus uncommitted changes". Both licences print `AGPL-3.0-only`.
-On npmjs.com, check that each package page shows its short README, and that the Code
-tab lists `LICENSE`, `NOTICE` and `COMMERCIAL-LICENSE.md`.
 
 ## Provenance
 
-npm provenance links a published version to the commit and the CI run that built it.
-It can only be generated when publishing from a supported CI provider (GitHub Actions
-or GitLab CI/CD on hosted runners) that issues an OIDC token: in GitHub Actions the job
-needs `permissions: id-token: write`, and the source repository must be public. A
-publish from a laptop cannot carry provenance, which is why no manifest sets
-`publishConfig.provenance`.
+The workflow defaults to `dry-run`. The first release uses `prepare` on
+the annotated tag. It generates npm Sigstore bundles on a hosted runner
+with the provenance implementation supplied by the pinned npm CLI. The
+registry credentials remain local. The package checksum, source commit
+and signing workflow must all match before release.
 
-**The first 0.x publish has no provenance.** The repository is private and releases
-are not built on hosted CI runners, so 0.3.0 (and any 0.x release made the same way)
-is published by hand, as above, without a provenance attestation. The package pages on
-npmjs.com show no provenance, and `npm audit signatures` verifies only the registry
-signature for those versions. Say so in the release notes. `ringwall --version` names
-the source commit the tarball was packed from, but that is the packer's own statement,
-not an attestation anyone else can verify.
-
-To publish with provenance later:
-
-1. Once the packages exist, add a trusted publisher on each package's Settings page
-   on npmjs.com: GitHub Actions, organization `yadriworks`, repository `ringwall`, and
-   the release workflow's file name.
-2. Add a release workflow that runs on the release tag, builds the tarballs with
-   `node scripts/pack-cli.js`, runs the tarball test, and publishes them with
-   `npm publish --access public` (a trusted publish attaches provenance; with a
-   token, add `--provenance`). Trusted publishing needs npm 11.5.1 or newer.
-   `scripts/check-scaffold.js` pins the set of workflows by hash, so the new workflow
-   is added to its `WORKFLOWS` list in the same commit.
-3. After a release, `npm audit signatures` in a project that installs the package
-   verifies the registry signatures and the provenance attestation.
+Once each package exists, the owner can configure
+[npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for
+`yadriworks/ringwall` and `release-npm.yml`. Mode `publish` uses those
+relationships to publish both packages with OIDC on a subsequent release.
