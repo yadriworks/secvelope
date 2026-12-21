@@ -1,7 +1,7 @@
 {
   "name": "@yadriward/ringwall-core",
   "version": "0.3.0",
-  "private": true,
+  "private": false,
   "description": "Explicit policy loading, validation, canonical paths and glob programs",
   "keywords": ["ringwall", "ai-agents", "policy", "guardrails", "glob", "receipts"],
   "type": "commonjs",
