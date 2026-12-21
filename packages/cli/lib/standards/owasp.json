@@ -603,7 +603,7 @@
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "*@yadriworks/ringwall*"
+     "pattern": "*@yadriward/ringwall*"
     },
     {
      "field": "toolActions.bash.deny",
@@ -635,7 +635,7 @@
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "node **/@yadriworks/ringwall-cli/**"
+     "pattern": "node **/@yadriward/ringwall-cli/**"
     },
     {
      "field": "toolActions.bash.deny",
@@ -643,7 +643,7 @@
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "npx @yadriworks/ringwall-cli*"
+     "pattern": "npx @yadriward/ringwall-cli*"
     },
     {
      "field": "toolActions.bash.deny",
@@ -651,7 +651,7 @@
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "npm exec @yadriworks/ringwall-cli*"
+     "pattern": "npm exec @yadriward/ringwall-cli*"
     },
     {
      "field": "toolActions.bash.deny",

@@ -22,7 +22,7 @@ test('Item 1: generate-sbom.js produces a valid CycloneDX 1.5 JSON SBOM', t => {
   assert.equal(sbom.specVersion, '1.5');
   assert.match(sbom.serialNumber, /^urn:uuid:/);
   assert.equal(sbom.metadata.component.name, 'ringwall-cli');
-  assert.equal(sbom.metadata.component.group, '@yadriworks');
+  assert.equal(sbom.metadata.component.group, '@yadriward');
   assert.equal(sbom.metadata.component.hashes.length, 1);
   assert.equal(sbom.metadata.component.hashes[0].alg, 'SHA-256');
   assert.equal(sbom.components.length, 1);

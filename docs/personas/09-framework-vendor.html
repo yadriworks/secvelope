@@ -67,7 +67,7 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
 <div class="col">
 <section class="card"><h2>Who you are</h2><p>Teams building agent frameworks, IDE agents, or hosted agent platforms who get asked “how do I govern what it does?”</p><p><b>The pain:</b> Building a policy engine, receipt chain and OWASP mapping in-house is months of security work outside your core product.</p></section>
 <section class="card"><h2>Why Ringwall / Sentinel, not Microsoft AGT</h2><ul><li>A stable, documented call contract: 8 tool kinds (shell, read, write, edit, search, list, fetch, mcp) as one JSON object to <code>ringwall check</code>.</li>
-<li>Receipts library (<code>@yadriworks/ringwall-core</code> <code>receipts</code> namespace) with no runtime dependencies, for embedding in your host.</li>
+<li>Receipts library (<code>@yadriward/ringwall-core</code> <code>receipts</code> namespace) with no runtime dependencies, for embedding in your host.</li>
 <li>A commercial license removes AGPL's network source-disclosure duty for closed products and OEM redistribution.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> MIT licensing is a hard requirement and you'll build the evidence layer yourself.</p></section>
 <section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Ringwall OSS</h3><ul><li>Subprocess integration, open source end to end</li>
 <li>Local gate, policy templates, signed receipts, <code>ringwall verify</code></li>
@@ -91,9 +91,9 @@ gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
 <span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
+  ./dist/yadriward-ringwall-cli-0.3.0.tgz
 ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
-<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span></pre></li>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriward/ringwall-cli</span></pre></li>
 <li><b>Prototype via subprocess</b> (no code coupling), in a test project:<pre>mkdir -p ~/fw-test &amp;&amp; cd ~/fw-test &amp;&amp; git init -q
 ringwall init --template owasp-baseline --no-hooks
 RUN=run-$(date +%s)          <span class="c"># your framework's run id; --session needs a value</span>

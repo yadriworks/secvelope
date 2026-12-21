@@ -35,14 +35,14 @@ function section(text, heading) {
 test('both packages carry one version, the CLI pins core to it exactly, and only explicit release runs accept publishable manifests', () => {
   assert.equal(VERSION, '0.3.0');
   assert.equal(core.version, VERSION);
-  assert.deepEqual(cli.dependencies, { '@yadriworks/ringwall-core': VERSION });
-  assert.deepEqual(cli.bundledDependencies, ['@yadriworks/ringwall-core']);
+  assert.deepEqual(cli.dependencies, { '@yadriward/ringwall-core': VERSION });
+  assert.deepEqual(cli.bundledDependencies, ['@yadriward/ringwall-core']);
   assert.equal(cli.private, !RELEASE, 'the CLI is publishable only in an explicit release run');
   assert.equal(core.private, !RELEASE, 'core is publishable only in an explicit release run');
   const lock = json('package-lock.json').packages;
   assert.equal(lock['packages/cli'].version, VERSION);
   assert.equal(lock['packages/core'].version, VERSION);
-  assert.deepEqual(lock['packages/cli'].dependencies, { '@yadriworks/ringwall-core': VERSION });
+  assert.deepEqual(lock['packages/cli'].dependencies, { '@yadriward/ringwall-core': VERSION });
 });
 
 test('CI selects release mode only for release branches and version tags', () => {
@@ -58,7 +58,7 @@ test('CI selects release mode only for release branches and version tags', () =>
   assert.ok(selector, 'release mode is selected by two ref prefixes with an explicit 0 fallback');
   for (const [ref, expected] of [
     ['refs/heads/main', '0'], ['refs/heads/validation/release-gate', '0'],
-    ['refs/pull/12/merge', '0'], ['refs/heads/release/v0.3.0', '1'],
+    ['refs/pull/12/merge', '0'], ['refs/heads/release/yadriward-v0.3.0', '1'],
     ['refs/tags/v0.3.0', '1'], ['refs/heads/release-preview', '0'],
     ['refs/tags/preview-v0.3.0', '0'],
   ]) {
@@ -79,13 +79,13 @@ test('npm run release:check runs scripts/release-check.js, which installs from t
 test('the README install, first run, MVP-1 commands, CI job and Cursor/Codex route match the release', () => {
   const readme = read('README.md');
   const install = section(readme, '## Install and start');
-  assert.ok(install.includes('npm i -g @yadriworks/ringwall-cli'));
-  assert.ok(install.includes(`./dist/yadriworks-ringwall-cli-${VERSION}.tgz`));
+  assert.ok(install.includes('npm i -g @yadriward/ringwall-cli'));
+  assert.ok(install.includes(`./dist/yadriward-ringwall-cli-${VERSION}.tgz`));
   assert.ok(install.includes('npm run release:check'));
   assert.doesNotMatch(readme, /ringwall-cli-0\.1\.0\.tgz|version\s+0\.1\.0/);
 
   const quick = section(readme, '## MVP-1 quick start');
-  assert.ok(section(quick, '### Install with npm').includes('npm i -g @yadriworks/ringwall-cli'));
+  assert.ok(section(quick, '### Install with npm').includes('npm i -g @yadriward/ringwall-cli'));
   const first = section(quick, '### First run in 60 seconds');
   for (const step of ['ringwall init', 'ringwall observe', 'ringwall verify', 'ringwall enforce']) assert.ok(first.includes(step), `first run names ${step}`);
   const table = section(quick, '### MVP-1 commands');
@@ -94,8 +94,8 @@ test('the README install, first run, MVP-1 commands, CI job and Cursor/Codex rou
   const ci = section(quick, '### CI: OWASP policy test in GitHub Actions');
   // Until a registry version exists the job installs the tarball by its path (plan W1.30), and names the
   // pinned registry form for later.
-  assert.ok(ci.includes(`- run: npm install --global ./yadriworks-ringwall-cli-${VERSION}.tgz\n`), 'the CI job installs the pinned tarball by path');
-  assert.ok(ci.includes(`# Once the registry has it: npm install --global @yadriworks/ringwall-cli@${VERSION}\n`), 'the CI job names the pinned registry version');
+  assert.ok(ci.includes(`- run: npm install --global ./yadriward-ringwall-cli-${VERSION}.tgz\n`), 'the CI job installs the pinned tarball by path');
+  assert.ok(ci.includes(`# Once the registry has it: npm install --global @yadriward/ringwall-cli@${VERSION}\n`), 'the CI job names the pinned registry version');
   assert.ok(ci.includes('- run: ringwall policy test --owasp\n'));
   for (const uses of ci.match(/uses: \S+/g)) assert.match(uses, /@[0-9a-f]{40}$/, `${uses} is pinned to a commit`);
 
@@ -108,7 +108,7 @@ test('the release uses scoped, signed tarballs and manual CI on the release comm
   const doc = read('docs/publishing.md');
   assert.ok(doc.includes('npm run release:check'));
   const release = doc.slice(doc.indexOf('## The release commit'), doc.indexOf('## Publishing'));
-  assert.ok(release.includes(`git switch --create release/v${VERSION}`));
+  assert.ok(release.includes(`git switch --create release/yadriward-v${VERSION}`));
   assert.ok(release.includes(`git tag --annotate v${VERSION}`));
   assert.ok(release.includes('GIT_COMMITTER_NAME=YadriWorks GIT_COMMITTER_EMAIL=support@yadriworks.ai git tag --annotate'), 'the annotated tag has the approved tagger identity');
   assert.ok(release.includes('"\\"private\\": true", 1]') && release.includes('"\\"private\\":true", 2]'), 'the flip names each private flag it changes');
@@ -119,14 +119,14 @@ test('the release uses scoped, signed tarballs and manual CI on the release comm
   const live = publishes.filter(line => !line.includes('--dry-run'));
   assert.equal(live.length, 2);
   for (const [i, pkg] of ['core', 'cli'].entries()) {
-    const archive = './yadriworks-ringwall-' + pkg + '-' + VERSION + '.tgz';
+    const archive = './yadriward-ringwall-' + pkg + '-' + VERSION + '.tgz';
     assert.ok(publishes.at(i).includes('--dry-run') && publishes.at(i).endsWith(archive));
     assert.ok(live.at(i).endsWith('--provenance-file ' + archive + '.sigstore.json ' + archive));
     assert.ok(live.at(i).includes('--access public'));
   }
   assert.ok(doc.includes('unscoped npm name `ringwall` belongs to another project'));
   assert.ok(release.indexOf('git tag --annotate') > release.indexOf('release checks passed'));
-  assert.ok(release.includes('gh workflow run ci.yml --ref release/v' + VERSION));
+  assert.ok(release.includes('gh workflow run ci.yml --ref release/yadriward-v' + VERSION));
   assert.ok(release.includes('gh workflow run release-npm.yml --ref v' + VERSION + ' -f mode=prepare'));
   assert.match(release, /Only after the local gates and exact-SHA hosted checks are green/);
   assert.match(publishing, /The owner performs each real npm publication/);

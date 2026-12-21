@@ -58,7 +58,7 @@ test('required scaffold files exist', () => {
 
 test('package.json carries approved branding and no fake product surface', () => {
   const pkg = readJson('package.json');
-  assert.equal(pkg.name, '@yadriworks/ringwall-workspace');
+  assert.equal(pkg.name, '@yadriward/ringwall-workspace');
   assert.equal(pkg.private, true);
   assert.equal(pkg.version, '0.0.0');
   assert.equal(pkg.license, 'AGPL-3.0-only');

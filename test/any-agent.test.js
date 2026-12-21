@@ -1178,9 +1178,9 @@ test('PILOT-3 each tarball must hold exactly the commit bytes: a changed payload
   if (!fs.existsSync('/usr/bin/python3')) { t.skip('no /usr/bin/python3'); return; }
   const dir = pilotDir(t, 'archives');
   const files = {
-    'packages/core/package.json': `${JSON.stringify({ name: '@yadriworks/ringwall-core', files: ['index.js', 'src/policy'] })}\n`,
+    'packages/core/package.json': `${JSON.stringify({ name: '@yadriward/ringwall-core', files: ['index.js', 'src/policy'] })}\n`,
     'packages/core/README.md': '# core\n', 'packages/core/index.js': "'use strict';\n", 'packages/core/src/policy/a.js': 'a\n', 'packages/core/test/a.test.js': 'not shipped\n',
-    'packages/cli/package.json': `${JSON.stringify({ name: '@yadriworks/ringwall-cli', files: ['bin', 'lib'] })}\n`,
+    'packages/cli/package.json': `${JSON.stringify({ name: '@yadriward/ringwall-cli', files: ['bin', 'lib'] })}\n`,
     'packages/cli/README.md': '# cli\n', 'packages/cli/bin/ringwall.cjs': '#!/usr/bin/env node\n', 'packages/cli/lib/x.cjs': 'x\n', 'packages/cli/notes.md': 'not shipped\n',
   };
   const { repo, head } = pilotRepo(dir, files);
@@ -1193,7 +1193,7 @@ test('PILOT-3 each tarball must hold exactly the commit bytes: a changed payload
     .map(([rel, text]) => ({ name: `${prefix}${rel.slice(`packages/${name}/`.length)}`, kind: 'file', text }));
   const stamp = 'package/lib/build-info.json';
   const core = shipped('package/', 'core');
-  const cli = [...shipped('package/', 'cli'), { name: stamp, kind: 'file', text: pilotLocal.buildStamp(head) }, ...shipped('package/node_modules/@yadriworks/ringwall-core/', 'core')];
+  const cli = [...shipped('package/', 'cli'), { name: stamp, kind: 'file', text: pilotLocal.buildStamp(head) }, ...shipped('package/node_modules/@yadriward/ringwall-core/', 'core')];
   let count = 0;
   const archive = members => {
     const file = path.join(dir, `archive-${count += 1}.tgz`);
@@ -1216,7 +1216,7 @@ test('PILOT-3 each tarball must hold exactly the commit bytes: a changed payload
   const refusals = [
     ['one byte of a CLI own file', 'cli', changed(cli, 'package/lib/x.cjs'), /"package\/lib\/x\.cjs" with bytes other than the commit's/],
     ['one byte of the standalone core', 'core', changed(core, 'package/index.js'), /"package\/index\.js" with bytes other than the commit's/],
-    ['one byte of the bundled core', 'cli', changed(cli, 'package/node_modules/@yadriworks/ringwall-core/src/policy/a.js'), /ringwall-core\/src\/policy\/a\.js" with bytes other/],
+    ['one byte of the bundled core', 'cli', changed(cli, 'package/node_modules/@yadriward/ringwall-core/src/policy/a.js'), /ringwall-core\/src\/policy\/a\.js" with bytes other/],
     ['a dirty stamp', 'cli', restamped(cli, `${JSON.stringify({ commit: head, dirty: true })}\n`), /build-info\.json" with bytes other/],
     ['a stamp with another field', 'cli', restamped(cli, `${JSON.stringify({ commit: head, dirty: false, builtAt: '2026-01-01' })}\n`), /build-info\.json" with bytes other/],
     ['a stamp of another commit', 'cli', restamped(cli, pilotLocal.buildStamp('b'.repeat(40))), /build-info\.json" with bytes other/],
@@ -1265,7 +1265,7 @@ test('PILOT-3 the pilot pins the hook to a stable path of the running Node 22 an
     return path.join(bin, 'node');
   };
   const node22 = fakeNode('node 22', 'v22.4.1'), node20 = fakeNode('node 20', 'v20.19.5');
-  const bin = path.join(dir, 'prefix/lib/node_modules/@yadriworks/ringwall-cli/bin/ringwall.cjs'), project = path.join(dir, "developer project's");
+  const bin = path.join(dir, 'prefix/lib/node_modules/@yadriward/ringwall-cli/bin/ringwall.cjs'), project = path.join(dir, "developer project's");
   const hookOf = (nodePath, event, projectPath = project) => ({ matcher: '*', hooks: [{ type: 'command', command: claudeHook.hookCommand({ nodePath, binPath: bin, project: projectPath, event }), timeout: 10 }] });
   const settingsFor = (nodePath, extra = {}) => ({ hooks: { PreToolUse: [hookOf(nodePath)], SessionStart: [hookOf(nodePath, 'session-start')], ...extra } });
   const pin = (settings, node, reported = settings.hooks.PreToolUse.at(0).hooks.at(0).command) => pilotLocal.validateHookPin({ settings, reported, node, bin, project });
@@ -1357,7 +1357,7 @@ test('PILOT-3 the pilot checks installed identity, the requested-only hook state
     try { run(); } catch (error) { assert.ok(pilotLocal.isPilotError(error), String(error)); assert.match(error.message, pattern); return; }
     assert.fail(`expected a pilot failure matching ${pattern}`);
   };
-  const version = { name: '@yadriworks/ringwall-cli', version: '0.1.0', commit: head, dirty: false };
+  const version = { name: '@yadriward/ringwall-cli', version: '0.1.0', commit: head, dirty: false };
   assert.deepEqual(pilotLocal.validateVersion(version, head), version);
   failsWith(() => pilotLocal.validateVersion({ ...version, dirty: true }, head), /clean build/);
   failsWith(() => pilotLocal.validateVersion({ ...version, dirty: null }, head), /clean build/);

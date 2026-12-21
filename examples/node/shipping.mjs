@@ -22,7 +22,7 @@ if (args.length > 1 || (!json && args.length && !modes.some(mode => args[0] === 
   console.error('Usage: node examples/node/shipping.mjs [--direct | --audit | --enforce | --json]');
   process.exit(1);
 }
-if (!fs.existsSync(path.join(repo, 'node_modules/@yadriworks/ringwall-core/index.js'))) {
+if (!fs.existsSync(path.join(repo, 'node_modules/@yadriward/ringwall-core/index.js'))) {
   console.error('First run node scripts/preview-check.js --setup from the checkout.');
   process.exit(1);
 }

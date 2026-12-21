@@ -17,8 +17,8 @@ const { spawnSync } = require('node:child_process');
 const { packCli } = require('./pack-cli');
 
 const ROOT = path.resolve(__dirname, '..');
-const CLI_NAME = '@yadriworks/ringwall-cli';
-const CORE_NAME = '@yadriworks/ringwall-core';
+const CLI_NAME = '@yadriward/ringwall-cli';
+const CORE_NAME = '@yadriward/ringwall-core';
 const HOOK_MARK = '# ringwall-managed:v1';
 
 // A failed step: an Error marked as a check failure, carrying its next: line. (No class with a

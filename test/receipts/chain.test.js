@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 const { record, ownedRoot, canonical } = require('./verification-fixtures');
 
 test('CHAIN-1: explicit copied 32-byte secrets, bounded ring and no getter/coercion authority', () => {

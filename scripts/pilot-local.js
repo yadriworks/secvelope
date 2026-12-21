@@ -32,12 +32,12 @@ const PYTHON = '/usr/bin/python3';
 const VERSION_SPECIFIC = /(\/Cellar\/|\/\.nvm\/|\/fnm\/|\/\.volta\/|\/asdf\/)/;
 const NODE_CANDIDATES = ['/opt/homebrew/opt/node@22/bin/node', '/usr/local/opt/node@22/bin/node', '/opt/homebrew/opt/node/bin/node', '/usr/local/opt/node/bin/node', '/opt/homebrew/bin/node', '/usr/local/bin/node'];
 const HOOK_MARKER = 'ringwall-managed:v1';
-const CLI_PACKAGE = '@yadriworks/ringwall-cli';
+const CLI_PACKAGE = '@yadriward/ringwall-cli';
 // What scripts/pack-cli.js packs: these two package folders, the CLI's source-commit stamp (the one
 // generated file) and the core package bundled inside the CLI tarball.
 const PACKAGES = [['core', 'packages/core'], ['cli', 'packages/cli']];
 const STAMP = 'lib/build-info.json';
-const BUNDLED_CORE = 'node_modules/@yadriworks/ringwall-core/';
+const BUNDLED_CORE = 'node_modules/@yadriward/ringwall-core/';
 const MIB = 1024 * 1024;
 const LIMITS = { archiveBytes: 64 * MIB, members: 5000, memberBytes: 16 * MIB, totalBytes: 128 * MIB, gitBytes: 256 * MIB };
 // Tracked files delivered next to the tarballs: the package does not contain the repository examples.

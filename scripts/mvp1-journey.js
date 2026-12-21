@@ -594,7 +594,7 @@ async function main() {
     policy.dataAccess.readDeny = policy.dataAccess.readDeny.filter(pattern => pattern !== '**/.env');
     fs.writeFileSync(file, `${JSON.stringify(policy, null, 2)}\n`);
     // The matching accept record, written directly by a same-user program (the record detects drift only).
-    const stateLib = path.join(ctx.base, 'prefix', 'lib', 'node_modules', '@yadriworks', 'ringwall-cli', 'lib', 'state.cjs');
+    const stateLib = path.join(ctx.base, 'prefix', 'lib', 'node_modules', '@yadriward', 'ringwall-cli', 'lib', 'state.cjs');
     const accepted = await exec(process.execPath, ['-e', 'require(process.argv[1]).acceptPolicy(process.argv[2]).then(r => process.stdout.write(JSON.stringify(r)), e => { process.stderr.write(String(e.code || e)); process.exit(1); })', stateLib, ctx.hollow], { env: ctx.env });
     check(accepted.code === 0, `writing the accept record failed: ${short(accepted.stderr)}`);
     const status = await ctx.ringwall(['status', '--project', ctx.hollow], { cwd: ctx.hollow });

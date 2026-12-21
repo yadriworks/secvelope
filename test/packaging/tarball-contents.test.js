@@ -19,11 +19,11 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const RELEASE = process.env.RINGWALL_RELEASE === '1';
 const LICENSE_LINE = 'AGPL-3.0-only. A commercial licence is available; see COMMERCIAL-LICENSE.md.';
 const REQUIRED = ['LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md'];
-const BUNDLED = 'node_modules/@yadriworks/ringwall-core/';
+const BUNDLED = 'node_modules/@yadriward/ringwall-core/';
 const STAMP = 'lib/build-info.json';
 const PACKAGES = [
-  { key: 'core', dir: 'packages/core', name: '@yadriworks/ringwall-core', extra: ['LICENSES/MIT-derived.txt'] },
-  { key: 'cli', dir: 'packages/cli', name: '@yadriworks/ringwall-cli', extra: [] },
+  { key: 'core', dir: 'packages/core', name: '@yadriward/ringwall-core', extra: ['LICENSES/MIT-derived.txt'] },
+  { key: 'cli', dir: 'packages/cli', name: '@yadriward/ringwall-cli', extra: [] },
 ];
 // Written independently of pack-cli.js: .env*, .ringwall, key and keystore files
 // (*.pem, *.key, id_rsa and the other ssh key names, *.p12, *.pfx, *.jks, *.keystore,
@@ -124,7 +124,7 @@ test('each tarball holds the licence terms, a package README and only tracked fi
   const result = pack(path.join(ROOT, 'scripts', 'pack-cli.js'), path.join(work, 'out'), work);
   assert.equal(result.status, 0, result.stderr);
   const packed = JSON.parse(result.stdout);
-  assert.deepEqual(fs.readdirSync(path.join(work, 'out')).sort(), ['yadriworks-ringwall-cli-0.3.0.tgz', 'yadriworks-ringwall-core-0.3.0.tgz']);
+  assert.deepEqual(fs.readdirSync(path.join(work, 'out')).sort(), ['yadriward-ringwall-cli-0.3.0.tgz', 'yadriward-ringwall-core-0.3.0.tgz']);
   if (RELEASE) { assert.match(packed.commit, /^[0-9a-f]{40}$/); assert.equal(packed.dirty, false, 'release tarballs come from a clean checkout'); }
   const tarballs = new Map(Object.entries(packed)), lists = new Map();
   for (const { key, dir, name, extra } of PACKAGES) {
@@ -141,7 +141,7 @@ test('each tarball holds the licence terms, a package README and only tracked fi
     const readme = bytes(root, 'README.md').toString('utf8');
     assert.ok(bytes(root, 'README.md').equals(bytes(ROOT, dir, 'README.md')), `${key} README.md is not ${dir}/README.md`);
     assert.ok(readme.startsWith(`# ${name}\n`), `${key} README names the package`);
-    assert.match(readme, /```sh\nnpm install (?:--global )?@yadriworks\/ringwall-(?:cli|core)\n```/);
+    assert.match(readme, /```sh\nnpm install (?:--global )?@yadriward\/ringwall-(?:cli|core)\n```/);
     assert.ok(readme.includes('https://github.com/yadriworks/ringwall#readme'), `${key} README links the main README`);
     assert.ok(readme.includes(`## License\n\n${LICENSE_LINE}\n`), `${key} README has the License section`);
 

@@ -8,7 +8,7 @@ const { root } = require('./fixtures');
 
 function runtimeCopy(t) {
   const folder = root(t, 'receipt-process-');
-  const destination = path.join(folder, 'node_modules/@yadriworks/ringwall-core');
+  const destination = path.join(folder, 'node_modules/@yadriward/ringwall-core');
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   fs.cpSync(path.resolve(__dirname, '../../packages/core'), destination, { recursive: true });
   return { folder, destination };

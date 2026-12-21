@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 const { fixture, files, options, canonical } = require('./verification-fixtures');
 
 test('SIGNER-1: native bare JWK, published JWK/JWKS and explicit SPKI PEM verify', () => {

@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 const { planAgent, createWorkflowGate } = require('./server-sdk.cjs');
 const { replay } = require('./workflow-simulation.cjs');
 const state = require('./state.cjs');

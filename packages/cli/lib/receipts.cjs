@@ -9,7 +9,7 @@ const privateFs = require('./private-fs.cjs');
 // state.verifySegments), so a lookup never returns a record from a history that does not verify.
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 const state = require('./state.cjs');
 
 const PREFIX = /^[0-9a-f]{8,64}$/;

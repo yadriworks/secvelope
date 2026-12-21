@@ -12,7 +12,7 @@
 // Whatever cannot be checked is denied. Only protocol frames are written to the client's stdout.
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { createGate } = require('@yadriworks/ringwall-core');
+const { createGate } = require('@yadriward/ringwall-core');
 const service = require('./service.cjs');
 const state = require('./state.cjs');
 const claudeHook = require('./claude-hook.cjs');

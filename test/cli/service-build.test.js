@@ -213,7 +213,7 @@ test('BUILD-2 runtime.json (format 2) and /health carry the build; a format 1 fi
 // ctime, so the copy is a different build that runs the same code. No test-only switch is involved.
 function otherBuild(t) {
   const dir = tempDir(t, 'ringwall-build-copy-');
-  const cliDir = path.join(dir, 'ringwall-cli'), coreDir = path.join(cliDir, 'node_modules', '@yadriworks', 'ringwall-core');
+  const cliDir = path.join(dir, 'ringwall-cli'), coreDir = path.join(cliDir, 'node_modules', '@yadriward', 'ringwall-core');
   for (const [from, to] of [[path.join(root, 'packages/cli'), cliDir], [path.join(root, 'packages/core'), coreDir]]) {
     const manifest = JSON.parse(fs.readFileSync(path.join(from, 'package.json'), 'utf8'));
     for (const entry of ['package.json', ...manifest.files]) {

@@ -1,6 +1,6 @@
 # Ringwall Release Policy & Support Window
 
-This document defines the release lifecycle, provenance guarantees, SBOM artifacts, and support windows for `@yadriworks/ringwall-cli` and `@yadriworks/ringwall-core`.
+This document defines the release lifecycle, provenance guarantees, SBOM artifacts, and support windows for `@yadriward/ringwall-cli` and `@yadriward/ringwall-core`.
 
 ## Versioning
 
@@ -39,7 +39,7 @@ Ringwall follows Semantic Versioning (`MAJOR.MINOR.PATCH`):
    ```
 2. **CycloneDX 1.5 SBOM:** Every release generates a CycloneDX 1.5 JSON SBOM (`sbom.cdx.json`) via:
    ```sh
-   node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball dist/yadriworks-ringwall-cli-0.3.0.tgz
+   node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball dist/yadriward-ringwall-cli-0.3.0.tgz
    ```
-   The shipped CLI has **zero third-party runtime dependencies** (only the bundled `@yadriworks/ringwall-core` package).
+   The shipped CLI has **zero third-party runtime dependencies** (only the bundled `@yadriward/ringwall-core` package).
 3. **Offline Verification:** Every tarball is assembled solely from tracked repository files by `scripts/pack-cli.js` and verified against forbidden paths and private-key patterns before release.

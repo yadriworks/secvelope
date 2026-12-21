@@ -37,7 +37,7 @@ From a clone of this repository, with Node.js 22.14 or newer:
 ```sh
 npm ci --ignore-scripts
 node scripts/pack-cli.js ./dist
-npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-ringwall-cli-0.3.0.tgz
+npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriward-ringwall-cli-0.3.0.tgz
 ringwall --version
 ```
 
@@ -198,7 +198,7 @@ For a Node.js backend, the SDK evaluates calls in process, with no per-call proc
 
 ```js
 const fs = require('node:fs');
-const sdk = require('@yadriworks/ringwall-cli/lib/server-sdk.cjs'); // from a clone: ./packages/cli/lib/server-sdk.cjs
+const sdk = require('@yadriward/ringwall-cli/lib/server-sdk.cjs'); // from a clone: ./packages/cli/lib/server-sdk.cjs
 const policy = JSON.parse(fs.readFileSync('packages/cli/lib/templates/owasp-baseline.json', 'utf8'));
 const gate = sdk.createServerGate({ policy, root: process.cwd(), tenantId: 'acme' });
 const result = await gate.evaluate({ toolName: 'Read', toolInput: { file_path: '.env' } });

@@ -126,8 +126,8 @@ still decides every call; nothing is downloaded.
 
 ## [0.2.0] - MVP-1, not yet published
 
-0.2.0 is the first versioned release of `@yadriworks/ringwall-cli` (the
-`ringwall` command) and `@yadriworks/ringwall-core`: MVP-1, a local tool-call
+0.2.0 is the first versioned release of `@yadriward/ringwall-cli` (the
+`ringwall` command) and `@yadriward/ringwall-core`: MVP-1, a local tool-call
 gate for Claude Code on a developer's machine, with the `ringwall` CLI as the
 one front door. Nothing is on the npm registry yet. Both packages stay
 `"private": true` until the owner flips them in a release commit and publishes
@@ -142,7 +142,7 @@ What MVP-1 is made of. Several items are delivered by parallel changes that
 are merged before the release commit, so a build from an earlier commit may
 lack some of them: `ringwall --help` lists the commands a build has.
 
-- **Install from npm**: `npm i -g @yadriworks/ringwall-cli` once published;
+- **Install from npm**: `npm i -g @yadriward/ringwall-cli` once published;
   until then, the offline tarball from `node scripts/pack-cli.js`, which
   bundles the exact core package.
 - **`ringwall init`** sets up Claude Code in a project: the `claude-code`
@@ -670,8 +670,8 @@ are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
   [SECURITY.md](SECURITY.md) gives private reporting through GitHub private
   vulnerability reporting or `support@yadriworks.ai`, the supported versions
   and a disclosure timeline.
-- Packaging: both npm tarballs (`@yadriworks/ringwall-core` and
-  `@yadriworks/ringwall-cli`) now carry `LICENSE`, `NOTICE`, `COMMERCIAL-LICENSE.md` and
+- Packaging: both npm tarballs (`@yadriward/ringwall-core` and
+  `@yadriward/ringwall-cli`) now carry `LICENSE`, `NOTICE`, `COMMERCIAL-LICENSE.md` and
   a short package README with a License section; core also keeps
   `LICENSES/MIT-derived.txt`. The CLI tarball no longer ships the repository README.
   `scripts/pack-cli.js` builds each tarball from tracked files only, so an untracked
@@ -763,9 +763,9 @@ are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
   bundled short flag (`-qa`) or an abbreviated long option (`--al`) is not matched, and a stash
   message containing ` -a` is denied.
 - Both templates deny the ringwall CLI started through node or a package runner:
-  `node */ringwall.cjs *`, `node **/bin/ringwall.cjs *`, `node **/@yadriworks/ringwall-cli/**`,
-  `npx ringwall*`, `npx @yadriworks/ringwall-cli*`, `npm exec ringwall*`,
-  `npm exec @yadriworks/ringwall-cli*`, `pnpm dlx ringwall*`, `yarn ringwall*`,
+  `node */ringwall.cjs *`, `node **/bin/ringwall.cjs *`, `node **/@yadriward/ringwall-cli/**`,
+  `npx ringwall*`, `npx @yadriward/ringwall-cli*`, `npm exec ringwall*`,
+  `npm exec @yadriward/ringwall-cli*`, `pnpm dlx ringwall*`, `yarn ringwall*`,
   `npm x *ringwall*`, `pnpm ringwall*`, `yarn exec *ringwall*`, `bunx *ringwall*`,
   `bun x *ringwall*` and `node ringwall.cjs*` (rule group `gate-tamper`), matched through the
   exec wrappers the gate unwraps. `node src/app.js`, `npx jest`, `npx tsc --noEmit`,

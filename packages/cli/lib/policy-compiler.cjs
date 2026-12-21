@@ -3,7 +3,7 @@
 'use strict';
 // Parse complete clauses into a narrow set of operations. No model, file
 // lookup, shell execution or interpolation of arbitrary policy patterns.
-const { loadPolicy, glob, selfProtection } = require('@yadriworks/ringwall-core');
+const { loadPolicy, glob, selfProtection } = require('@yadriward/ringwall-core');
 
 const PROJECT = /^(?:(?:the|this) )?(?:entire )?(?:project|repository|repo)(?: files)?$/i;
 const COMMANDS = ['pwd', 'git status', 'git diff', 'npm test'];

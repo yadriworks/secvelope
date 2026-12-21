@@ -110,7 +110,7 @@ async function main(args) {
     console.error('Usage: node scripts/preview-check.js [--setup | --sidecar]');
     return 1;
   }
-  if (!fs.existsSync(path.join(checkout, 'node_modules', '@yadriworks', 'ringwall-core', 'index.js'))) {
+  if (!fs.existsSync(path.join(checkout, 'node_modules', '@yadriward', 'ringwall-core', 'index.js'))) {
     console.error('Ringwall workspace dependencies are missing. From the repository root, run\n  ' + setup);
     return 1;
   }

@@ -26,16 +26,16 @@ function failure(code) { const error = new Error(code); error.code = code; retur
 
 // The CLI package this file belongs to, then the core it loads: bundled in an npm install, the
 // workspace folder in a source checkout. The core is found the way require() finds it from this
-// folder (the nearest node_modules/@yadriworks/ringwall-core going up, symlinks resolved), which
+// folder (the nearest node_modules/@yadriward/ringwall-core going up, symlinks resolved), which
 // costs a few stats; require.resolve, about a millisecond more per process, is the fallback.
-const CORE_NAME = '@yadriworks/ringwall-core';
+const CORE_NAME = '@yadriward/ringwall-core';
 function coreRoot() {
   for (let dir = __dirname; ; dir = path.dirname(dir)) {
     if (path.basename(dir) !== 'node_modules') {
       const candidate = `${dir}/node_modules/${CORE_NAME}`;
       if (fs.statSync(`${candidate}/package.json`, { throwIfNoEntry: false })) return fs.realpathSync(candidate);
     }
-    if (path.dirname(dir) === dir) return path.dirname(require.resolve('@yadriworks/ringwall-core'));
+    if (path.dirname(dir) === dir) return path.dirname(require.resolve('@yadriward/ringwall-core'));
   }
 }
 function packageRoots() { return [path.resolve(__dirname, '..'), coreRoot()]; }

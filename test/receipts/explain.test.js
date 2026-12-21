@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 const { fixture, record, options } = require('./verification-fixtures');
 
 test('EXPLAIN-1: only original signed decisions render; a standalone receipt never proves its chain', () => {

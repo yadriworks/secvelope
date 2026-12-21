@@ -157,7 +157,7 @@ writes any secret back as plain text.
 ## Removing the CLI
 
 Run `ringwall remove` (or `ringwall mcp unprotect NAME` for each server) before
-`npm rm -g @yadriworks/ringwall-cli`. After `npm rm -g` without `ringwall remove`, stale `.mcp.json`
+`npm rm -g @yadriward/ringwall-cli`. After `npm rm -g` without `ringwall remove`, stale `.mcp.json`
 proxy entries break MCP servers: each routed server still starts `ringwall mcp proxy`, which is gone,
 so it does not start. The same holds for routed entries in user or local scope. The original entries
 stay in `.ringwall/mcp/<name>.json` and their secrets in the Keychain, so the recovery guide has a

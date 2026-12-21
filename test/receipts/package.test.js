@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const core = require('@yadriworks/ringwall-core');
+const core = require('@yadriward/ringwall-core');
 const { root } = require('./fixtures');
 const { checkGraph } = require('../../scripts/check-require-graph');
 
@@ -32,20 +32,20 @@ test('RECEIPT-PACKAGE-2: isolated offline installed package writes, deduplicates
     ['src/policy/', 'src/gate/', 'src/receipts/', 'src/store/'].some(prefix => file.path.startsWith(prefix))));
   fs.writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ name: 'receipt-fixture', version: '1.0.0', private: true }));
   runNpm(['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', path.join(archives, packed.filename)], { cwd: installed, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  const destination = path.join(installed, 'node_modules/@yadriworks/ringwall-core');
+  const destination = path.join(installed, 'node_modules/@yadriward/ringwall-core');
   assert.equal(fs.lstatSync(destination).isSymbolicLink(), false);
   const metadata = JSON.parse(fs.readFileSync(path.join(destination, 'package.json'), 'utf8'));
   for (const name of ['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies', 'scripts']) assert.equal(Object.hasOwn(metadata, name), false);
   const source = `
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {receipts}=require('@yadriworks/ringwall-core');
+const {receipts}=require('@yadriward/ringwall-core');
 (async()=>{const root=path.join(process.cwd(),'owned');fs.mkdirSync(root,{mode:0o700});
 const a=await receipts.keys.enroll({root,streamId:'packed'}),w=receipts.createWriter(a);
 const d={version:1,decisionId:'d',sessionId:'s',agentId:'a',toolName:'Read',originalDecision:'allow',effectiveDecision:'allow',mode:'enforce',layer:'policy',ruleId:null,policyPointer:null,policyRevision:'r',policyDigest:'a'.repeat(64),inputDigest:'b'.repeat(64),occurredAt:'2026-09-25T00:00:00.000Z'};
 const ack=await w.writeDecision(d);assert.equal(ack.committed,true);assert.equal((await w.writeDecision(d)).duplicate,true);
 const bytes=await receipts.exportBundle(a);const report=receipts.verifyBundle(bytes,{publicKeys:a.publicKeys,expectedContext:{streamId:'packed'}});
 assert.equal(report.chainVerified,true);assert.equal(report.hmacVerified,false);assert.equal(report.externalCutVerified,false);
-assert.throws(()=>require('@yadriworks/ringwall-core/src/receipts/keys'),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
+assert.throws(()=>require('@yadriward/ringwall-core/src/receipts/keys'),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
 await w.close();process.stdout.write('receipts-packed-ok');})().catch(()=>process.exitCode=1);`;
   assert.equal(execFileSync(process.execPath, ['-e', source], { cwd: installed, env, encoding: 'utf8' }), 'receipts-packed-ok');
 });
@@ -58,7 +58,7 @@ test('RECEIPT-PACKAGE-3: only the thirteen exact receipt test paths receive the 
   assert.deepEqual(checkGraph(folder), []);
   for (const file of ['test/receipts/unlisted.test.js', 'test/receipts/helper.js']) {
     fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
-    fs.writeFileSync(path.join(folder, file), "require('@yadriworks/ringwall-core');\n");
+    fs.writeFileSync(path.join(folder, file), "require('@yadriward/ringwall-core');\n");
     execFileSync('git', ['add', '--', file], { cwd: folder });
     assert.ok(checkGraph(folder).some(finding => finding.rule === 'external-dependency'));
     execFileSync('git', ['rm', '--cached', '--', file], { cwd: folder, stdio: 'ignore' }); fs.unlinkSync(path.join(folder, file));

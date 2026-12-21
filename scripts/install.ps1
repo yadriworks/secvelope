@@ -50,7 +50,7 @@ try {
 
   $appDir = Join-Path $Prefix 'app'
   $binDir = Join-Path $Prefix 'bin'
-  $coreDest = Join-Path $appDir 'node_modules\@yadriworks\ringwall-core'
+  $coreDest = Join-Path $appDir 'node_modules\@yadriward\ringwall-core'
   foreach ($folder in @($appDir, $binDir, $coreDest)) {
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
   }

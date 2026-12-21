@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 const { fixture, record, ownedRoot, position, canonical } = require('./verification-fixtures');
 
 function bundleOptions(f) { return { publicKeys: f.publicKeys, expectedContext: { streamId: 'stream-1' } }; }

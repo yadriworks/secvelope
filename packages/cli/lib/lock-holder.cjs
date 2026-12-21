@@ -29,7 +29,7 @@
 // This module requires neither state.cjs nor service.cjs.
 const fs = require('node:fs');
 const os = require('node:os');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 
 const IDENTITY_RE = /^linux:[0-9a-f-]{36}:[0-9]{1,20}:[0-9]{1,20}$/;
 function isIdentity(value) { return typeof value === 'string' && IDENTITY_RE.test(value); }

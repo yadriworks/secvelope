@@ -45,7 +45,7 @@ function demoEnv() {
   return env;
 }
 function ready() {
-  return fs.existsSync(path.resolve(dir, '../../node_modules/@yadriworks/ringwall-core/index.js'));
+  return fs.existsSync(path.resolve(dir, '../../node_modules/@yadriward/ringwall-core/index.js'));
 }
 // The factory is trusted application code. It receives only the test project
 // and CLI path. Return a function taking a relative path and returning UTF-8 text.

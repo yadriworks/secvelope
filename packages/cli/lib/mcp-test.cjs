@@ -9,7 +9,7 @@
 // policy does not list. Nothing is sent to the server except initialize and tools/list: no tool is
 // called, so a database behind the server is never touched.
 const crypto = require('node:crypto');
-const { createGate, glob } = require('@yadriworks/ringwall-core');
+const { createGate, glob } = require('@yadriward/ringwall-core');
 const state = require('./state.cjs');
 const mcpConfig = require('./mcp-config.cjs');
 const mcpTools = require('./mcp-tools.cjs');

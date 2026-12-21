@@ -8,7 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 
 const SIGNED_EXPORT_SCHEMA = 'ringwall.signed-export.v1';
 const CONTINUITY_FILE = 'key-continuity.json';
@@ -96,7 +96,7 @@ function writeContinuityChain(stateDir, chain) {
   fs.writeFileSync(path.join(stateDir, CONTINUITY_FILE), JSON.stringify(chain, null, 2) + '\n', { mode: 0o600 });
 }
 
-// Rotates the project's receipt signing key via @yadriworks/ringwall-core and appends a
+// Rotates the project's receipt signing key via @yadriward/ringwall-core and appends a
 // signed old->new continuity link so offline verifiers validate across key rotations.
 async function rotateSigningKeys(loaded) {
   const before = readLatestGenerationKey(loaded.storeDir);

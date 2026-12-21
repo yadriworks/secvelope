@@ -4,7 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 const { record, enrolled, lines } = require('./fixtures');
 
 const invalid = { code: 'RECEIPT_INPUT_INVALID' };
@@ -91,7 +91,7 @@ test('RECEIPT-INPUT-5: retagged foreign typed-array elements cannot masquerade a
   // admission must reject the intrinsic element kind before TypedArray.set
   // can coerce its elements into different byte content.
   const source = `
-const assert=require('node:assert/strict');const {receipts}=require('@yadriworks/ringwall-core');
+const assert=require('node:assert/strict');const {receipts}=require('@yadriward/ringwall-core');
 for(const value of [new Uint16Array(16),new Float64Array(4),new Uint8ClampedArray(32)]){
  Object.setPrototypeOf(value,Buffer.prototype);
  assert.throws(()=>receipts.createChain().configure({hashChainSecret:value}),{code:'RECEIPT_INPUT_INVALID'});

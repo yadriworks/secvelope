@@ -12,7 +12,7 @@
 //     tool name or URL the removed glob matches (mcp__x__* -> mcp__x__search), or, in a path list, a
 //     literal path under a removed DIR/** whose DIR holds no wildcard;
 //   - mode audit -> enforce.
-const { glob } = require('@yadriworks/ringwall-core');
+const { glob } = require('@yadriward/ringwall-core');
 
 const DENY_LISTS = Object.freeze(['dataAccess.readDeny', 'dataAccess.writeDeny', 'toolActions.denied', 'toolActions.bash.deny', 'toolActions.api.deny',
   'toolActions.edit.denyPaths', 'hard.read', 'hard.write', 'hard.bash', 'hard.tools']);

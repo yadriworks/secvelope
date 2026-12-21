@@ -5,7 +5,7 @@
 // rules, then the mount plan (kernel-mounts.cjs) and the rule limit.
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadPolicy, glob, selfProtection } = require('@yadriworks/ringwall-core');
+const { loadPolicy, glob, selfProtection } = require('@yadriward/ringwall-core');
 const { refuse, beneath, collapse, literalPrefix } = require('./kernel-common.cjs');
 const { planMounts } = require('./kernel-mounts.cjs');
 function cleanRelative(value) {

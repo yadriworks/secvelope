@@ -11,7 +11,7 @@ const path = require('node:path');
 const http = require('node:http');
 const https = require('node:https');
 const crypto = require('node:crypto');
-const { validatePolicy } = require('@yadriworks/ringwall-core');
+const { validatePolicy } = require('@yadriward/ringwall-core');
 const { policyDigest } = require('./policy-digest.cjs');
 
 const BUNDLE_SCHEMA = 'ringwall.policy-bundle.v1';

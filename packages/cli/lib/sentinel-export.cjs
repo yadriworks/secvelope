@@ -17,7 +17,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { createGate } = require('@yadriworks/ringwall-core');
+const { createGate } = require('@yadriward/ringwall-core');
 const state = require('./state.cjs');
 const service = require('./service.cjs');
 const { policyDigest } = require('./policy-digest.cjs');

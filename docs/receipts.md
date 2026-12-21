@@ -1,6 +1,6 @@
 # Local decision receipts
 
-`@yadriworks/ringwall-core` exposes the frozen `receipts` namespace:
+`@yadriward/ringwall-core` exposes the frozen `receipts` namespace:
 `createChain`, `createWriter`, `keys`, `verifyReceipts`, `verifyBundle`,
 `exportBundle`, `exportSegment`, `verifySegmentBundle`, `diagnoseStore`,
 `createStoreCheck`, `explain`, `readSegment`, and `processIdentity`. Runtime
@@ -13,7 +13,7 @@ enroll a stream. An example host can compose the policy gate and receipt writer:
 ```js
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 
 const root = path.resolve('private-receipt-store');
 fs.mkdirSync(root, { mode: 0o700 }); // Explicit first-time host bootstrap.

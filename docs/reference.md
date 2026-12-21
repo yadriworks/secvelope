@@ -95,21 +95,21 @@ core package so a locally built tarball can be installed without registry lookup
 After publication (not yet available), with Node 22.14 or newer:
 
 ```sh
-npm i -g @yadriworks/ringwall-cli
+npm i -g @yadriward/ringwall-cli
 ```
 
-or, without installing, `npx @yadriworks/ringwall-cli --version`. Then: [MVP-1 quick start](#mvp-1-quick-start).
+or, without installing, `npx @yadriward/ringwall-cli --version`. Then: [MVP-1 quick start](#mvp-1-quick-start).
 
 From this checkout today, with Node 22.14 or newer:
 
 ```sh
 npm ci --ignore-scripts
 node scripts/pack-cli.js ./dist
-npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-ringwall-cli-0.3.0.tgz
+npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriward-ringwall-cli-0.3.0.tgz
 ringwall --version
 ```
 
-To try the tarball without a global install: `npm exec --package ./dist/yadriworks-ringwall-cli-0.3.0.tgz -- ringwall --version`.
+To try the tarball without a global install: `npm exec --package ./dist/yadriward-ringwall-cli-0.3.0.tgz -- ringwall --version`.
 To check it end to end, `npm run release:check` installs the packed CLI offline into a temporary prefix and runs it ([publishing](publishing.md)).
 
 `ringwall --version` prints the version, plus the commit when the tarball was built
@@ -152,7 +152,7 @@ since its record (the original entry) is there.
 To remove Ringwall from the machine:
 
 1. In each project, run `ringwall remove` (or `ringwall remove --purge`).
-2. Run `npm uninstall --global @yadriworks/ringwall-cli`.
+2. Run `npm uninstall --global @yadriward/ringwall-cli`.
 3. Optional: delete `~/.ringwall`.
 4. If you ran `ringwall setup` on macOS, run `colima delete --profile ringwall`.
 
@@ -983,11 +983,11 @@ runs `scripts/check-no-leak.js` as its own step: it fails, naming the pids, if a
 `ringwall serve` started for a test fixture under `TMPDIR` is still running; otherwise
 `npm test` exits with the test run's own code. It assumes the suite owns
 `TMPDIR`, so give each run its own (for example `TMPDIR="$(mktemp -d)" npm test`).
-The workspace exposes `@yadriworks/ringwall-core` with no runtime dependencies:
+The workspace exposes `@yadriward/ringwall-core` with no runtime dependencies:
 
 ```js
 const { loadPolicy, validatePolicy, canonicalPath, glob } =
-  require('@yadriworks/ringwall-core');
+  require('@yadriward/ringwall-core');
 
 const policy = loadPolicy({
   agentId: 'example',
@@ -1086,7 +1086,7 @@ complexity. Use `globMatch` for bounded matching of untrusted patterns.
 ## Tool-call policy gate
 
 ```js
-const { createGate } = require('@yadriworks/ringwall-core');
+const { createGate } = require('@yadriward/ringwall-core');
 const gate = createGate({
   root: '/absolute/existing/project',
   policy: {
@@ -1544,11 +1544,11 @@ machine. It has not been published yet; until it is, build and install the tarba
 After publication, with Node 22.14 or newer:
 
 ```sh
-npm i -g @yadriworks/ringwall-cli
+npm i -g @yadriward/ringwall-cli
 ringwall --version
 ```
 
-To pin a version (for CI, or a team that upgrades together): `npm i -g @yadriworks/ringwall-cli@0.3.0`.
+To pin a version (for CI, or a team that upgrades together): `npm i -g @yadriward/ringwall-cli@0.3.0`.
 Use the scoped name only. The unscoped `ringwall` package is unrelated.
 
 ### First run in 60 seconds
@@ -1640,8 +1640,8 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-      # Once the registry has it: npm install --global @yadriworks/ringwall-cli@0.3.0
-      - run: npm install --global ./yadriworks-ringwall-cli-0.3.0.tgz
+      # Once the registry has it: npm install --global @yadriward/ringwall-cli@0.3.0
+      - run: npm install --global ./yadriward-ringwall-cli-0.3.0.tgz
       - run: ringwall init --no-hooks --template claude-code
       - run: ringwall policy test --owasp
 ```
@@ -1670,7 +1670,7 @@ checked. The call shapes, exit codes and runnable [examples](../examples/) are i
 
 ## Schema and templates
 
-`@yadriworks/ringwall-core/schema.json` is a standard draft-07 editor schema for
+`@yadriward/ringwall-core/schema.json` is a standard draft-07 editor schema for
 complete policies. Runtime rules are isolated from editor customizations.
 Both enforce the same UTF-16 pattern limit. Unknown controls are rejected;
 the only content-guardrail provider accepted here is `local`, which enables

@@ -22,7 +22,7 @@ const LICENCE_FILES = ['package.json', 'LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.
 // The only untracked file a tarball may hold: the CLI's source-commit stamp.
 const STAMP = 'lib/build-info.json';
 // The CLI ships its exact core package here and nowhere else under node_modules.
-const BUNDLED_CORE = 'node_modules/@yadriworks/ringwall-core/';
+const BUNDLED_CORE = 'node_modules/@yadriward/ringwall-core/';
 // Never packed, even when tracked: environment files, the .ringwall store, key and
 // keystore files (PEM, ssh identities, PKCS#12, Java keystores, PuTTY keys), npm and
 // netrc credential files, tests, .DS_Store and node_modules.

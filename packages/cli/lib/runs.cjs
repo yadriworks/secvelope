@@ -12,7 +12,7 @@ const privateFs = require('./private-fs.cjs');
 // never a path or a command — and this module never claims otherwise.
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 const claudeHook = require('./claude-hook.cjs');
 const { redactErrorText } = require('./redact-error.cjs');
 

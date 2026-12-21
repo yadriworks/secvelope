@@ -1,10 +1,10 @@
-# @yadriworks/ringwall-cli
+# @yadriward/ringwall-cli
 
 The `ringwall` command. Ringwall checks your coding agent's tool calls against a local
 policy before they run. Install it, run `ringwall init` in your project, and keep using
 your agent as usual.
 
-This package bundles its exact library, `@yadriworks/ringwall-core`, and needs Node.js 22.14
+This package bundles its exact library, `@yadriward/ringwall-core`, and needs Node.js 22.14
 or newer.
 
 ## Install
@@ -13,7 +13,7 @@ Install the scoped CLI. The unscoped npm package named `ringwall` belongs to ano
 See the [source quickstart](https://github.com/yadriworks/ringwall#ringwall) for an alternative.
 
 ```sh
-npm install --global @yadriworks/ringwall-cli
+npm install --global @yadriward/ringwall-cli
 ```
 
 ## Local bundle: `ringwall local`

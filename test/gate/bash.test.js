@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
-const core = require('@yadriworks/ringwall-core');
+const core = require('@yadriward/ringwall-core');
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'gate-bash-'));
   t.after(() => fs.rmSync(root,{recursive:true,force:true}));

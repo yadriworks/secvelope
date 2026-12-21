@@ -115,7 +115,7 @@ candidate commit's blobs (read with `git --no-replace-objects`, so a local repla
 cannot change what the commit means). Each tarball must hold exactly the files that
 the committed `package.json` files allowlist names, plus `package.json` and
 `README.md`, with exactly the committed bytes; the CLI tarball also holds the core
-package under `node_modules/@yadriworks/ringwall-core/` with the same bytes, and one
+package under `node_modules/@yadriward/ringwall-core/` with the same bytes, and one
 generated file, `lib/build-info.json`, whose content must be exactly the candidate
 commit with `"dirty": false`. A missing, extra or duplicate entry, a changed byte, a
 link or special file, or a name outside `package/` fails the run before install. The

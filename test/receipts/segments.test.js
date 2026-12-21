@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 const { record, root, files } = require('./fixtures');
 const { runtimeCopy, replaceOnce, child, until } = require('./process-fixtures');
 const { inventory, copyOwnedTree, canonical, ownedSigner } = require('./storage-fixtures');
@@ -17,7 +17,7 @@ const DAILY_CLOCK = "const intrinsicNow = () => { process.ringwallDay = (process
 const COUNT_ROWS = 'rows.push(row); process.ringwallRowsInspected = (process.ringwallRowsInspected || 0) + 1;';
 const WRITE_MANY = `
 const spec=JSON.parse(process.argv.at(2));if(spec.noFsync)require('node:fs').fsyncSync=()=>{};
-const {receipts}=require('@yadriworks/ringwall-core');
+const {receipts}=require('@yadriward/ringwall-core');
 (async()=>{const a=await receipts.keys.open({root:process.argv.at(1),streamId:'stream-1'}),w=receipts.createWriter(a);
 const out={committed:0,errors:[],acks:[],maxRows:0,last:null};
 for(let i=0;i<spec.count;i++){process.ringwallRowsInspected=0;
@@ -294,7 +294,7 @@ test('SEGMENT-10: a trusted anchor past ordinal 9,999 in one UTC day verifies', 
 });
 
 const RACE_CHILD = `
-const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/ringwall-core');
+const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriward/ringwall-core');
 (async()=>{const folder=process.argv.at(1),control=process.argv.at(2),id=process.argv.at(3),decision=JSON.parse(process.argv.at(4));
 const a=await receipts.keys.open({root:folder,streamId:'stream-1'}),w=receipts.createWriter(a);
 fs.writeFileSync(path.join(control,'ready-'+id),'ready');const deadline=Date.now()+10000;

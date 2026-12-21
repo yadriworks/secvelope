@@ -91,9 +91,9 @@ gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
 <span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
+  ./dist/yadriward-ringwall-cli-0.3.0.tgz
 ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
-<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span></pre></li>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriward/ringwall-cli</span></pre></li>
 <li><b>Build the agent image</b> with the baked gate: <code>~/ringwall/examples/kubernetes/Dockerfile</code> (exact commands on the <a href="06-devops-k8s.html">Kubernetes page</a>, step 2).</li>
 <li><b>EKS / GKE:</b> <code>kubectl apply -f examples/kubernetes/job.yaml</code>. ECS/Cloud Run Jobs: same image, mount a writable <code>/work</code>.</li>
 <li><b>Ship evidence</b> to S3/GCS after each run (copy <code>.ringwall</code>); verify later with <code>ringwall verify</code>.</li>

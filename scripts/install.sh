@@ -191,7 +191,7 @@ npm_log="$work/npm.log"
   fi
   exit 1
 }
-tarball=$(ls "$build"/dist/yadriworks-ringwall-cli-*.tgz 2>/dev/null | head -n 1)
+tarball=$(ls "$build"/dist/yadriward-ringwall-cli-*.tgz 2>/dev/null | head -n 1)
 [ -n "$tarball" ] || die "building the CLI tarball failed"
 
 # 3. Install into the prefix (no sudo, no registry download of Ringwall itself).
@@ -209,7 +209,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const [, , prefix, runtime] = process.argv;
 const bin = path.join(prefix, 'bin/ringwall');
-const cli = path.join(prefix, 'lib/node_modules/@yadriworks/ringwall-cli/bin/ringwall.cjs');
+const cli = path.join(prefix, 'lib/node_modules/@yadriward/ringwall-cli/bin/ringwall.cjs');
 if (!fs.lstatSync(bin).isSymbolicLink() || fs.realpathSync(bin) !== fs.realpathSync(cli)) {
   throw new Error('Unexpected Ringwall executable. Check the npm installation prefix.');
 }

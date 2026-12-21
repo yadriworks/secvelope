@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { loadPolicy } = require('@yadriworks/ringwall-core');
+const { loadPolicy } = require('@yadriward/ringwall-core');
 const base=()=>({agentId:'fixture',identity:{role:'reader'},dataAccess:{},toolActions:{}});
 function fixture(t) { const root=fs.mkdtempSync(path.join(os.tmpdir(),'policy-load-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root; }
 test('LOAD-1: contained file and explicit object normalize identically',t=>{

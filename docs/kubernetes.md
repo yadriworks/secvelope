@@ -100,7 +100,7 @@ Also make sure that:
 [`examples/kubernetes/Dockerfile`](../examples/kubernetes/Dockerfile) builds from a context with
 two folders: `ringwall/` holds the CLI tarball, made in a Ringwall checkout with
 `node scripts/pack-cli.js <context>/ringwall` (the tarball carries the core package; once the
-packages are published, `npm install -g @yadriworks/ringwall-cli` replaces this step), and `app/`
+packages are published, `npm install -g @yadriward/ringwall-cli` replaces this step), and `app/`
 is the project. The image:
 
 1. installs the CLI offline from the tarball;

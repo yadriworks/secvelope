@@ -54,7 +54,7 @@ function replay(progress, check) {
   const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-demo-')));
   try {
     for (const name of ['index.js', 'package.json', 'src']) {
-      stage(path.join(__dirname, 'packages/core', name), path.join(temp, 'node_modules/@yadriworks/ringwall-core', name));
+      stage(path.join(__dirname, 'packages/core', name), path.join(temp, 'node_modules/@yadriward/ringwall-core', name));
     }
     const examples = check === 'draft' ? ['check-draft', 'delegation'] :
       check ? ['check-route', 'client-fixture', 'guarded-tools', 'demo-env'] :

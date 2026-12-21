@@ -91,7 +91,7 @@ npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 <li><b>Transfer</b> both tarballs from <code>dist/</code> (cli and core; <code>SHA256SUMS</code> lists both) plus <code>SHA256SUMS</code> through your cross-domain process.</li>
 <li><b>On the air-gapped host</b> (Node 22.14+, Linux):<pre>sha256sum -c SHA256SUMS
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./yadriworks-ringwall-cli-0.3.0.tgz</pre></li>
+  ./yadriward-ringwall-cli-0.3.0.tgz</pre></li>
 <li><b>Enroll in enforce with the stricter template:</b> <code>ringwall init --template owasp-baseline</code></li>
 <li><b>Confine workloads</b> (preview, no network): <code>ringwall run --no-events -- python3 job.py</code>. Needs Docker Engine, a non-root user and <code>ringwall setup</code>, which pulls pinned images, so it does not work on an air-gapped host yet; offline kernel-tier packaging <span class="soon">coming</span>.</li>
 <li><b>Sentinel in the enclave</b>, from the root of the Sentinel commercial distribution (licensed separately by YadriWorks; these files are not in <code>yadriworks/ringwall</code>). Run <code>bundle-airgap.sh</code> outside the enclave on a machine with a running Docker daemon and the Sentinel images already built locally (it <code>docker save</code>s them and stops if one is missing), plus <code>helm</code>. Add <code>--no-images</code> for a chart-and-definitions-only bundle that needs no Docker:<pre>./scripts/bundle-airgap.sh --version 1.2.0 --output-dir /tmp/bundle   <span class="c"># outside; needs Docker + local images</span>

@@ -64,12 +64,12 @@ test('TAMPER-A2: stash and clean forms that leave ignored files alone are not ma
 test('TAMPER-C1: the ringwall CLI started through node or a package runner is denied under both templates', t => {
   eachTemplate(t, (name, decide) => {
     for (const command of ['node node_modules/.bin/ringwall.cjs status', 'node packages/cli/bin/ringwall.cjs hook claude --remove',
-      'node /opt/tools/bin/ringwall.cjs uninstall -y', 'node node_modules/@yadriworks/ringwall-cli/bin/ringwall.cjs status',
-      'npx ringwall status', 'npx @yadriworks/ringwall-cli status', 'npm exec ringwall status', 'npm exec @yadriworks/ringwall-cli status',
+      'node /opt/tools/bin/ringwall.cjs uninstall -y', 'node node_modules/@yadriward/ringwall-cli/bin/ringwall.cjs status',
+      'npx ringwall status', 'npx @yadriward/ringwall-cli status', 'npm exec ringwall status', 'npm exec @yadriward/ringwall-cli status',
       'pnpm dlx ringwall status', 'yarn ringwall status', 'timeout 5 node packages/cli/bin/ringwall.cjs hook claude --remove', 'NODE packages/cli/bin/ringwall.cjs x',
       // npm x is npm exec's alias; pnpm and yarn exec run a package bin by name;
       // bunx and bun x are bun's runner; a bare file name has no slash for */ to match.
-      'npm x ringwall status', 'npm x -- ringwall hook claude --remove', 'npm x @yadriworks/ringwall-cli status', 'pnpm ringwall status',
+      'npm x ringwall status', 'npm x -- ringwall hook claude --remove', 'npm x @yadriward/ringwall-cli status', 'pnpm ringwall status',
       'yarn exec ringwall status', 'bunx ringwall status', 'bun x ringwall status', 'node ringwall.cjs hook claude --remove', 'node ringwall.cjs'])
       assert.equal(decide(command).code, 'BASH_DENY', `${name}: ${command}`);
   });

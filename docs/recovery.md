@@ -23,7 +23,7 @@ call is blocked, and how to take Ringwall off a project, including when the CLI 
 ## Install
 
 ```sh
-npm install --global @yadriworks/ringwall-cli
+npm install --global @yadriward/ringwall-cli
 cd your-project
 ringwall init --mode audit                           # policy, signing keys, local gate, Claude Code hook, self-test
 ```
@@ -120,7 +120,7 @@ The normal order is `ringwall remove` in each project, then the global uninstall
 ```sh
 cd your-project
 ringwall remove                        # at a terminal: hooks, MCP entries, service, journal and tally; receipts stay
-npm rm -g @yadriworks/ringwall-cli
+npm rm -g @yadriward/ringwall-cli
 ```
 
 `ringwall remove --purge` also deletes `.ringwall`, after archiving the receipts to
@@ -136,9 +136,9 @@ which no longer exists. The leftover hook also blocks every tool call. This is t
 each project, then uninstall:
 
 ```sh
-npm install --global @yadriworks/ringwall-cli
+npm install --global @yadriward/ringwall-cli
 cd your-project && ringwall remove
-npm rm -g @yadriworks/ringwall-cli
+npm rm -g @yadriward/ringwall-cli
 ```
 
 **By hand, without the CLI.** In each project:

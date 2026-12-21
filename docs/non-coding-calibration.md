@@ -35,5 +35,5 @@ Across the 30 should-deny rows, the calibration suite exercises:
 
 ## Methodology & Scope
 
-- Every row is evaluated through `@yadriworks/ringwall-core` `createGate` against an isolated temporary workspace containing the archetype's benign files.
+- Every row is evaluated through `@yadriward/ringwall-core` `createGate` against an isolated temporary workspace containing the archetype's benign files.
 - These fixtures are synthetic, representative non-coding workflows designed to verify baseline Tier 1 enforcement outside coding sessions. Production deployments for non-coding agents should additionally tailor `dataAccess`, `toolActions`, and MCP allow-lists to their specific domain tools.

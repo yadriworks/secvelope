@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { createGate, receipts, selfProtection } = require('@yadriworks/ringwall-core');
+const { createGate, receipts, selfProtection } = require('@yadriward/ringwall-core');
 const { readCall, toGateTool } = require('./agent-map.cjs');
 const { verifySegments } = require('./state.cjs');
 

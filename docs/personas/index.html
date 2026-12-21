@@ -74,9 +74,9 @@ gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
 <span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
+  ./dist/yadriward-ringwall-cli-0.3.0.tgz
 ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
-<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriward/ringwall-cli</span>
 cd ~/code/your-project &amp;&amp; ringwall init     <span class="c"># enforce; add --mode audit to only record</span>
 echo '{"tool":"read","path":".env"}' | ringwall check   <span class="c"># exit 2: denied, with a receipt (audit: exit 0, "would deny")</span></pre>
 <p class="kv" style="margin-top:6px">Full guide: <a href="../../README.md#install-and-start">README → Install and start</a> · <a href="../any-agent.md">Any agent</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a> (read before production)</p></section>

@@ -117,7 +117,7 @@ function checkGraph(root) {
       for (const [field, deps] of Object.entries(pkg)) {
         if (['dependencies', 'optionalDependencies', 'peerDependencies'].includes(field) && Object.keys(deps || {}).length) {
           const cliCore = rel === 'packages/cli/package.json' && field === 'dependencies' &&
-            JSON.stringify(deps) === JSON.stringify({ '@yadriworks/ringwall-core': '0.3.0' });
+            JSON.stringify(deps) === JSON.stringify({ '@yadriward/ringwall-core': '0.3.0' });
           if (!cliCore) add(rel, 'external-runtime-dependency');
         }
       }
@@ -144,7 +144,7 @@ function checkGraph(root) {
       else if (isBuiltin(s.spec)) continue;
       else if (['acorn', 'acorn/package.json'].includes(s.spec) && rel === 'scripts/check-require-graph.js') continue;
       else if (s.spec === 'ajv' && rel === 'test/policy/schema.test.js') continue;
-      else if (['@yadriworks/ringwall-core', '@yadriworks/ringwall-core/schema.json'].includes(s.spec) &&
+      else if (['@yadriward/ringwall-core', '@yadriward/ringwall-core/schema.json'].includes(s.spec) &&
           (rel.startsWith('packages/cli/') || ['test/service.test.js', 'test/remote.test.js', 'test/kernel.test.js'].includes(rel) || ['glob', 'canonical-path', 'schema', 'inherit', 'load', 'package'].some(name => rel === `test/policy/${name}.test.js`) ||
            ['contract', 'paths', 'bash', 'layers', 'guardrails', 'compatibility', 'package'].some(name => rel === `test/gate/${name}.test.js`) ||
            ['input', 'chain', 'wire', 'signer', 'keys', 'store', 'writer', 'concurrency', 'verify', 'bundle', 'explain', 'package', 'segments'].some(name => rel === `test/receipts/${name}.test.js`))) {

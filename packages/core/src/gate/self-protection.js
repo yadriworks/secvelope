@@ -26,9 +26,9 @@ const TOKENS_POINTER = '/hard/tokens';
 // entries are toolActions.denied globs. A pattern starting with ~/ is resolved
 // against the user's home folder when the gate is built. A check entry is a
 // per-command test a glob cannot express (see bashChecks).
-const RINGWALL_COMMANDS = ['ringwall *', '*/ringwall *', '*@yadriworks/ringwall*', 'npx *ringwall*', 'npm exec *ringwall*', 'pnpm dlx *ringwall*',
-  'pnpm exec *ringwall*', 'yarn dlx *ringwall*', 'node */ringwall.cjs *', 'node **/bin/ringwall.cjs *', 'node **/@yadriworks/ringwall-cli/**',
-  'npx ringwall*', 'npx @yadriworks/ringwall-cli*', 'npm exec ringwall*', 'npm exec @yadriworks/ringwall-cli*', 'pnpm dlx ringwall*', 'yarn ringwall*',
+const RINGWALL_COMMANDS = ['ringwall *', '*/ringwall *', '*@yadriward/ringwall*', 'npx *ringwall*', 'npm exec *ringwall*', 'pnpm dlx *ringwall*',
+  'pnpm exec *ringwall*', 'yarn dlx *ringwall*', 'node */ringwall.cjs *', 'node **/bin/ringwall.cjs *', 'node **/@yadriward/ringwall-cli/**',
+  'npx ringwall*', 'npx @yadriward/ringwall-cli*', 'npm exec ringwall*', 'npm exec @yadriward/ringwall-cli*', 'pnpm dlx ringwall*', 'yarn ringwall*',
   'npm x *ringwall*', 'pnpm ringwall*', 'yarn exec *ringwall*', 'bunx *ringwall*', 'bun x *ringwall*', 'node ringwall.cjs*'];
 const AGENT_FOLDERS = ['commands', 'agents', 'skills'];
 const HARD_MINIMUM = freezeDeep([
@@ -42,6 +42,8 @@ const HARD_MINIMUM = freezeDeep([
   { family: 'bash', check: 'git-config-write' },
   { family: 'bash', check: 'ps-environ' },
   { family: 'tools', pattern: 'ringwall-profile__*' },
+  // Keep the original preview scope protected for existing installs.
+  { family: 'bash', pattern: '*@yadriworks/ringwall*' },
 ]);
 
 // The compiled family each entry joins, as compileRules names them.

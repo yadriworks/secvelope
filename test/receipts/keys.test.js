@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const core = require('@yadriworks/ringwall-core');
+const core = require('@yadriward/ringwall-core');
 const { ownedRoot, inventory, updateManifest, sha, writeJSON, decision } = require('./storage-fixtures');
 const recovery = { code: 'RECEIPT_RECOVERY_REQUIRED' };
 

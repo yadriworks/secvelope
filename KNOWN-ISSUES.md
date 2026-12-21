@@ -297,7 +297,7 @@ and the target for each.
 
 ### DEV-19: removing the CLI without `ringwall remove` leaves stale entries behind
 
-- **Today:** `npm rm -g @yadriworks/ringwall-cli` does not run `ringwall remove`. After `npm rm -g`
+- **Today:** `npm rm -g @yadriward/ringwall-cli` does not run `ringwall remove`. After `npm rm -g`
   without `ringwall remove`, stale `.mcp.json` proxy entries break MCP servers: each server that
   `ringwall mcp protect` routed through the gateway still starts `ringwall mcp proxy`, which is
   gone, so the server does not start (entries in user or local scope in `~/.claude.json` break the

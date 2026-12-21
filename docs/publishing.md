@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 # Publishing the npm packages
 
-Release only `@yadriworks/ringwall-core` and `@yadriworks/ringwall-cli`.
+Release only `@yadriward/ringwall-core` and `@yadriward/ringwall-cli`.
 The unscoped npm name `ringwall` belongs to another project. Our installed
 executable is still called `ringwall`.
 
@@ -46,7 +46,7 @@ Linux.
 - The package's code, named by the `files` allowlist in its `package.json`. The CLI
   also carries `lib/build-info.json` (the source commit, and whether the packaged
   files differed from it) and the exact core package under
-  `node_modules/@yadriworks/ringwall-core/`.
+  `node_modules/@yadriward/ringwall-core/`.
 
 The licence files are checked into each package directory as copies. Edit the root
 `LICENSE`, `NOTICE` or `COMMERCIAL-LICENSE.md`, then copy it over the package copies:
@@ -74,8 +74,8 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
 
 ## One-time setup
 
-Use an organisation publishing account with two-factor authentication and
-write access to the npm scope `@yadriworks`. Check the public account name
+Use the npm publishing account with two-factor authentication and
+write access to the npm scope `@yadriward`. Check the public account name
 and email before publishing. npm records the maintainer identity publicly.
 Keep credentials and one-time passwords out of the source, shell history and
 workflow logs. Use `npm login --registry=https://registry.npmjs.org/` and
@@ -84,7 +84,7 @@ workflow logs. Use `npm login --registry=https://registry.npmjs.org/` and
 ## The release commit
 
 1. On a release branch from a clean checkout of `main` (for example
-   `release/v0.3.0`), change `"private": true` to `"private": false` in
+   `release/yadriward-v0.3.0`), change `"private": true` to `"private": false` in
    `packages/core/package.json` and `packages/cli/package.json`, and make the same
    change to `CORE_PACKAGE` and `CLI_PACKAGE` in `scripts/check-scaffold.js` (the gate
    pins both manifests exactly). Change nothing else in that commit. Keep it local
@@ -94,7 +94,7 @@ workflow logs. Use `npm login --registry=https://registry.npmjs.org/` and
    ```sh
    git switch main
    git status --short
-   git switch --create release/v0.3.0
+   git switch --create release/yadriward-v0.3.0
    node -e '
    const fs = require("node:fs");
    for (const [file, from, count] of [
@@ -147,8 +147,8 @@ workflow logs. Use `npm login --registry=https://registry.npmjs.org/` and
    without force and dispatch the full matrix manually.
 
    ```sh
-   git push origin release/v0.3.0
-   gh workflow run ci.yml --ref release/v0.3.0
+   git push origin release/yadriward-v0.3.0
+   gh workflow run ci.yml --ref release/yadriward-v0.3.0
    ```
 
 4. Only after the local gates and exact-SHA hosted checks are green, tag that
@@ -180,8 +180,8 @@ publishing. Never publish from a workspace directory.
 
 ```sh
 gh run download "$RUN_ID" --pattern 'ringwall-npm-*' --dir "$ARTIFACT"
-cmp dist/yadriworks-ringwall-core-0.3.0.tgz "$ARTIFACT/yadriworks-ringwall-core-0.3.0.tgz"
-cmp dist/yadriworks-ringwall-cli-0.3.0.tgz "$ARTIFACT/yadriworks-ringwall-cli-0.3.0.tgz"
+cmp dist/yadriward-ringwall-core-0.3.0.tgz "$ARTIFACT/yadriward-ringwall-core-0.3.0.tgz"
+cmp dist/yadriward-ringwall-cli-0.3.0.tgz "$ARTIFACT/yadriward-ringwall-cli-0.3.0.tgz"
 cd "$ARTIFACT"
 shasum -a 512 -c SHA512SUMS
 ```
@@ -194,11 +194,11 @@ version and integrity before uploading the CLI. If interrupted, verify the
 already published version before resuming with the missing package.
 
 ```sh
-npm publish --dry-run --ignore-scripts --access public ./yadriworks-ringwall-core-0.3.0.tgz
-npm publish --dry-run --ignore-scripts --access public ./yadriworks-ringwall-cli-0.3.0.tgz
-npm publish --ignore-scripts --access public --provenance-file ./yadriworks-ringwall-core-0.3.0.tgz.sigstore.json ./yadriworks-ringwall-core-0.3.0.tgz
-npm view @yadriworks/ringwall-core@0.3.0 dist.integrity
-npm publish --ignore-scripts --access public --provenance-file ./yadriworks-ringwall-cli-0.3.0.tgz.sigstore.json ./yadriworks-ringwall-cli-0.3.0.tgz
+npm publish --dry-run --ignore-scripts --access public ./yadriward-ringwall-core-0.3.0.tgz
+npm publish --dry-run --ignore-scripts --access public ./yadriward-ringwall-cli-0.3.0.tgz
+npm publish --ignore-scripts --access public --provenance-file ./yadriward-ringwall-core-0.3.0.tgz.sigstore.json ./yadriward-ringwall-core-0.3.0.tgz
+npm view @yadriward/ringwall-core@0.3.0 dist.integrity
+npm publish --ignore-scripts --access public --provenance-file ./yadriward-ringwall-cli-0.3.0.tgz.sigstore.json ./yadriward-ringwall-cli-0.3.0.tgz
 ```
 
 ## Verify from a clean machine
@@ -208,11 +208,11 @@ commit with the checked tag. Both licences must be AGPL-3.0-only.
 
 ```sh
 npm init -y
-npm install --ignore-scripts @yadriworks/ringwall-core@0.3.0 @yadriworks/ringwall-cli@0.3.0
+npm install --ignore-scripts @yadriward/ringwall-core@0.3.0 @yadriward/ringwall-cli@0.3.0
 npm audit signatures
 ./node_modules/.bin/ringwall --version --json
-npm view @yadriworks/ringwall-cli@0.3.0 license
-npm view @yadriworks/ringwall-core@0.3.0 license
+npm view @yadriward/ringwall-cli@0.3.0 license
+npm view @yadriward/ringwall-core@0.3.0 license
 ```
 
 ## Provenance

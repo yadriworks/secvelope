@@ -1,5 +1,5 @@
 {
-  "name": "@yadriworks/ringwall-core",
+  "name": "@yadriward/ringwall-core",
   "version": "0.3.0",
   "private": true,
   "description": "Explicit policy loading, validation, canonical paths and glob programs",

@@ -9,7 +9,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const core = require('@yadriworks/ringwall-core');
+const core = require('@yadriward/ringwall-core');
 const { checkScaffold } = require('../../scripts/check-scaffold');
 const { checkGraph } = require('../../scripts/check-require-graph');
 test('PACKAGE-1: public surface contains exactly eight implemented APIs, retaining the policy and gate surface',()=>{
@@ -25,11 +25,11 @@ test('PACKAGE-2: isolated packed installation retains license and has zero runti
   assert.ok(packed.files.every(item=>['index.js','package.json','LICENSE','LICENSES/MIT-derived.txt','NOTICE','COMMERCIAL-LICENSE.md','README.md'].includes(item.path)||item.path.startsWith('src/policy/')||item.path.startsWith('src/gate/')||item.path.startsWith('src/receipts/')||item.path.startsWith('src/store/')));
   fs.writeFileSync(path.join(installed,'package.json'),JSON.stringify({name:'fixture',version:'1.0.0',private:true}));
   runNpm(['install','--offline','--ignore-scripts','--no-audit','--no-fund',path.join(packFolder,packed.filename)],{cwd:installed,env,stdio:['ignore','pipe','pipe']});
-  const destination=path.join(installed,'node_modules/@yadriworks/ringwall-core');assert.equal(fs.lstatSync(destination).isSymbolicLink(),false);
+  const destination=path.join(installed,'node_modules/@yadriward/ringwall-core');assert.equal(fs.lstatSync(destination).isSymbolicLink(),false);
   const metadata=JSON.parse(fs.readFileSync(path.join(destination,'package.json'),'utf8'));
   for(const field of ['dependencies','optionalDependencies','peerDependencies','devDependencies','scripts','bin']) assert.equal(Object.hasOwn(metadata,field),false);
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(destination,'LICENSES/MIT-derived.txt'))).digest('hex'),crypto.createHash('sha256').update(fs.readFileSync(path.join(repo,'LICENSES/MIT-derived.txt'))).digest('hex'));
-  const script="const fs=require('node:fs'),http=require('node:http'),net=require('node:net'),dns=require('node:dns');for(const key of ['writeFileSync','mkdirSync','appendFileSync'])fs[key]=()=>{throw Error('import write')};http.request=net.connect=dns.lookup=()=>{throw Error('import network')};const c=require('@yadriworks/ringwall-core');const p={agentId:'fixture',identity:{role:'reader'},dataAccess:{},toolActions:{}};if(!c.validatePolicy(p).valid||!c.glob.globMatch('/.env','**/.env'))process.exit(2);process.stdout.write('packed-ok');";
+  const script="const fs=require('node:fs'),http=require('node:http'),net=require('node:net'),dns=require('node:dns');for(const key of ['writeFileSync','mkdirSync','appendFileSync'])fs[key]=()=>{throw Error('import write')};http.request=net.connect=dns.lookup=()=>{throw Error('import network')};const c=require('@yadriward/ringwall-core');const p={agentId:'fixture',identity:{role:'reader'},dataAccess:{},toolActions:{}};if(!c.validatePolicy(p).valid||!c.glob.globMatch('/.env','**/.env'))process.exit(2);process.stdout.write('packed-ok');";
   assert.equal(execFileSync(process.execPath,['-e',script],{cwd:installed,env,encoding:'utf8'}),'packed-ok');
 });
 test('PACKAGE-3: closed workspace contracts reject each forbidden expansion',t=>{
@@ -48,12 +48,12 @@ test('PACKAGE-3: closed workspace contracts reject each forbidden expansion',t=>
     {file:'package.json',change:raw=>{const p=JSON.parse(raw);p.scripts.postinstall='node payload.js';return JSON.stringify(p);},gate:checkScaffold,rule:'lifecycle-script'},
     {file:'packages/core/extra.js',content:"require('../../scripts/check-scaffold');",gate:checkGraph,rule:'core-boundary-escape'},
     {file:'packages/core/package.json',change:raw=>{const p=JSON.parse(raw);p.dependencies={ajv:'8.20.0'};return JSON.stringify(p);},gate:checkGraph,rule:'external-runtime-dependency'},
-    {file:'packages/cli/package.json',change:raw=>{const p=JSON.parse(raw);p.dependencies={'@yadriworks/ringwall-core':'*'};return JSON.stringify(p);},gate:checkGraph,rule:'external-runtime-dependency'},
+    {file:'packages/cli/package.json',change:raw=>{const p=JSON.parse(raw);p.dependencies={'@yadriward/ringwall-core':'*'};return JSON.stringify(p);},gate:checkGraph,rule:'external-runtime-dependency'},
     {file:'packages/cli/package.json',change:raw=>{const p=JSON.parse(raw);p.bundledDependencies=[];return JSON.stringify(p);},gate:checkScaffold,rule:'cli-package-contract'},
     {file:'packages/cli/package.json',change:raw=>{const p=JSON.parse(raw);if(p.private)delete p.private;else p.private=true;return JSON.stringify(p);},gate:checkScaffold,rule:'cli-package-contract'},
     {file:'packages/cli/package.json',change:raw=>{const p=JSON.parse(raw);delete p.publishConfig;return JSON.stringify(p);},gate:checkScaffold,rule:'cli-package-contract'},
     {file:'packages/core/package.json',change:raw=>{const p=JSON.parse(raw);delete p.private;return JSON.stringify(p);},gate:checkScaffold,rule:'core-package-contract'},
-    {file:'packages/cli/package.json',change:raw=>{const p=JSON.parse(raw);p.dependencies={'@yadriworks/ringwall-core':'0.0.0'};return JSON.stringify(p);},gate:checkGraph,rule:'external-runtime-dependency'}
+    {file:'packages/cli/package.json',change:raw=>{const p=JSON.parse(raw);p.dependencies={'@yadriward/ringwall-core':'0.0.0'};return JSON.stringify(p);},gate:checkGraph,rule:'external-runtime-dependency'}
   ];
   for(const item of cases){
     const target=path.join(folder,item.file),before=fs.existsSync(target)?fs.readFileSync(target,'utf8'):null;

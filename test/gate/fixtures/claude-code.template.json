@@ -160,7 +160,7 @@
         "git --config-env*",
         "ringwall *",
         "*/ringwall *",
-        "*@yadriworks/ringwall*",
+        "*@yadriward/ringwall*",
         "claude* --settings*",
         "claude* --setting-sources*",
         "claude* --bare*",

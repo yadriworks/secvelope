@@ -144,7 +144,7 @@ test('CLI enrollment starts its service, enforce persists, verification names it
 });
 
 function writeDecisions(t, copy, storeDir, streamId, ids) {
-  const source = "const {receipts}=require('@yadriworks/ringwall-core');(async()=>{const a=await receipts.keys.open({root:process.argv.at(1),streamId:process.argv.at(2)}),w=receipts.createWriter(a);" +
+  const source = "const {receipts}=require('@yadriward/ringwall-core');(async()=>{const a=await receipts.keys.open({root:process.argv.at(1),streamId:process.argv.at(2)}),w=receipts.createWriter(a);" +
     "for(const id of JSON.parse(process.argv.at(3)))await w.writeDecision({version:1,decisionId:id,sessionId:'cli-session',agentId:'local-agent',toolName:'Read',originalDecision:'allow',effectiveDecision:'allow',mode:'enforce',layer:'policy',ruleId:null,policyPointer:null,policyRevision:'r',policyDigest:'a'.repeat(64),inputDigest:'b'.repeat(64),occurredAt:'2026-09-25T00:00:00.000Z'});" +
     "await w.close();process.stdout.write('written');})().catch(e=>{process.stderr.write(e.code||'fixture-error');process.exitCode=1;});";
   return child(t, copy.folder, source, [storeDir, streamId, JSON.stringify(ids)]).done;
@@ -535,7 +535,7 @@ test('a source checkout reports the manifest version and claims no commit', () =
   const run = args => execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
   assert.equal(run(['--version']).trim(), `ringwall ${manifest.version}`);
   assert.equal(run(['version']).trim(), `ringwall ${manifest.version}`);
-  assert.deepEqual(JSON.parse(run(['--version', '--json'])), { name: '@yadriworks/ringwall-cli', version: manifest.version, commit: null, dirty: null });
+  assert.deepEqual(JSON.parse(run(['--version', '--json'])), { name: '@yadriward/ringwall-cli', version: manifest.version, commit: null, dirty: null });
 });
 
 test('the CLI starts the service and its gate helper with --disable-sigusr1 when node supports it, and without it otherwise', () => {

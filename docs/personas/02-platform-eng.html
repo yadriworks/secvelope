@@ -92,9 +92,9 @@ gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
 <span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
+  ./dist/yadriward-ringwall-cli-0.3.0.tgz
 ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
-<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span></pre></li>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriward/ringwall-cli</span></pre></li>
 <li><b>In your service repo</b>, init without Claude Code, with an explicit template (the default for non-Claude projects is a docs-only policy):<pre>cd ~/code/my-service
 ringwall init --template owasp-baseline --no-hooks</pre></li>
 <li><b>Gate your tool executor.</b> Copy <code>~/ringwall/examples/python/guarded_tools.py</code> or <code>~/ringwall/examples/node/guarded-tools.mjs</code> into your repo; each tool runs:<pre>echo '{"tool":"shell","command":"git status","cwd":"."}' \

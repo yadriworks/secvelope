@@ -79,10 +79,10 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/pack-cli.js dist
-          node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball "dist/yadriworks-ringwall-cli-$VERSION.tgz"
+          node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball "dist/yadriward-ringwall-cli-$VERSION.tgz"
           cd dist
           for pkg in core cli; do
-            archive="yadriworks-ringwall-$pkg-$VERSION.tgz"
+            archive="yadriward-ringwall-$pkg-$VERSION.tgz"
             test -s "$archive"
             npm publish "./$archive" --dry-run --ignore-scripts --access public --registry "$REGISTRY"
           done
@@ -104,8 +104,8 @@ jobs:
           const { generateProvenance, verifyProvenance } = npm('libnpmpublish/lib/provenance.js');
           async function sign(pkg) {
             const version = process.env.VERSION;
-            const name = npa.toPurl('@yadriworks/ringwall-' + pkg + '@' + version);
-            const archive = 'yadriworks-ringwall-' + pkg + '-' + version + '.tgz';
+            const name = npa.toPurl('@yadriward/ringwall-' + pkg + '@' + version);
+            const archive = 'yadriward-ringwall-' + pkg + '-' + version + '.tgz';
             const sha512 = require('node:crypto').createHash('sha512').update(fs.readFileSync(archive)).digest('hex');
             const subject = { name, digest: { sha512 } };
             const bundle = await generateProvenance([subject], {});
@@ -130,6 +130,6 @@ jobs:
           set -euo pipefail
           sha512sum --check SHA512SUMS
           for pkg in core cli; do
-            archive="yadriworks-ringwall-$pkg-$VERSION.tgz"
+            archive="yadriward-ringwall-$pkg-$VERSION.tgz"
             npm publish "./$archive" --provenance --access public --ignore-scripts --registry "$REGISTRY"
           done

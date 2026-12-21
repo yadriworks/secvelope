@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// Generates a CycloneDX 1.5 JSON SBOM for @yadriworks/ringwall-cli and its bundled @yadriworks/ringwall-core.
+// Generates a CycloneDX 1.5 JSON SBOM for @yadriward/ringwall-cli and its bundled @yadriward/ringwall-core.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -19,8 +19,8 @@ function readJson(filePath) {
 function generateSbom({ root = ROOT, outPath = null, tarballPath = null, timestamp = new Date().toISOString() } = {}) {
   const cliPkg = readJson(path.join(root, 'packages', 'cli', 'package.json'));
   const corePkg = readJson(path.join(root, 'packages', 'core', 'package.json'));
-  const cliPurl = `pkg:npm/%40yadriworks/ringwall-cli@${cliPkg.version}`;
-  const corePurl = `pkg:npm/%40yadriworks/ringwall-core@${corePkg.version}`;
+  const cliPurl = `pkg:npm/%40yadriward/ringwall-cli@${cliPkg.version}`;
+  const corePurl = `pkg:npm/%40yadriward/ringwall-core@${corePkg.version}`;
 
   const mainHashes = [];
   if (tarballPath && fs.existsSync(tarballPath)) {
@@ -51,7 +51,7 @@ function generateSbom({ root = ROOT, outPath = null, tarballPath = null, timesta
       component: {
         type: 'application',
         'bom-ref': cliPurl,
-        group: '@yadriworks',
+        group: '@yadriward',
         name: 'ringwall-cli',
         version: cliPkg.version,
         description: cliPkg.description,
@@ -69,7 +69,7 @@ function generateSbom({ root = ROOT, outPath = null, tarballPath = null, timesta
       {
         type: 'library',
         'bom-ref': corePurl,
-        group: '@yadriworks',
+        group: '@yadriward',
         name: 'ringwall-core',
         version: corePkg.version,
         description: corePkg.description,

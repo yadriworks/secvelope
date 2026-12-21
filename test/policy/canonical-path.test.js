@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const { canonicalPath } = require('@yadriworks/ringwall-core');
+const { canonicalPath } = require('@yadriward/ringwall-core');
 function fixture(t,lowercase=false) {
   let dir=fs.mkdtempSync(path.join(os.tmpdir(),'policy-root-'));
   if(lowercase){const renamed=path.join(path.dirname(dir),path.basename(dir).toLowerCase());if(renamed!==dir){fs.renameSync(dir,renamed);dir=renamed;}}

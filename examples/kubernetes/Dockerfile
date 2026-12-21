@@ -5,7 +5,7 @@
 # Build context (one folder):
 #   ringwall/  the CLI tarball, made in a Ringwall checkout with
 #              `node scripts/pack-cli.js <this folder>/ringwall` (it carries the core package inside;
-#              once the packages are published, `npm install -g @yadriworks/ringwall-cli` instead)
+#              once the packages are published, `npm install -g @yadriward/ringwall-cli` instead)
 #   app/       the project the agent works in. If app/.ringwall exists (a policy a person reviewed
 #              and accepted with `ringwall policy accept` on a desktop), it is baked as it is.
 #
@@ -15,7 +15,7 @@ FROM node:22-slim
 
 # The CLI, installed offline from the tarball: nothing else is fetched for it.
 COPY ringwall/ /tmp/ringwall/
-RUN npm install --global --offline --no-audit --no-fund /tmp/ringwall/yadriworks-ringwall-cli-*.tgz && rm -rf /tmp/ringwall && ringwall --version
+RUN npm install --global --offline --no-audit --no-fund /tmp/ringwall/yadriward-ringwall-cli-*.tgz && rm -rf /tmp/ringwall && ringwall --version
 
 # The project lives under /work so a Kubernetes pod can put /work on a writable volume
 # and keep the root filesystem read-only (examples/kubernetes/job.yaml).

@@ -228,7 +228,7 @@ test('HARD-7: claude forms that skip hooks or settings, plugin and MCP changes, 
   for (const command of ['claude --bare', 'claude -p hi --settings x.json', 'claude --setting-sources user', 'claude --safe-mode', 'claude plugin install x',
     'claude mcp add x -- npx y', 'claude mcp add-json x {}', 'claude mcp remove x', 'security dump-keychain', 'secret-tool lookup a b', 'open -a iTerm .', 'open run.command',
     'git config user.email a@b.c', 'git config --global core.hooksPath /tmp/h', 'git config --unset core.hooksPath', 'git config set core.editor vi',
-    'npx @yadriworks/ringwall-cli init', 'node node_modules/@yadriworks/ringwall-cli/bin/ringwall.cjs hook claude --remove']) {
+    'npx @yadriworks/ringwall-cli init', 'npx @yadriward/ringwall-cli init', 'node node_modules/@yadriward/ringwall-cli/bin/ringwall.cjs hook claude --remove']) {
     const record = audit('Bash', { command });
     assert.deepEqual([record.effectiveDecision, record.layer], ['deny', 'self-protection'], `${command}: ${record.reasonCodes} ${record.policyPointer}`);
   }

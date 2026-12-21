@@ -10,7 +10,7 @@ const path = require('node:path');
 const http = require('node:http');
 const https = require('node:https');
 const crypto = require('node:crypto');
-const { createGate, validatePolicy, glob } = require('@yadriworks/ringwall-core');
+const { createGate, validatePolicy, glob } = require('@yadriward/ringwall-core');
 const envelope = require('./envelope/index.js');
 const otlpExporter = require('./otlp-exporter.cjs');
 

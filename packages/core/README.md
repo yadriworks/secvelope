@@ -1,15 +1,15 @@
-# @yadriworks/ringwall-core
+# @yadriward/ringwall-core
 
 The library behind the Ringwall CLI: explicit policy loading and validation, canonical
 paths, glob programs, the tool-call decision gate and receipt utilities. It has no
 runtime dependencies and no agent-host integration of its own; for that, use
-[@yadriworks/ringwall-cli](https://www.npmjs.com/package/@yadriworks/ringwall-cli),
+[@yadriward/ringwall-cli](https://www.npmjs.com/package/@yadriward/ringwall-cli),
 which bundles this package.
 
 ## Install
 
 ```sh
-npm install @yadriworks/ringwall-core
+npm install @yadriward/ringwall-core
 ```
 
 ## Documentation

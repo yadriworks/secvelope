@@ -21,7 +21,7 @@ obtain its CLI tarball from your release owner. From that checkout:
 ```sh
 npm ci --ignore-scripts
 node scripts/pack-cli.js ./dist
-npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-ringwall-cli-0.3.0.tgz
+npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriward-ringwall-cli-0.3.0.tgz
 ringwall --version
 ```
 
@@ -32,7 +32,7 @@ changes` does not identify a clean source revision.
 After the release owner has published the package, the registry install is:
 
 ```sh
-npm install --global @yadriworks/ringwall-cli@0.3.0
+npm install --global @yadriward/ringwall-cli@0.3.0
 ringwall --version
 ```
 

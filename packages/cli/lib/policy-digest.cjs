@@ -4,7 +4,7 @@
 // The sha256 of a policy after the public core normalizes it, with object keys in a fixed order:
 // the same digest the core gate records as policyDigest in every decision receipt.
 const { createHash } = require('node:crypto');
-const { loadPolicy } = require('@yadriworks/ringwall-core');
+const { loadPolicy } = require('@yadriward/ringwall-core');
 
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);

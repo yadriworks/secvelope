@@ -27,8 +27,8 @@ does and does not prove.
 | Sentinel is the optional configured control plane. Connection uploads decision metadata; policy export/deployment is a separate path. | Draw distinct activity and policy paths. Keep local checking visible when a cloud link is unavailable. |
 | The 0.3.0 product is a pre-release; kernel execution is a separate preview. | Use a `Pre-release demonstration` opening caption. Do not advertise registry availability, production OAuth, kernel containment or enterprise fleet readiness without the release owner's verified update. |
 
-The Node CLI package is `@yadriworks/ringwall-cli`; the command is `ringwall`.
-Its core package is `@yadriworks/ringwall-core`. Use **Ringwall**, **Sentinel**
+The Node CLI package is `@yadriward/ringwall-cli`; the command is `ringwall`.
+Its core package is `@yadriward/ringwall-core`. Use **Ringwall**, **Sentinel**
 and **YadriWorks** consistently. The local demonstration does not need a live
 cloud account or a model provider call.
 

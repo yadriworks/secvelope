@@ -105,7 +105,7 @@ test('HONEST-3: the recovery guide has the blocked-call recovery and the remove 
   for (const code of ['POLICY_CHANGED_OUTSIDE_RINGWALL', 'RECEIPT_RECOVERY_REQUIRED', 'RINGWALL_PROJECT_MOVED'])
     assert.ok(recovery.includes(code), `the recovery covers ${code}`);
   // The remove fallback: reinstall and remove first, then the manual restore from the saved records.
-  for (const needle of ['ringwall remove', 'npm rm -g @yadriworks/ringwall-cli', '.claude/settings.local.json', '.ringwall/mcp/<server>.json',
+  for (const needle of ['ringwall remove', 'npm rm -g @yadriward/ringwall-cli', '.claude/settings.local.json', '.ringwall/mcp/<server>.json',
     '.mcp.json', 'security find-generic-password', 'claude mcp add-json -s local', '"in": "env"', '"in": "args"', '"in": "dsn"'])
     assert.ok(fallback.includes(needle), `the remove fallback names ${needle}`);
   // The record fields and the placeholder the manual steps read are the ones mcp-config writes.

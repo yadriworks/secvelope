@@ -29,7 +29,7 @@ const privateFs = require('./private-fs.cjs');
 // never waits for it.
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriward/ringwall-core');
 const claudeHook = require('./claude-hook.cjs');
 const runsLib = require('./runs.cjs');
 const standard = require('./standard.cjs');
