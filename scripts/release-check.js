@@ -96,6 +96,8 @@ function releaseCheck({ keep = false, report = () => {} } = {}) {
     // 4. init in a new git repository wires the Claude Code hook with content guardrails on.
     const gitInit = run('git', ['init', '--quiet', repo], { cwd: work, env });
     if (gitInit.status !== 0) fail(`git init failed: ${lastLine(gitInit.stderr)}`, 'check that git is installed');
+    // Identify the temporary project as Claude Code even on runners without the Claude CLI.
+    fs.mkdirSync(path.join(repo, '.claude'));
     const init = run(bin, ['init', '--project', repo, '--json'], { cwd: repo, env });
     if (init.status !== 0) fail(`ringwall init exited ${init.status}: ${lastLine(init.stderr)}`, 'run ringwall init in a new git repository by hand and read its error');
     initialized = true;

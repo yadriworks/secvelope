@@ -24,7 +24,7 @@ CLI tarball offline into a fresh temporary npm prefix
 (`npm install --global --prefix <tmp> --offline <tgz>`, so the core package can only
 come from the bundle inside the tarball), and then runs the installed `ringwall`:
 `ringwall --version --json` (the packed version and commit), `ringwall init` in a new
-git repository (Claude Code hook installed, content guardrails on), `ringwall enforce`,
+git repository with a temporary `.claude/` directory (hook installed, content guardrails on), `ringwall enforce`,
 and the PreToolUse hook command that `init` wrote, fed a Read of `.env`, which must be
 denied as a secret-file read (`PATH_READDENY`). It prints one `ok` line per step and
 exits 0, or prints an `x` line and a `next:` line and exits 1. `--json` prints one JSON
