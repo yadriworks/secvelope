@@ -2,9 +2,9 @@
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 # Publishing the npm packages
 
-Nothing has been published. This page is the owner's release procedure for the two
+This page is the owner's release procedure for the two
 packages, `@yadriworks/secvelope-core` and `@yadriworks/secvelope-cli` (the `secvelope`
-command), and for the unscoped `secvelope` placeholder.
+command), and for the unscoped `secvelope` launcher.
 
 Both packages are version 0.3.0, the MVP-2 release, and both stay `"private": true`
 until the owner flips them in the release commit below. The first 0.x publish is made
@@ -83,10 +83,9 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    can then publish under `@yadriworks/`, and every member who can publish turns on
    two-factor authentication as in step 1.
 3. **Register the unscoped name `secvelope`** after both scoped packages have been
-   published. Prepare a placeholder that points users to `@yadriworks/secvelope-cli`,
-   so that a look-alike package cannot take the name that people will type. First check, while logged out, that `npm view secvelope` and
+   published. The launcher runs the exact matching `@yadriworks/secvelope-cli` package. First check, while logged out, that `npm view secvelope` and
    `npm view secvelope-cli` return 404. If a name is taken, say so in the README
-   instead. In an empty directory outside the repository, create two files and copy
+   instead. In an empty directory outside the repository, create three files and copy
    the root `LICENSE` beside them:
 
    `package.json`
@@ -94,24 +93,38 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    ```json
    {
      "name": "secvelope",
-     "version": "0.0.1",
-     "description": "Secvelope is published as @yadriworks/secvelope-cli; this name points there",
+     "version": "0.3.0",
+     "bin": {"secvelope": "secvelope.cjs"},
+     "engines": {"node": ">=22.14.0"},
+     "dependencies": {"@yadriworks/secvelope-cli": "0.3.0"},
+     "description": "Command-line launcher for @yadriworks/secvelope-cli",
      "license": "AGPL-3.0-only",
      "repository": {"type": "git", "url": "git+https://github.com/yadriworks/secvelope.git"},
      "homepage": "https://github.com/yadriworks/secvelope#readme",
-     "files": ["README.md", "LICENSE"]
+     "files": ["secvelope.cjs", "README.md", "LICENSE"]
    }
+   ```
+
+   `secvelope.cjs` (mark executable with `chmod +x secvelope.cjs`)
+
+   ```js
+   #!/usr/bin/env node
+   // SPDX-License-Identifier: AGPL-3.0-only
+   // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
+   require('@yadriworks/secvelope-cli/bin/secvelope.cjs');
    ```
 
    `README.md`
 
    ````markdown
-   # secvelope
+   # Secvelope
 
-   Secvelope is published as `@yadriworks/secvelope-cli`:
+   Check AI agent tool calls against a local policy and verify signed receipts offline.
+   This launcher runs the matching `@yadriworks/secvelope-cli` with Node.js 22.14 or newer.
 
    ```sh
-   npm install --global @yadriworks/secvelope-cli
+   npm install --global secvelope
+   secvelope init
    ```
 
    See https://github.com/yadriworks/secvelope#readme.
@@ -125,7 +138,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    npm publish --dry-run --ignore-scripts
    ```
 
-   Check that the dry run lists only `LICENSE`, `README.md` and `package.json`, and that
+   Check that the dry run lists only `LICENSE`, `README.md`, `secvelope.cjs` and `package.json`, and that
    `npm whoami` names the publishing account. Keep the prepared directory for the
    owner to publish after core and CLI, as described below. Nothing is published
    during this preparation.
@@ -133,7 +146,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
 ## The release commit
 
 1. On a release branch from a clean checkout of `main` (for example
-   `release/v0.3.0`), change `"private": true` to `"private": false` in
+   `release/secvelope-v0.3.0`), change `"private": true` to `"private": false` in
    `packages/core/package.json` and `packages/cli/package.json`, and make the same
    change to `CORE_PACKAGE` and `CLI_PACKAGE` in `scripts/check-scaffold.js` (the gate
    pins both manifests exactly). Change nothing else in that commit. Keep it local
@@ -143,7 +156,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    ```sh
    git switch main
    git status --short
-   git switch --create release/v0.3.0
+   git switch --create release/secvelope-v0.3.0
    node -e '
    const fs = require("node:fs");
    for (const [file, from, count] of [
@@ -198,7 +211,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
 
    ```sh
    git rev-parse HEAD
-   git push origin release/v0.3.0
+   git push origin release/secvelope-v0.3.0
    ```
 
    Wait for the hosted checks on that exact SHA, including the test matrix and native
@@ -209,8 +222,8 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    starts macOS CI and needs explicit approval for those minutes:
 
    ```sh
-   GIT_COMMITTER_NAME=YadriWorks GIT_COMMITTER_EMAIL=support@yadriworks.ai git tag --annotate v0.3.0 --message "Secvelope 0.3.0 (MVP-2)"
-   git push origin v0.3.0
+   GIT_COMMITTER_NAME=YadriWorks GIT_COMMITTER_EMAIL=support@yadriworks.ai git tag --annotate v0.3.0+secvelope --message "Secvelope 0.3.0 (MVP-2)"
+   git push origin v0.3.0+secvelope
    ```
 
    Verify the tag resolves to the checked commit and wait for its hosted checks to
@@ -224,7 +237,7 @@ Build the tarballs into an empty `./dist` from the tagged release commit:
 ```sh
 rm -rf dist
 node scripts/pack-cli.js ./dist
-git rev-parse v0.3.0^{commit}
+git rev-parse v0.3.0+secvelope^{commit}
 ```
 
 The pack prints one JSON line. Before any `npm publish`, confirm that its `"commit"` is
@@ -233,7 +246,7 @@ differs, or the pack exits non-zero, do not publish: check out the tag with no
 uncommitted changes and build `./dist` again from `rm -rf dist`.
 
 The owner performs each real npm publication, with separate approval for core, CLI
-and the unscoped placeholder in that order. Preparation only runs the dry runs.
+and the unscoped launcher in that order. Preparation only runs the dry runs.
 Publish the tarballs, core first, because the CLI depends on it:
 
 ```sh
@@ -255,7 +268,7 @@ with `--workspace`, bundles nothing, and it would pack whatever is in the folder
 than the checked tarball.
 
 After core and CLI are published and verified, the owner publishes the prepared
-placeholder from its directory outside the repository, with separate approval:
+launcher from its directory outside the repository, with separate approval:
 
 ```sh
 npm whoami
@@ -263,7 +276,7 @@ npm publish --dry-run --ignore-scripts
 npm publish --otp <6-digit code from the authenticator>
 ```
 
-Check that this dry run still lists only `LICENSE`, `README.md` and `package.json`.
+Check that this dry run still lists only `LICENSE`, `README.md`, `secvelope.cjs` and `package.json`.
 Read a fresh one-time password for this publish too.
 
 After the first publish, set each package's publishing access to "Require two-factor

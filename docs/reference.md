@@ -77,9 +77,7 @@ Applications (2025); run `secvelope policy explain` and `secvelope policy test`.
 [docs/standards.md](standards.md). Its [content guardrails](#content-guardrails) check tool inputs, not tool outputs (where injected instructions usually arrive), so it does not stop prompt injection, and hooks can be
 bypassed ([how](threat-model.md#known-bypasses)).
 
-**Status.** Secvelope 0.3 (MVP-2) is a pre-release and has not been published. Both packages are
-version 0.3.0 and still marked private, and nothing is on the npm registry; publication is one reviewed
-commit, described in [publishing](publishing.md). Tier 1, the tool-call gate, is usable today
+**Status.** Secvelope 0.3.0 is a developer preview. Tier 1, the tool-call gate, is usable today
 with Claude Code through its hook, and with an agent whose tool executor you wire to
 `secvelope check`. The kernel tier (`secvelope run`) is a preview. Secvelope is not yet ready for
 enterprise fleet use: there is no central policy, managed install, fleet inventory or audit export.
@@ -92,7 +90,7 @@ core package so a locally built tarball can be installed without registry lookup
 
 ## Install and start
 
-After publication (not yet available), with Node 22.14 or newer:
+With Node 22.14 or newer, run
 
 ```sh
 npm i -g @yadriworks/secvelope-cli
@@ -1536,12 +1534,12 @@ the separate confined launcher establishes the kernel filesystem boundary.
 ## MVP-1 quick start
 
 Secvelope 0.3.0 carries the MVP-1 set first released as 0.2.0: the `secvelope` CLI checks Claude Code's tool calls on your
-machine. It has not been published yet; until it is, build and install the tarball as described in
+machine. For source and offline installation, see
 [Install and start](#install-and-start).
 
 ### Install with npm
 
-After publication, with Node 22.14 or newer:
+With Node 22.14 or newer, run
 
 ```sh
 npm i -g @yadriworks/secvelope-cli
@@ -1549,7 +1547,7 @@ secvelope --version
 ```
 
 To pin a version (for CI, or a team that upgrades together): `npm i -g @yadriworks/secvelope-cli@0.3.0`.
-Install the CLI with its scoped name, `@yadriworks/secvelope-cli`. The unscoped name `secvelope` is reserved for a pointer to the CLI.
+The short command `npm install --global secvelope` installs a launcher for the same CLI. Choose one installation method to avoid a command name conflict.
 
 ### First run in 60 seconds
 
@@ -1640,7 +1638,7 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-      # Once the registry has it: npm install --global @yadriworks/secvelope-cli@0.3.0
+      # Registry alternative: npm install --global @yadriworks/secvelope-cli@0.3.0
       - run: npm install --global ./yadriworks-secvelope-cli-0.3.0.tgz
       - run: secvelope init --no-hooks --template claude-code
       - run: secvelope policy test --owasp

@@ -10,7 +10,7 @@ or newer.
 ## Install
 
 For the developer preview, follow the [source quickstart](https://github.com/yadriworks/secvelope#secvelope).
-Use the following command only after the scoped package is published.
+To install the CLI from npm, run
 
 ```sh
 npm install --global @yadriworks/secvelope-cli

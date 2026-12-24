@@ -8,14 +8,12 @@ decisions. Use enforce mode when a denied call must stop. Claude Code uses an
 installed hook; another agent needs a tool executor that asks Secvelope before
 acting and refuses to act without an allow answer.
 
-This guide covers the 0.3.0 release candidate. Registry installation is available
-only after publication. The separate self-serve login work is not part of this
-candidate: the optional connection below uses an administrator-issued agent
-credential. Local checks and receipts work without a control-plane account.
+This guide covers Secvelope 0.3.0. The optional connection below uses an
+administrator-issued agent credential. Local checks and receipts work without a control-plane account.
 
 ## Install the CLI
 
-Use Node.js 22.14 or newer. Before publication, build from a reviewed checkout or
+Use Node.js 22.14 or newer. For an offline install, build from a reviewed checkout or
 obtain its CLI tarball from your release owner. From that checkout:
 
 ```sh
@@ -29,7 +27,7 @@ The CLI tarball bundles its matching core package. Compare the printed version
 and commit with the release owner's record. A build marked `plus uncommitted
 changes` does not identify a clean source revision.
 
-After the release owner has published the package, the registry install is:
+To install from npm, run
 
 ```sh
 npm install --global @yadriworks/secvelope-cli@0.3.0

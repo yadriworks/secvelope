@@ -95,7 +95,7 @@ test('the README install, first run, MVP-1 commands, CI job and Cursor/Codex rou
   // Until a registry version exists the job installs the tarball by its path (plan W1.30), and names the
   // pinned registry form for later.
   assert.ok(ci.includes(`- run: npm install --global ./yadriworks-secvelope-cli-${VERSION}.tgz\n`), 'the CI job installs the pinned tarball by path');
-  assert.ok(ci.includes(`# Once the registry has it: npm install --global @yadriworks/secvelope-cli@${VERSION}\n`), 'the CI job names the pinned registry version');
+  assert.ok(ci.includes(`# Registry alternative: npm install --global @yadriworks/secvelope-cli@${VERSION}\n`), 'the CI job names the pinned registry version');
   assert.ok(ci.includes('- run: secvelope policy test --owasp\n'));
   for (const uses of ci.match(/uses: \S+/g)) assert.match(uses, /@[0-9a-f]{40}$/, `${uses} is pinned to a commit`);
 
@@ -108,7 +108,7 @@ test('docs/publishing.md gives the owner the flip, a one-time password on every 
   const doc = read('docs/publishing.md');
   assert.ok(doc.includes('npm run release:check'));
   const release = doc.slice(doc.indexOf('## The release commit'), doc.indexOf('## Publishing'));
-  assert.ok(release.includes(`git switch --create release/v${VERSION}`));
+  assert.ok(release.includes(`git switch --create release/secvelope-v${VERSION}`));
   assert.ok(release.includes(`git tag --annotate v${VERSION}`));
   assert.ok(release.includes('GIT_COMMITTER_NAME=YadriWorks GIT_COMMITTER_EMAIL=support@yadriworks.ai git tag --annotate'), 'the annotated tag has the approved tagger identity');
   assert.ok(release.includes('"\\"private\\": true", 1]') && release.includes('"\\"private\\":true", 2]'), 'the flip names each private flag it changes');
@@ -122,13 +122,15 @@ test('docs/publishing.md gives the owner the flip, a one-time password on every 
   }
   assert.doesNotMatch(publishing.replace(/Do not add `--provenance`/, ''), /--provenance/);
   const at = doc.indexOf('**Register the unscoped name `secvelope`**');
-  assert.ok(at >= 0 && at < doc.indexOf('## The release commit'), 'the placeholder is registered in the one-time setup');
-  const placeholder = doc.slice(at, doc.indexOf('## The release commit'));
-  assert.ok(placeholder.includes('"name": "secvelope"'));
-  assert.match(placeholder, /after both scoped packages have been\s+published/);
-  assert.doesNotMatch(placeholder, /^   npm publish --otp /m, 'preparation does not publish the placeholder');
-  assert.ok(publishing.includes('npm publish --otp <6-digit code from the authenticator>'), 'the owner publishes the placeholder with a one-time password');
-  assert.ok(publishing.indexOf('After core and CLI are published and verified') > publishing.lastIndexOf('.tgz'), 'the placeholder publish follows the scoped tarballs');
+  assert.ok(at >= 0 && at < doc.indexOf('## The release commit'), 'the launcher is registered in the one-time setup');
+  const launcher = doc.slice(at, doc.indexOf('## The release commit'));
+  assert.ok(launcher.includes('"name": "secvelope"'));
+  assert.ok(launcher.includes(`"@yadriworks/secvelope-cli": "${VERSION}"`));
+  assert.ok(launcher.includes("require('@yadriworks/secvelope-cli/bin/secvelope.cjs')"));
+  assert.match(launcher, /after both scoped packages have been\s+published/);
+  assert.doesNotMatch(launcher, /^   npm publish --otp /m, 'preparation does not publish the launcher');
+  assert.ok(publishing.includes('npm publish --otp <6-digit code from the authenticator>'), 'the owner publishes the launcher with a one-time password');
+  assert.ok(publishing.indexOf('After core and CLI are published and verified') > publishing.lastIndexOf('.tgz'), 'the launcher publish follows the scoped tarballs');
   assert.ok(release.indexOf('git tag --annotate') > release.indexOf('release checks passed'), 'tag creation follows the local checks');
   assert.match(release, /Only after the local gates and exact-SHA hosted checks are green/);
   assert.match(release, /extra macOS minutes need separate approval/);
