@@ -52,8 +52,8 @@ This repository contains the Secvelope enforcement engine, policy compiler and
 command-line interface under AGPL-3.0-only. A commercial licence for the same
 code is available on the terms above.
 
-No release has been qualified yet: run reports carry `qualified: false`, the
-packages are not published to a registry, and provenance is a local build. A
+No release has been qualified yet. Run reports carry `qualified: false`.
+Version 0.3.0 was built locally and published to npm. A
 commercial agreement made before release qualification should say so.
 
 ## Contact

@@ -142,7 +142,7 @@ test('docs/publishing.md gives the owner the flip, a one-time password on every 
 
 test('the CHANGELOG has a 0.2.0 entry that names the MVP-1 set and the missing provenance', () => {
   const changelog = read('CHANGELOG.md');
-  const entry = section(changelog, '## [0.2.0] - MVP-1, not yet published');
+  const entry = section(changelog, '## [0.2.0] - MVP-1, source only');
   for (const command of MVP1) assert.ok(entry.includes(`secvelope ${command}`), `CHANGELOG 0.2.0 names secvelope ${command}`);
   assert.match(entry, /no npm provenance/);
   assert.match(entry, /parallel changes/, 'the entry says some of the set lands in parallel changes');
@@ -151,7 +151,7 @@ test('the CHANGELOG has a 0.2.0 entry that names the MVP-1 set and the missing p
 
 test('the CHANGELOG has an entry for this version, MVP-2, above 0.2.0, naming what it adds and what is never uploaded', () => {
   const changelog = read('CHANGELOG.md');
-  const entry = section(changelog, `## [${VERSION}] - MVP-2, not yet published`);
+  const entry = section(changelog, `## [${VERSION}] - MVP-2, 2026-12-24`);
   for (const command of MVP2) assert.ok(entry.includes(`secvelope ${command}`), `CHANGELOG ${VERSION} names secvelope ${command}`);
   assert.match(entry, /no npm provenance/);
   assert.match(entry, /input digest/, 'the entry says the input digest is never uploaded');

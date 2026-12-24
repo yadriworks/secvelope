@@ -1,11 +1,12 @@
 # Changelog
 
-All notable changes to this project are documented here. Version 0.2.0
-(MVP-1) is the first versioned release and 0.3.0 (MVP-2) the second; neither
-has been published yet. The [Unreleased] entries after them describe the
-repository milestones of the pre-release scaffold stage that led to them.
+Secvelope 0.3.0 is the first npm release. Earlier entries describe development milestones.
 
-## [0.3.0] - MVP-2, not yet published
+## [0.3.0] - MVP-2, 2026-12-24
+
+Install `secvelope` or `@yadriworks/secvelope-cli` with npm. The launcher
+pins the CLI, which bundles `@yadriworks/secvelope-core`. All three packages
+use version 0.3.0 from [the release source](https://github.com/yadriworks/secvelope/tree/v0.3.0%2Bsecvelope).
 
 0.3.0 adds team visibility on the Sentinel control plane to the MVP-1 set:
 each developer's decisions, as metadata, reach the control plane, where a
@@ -127,24 +128,18 @@ credentials and hooks are not migrated automatically.
 
 ### Known limits in 0.3.0
 
-- Not published, and no npm provenance for a 0.x publish.
+- This local build has no npm provenance. Hosted CI was not run for this release.
 - The Keychain custody, and so `secvelope connect`, are macOS only.
 - Labels are self-reported, and the lead's view is unattested telemetry, not
   audit evidence.
 - A proxy and hook pair whose two receipts fall on either side of a receipt
   segment boundary, uploaded by two different syncs, is sent twice.
 
-## [0.2.0] - MVP-1, not yet published
+## [0.2.0] - MVP-1, source only
 
-0.2.0 is the first versioned release of `@yadriworks/secvelope-cli` (the
-`secvelope` command) and `@yadriworks/secvelope-core`: MVP-1, a local tool-call
-gate for Claude Code on a developer's machine, with the `secvelope` CLI as the
-one front door. Nothing is on the npm registry yet. Both packages stay
-`"private": true` until the owner flips them in a release commit and publishes
-the tarballs by hand ([docs/publishing.md](docs/publishing.md)), and that
-first 0.x publish carries no npm provenance: provenance needs a public source
-repository and a hosted CI runner, and neither is available. Before 1.0, no
-compatibility between versions is promised.
+This milestone introduced the local tool-call gate for Claude Code.
+It was never published separately and has no npm provenance.
+Before 1.0, commands and file formats can change.
 
 ### The MVP-1 set
 
@@ -227,7 +222,7 @@ lack some of them: `secvelope --help` lists the commands a build has.
   `enforce`, and the hook `init` wrote, which must deny a Read of `.env`.
 - [docs/publishing.md](docs/publishing.md) gives the owner the exact commands
   to flip `private`, tag, publish with a one-time password and register the
-  `secvelope` placeholder, and says the first 0.x publish has no provenance.
+  `secvelope` launcher, and says the first 0.x publish has no provenance.
 - The README has an MVP-1 quick start: npm install, the first run, the MVP-1
   commands, the CI job and the interim route for Cursor and Codex.
 
@@ -248,7 +243,7 @@ lack some of them: `secvelope --help` lists the commands a build has.
 
 ## [Unreleased]
 
-Nothing has been published, and nothing below is a release. Before 1.0, no
+The entries below describe earlier work. Before 1.0, no
 compatibility between versions is promised. The first section summarises the
 most recent changes, merged together, for people using Secvelope; the sections
 after it describe earlier unreleased work. Open issues and their target state

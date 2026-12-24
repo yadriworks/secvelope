@@ -8,9 +8,13 @@ command), and for the unscoped `secvelope` launcher.
 
 Both packages are version 0.3.0, the MVP-2 release, and both stay `"private": true`
 until the owner flips them in the release commit below. The first 0.x publish is made
-by hand from the owner's machine and **carries no npm provenance**: provenance needs a
-public source repository and a hosted CI runner, and neither is available yet (see
-[Provenance](#provenance)).
+by hand from the owner's machine and **carries no npm provenance**: see
+[Provenance](#provenance).
+
+The first release used local checks with owner approval. GitHub Actions in
+this repository requires manual dispatch. Pushing a branch or tag does not
+start the matrix. For new releases, use a fresh version and tag, and agree
+on any hosted runs before starting them.
 
 ## Check that the tarball installs: `npm run release:check`
 
@@ -205,9 +209,9 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    commit and why the flip stays off `main`.
 
 3. Review the exact local commit and its gate receipts before requesting the owner's
-   approval to push the release branch. A `release/**` push starts the full Linux and
-   macOS matrix; the extra macOS minutes need separate approval. Do not dispatch a
-   workflow manually. After approval, push this unchanged commit:
+   approval to push the release branch. For hosted checks,
+   the extra macOS minutes need separate approval. Only dispatch a
+   workflow manually with that approval. After approval, push this unchanged commit:
 
    ```sh
    git rev-parse HEAD
@@ -218,8 +222,8 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    kernel jobs, to pass. A green run on an earlier SHA is not release evidence. If a
    correction changes the commit, rerun its required local and hosted checks.
 4. Only after the local gates and exact-SHA hosted checks are green, obtain the
-   owner's separate approval to create and push the annotated tag. The tag push also
-   starts macOS CI and needs explicit approval for those minutes:
+   owner's separate approval to create and push the annotated tag. A hosted
+   tag check also needs explicit approval for macOS minutes.
 
    ```sh
    GIT_COMMITTER_NAME=YadriWorks GIT_COMMITTER_EMAIL=support@yadriworks.ai git tag --annotate v0.3.0+secvelope --message "Secvelope 0.3.0 (MVP-2)"
@@ -284,6 +288,12 @@ authentication and disallow tokens" (the package's Settings page on npmjs.com).
 
 ## Verify from a clean machine
 
+The registry can show a temporary `0.0.0-stage` version while it processes a
+new package. Check `npm stage list` for pending approvals. Wait for each
+`latest` tag and registry tarball to match the version and integrity hash
+from the dry run before relying on the package. Do not resubmit an accepted
+upload while it is processing.
+
 On a machine, container or new user account with no Secvelope installed and an empty
 npm cache:
 
@@ -292,6 +302,7 @@ npx --yes @yadriworks/secvelope-cli --version
 npm view @yadriworks/secvelope-cli license
 npm view @yadriworks/secvelope-core license
 npm view secvelope description
+npx --yes secvelope --version
 ```
 
 The first line prints `secvelope 0.3.0 (commit <first 12 characters of the release
@@ -308,9 +319,9 @@ needs `permissions: id-token: write`, and the source repository must be public. 
 publish from a laptop cannot carry provenance, which is why no manifest sets
 `publishConfig.provenance`.
 
-**The first 0.x publish has no provenance.** The repository is private and releases
-are not built on hosted CI runners, so 0.3.0 (and any 0.x release made the same way)
-is published by hand, as above, without a provenance attestation. The package pages on
+**The first 0.x publish has no provenance.** The public repository uses manual
+workflows. Version 0.3.0 was built locally and published without a provenance
+attestation. The package pages on
 npmjs.com show no provenance, and `npm audit signatures` verifies only the registry
 signature for those versions. Say so in the release notes. `secvelope --version` names
 the source commit the tarball was packed from, but that is the packer's own statement,

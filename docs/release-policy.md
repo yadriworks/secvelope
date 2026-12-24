@@ -33,7 +33,7 @@ Secvelope follows Semantic Versioning (`MAJOR.MINOR.PATCH`):
 
 ## Signed Packages, Provenance & SBOM
 
-1. **npm Provenance:** Official releases of `@yadriworks/secvelope-cli` are published from GitHub Actions (`.github/workflows/release-npm.yml`, triggered manually via `workflow_dispatch`) using OIDC `id-token: write` and `npm publish --provenance --access public`. Evaluators can verify package provenance with:
+1. **npm Provenance:** The first npm release (0.3.0) was built locally without a provenance attestation. For releases with provenance, use GitHub Actions (`.github/workflows/release-npm.yml`, triggered manually via `workflow_dispatch`) using OIDC `id-token: write` and `npm publish --provenance --access public`. Evaluators can verify package provenance with:
    ```sh
    npm audit signatures
    ```

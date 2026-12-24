@@ -52,7 +52,7 @@ what it only records, and the known bypasses.
 
 | Version | Supported |
 |---|---|
-| `0.3.x` (the `main` branch; not yet published to npm) | Yes |
+| `0.3.x` | Yes |
 | Older | No |
 
 Until the first release, fixes land on `main` only. After it, fixes land on
