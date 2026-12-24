@@ -122,7 +122,7 @@ test('SHELL-A3: a glob expands over the project and the matches are checked as o
   const root = project(t), engines = gates(root);
   allows(engines, ['wc -l src/*.ts', 'ls app/*', 'cat src/lib/*.ts', 'grep -n export src/*.ts', 'ls src/*/', 'ls **/page.tsx', 'echo #x',
     'ls src # list the sources', 'cat src/*.nomatch 2>/dev/null || echo none']);
-  denies(engines, ['cat .e*', 'cat .en?', 'cat .en[v]', 'cat .ring*/runtime.json', 'rm -rf /tmp/*', 'cat src/*/../../.env', 'grep KEY .env*', 'cat config/*.pem',
+  denies(engines, ['cat .e*', 'cat .en?', 'cat .en[v]', 'cat .secv*/runtime.json', 'rm -rf /tmp/*', 'cat src/*/../../.env', 'grep KEY .env*', 'cat config/*.pem',
     'cat **/.env', 'cat ***/.env']);
   // An argument that looks like an assignment is still globbed.
   write(root, 'k=1.pem', 'x\n');

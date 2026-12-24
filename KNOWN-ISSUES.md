@@ -579,7 +579,7 @@ and the target for each.
   up before the `hard` section keep their policy (DEV-8); the built-in set applies to them too.
   Two known gaps in audit mode: a `Glob` over `.secvelope/**` returns the file names there (never
   their contents), and a command that builds a protected word by command substitution (for
-  example `$(printf ring)wall`) runs unchecked rather than as `TAMPER_UNCHECKED`. In both cases
+  example `$(printf secv)elope`) runs unchecked rather than as `TAMPER_UNCHECKED`. In both cases
   `secvelope policy accept` and `secvelope mcp unprotect` still run only from an interactive
   terminal, and a policy file changed outside Secvelope still blocks every call with
   `POLICY_CHANGED_OUTSIDE_SECVELOPE`. A policy that extends another keeps every `hard` entry of
@@ -597,7 +597,7 @@ and the target for each.
   cannot parse) is waived for this release and listed here instead of being fixed; a benign row
   newly blocked outside this class still counts against the target.
 - **String-level limit:** the matching is on the command text, so splicing a name together by
-  command substitution (`$(printf ring)wall init`) runs unchecked in audit, as stated above. Only
+  command substitution (`$(printf secv)elope init`) runs unchecked in audit, as stated above. Only
   enforce mode denies such a command, as a command the gate cannot check.
 - **Affects:** anyone who relies on audit mode to keep an agent from changing Secvelope's settings,
   hooks or keys.

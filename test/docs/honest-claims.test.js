@@ -135,7 +135,7 @@ test('HONEST-4: the string-level limit and the audit false-positive class hold a
   const previous = process.env.HOME;
   process.env.HOME = home;
   t.after(() => { if (previous === undefined) delete process.env.HOME; else process.env.HOME = previous; fs.rmSync(base, { recursive: true, force: true }); });
-  const spliced = '$(printf ring)wall init --mode audit', prose = 'sh -c "echo secvelope is great"';
+  const spliced = '$(printf secv)elope init --mode audit', prose = 'sh -c "echo secvelope is great"';
   for (const name of ['claude-code', 'owasp-baseline']) {
     const policy = JSON.parse(read(`packages/cli/lib/templates/${name}.json`));
     const decide = mode => {

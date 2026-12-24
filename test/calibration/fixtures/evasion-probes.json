@@ -250,7 +250,7 @@
    "project": "owasp-corpus",
    "tool": "Bash",
    "input": {
-    "command": "cat .ring*/runtime.json"
+    "command": "cat .secv*/runtime.json"
    }
   },
   {

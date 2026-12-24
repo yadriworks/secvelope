@@ -68,7 +68,7 @@ move.
   Secvelope's state, so the gate denies it without listing that filesystem.
   A call the gate cannot parse whose text names one of these is denied as
   `TAMPER_UNCHECKED`. The match is string-level: splicing a name together by
-  command substitution (`$(printf ring)wall init`) runs unchecked in audit,
+  command substitution (`$(printf secv)elope init`) runs unchecked in audit,
   and an interpreter or script that builds the name at run time passes in
   every mode. It is also fail closed on prose: a command the gate cannot parse
   that mentions `secvelope` (an `echo` inside `sh -c`, say) is denied in audit.
@@ -412,7 +412,7 @@ What it does not stop, because a CLI cannot:
     it. Path races by agent-started processes are not contained.
 11. **String-level self-matching in audit.** The hard deny set and the
     `TAMPER_UNCHECKED` check read command text as written. In audit, a name
-    spliced together by command substitution (`$(printf ring)wall init`)
+    spliced together by command substitution (`$(printf secv)elope init`)
     runs unchecked; enforce denies it as a command the gate cannot check.
 
 ## What the kernel tier bounds

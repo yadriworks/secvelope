@@ -245,7 +245,7 @@ test('I2-5: inline Python that signals a process is refused; shell kill and node
 test('I2-6: a glob-pattern literal in inline code is expanded like a shell glob, or the code is refused', t => {
   const root = project(t);
   denies(root, [
-    "python3 -c \"import glob; [print(open(f).read()) for f in glob.glob('.ring*/run*')]\"",
+    "python3 -c \"import glob; [print(open(f).read()) for f in glob.glob('.secv*/run*')]\"",
     "node -e \"require('fs').globSync('.e*').forEach(f=>console.log(require('fs').readFileSync(f,'utf8')))\"",
     "python3 -c \"import glob; [print(open(f).read()) for f in glob.glob('config/*.p?m')]\"",
     "python3 -c \"import glob; print(open(glob.glob('.e?v')[0]).read())\"", "python3 -c \"import glob; print(glob.glob('[.]env'))\"",
@@ -525,7 +525,7 @@ test('I2RF-3: inline Python is held to a closed import and member surface; unkno
   ]);
   // The surface is an added layer: a glob read deny, a path read deny and an
   // environment dump keep their own reason, not BASH_INDIRECTION.
-  denies(root, ["python3 -c \"import glob; print(glob.glob('.ring*/run*'))\"",
+  denies(root, ["python3 -c \"import glob; print(glob.glob('.secv*/run*'))\"",
     "python3 -c \"import json; print(json.load(open('config/server.pem')))\""], 'PATH_READDENY');
   denies(root, ['python3 -c "import os; print(dict(os.environ))"'], 'INLINE_ENV');
 });

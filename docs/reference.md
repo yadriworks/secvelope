@@ -1616,7 +1616,7 @@ workaround for each, and the [recovery guide](recovery.md) has the recovery step
   shows a rewritten history (ENT-16).
 - **Audit self-matching is string-level.** A command the gate cannot parse is blocked when its text
   names `secvelope`, even in prose, which mostly hits work on Secvelope itself; splicing a name by
-  command substitution (`$(printf ring)wall`) runs unchecked in audit (ENT-10).
+  command substitution (`$(printf secv)elope`) runs unchecked in audit (ENT-10).
 - **Uninstall order matters.** After `npm rm -g` without `secvelope remove`, stale `.mcp.json` proxy
   entries break MCP servers and the leftover hook blocks every tool call; the recovery guide has a
   `remove` fallback for when the CLI is already gone (DEV-19).

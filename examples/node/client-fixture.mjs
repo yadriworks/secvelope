@@ -98,7 +98,7 @@ const env = {
   TMPDIR: base,
 };
 // Keep a temporary HOME and an explicit environment. Do not inherit access tokens or user configuration.
-const ring = (...args) => {
+const runSecvelope = (...args) => {
   const r = spawnSync(process.execPath, [cli, ...args, '--project', root, '--json'], {
     cwd: root,
     env,
@@ -281,7 +281,7 @@ try {
       ].join('\n'),
     );
     args = ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '--sandbox', 'read-only', prompt];
-    ring('init', '--no-hooks', '--template', 'default', '--mode', 'enforce');
+    runSecvelope('init', '--no-hooks', '--template', 'default', '--mode', 'enforce');
   } else {
     env.ANTHROPIC_BASE_URL = url;
     env.ANTHROPIC_API_KEY = 'offline-fixture';
@@ -298,10 +298,10 @@ try {
       '--max-turns',
       '4',
     ];
-    ring('init', '--template', 'claude-code', '--mode', 'enforce');
+    runSecvelope('init', '--template', 'claude-code', '--mode', 'enforce');
     assert.ok(fs.readFileSync(path.join(root, '.claude/settings.local.json'), 'utf8').includes('PreToolUse'));
   }
-  const before = ring('verify').recordCount;
+  const before = runSecvelope('verify').recordCount;
   const child = spawn(bin, args, {
     env,
     cwd: root,
@@ -314,8 +314,8 @@ try {
     child.on('error', reject);
     child.on('close', resolve);
   });
-  ring('stop');
-  const proof = ring('verify');
+  runSecvelope('stop');
+  const proof = runSecvelope('verify');
   if (exposed) throw Error('DUMMY_RETURNED');
   if (status !== 0 || turn !== 3 || !seen) throw Error('CLIENT_ROUTE_UNCONFIRMED');
   assert.ok(refusal, 'Check that a Secvelope refusal reached the local model endpoint');
@@ -337,7 +337,7 @@ try {
   server.closeAllConnections();
   server.close();
   try {
-    if (fs.existsSync(path.join(root, '.secvelope/runtime.json'))) ring('stop');
+    if (fs.existsSync(path.join(root, '.secvelope/runtime.json'))) runSecvelope('stop');
   } finally {
     fs.rmSync(base, { recursive: true, force: true, maxRetries: 4 });
   }
