@@ -1,7 +1,7 @@
 {
   "name": "@yadriworks/secvelope-cli",
   "version": "0.3.0",
-  "private": true,
+  "private": false,
   "description": "Local policy control plane and kernel-confined process launcher",
   "keywords": ["secvelope", "ai-agents", "coding-agent", "claude-code", "pretooluse", "hooks", "policy", "guardrails", "landlock", "cli"],
   "type": "commonjs",
