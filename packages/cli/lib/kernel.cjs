@@ -12,7 +12,7 @@ const crypto = require('node:crypto');
 const { refuse, beneath } = require('./kernel-common.cjs');
 const { IMAGES, stripBackendFatalLine, backendStderrRelay, execute, nerdctl, removeOwned, runtimeInfo, imageIdentity, setupBackend, pullImages } = require('./kernel-backend.cjs');
 const { compileRules, literalSubtree } = require('./kernel-compile.cjs');
-const { prepareNative, assertBinaryUnchanged } = require('./kernel-native.cjs');
+const { prepareNative, assertBinaryUnchanged, assertSeccompProfileUnchanged } = require('./kernel-native.cjs');
 const { runtimeFor, planText, probeArgs, runArgs } = require('./kernel-launch.cjs');
 const { readProbe, readReport, runResult } = require('./kernel-report.cjs');
 function assertSharedRoot(root) {
@@ -28,6 +28,7 @@ async function probeKernel() {
   const built = await prepareNative(info);
   const runtimeImage = await imageIdentity(IMAGES.node);
   const name = 'secvelope-probe-' + crypto.randomBytes(8).toString('hex');
+  assertSeccompProfileUnchanged(built);
   let result;
   try {
     result = await nerdctl(probeArgs({name,info,state:built.state,runtimeImage}));
@@ -52,12 +53,13 @@ async function runKernel(options) {
     creation:compiled.creation,writableFiles:compiled.writableFiles.length,creationRoots:compiled.creationRoots.length,
     mounts:1 + compiled.mounts.writeDirectories.filter(Boolean).length + compiled.mounts.writeFiles.length + compiled.mounts.masks.length + compiled.mounts.privateMasks.length});
   assertBinaryUnchanged(built);
+  assertSeccompProfileUnchanged(built);
   const name = 'secvelope-run-' + crypto.randomBytes(8).toString('hex');
   let result;
   try {
     result = await nerdctl(runArgs({name,info,root,mounts:compiled.mounts,state:built.state,runtimeImage,selected,args}),{timeoutMs,onStdout,onStderr});
   } finally { await removeOwned(name); }
-  const report = readReport({state:built.state,result,info});
+  const report = readReport({state:built.state,result,info,built});
   return runResult({result,report,info,runtimeImage,built,compiled,plan,allowCreation});
 }
 async function setupKernel() {

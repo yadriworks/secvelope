@@ -503,16 +503,24 @@ if (words.at(0) === 'image' && words.at(1) === 'inspect') {
   process.exit(0);
 }
 if (words.at(0) === 'rm' || words.at(0) === 'ps') process.exit(0);
+// The fake build keeps the seccomp profile digest it was given in the fake binary, the way the
+// real build compiles it in; the fake run loads the profile it was pointed at, like the runtime.
 if (words.at(0) === 'run' && words.includes('/build/landlock.c')) {
-  fs.writeFileSync(path.join(mountSource('/build'), 'landlock'), 'fake launcher\\n');
+  const define = words.find(word => word.startsWith('-DSECVELOPE_SECCOMP_PROFILE_SHA256="'));
+  if (!define || !fs.existsSync(path.join(mountSource('/build'), 'seccomp_filter.h'))) { process.stderr.write('fake build: no seccomp digest or header\\n'); process.exit(1); }
+  fs.writeFileSync(path.join(mountSource('/build'), 'landlock'), 'fake launcher ' + define.slice(define.indexOf('"') + 1, -1) + '\\n');
   process.exit(0);
 }
 if (words.at(0) === 'run' && words.includes('/run/secvelope/landlock')) {
+  const option = words.at(words.indexOf('--security-opt', words.indexOf('--security-opt') + 1) + 1);
+  if (!String(option).startsWith('seccomp=/') || !fs.existsSync(String(option).slice('seccomp='.length))) { process.stderr.write('fake runtime: no seccomp profile\\n'); process.exit(125); }
   process.stdout.write("fixture stdout\\nError: EACCES: permission denied, open '/workspace/a.txt'\\ncat: b.txt: Permission denied\\n");
   process.stderr.write("fixture stderr\\nError: EACCES: permission denied, open '/workspace/.env'\\nsh: /workspace/out.log: Read-only file system\\n");
   const [uid, gid] = String(words.at(words.indexOf('--user') + 1)).split(':').map(Number);
   const report = path.join(mountSource('/run/secvelope'), 'report.json');
-  if (process.env.FAKE_MODE === 'ok') fs.writeFileSync(report, JSON.stringify({ restricted: true, abi: 4, uid, gid, qualified: false }));
+  const digest = fs.readFileSync(path.join(mountSource('/run/secvelope'), 'landlock'), 'utf8').trim().split(' ').at(-1);
+  const seccompArch = process.platform === 'darwin' ? 'aarch64' : process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+  if (process.env.FAKE_MODE === 'ok') fs.writeFileSync(report, JSON.stringify({ restricted: true, abi: 4, uid, gid, qualified: false, seccomp: 'strict-allowlist-v1', seccompArch, seccompProfileSha256: digest }));
   if (process.env.FAKE_MODE === 'invalid-report') fs.writeFileSync(report, JSON.stringify({ restricted: false, abi: 4, uid, gid, qualified: false }));
   process.exit(0);
 }

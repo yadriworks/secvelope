@@ -430,8 +430,8 @@ Bounded, for the process tree that `secvelope run` launches:
   withheld (`docs/kernel.md:167-172`).
 - The container has no external network, dropped capabilities,
   `no_new_privs`, 128 PIDs, 512 MiB memory and one CPU
-  (`docs/kernel.md:116-117`). Its system-call filter is off
-  (`seccomp=unconfined`; see [Tier 2 known limits](#tier-2-known-limits)).
+  (`docs/kernel.md:116-117`). It runs the strict-allowlist-v1 system-call
+  filter, an unqualified preview (see [Tier 2 known limits](#tier-2-known-limits)).
 - The environment is replaced; operator credentials and loader variables are
   not forwarded (`docs/kernel.md:122-124`).
 - Only `node`, `python3`, `npm` and `sh` start (`docs/kernel.md:110-112`).
@@ -465,9 +465,9 @@ Not bounded:
    unconfined. Those command patterns do not match a script that starts the
    CLI (`README.md:977-978`), and such a script's `secvelope run` confines only
    the command it names, never the agent.
-2. The probe and run containers start with **`seccomp=unconfined`**: the
-   container runtime's default system-call filter is off, and the run report
-   does not record it (`docs/kernel.md:118-121`).
+2. The **`strict-allowlist-v1`** runtime profile applies to the probe and run
+   containers, and the launcher installs a second filter only for workloads. The
+   report records the profile SHA-256. Qualification is pending, so the boundary is an unqualified preview (`docs/kernel.md:118-121`).
 3. The workspace must be **quiescent** during compilation and launch; another
    host process that changes it then is outside the boundary
    (`docs/kernel.md:194-196`).

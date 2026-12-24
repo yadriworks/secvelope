@@ -17,9 +17,15 @@ function planText(rules) {
   const plan = [...runtimeRules,...rules].join('\n')+'\n';
   return plan;
 }
+// The container runtime's seccomp profile is the read-only copy prepareNative left in the private state folder
+// (the same path inside the Colima guest, which shares the home folder). There is no unconfined form.
+function seccompOption(state) {
+  if (typeof state !== 'string' || !state.startsWith('/') || state.includes('\0')) refuse('KERNEL_SECCOMP_PROFILE_INVALID');
+  return `seccomp=${path.posix.join(state,'seccomp-profile.json')}`;
+}
 function probeArgs({ name, info, state, runtimeImage }) {
   return ['run','--rm','--pull=never','--name',name,'--network','none','--cap-drop','ALL',
-      '--security-opt','no-new-privileges','--security-opt','seccomp=unconfined','--user',`${info.uid}:${info.gid}`,
+      '--security-opt','no-new-privileges','--security-opt',seccompOption(state),'--user',`${info.uid}:${info.gid}`,
       '--mount',`type=bind,src=${state},dst=/run/secvelope,ro=true`,runtimeImage,
       '/run/secvelope/landlock','--probe'];
 }
@@ -39,11 +45,11 @@ function workspaceMountArgs(root, mounts) {
 }
 function runArgs({ name, info, root, mounts, state, runtimeImage, selected, args }) {
   return ['run','--rm','--pull=never','--name',name,'--network','none','--cap-drop','ALL',
-      '--security-opt','no-new-privileges','--security-opt','seccomp=unconfined','--user',`${info.uid}:${info.gid}`,
+      '--security-opt','no-new-privileges','--security-opt',seccompOption(state),'--user',`${info.uid}:${info.gid}`,
       '--read-only','--pids-limit','128','--memory','512m','--cpus','1','--workdir','/workspace',
       ...workspaceMountArgs(root, mounts),
       '--mount',`type=bind,src=${state},dst=/run/secvelope`,runtimeImage,
       '/run/secvelope/landlock','--plan','/run/secvelope/plan.txt','--report','/run/secvelope/report.json','--',
       selected.at(1),...selected.slice(2),...args];
 }
-module.exports = { runtimeFor, planText, probeArgs, workspaceMountArgs, runArgs };
+module.exports = { runtimeFor, planText, seccompOption, probeArgs, workspaceMountArgs, runArgs };

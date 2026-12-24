@@ -11,15 +11,30 @@ function readProbe({ result, info, built, runtimeImage }) {
   if (!Number.isInteger(observed.abi) || observed.abi < 3) refuse('KERNEL_ABI3_REQUIRED');
   return {...info,...observed,backend:process.platform === 'darwin' ? 'colima-container-landlock' : 'linux-container-landlock',runtimeImage,binarySha256:built.binarySha256,sourceSha256:built.sourceSha256};
 }
-function readReport({ state, result, info }) {
+// The launcher's seccomp architecture name for each name the runtime identity reports
+// (os.arch() on Linux, uname -m inside the Colima guest).
+const SECCOMP_ARCH = new Map([['x64','x86_64'],['x86_64','x86_64'],['arm64','aarch64'],['aarch64','aarch64']]);
+// The launcher line that says the system-call filter could not be installed (landlock.c fail()).
+const SECCOMP_INSTALL_FAILED = /^SECVELOPE_KERNEL_ERROR SECCOMP_INSTALL_FAILED errno=\d+$/m;
+function readReport({ state, result, info, built }) {
   let report;
   try {
     const bytes = fs.readFileSync(path.join(state,'report.json'));
     if (bytes.length > 4096) refuse('KERNEL_REPORT_INVALID');
     report = JSON.parse(bytes.toString());
-  } catch (_) { refuse('KERNEL_ENFORCEMENT_NOT_ESTABLISHED', Number.isInteger(result && result.exitCode) ? {exitCode: result.exitCode} : undefined); }
-  if (report.restricted !== true || report.abi < 3 || report.uid !== info.uid || report.gid !== info.gid || report.qualified !== false)
+  } catch (_) {
+    const exit = Number.isInteger(result && result.exitCode) ? {exitCode: result.exitCode} : undefined;
+    if (result && typeof result.stderr === 'string' && SECCOMP_INSTALL_FAILED.test(result.stderr)) refuse('KERNEL_SECCOMP_REQUIRED', {...exit, launcherError: 'SECCOMP_INSTALL_FAILED'});
+    refuse('KERNEL_ENFORCEMENT_NOT_ESTABLISHED', exit);
+  }
+  if (!report || typeof report !== 'object' || report.restricted !== true || !Number.isSafeInteger(report.abi) || report.abi < 3 || report.uid !== info.uid || report.gid !== info.gid || report.qualified !== false)
     refuse('KERNEL_REPORT_INVALID');
+  // No run counts as confined unless the launcher says it installed this exact filter, for this
+  // architecture, built against the very profile bytes the container runtime was given.
+  const expected = built && typeof built.seccompProfileSha256 === 'string' && /^[0-9a-f]{64}$/.test(built.seccompProfileSha256) ? built.seccompProfileSha256 : null;
+  const arch = SECCOMP_ARCH.get(info && info.architecture);
+  if (report.seccomp !== 'strict-allowlist-v1' || !expected || report.seccompProfileSha256 !== expected || !arch || report.seccompArch !== arch)
+    refuse('KERNEL_SECCOMP_REQUIRED');
   return report;
 }
 function runResult({ result, report, info, runtimeImage, built, compiled, plan, allowCreation }) {
@@ -29,6 +44,7 @@ function runResult({ result, report, info, runtimeImage, built, compiled, plan, 
     policySha256:policyDigest(compiled.policy),rulesetFingerprint:sha(plan),creation:compiled.creation,
     entriesExamined:compiled.entriesExamined,reportPath:path.join(built.state,'report.json'),
     network:'container-none',capabilities:'dropped',fdImportFilter:false,
+    seccomp:report.seccomp,seccompArch:report.seccompArch,seccompProfileSha256:built.seccompProfileSha256,
     workspaceMounts:{root:rootWritable ? 'read-write' : 'read-only',writeDirectories:mounts.writeDirectories.filter(Boolean).length,writeFiles:mounts.writeFiles.length,
       readOnlyMasks:mounts.masks.length,privateStateMasks:mounts.privateMasks.length,listingRoots:compiled.listingRoots.length,symlinks:compiled.symlinks,withheldHardLinks:compiled.withheld.length},
     policyScope:'dataAccess plus read-only identity and edit path restrictions; tool names, commands and content are separate tool-gate controls',

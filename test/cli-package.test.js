@@ -251,7 +251,7 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
   const bundledCore = path.join(root, 'node_modules', '@yadriworks', 'secvelope-core');
   assert.equal(JSON.parse(fs.readFileSync(path.join(bundledCore, 'package.json'), 'utf8')).version, '0.3.0');
 
-  const allowed = /^(?:package\.json|README\.md|LICENSE|NOTICE|COMMERCIAL-LICENSE\.md|bin\/secvelope\.cjs|bin\/secvelope-verify-standalone\.cjs|lib\/(?:ai\/)?[a-z-]+\.cjs|lib\/envelope\/(?:compiler|index)\.js|lib\/build-info\.json|lib\/templates\/[a-z0-9-]+\.json|lib\/standards\/[a-z0-9-]+\.json|native\/landlock\.c|node_modules\/@yadriworks\/secvelope-core\/.+)$/;
+  const allowed = /^(?:package\.json|README\.md|LICENSE|NOTICE|COMMERCIAL-LICENSE\.md|bin\/secvelope\.cjs|bin\/secvelope-verify-standalone\.cjs|lib\/(?:ai\/)?[a-z-]+\.cjs|lib\/envelope\/(?:compiler|index)\.js|lib\/build-info\.json|lib\/templates\/[a-z0-9-]+\.json|lib\/standards\/[a-z0-9-]+\.json|lib\/seccomp-profile\.json|native\/landlock\.c|native\/seccomp_filter\.h|node_modules\/@yadriworks\/secvelope-core\/.+)$/;
   const files = [];
   (function walk(directory) {
     for (const name of fs.readdirSync(directory)) {
@@ -269,7 +269,8 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
   const coreFiles = files.filter(file => file.startsWith(corePrefix));
   assert.ok(coreFiles.length > 0);
   for (const file of coreFiles) assert.equal(sha256(path.join(root, file)), sha256(path.join(coreRoot, file.slice(corePrefix.length))), file);
-  for (const name of ['bin/secvelope.cjs', 'native/landlock.c', 'LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md']) {
+  for (const name of ['native/seccomp_filter.h', 'lib/seccomp-profile.json']) assert.ok(files.includes(name), `${name} ships with the launcher`);
+  for (const name of ['bin/secvelope.cjs', 'native/landlock.c', 'native/seccomp_filter.h', 'lib/seccomp-profile.json', 'LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md']) {
     assert.equal(sha256(path.join(root, name)), sha256(path.join(REPOSITORY, 'packages', 'cli', name)), name);
   }
   const stamp = path.join(root, 'lib', 'build-info.json');

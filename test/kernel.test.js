@@ -14,6 +14,7 @@ require('./kernel-backend.test.js');
 require('./kernel-native.test.js');
 require('./kernel-launch.test.js');
 require('./kernel-report.test.js');
+require('./kernel-seccomp.test.js');
 require('./kernel-launcher.test.js');
 require('./kernel-live.test.js');
 require('./kernel-session.test.js');

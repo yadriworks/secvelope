@@ -324,7 +324,9 @@ test('PD-9: docs/kernel.md and the README state each run limit while the code ha
     .map(name => fs.readFileSync(path.join(lib, name), 'utf8')).join('\n');
   const sources = new Map([['K', kernelSource], ['C', mustRead('packages/cli/bin/secvelope.cjs')], ['E', mustRead('packages/cli/lib/events.cjs')]]);
   const rows = [
-    ['K', /seccomp=unconfined/, 'docs/kernel.md', /seccomp=unconfined/],
+    ['K', /'strict-allowlist-v1'/, 'docs/kernel.md', /native launcher installs the matching strict-allowlist-v1 workload filter/],
+    ['K', /seccompProfileSha256/, 'docs/kernel.md', /records the profile sha-256 \(seccompprofilesha256\)/],
+    ['K', /qualified !== false/, 'docs/kernel.md', /unqualified preview/],
     ['K', />\s*3600\b/, 'docs/kernel.md', /\b3,600 bytes\b/],
     ['K', />\s*3600\b/, 'docs/kernel.md', /kernel_mount_limit/],
     ['K', /timeoutMs\s*=\s*30000\b/, 'docs/kernel.md', /\b30 seconds\b/],
@@ -368,7 +370,7 @@ const CITED = new Map([
   ['docs/kernel.md:240-251', "workload's own output"],
   ['docs/kernel.md:253-256', 'reports are plain json files and are not signed'],
   ['README.md:977-978', 'a script that starts the cli'],
-  ['docs/kernel.md:118-121', 'seccomp=unconfined'],
+  ['docs/kernel.md:118-121', 'strict-allowlist-v1 workload filter. the run report records the profile sha-256'],
   ['docs/kernel.md:157-166', 'read-only parent'],
   ['docs/kernel.md:31-33', 'whole home folder'],
   ['README.md:982-983', 'does not check the accepted record'],
@@ -448,7 +450,7 @@ test('PD-11: the threat model lists the tier 2 known limits', () => {
     if (!/`(?:[\w.-]+\/)*[\w.-]+\.(?:md|cjs|js|json|c|py|yml):\d+(?:-\d+)?`/.test(item.text)) missing.push(`known limit ${item.number} cites no file line`);
   });
   const text = norm(known);
-  for (const keyword of ['not kernel-confined', 'seccomp=unconfined', 'quiescent', 'read-only parent', "workload's own output", 'not signed',
+  for (const keyword of ['not kernel-confined', 'strict-allowlist-v1', 'unqualified preview', 'quiescent', 'read-only parent', "workload's own output", 'not signed',
     'whole home folder', 'policy-accepted.json', 'remote policy', 'kernel_mount_limit', /\b30 seconds\b/, /\b2 mib\b/, 'cannot delete',
     'two answers', 'rootful docker', 'fake runtime', 'compiled from source'])
     if (typeof keyword === 'string' ? !text.includes(keyword) : !keyword.test(text)) missing.push(`known limits do not say ${keyword}`);

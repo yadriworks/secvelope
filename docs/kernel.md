@@ -115,10 +115,10 @@ that every application or dependency layout is compatible.
 
 The container uses a read-only runtime filesystem, no external network,
 dropped capabilities, `no_new_privs`, 128 PIDs, 512 MiB memory, and one CPU.
-The probe and run containers start with `--security-opt seccomp=unconfined`,
-so the container runtime's default system-call filter is off for them. The
-container that compiles the launcher passes no seccomp option, so the
-runtime's default filter applies there. The run report has no seccomp field.
+The `strict-allowlist-v1` runtime seccomp profile applies to the probe and run
+containers. As a second filter for workloads only, the native launcher installs
+the matching `strict-allowlist-v1` workload filter. The run report records the
+profile SHA-256 (`seccompProfileSha256`). Qualification is pending, so this is an unqualified preview. The compiler keeps the runtime default filter.
 The native launcher requires consistent nonroot IDs, clears inherited data
 descriptors, uses null stdin and output pipes, and replaces the target
 environment. Operator credentials and loader variables are not forwarded.

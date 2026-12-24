@@ -36,6 +36,7 @@ struct landlock_path_beneath_attr { uint64_t allowed_access; int32_t parent_fd; 
 #define __NR_landlock_add_rule 445
 #define __NR_landlock_restrict_self 446
 #endif
+#include "seccomp_filter.h"
 
 static void fail(const char *code) {
     fprintf(stderr, "SECVELOPE_KERNEL_ERROR %s errno=%d\n", code, errno);
@@ -133,10 +134,15 @@ int main(int argc, char **argv) {
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) fail("NO_NEW_PRIVS");
     if (syscall(__NR_landlock_restrict_self, ruleset, 0)) fail("RESTRICT_SELF");
     close(ruleset);
+    // The system-call allowlist follows the filesystem restriction at once; it
+    // permits the report write, fsync, close and execve below. There is no
+    // unfiltered path: a failure here ends the launch before the workload.
+    if (install_seccomp_filter()) fail("SECCOMP_INSTALL_FAILED");
     // This descriptor was opened by the launcher before restriction. The report
-    // is written only after successful restrict_self and closed before exec.
-    if (dprintf(report,"{\"abi\":%d,\"restricted\":true,\"qualified\":false,\"uid\":%u,\"gid\":%u,\"rules\":%u,\"handledAccessFs\":%llu,\"truncateMediated\":true}\n",
-        version,getuid(),getgid(),count,(unsigned long long)handled) < 0 || fsync(report)) fail("REPORT_WRITE");
+    // is written only after successful restrict_self and seccomp, and closed before exec.
+    if (dprintf(report,"{\"abi\":%d,\"restricted\":true,\"qualified\":false,\"uid\":%u,\"gid\":%u,\"rules\":%u,\"handledAccessFs\":%llu,\"truncateMediated\":true,"
+        "\"seccomp\":\"%s\",\"seccompArch\":\"%s\",\"seccompProfileSha256\":\"%s\"}\n",
+        version,getuid(),getgid(),count,(unsigned long long)handled,SECCOMP_PROFILE_NAME,SECCOMP_ARCH_NAME,seccomp_profile_sha256) < 0 || fsync(report)) fail("REPORT_WRITE");
     close(report);
     if (clearenv() || setenv("PATH","/usr/local/bin:/usr/bin:/bin",1) || setenv("LANG","C",1) ||
         setenv("LC_ALL","C",1) || setenv("HOME","/workspace",1) || setenv("TMPDIR","/workspace",1)) fail("ENVIRONMENT");
