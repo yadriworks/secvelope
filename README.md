@@ -5,16 +5,7 @@
 [Run the demo](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1)
 
 ### Install in one line
-
-With Node.js 22.14 or newer, install [Secvelope from npm](https://www.npmjs.com/package/secvelope) and set up your project.
-
-```sh
-npm install --global secvelope
-secvelope init
-```
-
-### Install from source with a starter profile
-**Free for personal use.** No Secvelope account, model or API key required. In your project folder on macOS or Linux with Node.js 22.14+, npm, Git and tar, run
+**Free for personal use.** With Node.js 22.14+, run `npm install --global secvelope` and then `secvelope init` in your project. For a starter profile on macOS or Linux with npm, Git and tar, run
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer
@@ -197,7 +188,9 @@ Applications (2025); run `secvelope policy explain` and `secvelope policy test`.
 [docs/standards.md](docs/standards.md). Its [content guardrails](#content-guardrails) check tool inputs, not tool outputs (where injected instructions usually arrive), so it does not stop prompt injection, and hooks can be
 bypassed ([how](docs/threat-model.md#known-bypasses)).
 
-**Status.** Secvelope 0.3.0 is a developer preview. Tier 1, the tool-call gate, is usable today
+**Status.** Secvelope 0.3.0 is a developer preview. The [npm launcher](https://www.npmjs.com/package/secvelope)
+uses the same version of [the CLI](https://www.npmjs.com/package/@yadriworks/secvelope-cli).
+Tier 1, the tool-call gate, is usable today
 with Claude Code through its hook, and with an agent whose tool executor you wire to
 `secvelope check`. The kernel tier (`secvelope run`) is a preview. Secvelope is not yet ready for
 enterprise fleet use: there is no central policy, managed install, fleet inventory or audit export.
