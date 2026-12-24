@@ -194,10 +194,68 @@ test('SECCOMP-8: every new seccomp refusal has a sentence and a next step', () =
   }
 });
 
+// Static decisions, independent of any other platform control: the profile's allow entries evaluated as the
+// runtime would match them, and the launcher's sv_socket branches stepped through with the header's constants.
+const DEFINES = new Map(Array.from(HEADER.matchAll(/^#define (SV_[A-Z0-9_]+) (0x[0-9A-Fa-f]+|\d+)u\b/gm), match => [match.at(1), Number(match.at(2))]));
+function profileAllows(name, args) {
+  const matches = arg => {
+    if (arg.op === 'SCMP_CMP_EQ') return args.at(arg.index) === arg.value;
+    assert.equal(arg.op, 'SCMP_CMP_MASKED_EQ');
+    return ((args.at(arg.index) & arg.value) >>> 0) === arg.valueTwo;
+  };
+  return profile().syscalls.some(rule => rule.action === 'SCMP_ACT_ALLOW' && rule.names.includes(name) && (rule.args ?? []).every(matches));
+}
+function headerSocket(args) {
+  const start = HEADER.indexOf('static void sv_socket(struct seccomp_builder *b) {');
+  assert.ok(start >= 0);
+  const body = HEADER.slice(start, HEADER.indexOf('\n}', start));
+  const program = Array.from(body.matchAll(/sv_(emit|load|ret)\(b, ([^;]*)\);/g), match => ({ kind: match.at(1), parts: match.at(2).split(', ') }));
+  const constant = token => {
+    if (token === '(uint32_t)__NR_socket') return 'socket';
+    assert.ok(DEFINES.has(token), token);
+    return DEFINES.get(token);
+  };
+  let acc = 'socket';
+  for (let pc = 0; pc < program.length;) {
+    const { kind, parts } = program.at(pc);
+    if (kind === 'ret') return parts.at(0);
+    if (kind === 'load') {
+      const arg = /^SV_OFF_ARG_LO\((\d)\)$/.exec(parts.at(0));
+      assert.ok(arg, parts.at(0));
+      acc = args.at(Number(arg.at(1))); pc += 1; continue;
+    }
+    const [op, jt, jf, k] = parts;
+    if (op === 'SV_BPF_AND_K') { acc = (acc & constant(k)) >>> 0; pc += 1; continue; }
+    assert.equal(op, 'SV_BPF_JEQ_K');
+    pc += 1 + Number(acc === constant(k) ? jt : jf);
+  }
+  return assert.fail('sv_socket ended without a return');
+}
+
+test('SECCOMP-9: the socket and userfaultfd decisions agree between the profile and the launcher filter', () => {
+  assert.equal(DEFINES.get('SV_AF_UNIX'), 1);
+  assert.equal(DEFINES.get('SV_AF_INET'), 2);
+  assert.equal(DEFINES.get('SV_SOCK_STREAM'), 1);
+  assert.equal(DEFINES.get('SV_SOCK_DGRAM'), 2);
+  assert.equal(DEFINES.has('SV_SOCK_RAW'), false, 'no raw socket constant is an allow target');
+  const cases = [['AF_INET SOCK_RAW', [2, 3, 0], false], ['AF_INET SOCK_STREAM', [2, 1, 0], true], ['AF_UNIX SOCK_DGRAM', [1, 2, 0], true]];
+  for (const [label, args, allowed] of cases) {
+    assert.equal(profileAllows('socket', args), allowed, `profile: ${label}`);
+    assert.equal(headerSocket(args), allowed ? 'SV_SECCOMP_RET_ALLOW' : 'SV_RET_EPERM', `launcher: ${label}`);
+  }
+  const value = profile();
+  assert.equal(value.syscalls.some(rule => rule.names.includes('userfaultfd')), false, 'userfaultfd has no profile entry');
+  assert.equal(profileAllows('userfaultfd', [0]), false);
+  assert.equal(value.defaultAction, 'SCMP_ACT_ERRNO');
+  assert.ok(nrNames(block(HEADER, 'static const long seccomp_forbidden[] = {')).has('userfaultfd'), 'userfaultfd is in the forbidden table');
+  assert.equal(nrNames(block(HEADER, 'static const long seccomp_allowed[] = {')).has('userfaultfd'), false);
+});
+
 // AC-101-2: deterministic denial assertions only. Each call gets an inert or invalid argument (a zero size, a
-// null pointer, an unknown command), so the kernel would reject it even unfiltered; what is checked is that the
-// filter answers first with EPERM (EACCES is accepted where the ticket allows it). clone3 is checked to answer
-// ENOSYS. The probe exits non-zero if any call succeeds or answers differently.
+// null pointer, an unknown command), so the kernel would reject it even unfiltered; what is checked is the observed
+// refusal with EPERM (EACCES is accepted where the ticket allows it). Another control may produce the same errno, so
+// attribution to the filter rests on the static checks above. clone3 is checked to answer ENOSYS. The probe exits
+// non-zero if any call succeeds or answers differently.
 const DENIAL_PROBE = String.raw`
 import ctypes, errno, json, platform, socket, sys
 libc = ctypes.CDLL(None, use_errno=True)
@@ -230,7 +288,7 @@ print('SECCOMP_DENIALS ' + json.dumps(results, sort_keys=True))
 sys.exit(1 if failed else 0)
 `;
 const live = process.env.SECVELOPE_KERNEL_TEST === '1';
-test('AC-101-2: inside secvelope run every listed high-risk call is refused by the strict filter', { skip: !live, timeout: 180000 }, async () => {
+test('AC-101-2: inside secvelope run the listed high-risk calls and raw sockets are refused with EPERM or EACCES and clone3 answers ENOSYS', { skip: !live, timeout: 180000 }, async () => {
   const { runKernel } = require('../packages/cli/lib/kernel.cjs');
   const { project, template } = require('./kernel-fixtures.js');
   const root = project({ 'README.md': 'seccomp denial check\n' });
