@@ -136,7 +136,7 @@ function argvServesUnder(dir, args) {
   if (args[0] !== process.execPath) return false;
   const at = args.indexOf('serve');
   if (at < 2 || (at > 2 && (at !== 3 || args[1] !== NODE_FLAG))) return false;
-  const script = args[at - 1];
+  const script = args.at(at - 1);
   if (!script.startsWith('/') || !script.endsWith(SCRIPT_MARK)) return false;
   const pi = args.indexOf('--project', at), project = pi >= 0 ? args.at(pi + 1) || '' : '';
   return pathWithin(dir, script) || pathWithin(dir, project);
