@@ -10,7 +10,7 @@ const { spawn } = require('node:child_process');
 const state = require('../packages/cli/lib/state.cjs');
 
 const root = path.resolve(__dirname, '..');
-const bin = path.join(root, 'packages', 'cli', 'bin', 'ringwall.cjs');
+const bin = path.join(root, 'packages', 'cli', 'bin', 'secvelope.cjs');
 
 function runCli(args, { cwd = root, input = null, env = process.env } = {}) {
   return new Promise(resolve => {
@@ -24,31 +24,31 @@ function runCli(args, { cwd = root, input = null, env = process.env } = {}) {
   });
 }
 
-test('discoverProjectRoot walks upward to .ringwall/ and stops before $HOME and /', t => {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-sub-')));
+test('discoverProjectRoot walks upward to .secvelope/ and stops before $HOME and /', t => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-sub-')));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const fakeHome = path.join(tmp, 'home');
   const proj = path.join(fakeHome, 'work', 'repo');
   const nested = path.join(proj, 'src', 'api', 'v1');
   fs.mkdirSync(nested, { recursive: true });
-  fs.mkdirSync(path.join(proj, '.ringwall'), { recursive: true });
-  fs.writeFileSync(path.join(proj, '.ringwall', 'policy.json'), '{}');
+  fs.mkdirSync(path.join(proj, '.secvelope'), { recursive: true });
+  fs.writeFileSync(path.join(proj, '.secvelope', 'policy.json'), '{}');
 
   assert.equal(state.discoverProjectRoot(nested, fakeHome), proj);
   assert.equal(state.discoverProjectRoot(proj, fakeHome), proj);
 
-  // A stray .ringwall/ directly in $HOME (like ~/.ringwall/native) must NEVER be discovered as a project root.
+  // A stray .secvelope/ directly in $HOME (like ~/.secvelope/native) must NEVER be discovered as a project root.
   const other = path.join(fakeHome, 'uninitialized', 'sub');
   fs.mkdirSync(other, { recursive: true });
-  fs.mkdirSync(path.join(fakeHome, '.ringwall'), { recursive: true });
-  fs.writeFileSync(path.join(fakeHome, '.ringwall', 'config.json'), '{}');
+  fs.mkdirSync(path.join(fakeHome, '.secvelope'), { recursive: true });
+  fs.writeFileSync(path.join(fakeHome, '.secvelope', 'config.json'), '{}');
   assert.equal(state.discoverProjectRoot(other, fakeHome), other);
   assert.equal(state.discoverProjectRoot(fakeHome, fakeHome), fakeHome);
 });
 
-test('ringwall check, status, and verify work from nested subfolders and --project overrides discovery', async t => {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-subcli-')));
-  const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-other-')));
+test('secvelope check, status, and verify work from nested subfolders and --project overrides discovery', async t => {
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-subcli-')));
+  const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-other-')));
   t.after(async () => {
     await runCli(['stop', '--project', project, '--json']).catch(() => {});
     fs.rmSync(project, { recursive: true, force: true });
@@ -87,8 +87,8 @@ test('ringwall check, status, and verify work from nested subfolders and --proje
   assert.notEqual(override.code, 0, 'explicit --project pointing to uninitialized folder must not walk up');
 });
 
-test('examples/shell/ringwall-guard.sh from a nested subfolder discovers the project root without --project', { skip: process.platform === 'win32' && 'ringwall-guard.sh is a POSIX /bin/sh script' }, async t => {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-guard-sub-')));
+test('examples/shell/secvelope-guard.sh from a nested subfolder discovers the project root without --project', { skip: process.platform === 'win32' && 'secvelope-guard.sh is a POSIX /bin/sh script' }, async t => {
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-guard-sub-')));
   t.after(async () => {
     await runCli(['stop', '--project', project, '--json']).catch(() => {});
     fs.rmSync(project, { recursive: true, force: true });
@@ -99,11 +99,11 @@ test('examples/shell/ringwall-guard.sh from a nested subfolder discovers the pro
   const init = await runCli(['init', '--project', project, '--template', 'default', '--mode', 'enforce', '--no-hooks', '--json']);
   assert.equal(init.code, 0, init.stderr);
 
-  const guard = path.join(root, 'examples', 'shell', 'ringwall-guard.sh');
-  const wrapper = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-guard-bin-'));
+  const guard = path.join(root, 'examples', 'shell', 'secvelope-guard.sh');
+  const wrapper = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-guard-bin-'));
   t.after(() => fs.rmSync(wrapper, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(wrapper, 'ringwall'), "#!/bin/sh\nexec '" + process.version + "'\n", { mode: 0o755 });
-  fs.writeFileSync(path.join(wrapper, 'ringwall'), '#!/bin/sh\nexec ' + JSON.stringify(process.execPath) + ' ' + JSON.stringify(bin) + ' "$@"\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(wrapper, 'secvelope'), "#!/bin/sh\nexec '" + process.version + "'\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(wrapper, 'secvelope'), '#!/bin/sh\nexec ' + JSON.stringify(process.execPath) + ' ' + JSON.stringify(bin) + ' "$@"\n', { mode: 0o755 });
   const env = { PATH: wrapper + ':' + path.dirname(process.execPath) + ':/usr/bin:/bin' };
   const runGuard = (args, extraEnv = {}) => new Promise(resolve => {
     const child = spawn('/bin/sh', [guard, ...args], { cwd: subDir, env: { ...env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -113,7 +113,7 @@ test('examples/shell/ringwall-guard.sh from a nested subfolder discovers the pro
     child.on('close', code => resolve({ code, stdout, stderr }));
   });
 
-  // No --project and no RINGWALL_PROJECT: the guard lets ringwall check find the ancestor .ringwall.
+  // No --project and no SECVELOPE_PROJECT: the guard lets secvelope check find the ancestor .secvelope.
   const allowed = await runGuard(['--', 'pwd']);
   assert.equal(allowed.code, 0, allowed.stderr);
   assert.equal(allowed.stdout.trim(), subDir, 'without an explicit project the command runs in the calling subfolder');
@@ -127,7 +127,7 @@ test('examples/shell/ringwall-guard.sh from a nested subfolder discovers the pro
   const explicit = await runGuard(['--project', project, '--', 'pwd']);
   assert.equal(explicit.code, 0, explicit.stderr);
   assert.equal(explicit.stdout.trim(), project, 'an explicit --project runs the command in that project');
-  const viaEnv = await runGuard(['--', 'pwd'], { RINGWALL_PROJECT: project });
+  const viaEnv = await runGuard(['--', 'pwd'], { SECVELOPE_PROJECT: project });
   assert.equal(viaEnv.code, 0, viaEnv.stderr);
   assert.equal(viaEnv.stdout.trim(), project);
 });

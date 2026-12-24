@@ -3,7 +3,7 @@
 'use strict';
 // Landlock does not report what it denied: no audit stream, no callback,
 // nothing. This module streams the three things that are genuinely
-// observable (the ruleset Ringwall requested, the run lifecycle, and the
+// observable (the ruleset Secvelope requested, the run lifecycle, and the
 // workload's own output) and states that limitation in the stream itself
 // rather than in a footnote. The ruleset event is written before launch, so
 // it is never a confirmation (confirmed: false); run.finished carries
@@ -41,7 +41,7 @@ function splitUtf8(text, limit) {
   while (text.length) { const i = charIndexAtBytes(text, limit) || 1; pieces.push(text.slice(0, i)); text = text.slice(i); }
   return pieces;
 }
-const LIMITATION_NOTE = 'Landlock does not report denied access. Denials appear to the workload as EACCES or EROFS and are not enumerated here. This event is the ruleset Ringwall requested before launch, not a confirmation: run.finished carries kernel.restricted: true when the kernel confirmed it, or refused.code when the launch was refused.';
+const LIMITATION_NOTE = 'Landlock does not report denied access. Denials appear to the workload as EACCES or EROFS and are not enumerated here. This event is the ruleset Secvelope requested before launch, not a confirmation: run.finished carries kernel.restricted: true when the kernel confirmed it, or refused.code when the launch was refused.';
 function classify(target) {
   if (target === '-') return { kind: 'stderr' };
   if (typeof target === 'string' && target.startsWith('otlp:')) {
@@ -141,7 +141,7 @@ function makeEmitter(target, context) {
   const report = error => {
     if (reported) return;
     reported = true;
-    try { process.stderr.write(`ringwall: events sink unavailable (${(error && error.code) || 'error'}); dropping further events\n`); } catch (_) { /* stderr itself is gone; nothing left to do */ }
+    try { process.stderr.write(`secvelope: events sink unavailable (${(error && error.code) || 'error'}); dropping further events\n`); } catch (_) { /* stderr itself is gone; nothing left to do */ }
   };
   const sink = info.kind === 'stderr' ? stderrSink(report) : info.kind === 'otlp' ? otlpSink(info.url, report) : fileSink(info.path, report);
   const write = (type, fields) => {

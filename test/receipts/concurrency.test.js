@@ -5,13 +5,13 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 const { record, root, enrolled, files, lines } = require('./fixtures');
 const { runtimeCopy, replaceOnce, child, until } = require('./process-fixtures');
 
 const WRITE_CHILD = `
 const fs=require('node:fs'),path=require('node:path');
-const {receipts}=require('@yadriworks/ringwall-core');
+const {receipts}=require('@yadriworks/secvelope-core');
 (async()=>{
  const folder=process.argv.at(1), control=process.argv.at(2), id=process.argv.at(3), decision=JSON.parse(process.argv.at(4));
  const authority=await receipts.keys.open({root:folder,streamId:'stream-1'}), writer=receipts.createWriter(authority);
@@ -88,7 +88,7 @@ test('RECEIPT-CONCURRENCY-4: closing during a real lock wait rejects unowned wor
 });
 
 const ONCE_CHILD = `
-const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/ringwall-core');
+const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/secvelope-core');
 (async()=>{const folder=process.argv.at(1),control=process.argv.at(2),decision=JSON.parse(process.argv.at(3));
 const a=await receipts.keys.open({root:folder,streamId:'stream-1'}),w=receipts.createWriter(a);
 fs.writeFileSync(path.join(control,'ready'),'ready');
@@ -122,7 +122,7 @@ test('RECEIPT-CONCURRENCY-5: midnight ingestion is captured after lock acquisiti
 });
 
 const SIMPLE_WRITE = `
-const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/ringwall-core');
+const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/secvelope-core');
 (async()=>{const folder=process.argv.at(1),control=process.argv.at(2),decision=JSON.parse(process.argv.at(3));
 const a=await receipts.keys.open({root:folder,streamId:'stream-1'}),w=receipts.createWriter(a);
 try{const ack=await w.writeDecision(decision);process.stdout.write(JSON.stringify({ack}));}
@@ -196,7 +196,7 @@ test('RECEIPT-CONCURRENCY-9: a waiting process retains stale generation authorit
   await until(() => fs.existsSync(path.join(staleControl, 'ready')));
   replaceOnce(copy.destination, 'src/receipts/keys.js', 'const nextGeneration = bound.generation + 1;',
     "fs.writeFileSync(path.join(process.argv.at(2), 'owned'), 'owned'); const fixtureDeadline = Date.now() + 10000; while (!fs.existsSync(path.join(process.argv.at(2), 'release'))) { if (Date.now() > fixtureDeadline) throw Error('fixture-timeout'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); } const nextGeneration = bound.generation + 1;" );
-  const rotateSource = "const {receipts}=require('@yadriworks/ringwall-core');(async()=>{const a=await receipts.keys.open({root:process.argv.at(1),streamId:'stream-1'});await receipts.keys.rotate(a);process.stdout.write('rotated');})().catch(e=>{process.stderr.write(e.code||'fixture-error');process.exitCode=1;});";
+  const rotateSource = "const {receipts}=require('@yadriworks/secvelope-core');(async()=>{const a=await receipts.keys.open({root:process.argv.at(1),streamId:'stream-1'});await receipts.keys.rotate(a);process.stdout.write('rotated');})().catch(e=>{process.stderr.write(e.code||'fixture-error');process.exitCode=1;});";
   const rotating = child(t, copy.folder, rotateSource, [folder, control]);
   await until(() => fs.existsSync(path.join(control, 'owned')));
   fs.writeFileSync(path.join(staleControl, 'go'), 'go');
@@ -258,7 +258,7 @@ test('RECEIPT-CONCURRENCY-12: accidental async and thenable internal transaction
 });
 
 const SYNC_FAILURE_CHILD = `
-const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/ringwall-core');
+const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/secvelope-core');
 (async()=>{const folder=process.argv.at(1),control=process.argv.at(2),decision=JSON.parse(process.argv.at(3)),target=process.argv.at(4),afterAppend=process.argv.at(5)==='after';
 const a=await receipts.keys.open({root:folder,streamId:'stream-1'}),w=receipts.createWriter(a),targetStat=fs.statSync(path.join(folder,target)),nativeSync=fs.fsyncSync,nativeWrite=fs.writeSync;
 let appended=false,hit=false;
@@ -337,7 +337,7 @@ test('RECEIPT-CONCURRENCY-16: actual append-file fsync failure after bytes yield
 });
 
 const OWNER_RELEASE_RACE_CHILD = `
-const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/ringwall-core');
+const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/secvelope-core');
 (async()=>{const root=process.argv.at(1),boundary=process.argv.at(2),action=process.argv.at(3),decision=JSON.parse(process.argv.at(4));
 const a=await receipts.keys.open({root,streamId:'stream-1'}),w=receipts.createWriter(a),dir=path.join(root,'.receipt-writer.lock'),owner=path.join(dir,'owner-'+ 'a'.repeat(32)+'.json');
 fs.mkdirSync(dir,{mode:0o700});fs.writeFileSync(owner,'{',{mode:0o600});const target=fs.statSync(owner,{bigint:true}),nativeRead=fs.readSync,nativeOpenDir=fs.opendirSync;
@@ -368,7 +368,7 @@ test('RECEIPT-CONCURRENCY-17: disappearing or replaced lock inventories remain u
 const OWNER_UNLINK_OBSERVATION_CHILD = String.raw`
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const { spawnSync } = require('node:child_process');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 (async () => {
   const root = process.argv.at(1), spec = JSON.parse(process.argv.at(2)), decision = JSON.parse(process.argv.at(3));
   const authority = await receipts.keys.open({ root, streamId: 'stream-1' }), writer = receipts.createWriter(authority);

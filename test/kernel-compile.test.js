@@ -14,7 +14,7 @@ test('compiler retains private state exclusion, explicit denies and existing gra
   const compiled=compileRules(root,policy());
   assert.ok(compiled.rules.includes('r\t/workspace/docs/allowed.txt'));
   assert.ok(compiled.rules.includes('w\t/workspace/drafts/existing.txt'));
-  assert.ok(compiled.rules.every(rule=>!rule.includes('.env')&&!rule.includes('.ringwall')));
+  assert.ok(compiled.rules.every(rule=>!rule.includes('.env')&&!rule.includes('.secvelope')));
   assert.equal(compiled.creation,'existing-files-only');
 });
 test('compiler refuses alias grants and conflicting future-file creation',()=>{
@@ -48,7 +48,7 @@ test('creation requires an explicit disjoint subtree and does not broaden read g
   const compiled=compileRules(root,p,{allowCreation:true});
   assert.ok(compiled.rules.includes('c\t/workspace/drafts'));
   assert.ok(!compiled.rules.includes('d\t/workspace/drafts'));
-  fs.mkdirSync(path.join(root,'drafts/.ringwall'));
+  fs.mkdirSync(path.join(root,'drafts/.secvelope'));
   assert.throws(()=>compileRules(root,p,{allowCreation:true}),{code:'KERNEL_CREATION_PRIVATE_STATE_CONFLICT'});
 });
 test('restrictive identity and edit denials cannot acquire kernel write grants',()=>{
@@ -94,7 +94,7 @@ test('double-star selectors retain core absolute-path matching and ambiguous phy
 });
 test('policy field allowCreate, derived exactly as the CLI derives it, drives kernel creation grants',()=>{
   const root=fixture();
-  const derive = p => p.dataAccess.allowCreate === true; // packages/cli/bin/ringwall.cjs's exact expression
+  const derive = p => p.dataAccess.allowCreate === true; // packages/cli/bin/secvelope.cjs's exact expression
   const enabled=policy(); enabled.dataAccess.allowCreate=true; enabled.dataAccess.readDeny=['.env'];
   const compiled=compileRules(root,enabled,{allowCreation:derive(enabled)});
   assert.ok(compiled.rules.includes('c\t/workspace/drafts'));
@@ -108,10 +108,10 @@ test('policy field allowCreate, derived exactly as the CLI derives it, drives ke
   assert.ok(!alsoOff.rules.some(rule=>rule.startsWith('c\t')));
   assert.equal(alsoOff.creation,'existing-files-only');
 });
-test('creation still refuses a writeAllow pattern naming .ringwall and a writable root that does not exist',()=>{
+test('creation still refuses a writeAllow pattern naming .secvelope and a writable root that does not exist',()=>{
   const root=fixture();
-  const ringwallPattern=policy(); ringwallPattern.dataAccess.allowCreate=true; ringwallPattern.dataAccess.readDeny=['.env']; ringwallPattern.dataAccess.writeAllow=['.ringwall/**'];
-  assert.throws(()=>compileRules(root,ringwallPattern,{allowCreation:true}),{code:'KERNEL_CREATION_PATTERN_UNSUPPORTED'});
+  const secvelopePattern=policy(); secvelopePattern.dataAccess.allowCreate=true; secvelopePattern.dataAccess.readDeny=['.env']; secvelopePattern.dataAccess.writeAllow=['.secvelope/**'];
+  assert.throws(()=>compileRules(root,secvelopePattern,{allowCreation:true}),{code:'KERNEL_CREATION_PATTERN_UNSUPPORTED'});
   const missingRoot=policy(); missingRoot.dataAccess.allowCreate=true; missingRoot.dataAccess.readDeny=['.env']; missingRoot.dataAccess.writeAllow=['missing/**'];
   assert.throws(()=>compileRules(root,missingRoot,{allowCreation:true}),{code:'KERNEL_CREATION_ROOT_REQUIRED'});
 });
@@ -149,7 +149,7 @@ test('creation grants a writable subtree without widening reads of an unrelated 
   assert.ok(compiled.rules.every(rule=>!rule.includes('.env')));
 });
 test('COMPILE-1: the grant limit counts one rule per readable file plus one listing rule, and refuses past 4096', t => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-grant-limit-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-grant-limit-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'docs'));
   for (let index = 0; index < 4095; index++) fs.writeFileSync(path.join(root, 'docs', `f${index}`), 'x');

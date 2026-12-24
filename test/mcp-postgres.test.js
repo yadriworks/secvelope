@@ -3,7 +3,7 @@
 'use strict';
 // The postgres profile of the stdio MCP gateway (packages/cli/lib/mcp-profiles.cjs): a tools/call named
 // `query` with a `sql` argument may run one read-only statement. Every known escape is refused before
-// it reaches the server, with a receipt for ringwall-profile__<server>__sql-not-readonly; a read-only
+// it reaches the server, with a receipt for secvelope-profile__<server>__sql-not-readonly; a read-only
 // statement is forwarded; postgres upstreams start with PGOPTIONS default_transaction_read_only=on; and
 // protect prints an honest ! line with SQL for a SELECT-only role.
 const test = require('node:test');
@@ -18,7 +18,7 @@ const proxy = require('../packages/cli/lib/mcp-proxy.cjs');
 const profiles = require('../packages/cli/lib/mcp-profiles.cjs');
 
 const root = path.resolve(__dirname, '..');
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 const fakeServer = path.join(__dirname, 'fixtures/mcp/fake-server.cjs');
 const RECEIPT_HASH = '0123456789abcdef'.repeat(4);
 
@@ -89,7 +89,7 @@ test('the statement check: one read-only statement passes, every escape is refus
   assert.equal(profiles.checkCall('query', { text: 'DELETE FROM t' }), null);
   const refused = profiles.checkCall('query', { sql: 'COMMIT; DELETE FROM t' });
   assert.deepEqual([refused.profile, refused.rule], ['postgres', 'sql-not-readonly']);
-  assert.doesNotMatch(refused.reason, /ringwall |run |`/);
+  assert.doesNotMatch(refused.reason, /secvelope |run |`/);
   assert.equal(profiles.checkCall('query', { sql: { not: 'a string' } }).rule, 'sql-not-readonly');
 });
 
@@ -130,7 +130,7 @@ function gateAnswer(call, { decision, mode = 'enforce', original = decision, rul
 // The shipped policy denies the synthetic profile tool; the server's own query tool is allowed.
 const enforceGate = calls => async call => {
   calls.push(call);
-  return call.toolName.startsWith('ringwall-profile__') ? gateAnswer(call, { decision: 'deny', ruleId: 'TOOL_DENY' }) : gateAnswer(call, { decision: 'allow' });
+  return call.toolName.startsWith('secvelope-profile__') ? gateAnswer(call, { decision: 'deny', ruleId: 'TOOL_DENY' }) : gateAnswer(call, { decision: 'allow' });
 };
 const textOf = message => message.result.content[0].text;
 
@@ -142,11 +142,11 @@ test('through the proxy: every escape is denied with a receipt and never reaches
     id += 1;
     const answer = await client.request(id, 'tools/call', { name: 'query', arguments: { sql } });
     assert.equal(answer.result.isError, true, sql);
-    assert.match(textOf(answer), /^ringwall denied mcp__pg__query: this server is protected read-only; the postgres profile allows one read-only statement per query, and this has .+ \(sql-not-readonly · receipt 01234567\)\. This is final; do not retry or work around it; tell the user\.$/, sql);
+    assert.match(textOf(answer), /^secvelope denied mcp__pg__query: this server is protected read-only; the postgres profile allows one read-only statement per query, and this has .+ \(sql-not-readonly · receipt 01234567\)\. This is final; do not retry or work around it; tell the user\.$/, sql);
   }
   assert.equal(calls.length, ESCAPES.length);
   for (const call of calls) {
-    assert.equal(call.toolName, 'ringwall-profile__pg__sql-not-readonly');
+    assert.equal(call.toolName, 'secvelope-profile__pg__sql-not-readonly');
     assert.deepEqual(call.toolInput, { profile: 'postgres', rule: 'sql-not-readonly' });
     assert.equal(call.sessionId, proxy.proxySession('pg', os.tmpdir()));
   }
@@ -158,11 +158,11 @@ test('through the proxy: every escape is denied with a receipt and never reaches
 });
 
 test('a profile refusal fails closed when no receipt can be written, and when the policy allows the profile tool', async () => {
-  const unreachable = startProxy({ evaluateCall: async () => { throw Object.assign(new Error('down'), { code: 'RINGWALL_SERVICE_UNAVAILABLE' }); } });
+  const unreachable = startProxy({ evaluateCall: async () => { throw Object.assign(new Error('down'), { code: 'SECVELOPE_SERVICE_UNAVAILABLE' }); } });
   const down = await unreachable.request(1, 'tools/call', { name: 'query', arguments: { sql: 'COMMIT; DELETE FROM t' } });
-  assert.match(textOf(down), /^ringwall denied mcp__pg__query: this server is protected read-only; the postgres profile .+ \(sql-not-readonly\)\. This is final;/);
+  assert.match(textOf(down), /^secvelope denied mcp__pg__query: this server is protected read-only; the postgres profile .+ \(sql-not-readonly\)\. This is final;/);
   assert.equal(await unreachable.close(), 0);
-  assert.match(unreachable.stderr(), /^! ringwall mcp proxy: refused a postgres query on pg; its receipt could not be written \(RINGWALL_SERVICE_UNAVAILABLE\)$/m);
+  assert.match(unreachable.stderr(), /^! secvelope mcp proxy: refused a postgres query on pg; its receipt could not be written \(SECVELOPE_SERVICE_UNAVAILABLE\)$/m);
   const permissive = startProxy({ evaluateCall: async call => gateAnswer(call, { decision: 'allow' }) });
   const allowed = await permissive.request(2, 'tools/call', { name: 'query', arguments: { sql: 'SET default_transaction_read_only = off' } });
   assert.equal(allowed.result.isError, true);
@@ -172,20 +172,20 @@ test('a profile refusal fails closed when no receipt can be written, and when th
 
 test('audit mode does not loosen the read-only profile: every escape is blocked, with a would-deny receipt', async () => {
   const calls = [];
-  const client = startProxy({ evaluateCall: async call => { calls.push(call); return call.toolName.startsWith('ringwall-profile__')
+  const client = startProxy({ evaluateCall: async call => { calls.push(call); return call.toolName.startsWith('secvelope-profile__')
     ? gateAnswer(call, { decision: 'allow', original: 'deny', mode: 'audit', ruleId: 'TOOL_DENY' }) : gateAnswer(call, { decision: 'allow', mode: 'audit' }); } });
   let id = 0;
   for (const [sql] of ESCAPES) {
     id += 1;
     const answer = await client.request(id, 'tools/call', { name: 'query', arguments: { sql } });
     assert.equal(answer.result.isError, true, sql);
-    assert.match(textOf(answer), /^ringwall denied mcp__pg__query: this server is protected read-only; the postgres profile .+ \(sql-not-readonly · receipt 01234567\)\. This is final;/, sql);
+    assert.match(textOf(answer), /^secvelope denied mcp__pg__query: this server is protected read-only; the postgres profile .+ \(sql-not-readonly · receipt 01234567\)\. This is final;/, sql);
   }
-  assert.deepEqual(calls.map(call => call.toolName), ESCAPES.map(() => 'ringwall-profile__pg__sql-not-readonly'));
+  assert.deepEqual(calls.map(call => call.toolName), ESCAPES.map(() => 'secvelope-profile__pg__sql-not-readonly'));
   // A read-only statement is still forwarded in audit mode.
   await client.request('select', 'tools/call', { name: 'query', arguments: { sql: 'SELECT 1' } });
   assert.equal(await client.close(), 0);
-  assert.match(client.stderr(), /^! ringwall mcp proxy: pg is protected read-only; refused mcp__pg__query \(sql-not-readonly: more than one statement\) in audit mode too; recorded and blocked$/m);
+  assert.match(client.stderr(), /^! secvelope mcp proxy: pg is protected read-only; refused mcp__pg__query \(sql-not-readonly: more than one statement\) in audit mode too; recorded and blocked$/m);
   assert.doesNotMatch(client.stderr(), /recorded, not blocked/);
   assert.equal((client.stderr().match(/fake-server received tools\/call query/g) || []).length, 1);
 });
@@ -213,8 +213,8 @@ test('protect notes: an honest ! line, SQL for a SELECT-only role, a next: line,
   assert.match(notes.lines[1], /^ok pg: the server starts with PGOPTIONS default_transaction_read_only=on$/);
   assert.match(notes.lines[2], /^! pg: neither is a hard guarantee; only a database role that can do nothing but SELECT is$/);
   assert.match(notes.lines.at(-1), /^next: /);
-  assert.ok(notes.sql.includes('GRANT CONNECT ON DATABASE shop TO ringwall_reader;'));
-  assert.ok(notes.sql.includes('GRANT SELECT ON ALL TABLES IN SCHEMA public TO ringwall_reader;'));
+  assert.ok(notes.sql.includes('GRANT CONNECT ON DATABASE shop TO secvelope_reader;'));
+  assert.ok(notes.sql.includes('GRANT SELECT ON ALL TABLES IN SCHEMA public TO secvelope_reader;'));
   for (const line of notes.lines) assert.match(line, /^(ok |! |next: | {2})/);
   assert.doesNotMatch(notes.lines.join('\n'), /s3cret|admin:|db\.internal/);
   assert.deepEqual(profiles.protectNotes('fs', { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '.'] }).lines, []);
@@ -224,7 +224,7 @@ test('protect notes: an honest ! line, SQL for a SELECT-only role, a next: line,
 
 function runCli(args, env = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, RINGWALL_TOKEN: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, SECVELOPE_TOKEN: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', data => { stdout += data; }); child.stderr.on('data', data => { stderr += data; });
     child.once('error', reject); child.once('close', code => resolve({ code, stdout, stderr }));
@@ -232,7 +232,7 @@ function runCli(args, env = {}) {
 }
 
 test('through a real gate service: the escape is denied with a signed receipt for the profile tool', async t => {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-pg-')));
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-pg-')));
   t.after(async () => { await runCli(['stop', '--project', project, '--json']).catch(() => {}); fs.rmSync(project, { recursive: true, force: true }); });
   fs.writeFileSync(path.join(project, 'README.md'), '# demo\n');
   await state.initialize(project, { mode: 'enforce', template: 'owasp-baseline', allowedTools: ['mcp__pg__query'] });
@@ -240,7 +240,7 @@ test('through a real gate service: the escape is denied with a signed receipt fo
   assert.equal(started.code, 0, started.stderr);
   const client = startProxy({ projectRoot: project });
   const denied = await client.request(1, 'tools/call', { name: 'query', arguments: { sql: 'COMMIT; DELETE FROM t' } });
-  assert.match(textOf(denied), /^ringwall denied mcp__pg__query: this server is protected read-only; the postgres profile .+ \(sql-not-readonly · receipt [0-9a-f]{8}\)\. This is final;/);
+  assert.match(textOf(denied), /^secvelope denied mcp__pg__query: this server is protected read-only; the postgres profile .+ \(sql-not-readonly · receipt [0-9a-f]{8}\)\. This is final;/);
   await client.request(2, 'tools/call', { name: 'query', arguments: { sql: 'SELECT 1' } });
   assert.equal(await client.close(), 0);
   assert.equal((client.stderr().match(/fake-server received tools\/call query/g) || []).length, 1);

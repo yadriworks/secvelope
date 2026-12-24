@@ -1,0 +1,36 @@
+# Secvelope team check. Manual only: it runs when someone starts it from the Actions tab
+# (workflow_dispatch). No push, pull_request or schedule trigger, to keep CI cost at a minimum.
+#
+# Copy this file to .github/workflows/secvelope-policy.yml in your repository.
+# It builds the secvelope CLI from a checkout of yadriworks/secvelope at the pinned commit below,
+# sets up the repository with the coding-agent policy, and runs the OWASP policy test.
+name: Secvelope policy check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secvelope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22
+      - name: Install Secvelope from source
+        run: |
+          git clone --quiet https://github.com/yadriworks/secvelope.git "$RUNNER_TEMP/secvelope"
+          sh "$RUNNER_TEMP/secvelope/scripts/install.sh" --source "$RUNNER_TEMP/secvelope" --no-setup --prefix "$HOME/.local"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Set up the policy
+        run: |
+          if [ ! -d .secvelope ]; then secvelope init --template claude-code --mode enforce; fi
+      - name: Check the policy and the OWASP mapping
+        run: |
+          secvelope policy check
+          secvelope policy test --owasp
+          secvelope verify

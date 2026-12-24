@@ -82,7 +82,7 @@ function hashEntry(entry, cwd) {
   const fd = fs.openSync(resolved, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
   try {
     const stat = fs.fstatSync(fd);
-    if (!stat.isFile() || stat.size > ENTRY_LIMIT) { const error = new Error('entry'); error.code = 'RINGWALL_MCP_PIN_ENTRY_INVALID'; throw error; }
+    if (!stat.isFile() || stat.size > ENTRY_LIMIT) { const error = new Error('entry'); error.code = 'SECVELOPE_MCP_PIN_ENTRY_INVALID'; throw error; }
     return { entry: resolved, sha256: crypto.createHash('sha256').update(fs.readFileSync(fd)).digest('hex') };
   } finally { fs.closeSync(fd); }
 }
@@ -122,7 +122,7 @@ function readNpmView(text) {
 
 // ------------------------------------------------------------------ pinning
 
-// Called by `ringwall mcp protect` for one server record ({ command, args, env?, cwd? }). Resolves and
+// Called by `secvelope mcp protect` for one server record ({ command, args, env?, cwd? }). Resolves and
 // records the pin; returns { ok, record, pin, lines } (the record is a new object; the input is not
 // changed) or { ok: false, code, lines }. Lines follow the output contract.
 async function pinUpstream(record, options = {}) {
@@ -130,21 +130,21 @@ async function pinUpstream(record, options = {}) {
   const now = typeof options.now === 'function' ? options.now : () => new Date();
   const name = label(record, options);
   if (!isObject(record) || typeof record.command !== 'string' || !record.command || (record.args !== undefined && (!Array.isArray(record.args) || record.args.some(arg => typeof arg !== 'string')))) {
-    return failed('RINGWALL_MCP_UPSTREAM_INVALID', [`x ${name}: the server command is missing or its arguments are not a list of strings`, 'next: fix the server entry, then protect it again']);
+    return failed('SECVELOPE_MCP_UPSTREAM_INVALID', [`x ${name}: the server command is missing or its arguments are not a list of strings`, 'next: fix the server entry, then protect it again']);
   }
   const launch = classify(record);
   const resolvedAt = now().toISOString();
   if (launch.kind === 'unsupported') {
-    return failed('RINGWALL_MCP_PIN_UNSUPPORTED', [`x ${name}: Ringwall cannot pin this server: ${launch.reason}`, `next: start ${name} as npx -y <package>@<version> or node <file>, then protect it again`]);
+    return failed('SECVELOPE_MCP_PIN_UNSUPPORTED', [`x ${name}: Secvelope cannot pin this server: ${launch.reason}`, `next: start ${name} as npx -y <package>@<version> or node <file>, then protect it again`]);
   }
   if (launch.kind === 'none') {
     const pin = { kind: 'none', resolvedAt };
-    return { ok: true, pin, record: withPin(record, pin, record.args), lines: [`! ${name}: not pinned; Ringwall pins npx packages and node entry files only, so a change to ${commandBase(record.command) || 'this command'} is not detected`, `next: if you can, start ${name} with npx -y <package>@<version> or node <file>`] };
+    return { ok: true, pin, record: withPin(record, pin, record.args), lines: [`! ${name}: not pinned; Secvelope pins npx packages and node entry files only, so a change to ${commandBase(record.command) || 'this command'} is not detected`, `next: if you can, start ${name} with npx -y <package>@<version> or node <file>`] };
   }
   if (launch.kind === 'file') {
     let hashed;
     try { hashed = hashEntry(launch.entry, record.cwd || options.cwd || process.cwd()); }
-    catch (error) { return failed('RINGWALL_MCP_PIN_ENTRY_UNREADABLE', [`x ${name}: the entry file ${launch.entry} cannot be read (${error.code || 'unreadable'})`, `next: check that ${launch.entry} exists, then protect ${name} again`]); }
+    catch (error) { return failed('SECVELOPE_MCP_PIN_ENTRY_UNREADABLE', [`x ${name}: the entry file ${launch.entry} cannot be read (${error.code || 'unreadable'})`, `next: check that ${launch.entry} exists, then protect ${name} again`]); }
     const pin = { kind: 'file', entry: hashed.entry, sha256: hashed.sha256, resolvedAt };
     return { ok: true, pin, record: withPin(record, pin, record.args), lines: [`ok ${name}: pinned the entry file ${path.basename(hashed.entry)} (sha256 ${hashed.sha256.slice(0, 12)})`] };
   }
@@ -152,7 +152,7 @@ async function pinUpstream(record, options = {}) {
   let resolved;
   try { resolved = readNpmView(await view(spec)); } catch { resolved = undefined; }
   if (!resolved) {
-    return failed('RINGWALL_MCP_PIN_UNRESOLVED', [`x ${name}: npm could not resolve ${spec} to one version with an integrity hash`, `next: check the package name and your network, then protect ${name} again`]);
+    return failed('SECVELOPE_MCP_PIN_UNRESOLVED', [`x ${name}: npm could not resolve ${spec} to one version with an integrity hash`, `next: check the package name and your network, then protect ${name} again`]);
   }
   const args = argsOf(record).slice();
   args.splice(launch.index, 1, `${launch.name}@${resolved.version}`);
@@ -160,7 +160,7 @@ async function pinUpstream(record, options = {}) {
   return { ok: true, pin, record: withPin(record, pin, args), lines: [`ok ${name}: pinned ${launch.name}@${resolved.version} (${resolved.integrity.slice(0, 19)})`] };
 }
 // A new pin drops the recorded identity: it is taken again on the next first start. Only a first protect
-// and ringwall mcp trust (a person at a terminal) record a new pin (mcp-config.cjs).
+// and secvelope mcp trust (a person at a terminal) record a new pin (mcp-config.cjs).
 function withPin(record, pin, args) {
   const next = { ...record, args: args === undefined ? undefined : args.slice(), pin };
   if (args === undefined) delete next.args;
@@ -219,34 +219,34 @@ function applyPin(launch, pin) {
 // line and a next: line. When options.upstream is given, it must start exactly what the record says.
 function verifyPin(record, options = {}) {
   const name = label(record || {}, options);
-  const again = `next: ringwall mcp trust ${name}, in a terminal, if you expected this change`;
-  if (!isObject(record) || !isObject(record.pin)) return failed('RINGWALL_MCP_PIN_MISSING', [`x ${name}: this server has no pin record`, `next: protect ${name} with ringwall mcp protect`]);
+  const again = `next: secvelope mcp trust ${name}, in a terminal, if you expected this change`;
+  if (!isObject(record) || !isObject(record.pin)) return failed('SECVELOPE_MCP_PIN_MISSING', [`x ${name}: this server has no pin record`, `next: protect ${name} with secvelope mcp protect`]);
   const { pin } = record;
   if (options.upstream !== undefined) {
     const upstream = options.upstream;
     if (!isObject(upstream) || upstream.command !== record.command || JSON.stringify(upstream.args || []) !== JSON.stringify(argsOf(record))) {
-      return failed('RINGWALL_MCP_PIN_DRIFT', [`x ${name}: the command it was started with is not the pinned one`, again]);
+      return failed('SECVELOPE_MCP_PIN_DRIFT', [`x ${name}: the command it was started with is not the pinned one`, again]);
     }
   }
   const launch = classify(record);
-  if (launch.kind !== pin.kind) return failed('RINGWALL_MCP_PIN_DRIFT', [`x ${name}: its command changed since it was pinned`, again]);
+  if (launch.kind !== pin.kind) return failed('SECVELOPE_MCP_PIN_DRIFT', [`x ${name}: its command changed since it was pinned`, again]);
   if (pin.kind === 'npm') {
     const spec = argsOf(record).at(launch.index);
     if (pin.package !== launch.name || typeof pin.version !== 'string' || !EXACT_VERSION.test(pin.version) || spec !== `${pin.package}@${pin.version}`) {
-      return failed('RINGWALL_MCP_PIN_DRIFT', [`x ${name}: it starts ${spec} but ${pin.package}@${pin.version} was pinned`, again]);
+      return failed('SECVELOPE_MCP_PIN_DRIFT', [`x ${name}: it starts ${spec} but ${pin.package}@${pin.version} was pinned`, again]);
     }
     return { ok: true, pin, lines: [] };
   }
   if (pin.kind === 'file') {
     let hashed;
     try { hashed = hashEntry(launch.entry, record.cwd || options.cwd || process.cwd()); }
-    catch { return failed('RINGWALL_MCP_PIN_DRIFT', [`x ${name}: its pinned entry file cannot be read`, again]); }
-    if (hashed.entry !== pin.entry) return failed('RINGWALL_MCP_PIN_DRIFT', [`x ${name}: its entry file is not the pinned one`, again]);
-    if (hashed.sha256 !== pin.sha256) return failed('RINGWALL_MCP_PIN_DRIFT', [`x ${name}: its entry file changed since it was pinned (sha256 ${hashed.sha256.slice(0, 12)}, pinned ${String(pin.sha256).slice(0, 12)})`, again]);
+    catch { return failed('SECVELOPE_MCP_PIN_DRIFT', [`x ${name}: its pinned entry file cannot be read`, again]); }
+    if (hashed.entry !== pin.entry) return failed('SECVELOPE_MCP_PIN_DRIFT', [`x ${name}: its entry file is not the pinned one`, again]);
+    if (hashed.sha256 !== pin.sha256) return failed('SECVELOPE_MCP_PIN_DRIFT', [`x ${name}: its entry file changed since it was pinned (sha256 ${hashed.sha256.slice(0, 12)}, pinned ${String(pin.sha256).slice(0, 12)})`, again]);
     return { ok: true, pin, lines: [] };
   }
   if (pin.kind === 'none') return { ok: true, pin, lines: [] };
-  return failed('RINGWALL_MCP_PIN_DRIFT', [`x ${name}: its pin record cannot be read`, again]);
+  return failed('SECVELOPE_MCP_PIN_DRIFT', [`x ${name}: its pin record cannot be read`, again]);
 }
 
 // ------------------------------------------------------------------ identity
@@ -259,15 +259,15 @@ function checkIdentity(record, serverInfo, options = {}) {
   const info = isObject(serverInfo) ? serverInfo : {};
   const identity = { name: info.name, version: info.version };
   if (typeof identity.name !== 'string' || typeof identity.version !== 'string' || !IDENTITY_FIELD.test(identity.name) || !IDENTITY_FIELD.test(identity.version)) {
-    return { ok: false, first: false, identity: null, code: 'RINGWALL_MCP_IDENTITY_INVALID', lines: [`x ${name}: the server did not say who it is (serverInfo name and version)`, `next: check that ${name} is an MCP server, then start it again`] };
+    return { ok: false, first: false, identity: null, code: 'SECVELOPE_MCP_IDENTITY_INVALID', lines: [`x ${name}: the server did not say who it is (serverInfo name and version)`, `next: check that ${name} is an MCP server, then start it again`] };
   }
   const known = isObject(record) && isObject(record.identity) ? record.identity : null;
   if (!known) return { ok: true, first: true, identity, lines: [`ok ${name}: first start; recorded the server as ${identity.name} ${identity.version}`] };
   if (known.name === identity.name && known.version === identity.version) return { ok: true, first: false, identity, lines: [] };
   return {
-    ok: false, first: false, identity, code: 'RINGWALL_MCP_IDENTITY_CHANGED',
+    ok: false, first: false, identity, code: 'SECVELOPE_MCP_IDENTITY_CHANGED',
     lines: [`x ${name}: the server now says it is ${identity.name} ${identity.version}, not ${known.name} ${known.version} as on its first start`,
-      `next: ringwall mcp trust ${name}, in a terminal, if you expected this update`],
+      `next: secvelope mcp trust ${name}, in a terminal, if you expected this update`],
   };
 }
 

@@ -6,24 +6,24 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { runSummary, statusView, connectionRow, age, useColor, initSummary, deniesText } = require('../../packages/cli/lib/human.cjs');
 
-const root = '/tmp/ringwall-fixture';
+const root = '/tmp/secvelope-fixture';
 const RUN = '0faad3de767971d9d8ca9e48c6f1fd0b';
 const report = { runId: RUN, policySource: 'local', policySha256: 'a92d0f8b42b1cb8bfe7ed3c77845923fe7301a95ac5718dbc8b82b2e54d1af32',
   exitCode: 0, signal: null, stopped: null,
   kernel: { abi: 4, restricted: true, qualified: false, creation: 'safe-subtrees', backend: 'colima-container-landlock' } };
 const plan = { rules: ['r\t/workspace/README.md', 'r\t/workspace/docs/agent.cjs', 'r\t/workspace/docs/notes.md', 'c\t/workspace/drafts', 'd\t/workspace/drafts'] };
-const events = path.join(root, '.ringwall/runs/' + RUN + '.ndjson');
+const events = path.join(root, '.secvelope/runs/' + RUN + '.ndjson');
 
 test('the run summary is one exact line', () => {
   assert.equal(runSummary(report, { plan, mode: 'enforce', events, cwd: root, color: false }),
-    'ringwall: tier 2 kernel restricted (Landlock ABI 4, not release-qualified) · mode enforce · policy local a92d0f8b · kernel 5 project rules, new files only in drafts, denials not observable · exit 0 · macOS host processes not confined · run ' + RUN + ' · events .ringwall/runs/' + RUN + '.ndjson');
+    'secvelope: tier 2 kernel restricted (Landlock ABI 4, not release-qualified) · mode enforce · policy local a92d0f8b · kernel 5 project rules, new files only in drafts, denials not observable · exit 0 · macOS host processes not confined · run ' + RUN + ' · events .secvelope/runs/' + RUN + '.ndjson');
 });
 
 test('a killed run on a Linux backend names the signal and the stop reason', () => {
   const killed = { ...report, exitCode: null, signal: 'SIGKILL', stopped: 'deadline',
     kernel: { ...report.kernel, creation: 'existing-files-only', backend: 'linux-container-landlock' } };
   const line = runSummary(killed, { plan: { rules: ['r\t/workspace/README.md'] }, mode: 'enforce', events: null, cwd: root, color: false });
-  assert.equal(line, 'ringwall: tier 2 kernel restricted (Landlock ABI 4, not release-qualified) · mode enforce · policy local a92d0f8b · kernel 1 project rule, no new files, denials not observable · exit signal SIGKILL · stopped deadline · run ' + RUN + ' · events off');
+  assert.equal(line, 'secvelope: tier 2 kernel restricted (Landlock ABI 4, not release-qualified) · mode enforce · policy local a92d0f8b · kernel 1 project rule, no new files, denials not observable · exit signal SIGKILL · stopped deadline · run ' + RUN + ' · events off');
   assert.equal(line.includes('macOS'), false);
 });
 
@@ -56,20 +56,20 @@ test('color is optional and honours NO_COLOR', () => {
   assert.equal(useColor(undefined, {}), false);
 });
 
-const base = { project: root, mode: 'audit', policyPath: root + '/.ringwall/policy.json', service: 'stopped', address: null,
+const base = { project: root, mode: 'audit', policyPath: root + '/.secvelope/policy.json', service: 'stopped', address: null,
   connection: { mode: 'local' }, receiptVerification: { scope: 'latest-segment', streamRecordCount: 3, verifiedRecordCount: 3 }, agentHooks: { wired: false, files: [] } };
 
 test('the stopped audit status view is exact', () => {
   assert.equal(statusView(base, { cwd: root, color: false }), [
-    'Ringwall status for /tmp/ringwall-fixture',
-    '  mode        audit: tool calls the policy would deny are recorded, not blocked; changes to Ringwall\'s own controls and some calls Ringwall cannot check are blocked; ringwall run refuses to launch',
-    '  policy      .ringwall/policy.json',
+    'Secvelope status for /tmp/secvelope-fixture',
+    '  mode        audit: tool calls the policy would deny are recorded, not blocked; changes to Secvelope\'s own controls and some calls Secvelope cannot check are blocked; secvelope run refuses to launch',
+    '  policy      .secvelope/policy.json',
     '  service     stopped',
     '  connection  local (not connected)',
-    '  receipts    3 signed decisions; status checked the latest segment (3); ringwall verify checks every signature',
-    '  tier 1      tool-call gate: service stopped; no Ringwall hook found in .claude/settings.json or .claude/settings.local.json (user and managed settings not checked)',
-    '  tier 2      kernel: not observed by status — run ringwall doctor',
-    'next: ringwall init (starts the local service; safe to rerun)',
+    '  receipts    3 signed decisions; status checked the latest segment (3); secvelope verify checks every signature',
+    '  tier 1      tool-call gate: service stopped; no Secvelope hook found in .claude/settings.json or .claude/settings.local.json (user and managed settings not checked)',
+    '  tier 2      kernel: not observed by status — run secvelope doctor',
+    'next: secvelope init (starts the local service; safe to rerun)',
   ].join('\n'));
 });
 
@@ -81,12 +81,12 @@ test('the ready remote status view names the connection, the hook and the next c
   const view = statusView(remote, { cwd: root, color: false });
   assert.ok(view.includes('  service     ready at http://127.0.0.1:53211'));
   assert.ok(view.includes('  connection  connected control.example.com · 4 pending · last upload 2m ago · parked 2'), view);
-  assert.ok(view.includes('  tier 1      tool-call gate: service ready; a Ringwall hook is wired in .claude/settings.local.json; not yet observed by status'));
+  assert.ok(view.includes('  tier 1      tool-call gate: service ready; a Secvelope hook is wired in .claude/settings.local.json; not yet observed by status'));
   const last = value => statusView(value, { cwd: root, color: false }).split('\n').at(-1);
-  assert.equal(last(remote), 'next: ringwall run -- COMMAND [ARGS...]');
+  assert.equal(last(remote), 'next: secvelope run -- COMMAND [ARGS...]');
   const local = { ...base, service: 'ready', address: 'http://127.0.0.1:53211' };
-  assert.equal(last({ ...local, mode: 'enforce' }), 'next: ringwall run -- COMMAND [ARGS...]');
-  assert.equal(last({ ...local, mode: 'audit' }), 'next: ringwall enforce (audit records policy denies but does not block them)');
+  assert.equal(last({ ...local, mode: 'enforce' }), 'next: secvelope run -- COMMAND [ARGS...]');
+  assert.equal(last({ ...local, mode: 'audit' }), 'next: secvelope enforce (audit records policy denies but does not block them)');
 });
 
 test('status never reports an unreadable load record as "not yet observed"', () => {
@@ -94,7 +94,7 @@ test('status never reports an unreadable load record as "not yet observed"', () 
     agentHooks: { wired: true, files: ['.claude/settings.local.json'], loadRecord: 'unreadable' } }, { cwd: root, color: false });
   const tier1 = view.split('\n').find(line => line.startsWith('  tier 1 '));
   assert.doesNotMatch(tier1, /not yet observed/);
-  assert.match(tier1, /the load record \.ringwall\/agent-hooks\.json could not be read, so whether a Claude Code session loaded tier 1 is unknown/);
+  assert.match(tier1, /the load record \.secvelope\/agent-hooks\.json could not be read, so whether a Claude Code session loaded tier 1 is unknown/);
 });
 
 test('a connected status is upload-only: the mode row and next step are the local ones', () => {
@@ -103,7 +103,7 @@ test('a connected status is upload-only: the mode row and next step are the loca
       upload: { state: 'absent', pending: 0, staged: 0, unread: 0, lastUploadAt: null, parked: 0 } } }, { cwd: root, color: false });
   const modeRow = view.split('\n').find(line => line.startsWith('  mode '));
   assert.doesNotMatch(modeRow, /connected policy/);
-  assert.equal(view.split('\n').at(-1), 'next: ringwall enforce (audit records policy denies but does not block them)');
+  assert.equal(view.split('\n').at(-1), 'next: secvelope enforce (audit records policy denies but does not block them)');
   assert.ok(view.includes('  connection  connected control.example.com · 0 pending · last upload never · parked 0'));
 });
 
@@ -112,19 +112,19 @@ test('connection row: label rules for unknown counts, an unreadable checkpoint a
   const conn = upload => ({ mode: 'remote', host: 'h.example', upload });
   assert.equal(connectionRow(conn({ state: 'read', pending: null, lastUploadAt: null, parked: 0 }), now), 'connected h.example · pending unknown · last upload never · parked 0');
   assert.equal(connectionRow(conn({ state: 'unreadable', pending: null, lastUploadAt: null, parked: null }), now), 'connected h.example · pending unknown · upload checkpoint unreadable · parked unknown');
-  assert.equal(connectionRow({ mode: 'invalid', error: 'REMOTE_CONNECTION_FILE_INVALID' }), '.ringwall/remote.json is not a valid connection (REMOTE_CONNECTION_FILE_INVALID); run ringwall connect again, or ringwall disconnect');
+  assert.equal(connectionRow({ mode: 'invalid', error: 'REMOTE_CONNECTION_FILE_INVALID' }), '.secvelope/remote.json is not a valid connection (REMOTE_CONNECTION_FILE_INVALID); run secvelope connect again, or secvelope disconnect');
   assert.equal(connectionRow({ mode: 'local' }), 'local (not connected)');
   assert.deepEqual(['2026-10-12T11:59:50Z', '2026-10-12T11:55:00Z', '2026-10-12T09:00:00Z', '2026-10-09T12:00:00Z', null].map(at => age(at, now)),
     ['10s ago', '5m ago', '3h ago', '3d ago', 'never']);
 });
 
-test('frozen, shadow and dry-run are described and never recommend ringwall run', () => {
+test('frozen, shadow and dry-run are described and never recommend secvelope run', () => {
   const ready = { ...base, service: 'ready', address: 'http://127.0.0.1:53211' };
   for (const mode of ['frozen', 'shadow', 'dry-run']) {
     const lines = statusView({ ...ready, mode }, { cwd: root, color: false }).split('\n');
     assert.ok(lines[1].length > ('  mode        ' + mode).length, lines[1]);
-    assert.ok(lines[1].includes('ringwall run refuses to launch'), lines[1]);
-    assert.match(lines.at(-1), /^next: ringwall enforce/);
+    assert.ok(lines[1].includes('secvelope run refuses to launch'), lines[1]);
+    assert.match(lines.at(-1), /^next: secvelope enforce/);
   }
 });
 
@@ -134,7 +134,7 @@ test('frozen, shadow and dry-run are described and never recommend ringwall run'
 // makes the fix the next step, in either mode.
 test('a failed init self-test says tier 1 is not working and gives the fix as the next step', () => {
   const policy = JSON.parse(require('node:fs').readFileSync(path.join(__dirname, '../../packages/cli/lib/templates/claude-code.json'), 'utf8'));
-  const result = { template: 'claude-code', hooks: { action: 'installed', command: "'/opt/fake/node' '/x/ringwall.cjs' gate", warnings: [] }, warnings: [], next: 'run claude as usual' };
+  const result = { template: 'claude-code', hooks: { action: 'installed', command: "'/opt/fake/node' '/x/secvelope.cjs' gate", warnings: [] }, warnings: [], next: 'run claude as usual' };
   const cases = [
     ['enforce', { code: 0, sentence: '', ms: 12 }, { ok: false, reason: 'expected exit 2 with a deny sentence in enforce mode, got exit 0 and no output' }],
     ['audit', { code: 0, sentence: '', ms: 12, decisionId: 'toolu-init-selftest-1' }, { ok: false, reason: 'the hook exited 0 with no output, but no audit record of the probe was written, so the call never reached the gate' }],
@@ -143,13 +143,13 @@ test('a failed init self-test says tier 1 is not working and gives the fix as th
     const lines = initSummary(result, { mode, policy, projectType: 'Node', gitRoot: root, agents: ['claude'], selfTest, selfTestOutcome, hookNode: '/opt/fake/node', color: false }).split('\n');
     assert.ok(lines.includes('self-test failed  ' + selfTestOutcome.reason + '. The hook runs /opt/fake/node.'), lines.join('\n'));
     assert.ok(lines.includes('claude code  tier 1 NOT working (self-test failed)'), lines.join('\n'));
-    assert.equal(lines.at(-1), 'next: fix the hook (check that /opt/fake/node --version prints v20 or newer, or put a working node first on PATH; ringwall status checks the gate), then run ringwall init again');
+    assert.equal(lines.at(-1), 'next: fix the hook (check that /opt/fake/node --version prints v20 or newer, or put a working node first on PATH; secvelope status checks the gate), then run secvelope init again');
     const text = lines.join('\n');
     assert.doesNotMatch(text, /^would deny {2}|audit: recorded|ok self-test|first block|tier 1 requested|^next: claude$/m);
   }
   // A passing self-test keeps its lines and the plain next step.
   const passed = initSummary(result, { mode: 'audit', policy, projectType: 'Node', gitRoot: root, agents: ['claude'], selfTest: { code: 0, sentence: '', ms: 9 }, selfTestOutcome: { ok: true }, hookNode: '/opt/fake/node', color: false }).split('\n');
-  assert.ok(passed.includes('would deny  Read .env in 9 ms (audit: recorded, not blocked; ringwall enforce would block it).'));
+  assert.ok(passed.includes('would deny  Read .env in 9 ms (audit: recorded, not blocked; secvelope enforce would block it).'));
   assert.ok(passed.includes('claude code  tier 1 requested (hooks wired; confirmed on your next claude session)'));
   assert.equal(passed.at(-1), 'next: claude');
 });
@@ -172,7 +172,7 @@ test('the SessionStart banner states the same enforced denies, not "destructive 
   const { sessionBanner } = require('../../packages/cli/lib/claude-hook.cjs');
   const policy = JSON.parse(require('node:fs').readFileSync(path.join(__dirname, '../../packages/cli/lib/templates/claude-code.json'), 'utf8'));
   const banner = sessionBanner({ mode: 'enforce', digest: 'a92d0f8b', policy });
-  assert.equal(banner, 'ringwall · tier 1 loaded · enforce · policy local a92d0f8b · denies ' + deniesText(policy) + ' · subprocess commands advisory · not kernel-confined · hooks are bypassable');
+  assert.equal(banner, 'secvelope · tier 1 loaded · enforce · policy local a92d0f8b · denies ' + deniesText(policy) + ' · subprocess commands advisory · not kernel-confined · hooks are bypassable');
   assert.doesNotMatch(banner, /destructive commands/);
   assert.match(sessionBanner({ mode: 'audit', digest: 'a92d0f8b', policy }), /AUDIT — NOT BLOCKING/);
 });

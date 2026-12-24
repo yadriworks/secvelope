@@ -74,26 +74,26 @@ const at = args.indexOf('inspect');
 if (at > 0 && process.env.FAKE_INSPECT === 'other') { process.stdout.write(JSON.stringify([{ Id: 'sha256:' + 'a'.repeat(64), RepoDigests: ['node@sha256:' + '0'.repeat(64)] }])); process.exit(0); }
 process.stderr.write('no such image\\n'); process.exit(1);`;
 function offlineRuntime(t, extra = {}) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ringwall-offline-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'secvelope-offline-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, 'bin'), home = path.join(dir, 'home');
   fs.mkdirSync(bin); fs.mkdirSync(home, { mode: 0o700 }); fs.writeFileSync(path.join(dir, 'fake.js'), OFFLINE_FAKE);
   for (const name of ['docker', 'colima']) fs.writeFileSync(path.join(bin, name), '#!/bin/sh\nexec "$FAKE_NODE" "$FAKE_JS" "$@"\n', { mode: 0o755 });
   const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, HOME: home, FAKE_NODE: process.execPath, FAKE_JS: path.join(dir, 'fake.js'), ...extra };
-  delete env.RINGWALL_VM_PROFILE; delete env.RINGWALL_CONTAINER_NAMESPACE;
+  delete env.SECVELOPE_VM_PROFILE; delete env.SECVELOPE_CONTAINER_NAMESPACE;
   return { env, home };
 }
 const ROOT = path.join(__dirname, '..');
-const offlineSkip = ['darwin', 'linux'].includes(process.platform) ? false : 'ringwall setup runs on macOS and Linux only';
+const offlineSkip = ['darwin', 'linux'].includes(process.platform) ? false : 'secvelope setup runs on macOS and Linux only';
 test('setup failure names the image and the offline doc', { skip: offlineSkip }, t => {
   const { IMAGES } = require('../packages/cli/lib/kernel.cjs');
   const { env, home } = offlineRuntime(t);
-  const result = require('node:child_process').spawnSync(process.execPath, [path.join(ROOT, 'packages/cli/bin/ringwall.cjs'), 'setup'], { cwd: home, env, encoding: 'utf8', timeout: 60000 });
+  const result = require('node:child_process').spawnSync(process.execPath, [path.join(ROOT, 'packages/cli/bin/secvelope.cjs'), 'setup'], { cwd: home, env, encoding: 'utf8', timeout: 60000 });
   assert.notEqual(result.status, 0, result.stdout);
   const refusal = JSON.parse(result.stderr.trim().split('\n').at(-1));
   assert.equal(refusal.error, 'KERNEL_IMAGE_SETUP_FAILED', result.stderr);
   assert.ok(refusal.message.includes(`${IMAGES.compiler.tag} (${IMAGES.compiler.ref})`), refusal.message);
-  assert.match(refusal.message, /ringwall setup needs access to the registry/);
+  assert.match(refusal.message, /secvelope setup needs access to the registry/);
   assert.match(refusal.next, /docs\/kernel-offline\.md/);
   assert.ok(fs.existsSync(path.join(ROOT, 'docs/kernel-offline.md')), 'the offline doc the message names exists');
 });
@@ -109,7 +109,7 @@ b.imageIdentity(b.IMAGES.node).then(() => process.stdout.write('{}'), error => p
   const said = describeKernelError(absent.code, absent.detail);
   assert.ok(said.message.includes(IMAGES.node.ref), said.message);
   for (const image of Object.values(IMAGES)) assert.ok(said.next.includes(image.ref), image.tag);
-  assert.match(said.next, /ringwall setup/);
+  assert.match(said.next, /secvelope setup/);
   assert.match(said.next, /docs\/kernel-offline\.md/);
   assert.equal(run({ FAKE_INSPECT: 'other' }).code, 'KERNEL_IMAGE_ID_INVALID', 'the digest check is not relaxed');
 });

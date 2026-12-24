@@ -22,7 +22,7 @@ function report(view) {
 async function chat({ project, model, input, print, propose = proposePolicy }) {
   const loaded = await state.loadState(project);
   if (state.policyChanged(loaded)) {
-    throw Object.assign(new Error('Review the project policy first.'), {code:'POLICY_CHANGED_OUTSIDE_RINGWALL'});
+    throw Object.assign(new Error('Review the project policy first.'), {code:'POLICY_CHANGED_OUTSIDE_SECVELOPE'});
   }
   print('Claude Code · ' + loaded.policy.mode + ' mode · local policy chat');
   print('Only your current message and derived target names go to local Ollama. Avoid sensitive data.');

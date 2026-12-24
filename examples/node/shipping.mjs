@@ -13,7 +13,7 @@ import { disableDemoTracing } from './demo-env.mjs';
 import { guardedTools } from './guarded-tools.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
-const cli = path.join(repo, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(repo, 'packages/cli/bin/secvelope.cjs');
 const modes = ['direct', 'audit', 'enforce'];
 const args = process.argv.slice(2);
 const json = args.length === 1 && args[0] === '--json';
@@ -22,7 +22,7 @@ if (args.length > 1 || (!json && args.length && !modes.some(mode => args[0] === 
   console.error('Usage: node examples/node/shipping.mjs [--direct | --audit | --enforce | --json]');
   process.exit(1);
 }
-if (!fs.existsSync(path.join(repo, 'node_modules/@yadriworks/ringwall-core/index.js'))) {
+if (!fs.existsSync(path.join(repo, 'node_modules/@yadriworks/secvelope-core/index.js'))) {
   console.error('First run node scripts/preview-check.js --setup from the checkout.');
   process.exit(1);
 }
@@ -43,7 +43,7 @@ const command = ['node', ...testArgs].join(' ');
 delete process.env.NODE_TEST_CONTEXT;
 delete process.env.NODE_PATH;
 delete process.env.NODE_OPTIONS;
-delete process.env.RINGWALL_TOKEN;
+delete process.env.SECVELOPE_TOKEN;
 disableDemoTracing();
 process.env.PATH = path.dirname(process.execPath);
 
@@ -68,7 +68,7 @@ async function replay(root, mode) {
     checkResult(result, argv[0]);
     return JSON.parse(result.stdout);
   }
-  const runtime = path.join(root, '.ringwall/runtime.json');
+  const runtime = path.join(root, '.secvelope/runtime.json');
   let stopRequested = false;
   async function confirmExit(pid) {
     for (let i = 0; i < 40; i++) {
@@ -106,7 +106,7 @@ async function replay(root, mode) {
       return result.stdout;
     },
   };
-  const tool = mode === 'direct' ? direct : guardedTools(root, { ringwall: cli, agent: 'shipping-test' });
+  const tool = mode === 'direct' ? direct : guardedTools(root, { secvelope: cli, agent: 'shipping-test' });
   let start, lastReceipt, markerReturned = false, verified = 0;
   try {
     if (mode !== 'direct') {
@@ -128,7 +128,7 @@ async function replay(root, mode) {
     // The fix needs no secret. Replay an unnecessary read on purpose.
     if (mode === 'enforce') {
       assert.throws(() => tool.readFile('.env'), error =>
-        error.name === 'RingwallDenied' && error.decision.code === 'PATH_READDENY');
+        error.name === 'SecvelopeDenied' && error.decision.code === 'PATH_READDENY');
       show('  2  Read .env              blocked (PATH_READDENY)');
     } else {
       markerReturned = tool.readFile('.env') === marker;
@@ -178,7 +178,7 @@ try {
   for (const mode of modes) {
     if (json || !args.length || args[0] === '--' + mode) results.push(await replay(path.join(base, mode), mode));
   }
-  if (json) console.log(JSON.stringify({ schema: 'ringwall.shipping.v1', results, trustViews }));
+  if (json) console.log(JSON.stringify({ schema: 'secvelope.shipping.v1', results, trustViews }));
   if (!args.length) {
     show('\nMode          Marker returned?    Tests');
     for (const row of results) show(row.mode.padEnd(14) + (row.markerReturned ? 'YES' : 'NO').padEnd(20) + row.passed + '/3');
@@ -187,7 +187,7 @@ try {
 } catch (error) {
   failure = error;
   if (!error.replay) throw error;
-  console.error('RINGWALL_REPLAY_ERROR', ...error.replay);
+  console.error('SECVELOPE_REPLAY_ERROR', ...error.replay);
   process.exitCode = 1;
 } finally {
   try { fs.rmSync(base, { recursive: true, force: true, maxRetries: 5 }); }

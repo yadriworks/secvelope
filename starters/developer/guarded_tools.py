@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
-"""A minimal tool executor for any Python agent loop, gated by `ringwall check`.
+"""A minimal tool executor for any Python agent loop, gated by `secvelope check`.
 
-Each tool asks the project's local Ringwall gate before it acts, and acts only
-when `ringwall check` exits 0 with one JSON decision object whose decision is
-allow. Anything else raises RingwallDenied (fail closed: a missing ringwall, a
+Each tool asks the project's local Secvelope gate before it acts, and acts only
+when `secvelope check` exits 0 with one JSON decision object whose decision is
+allow. Anything else raises SecvelopeDenied (fail closed: a missing secvelope, a
 timeout, an empty, unreadable or contradictory answer is a deny too). A
 permitted shell command that exits nonzero raises
-subprocess.CalledProcessError, not RingwallDenied.
+subprocess.CalledProcessError, not SecvelopeDenied.
 
     python3 guarded_tools.py /path/to/project
 
 reads src/app.py and .env in that project and prints what the gate decided.
-No dependencies beyond the standard library. RINGWALL_BIN names the ringwall
+No dependencies beyond the standard library. SECVELOPE_BIN names the secvelope
 executable when it is not on PATH.
 """
 import json
@@ -35,8 +35,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-class RingwallDenied(Exception):
-    """The gate did not allow the call. `decision` is ringwall check's --json answer,
+class SecvelopeDenied(Exception):
+    """The gate did not allow the call. `decision` is secvelope check's --json answer,
     or a deny this executor writes when there was no usable answer."""
 
     def __init__(self, decision):
@@ -47,8 +47,8 @@ class RingwallDenied(Exception):
 def _unusable(code, why):
     # Never repeats the check's stdout or stderr: either could hold anything,
     # including the content the call was about. It has no receipt.
-    return RingwallDenied({"decision": "deny", "code": code,
-                           "reason": f"ringwall blocked this call: {why} ({code}). Tell the user to run ringwall status.",
+    return SecvelopeDenied({"decision": "deny", "code": code,
+                           "reason": f"secvelope blocked this call: {why} ({code}). Tell the user to run secvelope status.",
                            "receipt": None})
 
 
@@ -62,20 +62,20 @@ def _answer(stdout):
 
 
 class GuardedTools:
-    def __init__(self, project, agent="python-agent", session=None, ringwall=None):
+    def __init__(self, project, agent="python-agent", session=None, secvelope=None):
         self.project = os.path.abspath(project)
         self.agent = agent
         self.session = session
-        self.ringwall = ringwall or os.environ.get("RINGWALL_BIN", "ringwall")
+        self.secvelope = secvelope or os.environ.get("SECVELOPE_BIN", "secvelope")
 
     def check(self, call):
-        args = [self.ringwall, "check", "--project", self.project, "--agent", self.agent, "--json"]
+        args = [self.secvelope, "check", "--project", self.project, "--agent", self.agent, "--json"]
         if self.session:
             args += ["--session", self.session]
         try:
             proc = subprocess.run(args, input=json.dumps(call).encode("utf-8"), capture_output=True, timeout=30)
         except (OSError, subprocess.SubprocessError) as error:
-            raise RingwallDenied({"decision": "deny", "code": "RINGWALL_CHECK_NOT_RUN", "reason": f"ringwall check could not run: {error}",
+            raise SecvelopeDenied({"decision": "deny", "code": "SECVELOPE_CHECK_NOT_RUN", "reason": f"secvelope check could not run: {error}",
                                   "receipt": None})
         answer = _answer(proc.stdout)
         decision = answer.get("decision") if answer is not None else None
@@ -85,13 +85,13 @@ class GuardedTools:
             if decision == "allow":
                 return answer
             if decision == "deny":
-                raise _unusable("RINGWALL_CHECK_ANSWER_CONTRADICTORY", "ringwall check exited 0 with a deny decision")
-            raise _unusable("RINGWALL_CHECK_ANSWER_INVALID", "ringwall check exited 0 without one JSON allow decision")
+                raise _unusable("SECVELOPE_CHECK_ANSWER_CONTRADICTORY", "secvelope check exited 0 with a deny decision")
+            raise _unusable("SECVELOPE_CHECK_ANSWER_INVALID", "secvelope check exited 0 without one JSON allow decision")
         if decision == "deny":
-            raise RingwallDenied(answer)
+            raise SecvelopeDenied(answer)
         if decision == "allow":
-            raise _unusable("RINGWALL_CHECK_ANSWER_CONTRADICTORY", f"ringwall check exited with status {proc.returncode} with an allow decision")
-        raise _unusable("RINGWALL_CHECK_FAILED", f"ringwall check exited with status {proc.returncode} without a decision")
+            raise _unusable("SECVELOPE_CHECK_ANSWER_CONTRADICTORY", f"secvelope check exited with status {proc.returncode} with an allow decision")
+        raise _unusable("SECVELOPE_CHECK_FAILED", f"secvelope check exited with status {proc.returncode} without a decision")
 
     def _path(self, path):
         # Act on exactly the path string the gate checked: an absolute path as given, a relative one
@@ -117,7 +117,7 @@ class GuardedTools:
 
     def fetch(self, url):
         # Redirects are never followed automatically: each Location is resolved, checked with
-        # `ringwall check`, and only then requested, as exactly the string the gate checked.
+        # `secvelope check`, and only then requested, as exactly the string the gate checked.
         opener = urllib.request.build_opener(_NoRedirect)
         current = url
         for hop in range(MAX_REDIRECTS + 1):
@@ -131,7 +131,7 @@ class GuardedTools:
                     raise
                 error.close()
                 if hop == MAX_REDIRECTS:
-                    raise RingwallDenied({"decision": "deny", "code": "RINGWALL_FETCH_TOO_MANY_REDIRECTS",
+                    raise SecvelopeDenied({"decision": "deny", "code": "SECVELOPE_FETCH_TOO_MANY_REDIRECTS",
                                           "reason": f"fetch stopped after {MAX_REDIRECTS} redirects without reaching a page."})
                 current = urllib.parse.urljoin(current, location)
 
@@ -142,7 +142,7 @@ def main(argv):
         try:
             text = tools.read_file(path)
             print(f"allowed  read {path} ({len(text)} bytes)")
-        except RingwallDenied as denied:
+        except SecvelopeDenied as denied:
             print(f"denied   read {path}: {denied}")
     return 0
 

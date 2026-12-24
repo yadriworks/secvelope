@@ -80,7 +80,7 @@ test('HLINK-1: a hard link cannot be made from a write-denied or read-denied fil
       assert.match(record.policyPointer, /^\/dataAccess\/writeDeny\/\d+$/, `${config}: ${command}`);
     }
     // A read-denied source keeps the read deny.
-    for (const command of ['ln .env e.txt', 'ln .ringwall/policy.json p', 'cp -l keys/server.pem k.txt', 'ln -f config/server.pem s.txt'])
+    for (const command of ['ln .env e.txt', 'ln .secvelope/policy.json p', 'cp -l keys/server.pem k.txt', 'ln -f config/server.pem s.txt'])
       expectDeny(evaluate, config, bash(command), 'PATH_READDENY');
     // link(1) is not modelled; its operands are still matched against the deny rules.
     expectDeny(evaluate, config, bash('link .mcp.json m.txt'), 'PATH_WRITEDENY');
@@ -289,10 +289,10 @@ test('HLINK-11: the alias deny is a policy deny, and the agent is told how to pr
     record, receipt: { hash: 'cd'.repeat(32) }, policy: template('claude-code') });
   // Removing the name and writing it again in one command is denied (the gate checks the names as
   // they were), so the sentence asks for two calls.
-  assert.equal(sentence, 'ringwall denied Write build.log: the file has other hard-linked names, and Ringwall checks only the name it is given ' +
+  assert.equal(sentence, 'secvelope denied Write build.log: the file has other hard-linked names, and Secvelope checks only the name it is given ' +
     '(PATH_WRITEDENY, rule PATH_HARDLINK_ALIAS, receipt cdcdcdcd). To change only this name, remove it in one call and create the file again in the next; otherwise tell the user.');
   const generic = genericGate.decisionSentence({ kind: 'write', target: 'build.log', record, receipt: null, policy: template('claude-code') });
-  assert.match(generic, /^ringwall denied write build\.log: the file has other hard-linked names/);
+  assert.match(generic, /^secvelope denied write build\.log: the file has other hard-linked names/);
   assert.match(generic, /remove it in one call and create the file again in the next; otherwise tell the user\.$/);
   assert.doesNotMatch(`${sentence} ${generic}`, /secret|final/);
   for (const name of TEMPLATES) for (const subprocessPolicy of SUBPROCESS)
@@ -383,11 +383,11 @@ test('HLINK-16: the agent is told to make the link and write in separate calls',
   assert.equal(record.ruleId, LINKED_RULE);
   const sentence = claudeHook.policySentence({ toolName: 'Bash', input: { command }, project: root, home: os.homedir(), record, receipt: null,
     policy: template('claude-code') });
-  assert.equal(sentence, `ringwall denied Bash \`${command}\`: the command writes through a name that another part of it links or moves first, ` +
-    'and Ringwall checks names before the command runs (PATH_WRITEDENY, rule PATH_LINKED_IN_CALL). Run the link or move in one call and the write in the next; ' +
+  assert.equal(sentence, `secvelope denied Bash \`${command}\`: the command writes through a name that another part of it links or moves first, ` +
+    'and Secvelope checks names before the command runs (PATH_WRITEDENY, rule PATH_LINKED_IN_CALL). Run the link or move in one call and the write in the next; ' +
     'otherwise tell the user.');
   const generic = genericGate.decisionSentence({ kind: 'shell', target: command, record, receipt: null, policy: template('claude-code') });
-  assert.match(generic, /^ringwall denied shell ln -s \.mcp\.json m1 && echo x > m1: the command writes through a name that another part of it links/);
+  assert.match(generic, /^secvelope denied shell ln -s \.mcp\.json m1 && echo x > m1: the command writes through a name that another part of it links/);
   assert.match(generic, /Run the link or move in one call and the write in the next; otherwise tell the user\.$/);
   assert.doesNotMatch(`${sentence} ${generic}`, /secret|final/);
 });

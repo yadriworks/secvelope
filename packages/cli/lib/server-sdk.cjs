@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// Programmatic Server-Side SDK for Ringwall (Item 10):
+// Programmatic Server-Side SDK for Secvelope (Item 10):
 // - Zero per-call process spawn (in-process compiled policy gate)
 // - Strict per-tenant policy isolation
 // - Pluggable shared-state store interface (memory / file / HTTP / Redis-compatible adapter)
@@ -10,7 +10,7 @@ const path = require('node:path');
 const http = require('node:http');
 const https = require('node:https');
 const crypto = require('node:crypto');
-const { createGate, validatePolicy, glob } = require('@yadriworks/ringwall-core');
+const { createGate, validatePolicy, glob } = require('@yadriworks/secvelope-core');
 const envelope = require('./envelope/index.js');
 const otlpExporter = require('./otlp-exporter.cjs');
 

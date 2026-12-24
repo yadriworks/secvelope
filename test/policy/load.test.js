@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { loadPolicy } = require('@yadriworks/ringwall-core');
+const { loadPolicy } = require('@yadriworks/secvelope-core');
 const base=()=>({agentId:'fixture',identity:{role:'reader'},dataAccess:{},toolActions:{}});
 function fixture(t) { const root=fs.mkdtempSync(path.join(os.tmpdir(),'policy-load-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root; }
 test('LOAD-1: contained file and explicit object normalize identically',t=>{
@@ -33,7 +33,7 @@ test('LOAD-4: resolver is explicit, failures have stable codes and callers retai
 });
 test('LOAD-5: a same-inode case alias never opens policy from a distinct case sibling',t=>{
   // Controlled metadata facts exercise the public loader before its content read.
-  const parent='/ringwall-case-fixture',root=parent+'/Case',outside=parent+'/CASE';
+  const parent='/secvelope-case-fixture',root=parent+'/Case',outside=parent+'/CASE';
   const stat=value=>{
     const directory=['/',parent,root,parent+'/case',outside].includes(value);
     if(!directory&&value!==outside+'/policy.json')throw Object.assign(new Error('missing'),{code:'ENOENT'});

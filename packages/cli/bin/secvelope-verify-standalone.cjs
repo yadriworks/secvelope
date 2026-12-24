@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// Zero-dependency standalone offline verifier for Ringwall signed evidence exports (ENT-2, ENT-16).
-// Uses ONLY Node.js built-ins (node:fs, node:crypto, node:path); requires no ringwall installation.
-// Usage: node ringwall-verify-standalone.cjs <signed-export.json> [--public-key <pem>] [--json]
+// Zero-dependency standalone offline verifier for Secvelope signed evidence exports (ENT-2, ENT-16).
+// Uses ONLY Node.js built-ins (node:fs, node:crypto, node:path); requires no secvelope installation.
+// Usage: node secvelope-verify-standalone.cjs <signed-export.json> [--public-key <pem>] [--json]
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 
-const SIGNED_EXPORT_SCHEMA = 'ringwall.signed-export.v1';
+// Signed documents retain their original schema strings when verified.
+const SIGNED_EXPORT_SCHEMAS = new Set(['secvelope.signed-export.v1', 'ringwall.signed-export.v1']);
+const CONTINUITY_SCHEMAS = new Set(['secvelope.key-continuity.v1', 'ringwall.key-continuity.v1']);
 
 function canonicalStringify(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -44,7 +46,7 @@ function verifyKeyContinuity(links) {
   if (!Array.isArray(links) || !links.length) return { valid: true, linksVerified: 0 };
   for (let i = 0; i < links.length; i += 1) {
     const link = links.at(i);
-    if (!link || link.schema !== 'ringwall.key-continuity.v1' || typeof link.signatureByPrevious !== 'string') {
+    if (!link || !CONTINUITY_SCHEMAS.has(link.schema) || typeof link.signatureByPrevious !== 'string') {
       return { valid: false, error: 'CONTINUITY_MALFORMED', index: i };
     }
     const payload = {
@@ -73,8 +75,8 @@ function verifyKeyContinuity(links) {
 }
 
 function verifySignedExport(doc, { pinnedPublicKeyPem = null } = {}) {
-  if (!doc || typeof doc !== 'object' || doc.schema !== SIGNED_EXPORT_SCHEMA || !doc.manifest || typeof doc.signature !== 'string') {
-    return { valid: false, error: 'EXPORT_SCHEMA_INVALID', reason: 'Not a ringwall.signed-export.v1 bundle.' };
+  if (!doc || typeof doc !== 'object' || !SIGNED_EXPORT_SCHEMAS.has(doc.schema) || doc.manifest?.schema !== doc.schema || typeof doc.signature !== 'string') {
+    return { valid: false, error: 'EXPORT_SCHEMA_INVALID', reason: 'Not a secvelope.signed-export.v1 bundle.' };
   }
   const manifest = doc.manifest;
   const manifestBytes = Buffer.from(canonicalStringify(manifest), 'utf8');
@@ -174,7 +176,7 @@ if (require.main === module) {
     else if (!token.startsWith('-') && !bundlePath) bundlePath = token;
   }
   if (!bundlePath) {
-    console.error('Usage: ringwall-verify-standalone.cjs <signed-export.json> [--public-key <pem>] [--json]');
+    console.error('Usage: secvelope-verify-standalone.cjs <signed-export.json> [--public-key <pem>] [--json]');
     process.exit(2);
   }
   let doc;

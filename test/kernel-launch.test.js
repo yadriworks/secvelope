@@ -7,15 +7,15 @@ const { IMAGES } = require('../packages/cli/lib/kernel.cjs');
 const image = 'sha256:' + 'a'.repeat(64);
 test('LAUNCH-1: the probe argv is unchanged', () => {
   const { probeArgs } = require('../packages/cli/lib/kernel-launch.cjs');
-  assert.deepEqual(probeArgs({ name: 'ringwall-probe-0123456789abcdef', info: { uid: 1000, gid: 1000 }, state: '/srv/state', runtimeImage: image }),
-    ['run','--rm','--pull=never','--name','ringwall-probe-0123456789abcdef','--network','none','--cap-drop','ALL','--security-opt','no-new-privileges','--security-opt','seccomp=unconfined','--user','1000:1000','--mount','type=bind,src=/srv/state,dst=/run/ringwall,ro=true',image,'/run/ringwall/landlock','--probe']);
+  assert.deepEqual(probeArgs({ name: 'secvelope-probe-0123456789abcdef', info: { uid: 1000, gid: 1000 }, state: '/srv/state', runtimeImage: image }),
+    ['run','--rm','--pull=never','--name','secvelope-probe-0123456789abcdef','--network','none','--cap-drop','ALL','--security-opt','no-new-privileges','--security-opt','seccomp=unconfined','--user','1000:1000','--mount','type=bind,src=/srv/state,dst=/run/secvelope,ro=true',image,'/run/secvelope/landlock','--probe']);
 });
 test('LAUNCH-2: the run argv is unchanged', () => {
   const { runArgs } = require('../packages/cli/lib/kernel-launch.cjs');
-  assert.deepEqual(runArgs({ name: 'ringwall-run-0123456789abcdef', info: { uid: 1000, gid: 1000 }, root: '/srv/p',
-    mounts: { writeDirectories: ['src','lib/deep'], writeFiles: ['package.json'], masks: [], privateMasks: ['.ringwall'], droppedMasks: 0 },
+  assert.deepEqual(runArgs({ name: 'secvelope-run-0123456789abcdef', info: { uid: 1000, gid: 1000 }, root: '/srv/p',
+    mounts: { writeDirectories: ['src','lib/deep'], writeFiles: ['package.json'], masks: [], privateMasks: ['.secvelope'], droppedMasks: 0 },
     state: '/srv/state', runtimeImage: image, selected: [IMAGES.node,'/usr/local/bin/node'], args: ['-e','x'] }),
-  ['run','--rm','--pull=never','--name','ringwall-run-0123456789abcdef','--network','none','--cap-drop','ALL','--security-opt','no-new-privileges','--security-opt','seccomp=unconfined','--user','1000:1000','--read-only','--pids-limit','128','--memory','512m','--cpus','1','--workdir','/workspace','--mount','type=bind,src=/srv/p,dst=/workspace,ro=true','--mount','type=bind,src=/srv/p/src,dst=/workspace/src','--mount','type=bind,src=/srv/p/package.json,dst=/workspace/package.json','--mount','type=bind,src=/srv/p/lib/deep,dst=/workspace/lib/deep','--tmpfs','/workspace/.ringwall:ro,mode=0000,size=4k','--mount','type=bind,src=/srv/state,dst=/run/ringwall',image,'/run/ringwall/landlock','--plan','/run/ringwall/plan.txt','--report','/run/ringwall/report.json','--','/usr/local/bin/node','-e','x']);
+  ['run','--rm','--pull=never','--name','secvelope-run-0123456789abcdef','--network','none','--cap-drop','ALL','--security-opt','no-new-privileges','--security-opt','seccomp=unconfined','--user','1000:1000','--read-only','--pids-limit','128','--memory','512m','--cpus','1','--workdir','/workspace','--mount','type=bind,src=/srv/p,dst=/workspace,ro=true','--mount','type=bind,src=/srv/p/src,dst=/workspace/src','--mount','type=bind,src=/srv/p/package.json,dst=/workspace/package.json','--mount','type=bind,src=/srv/p/lib/deep,dst=/workspace/lib/deep','--tmpfs','/workspace/.secvelope:ro,mode=0000,size=4k','--mount','type=bind,src=/srv/state,dst=/run/secvelope',image,'/run/secvelope/landlock','--plan','/run/secvelope/plan.txt','--report','/run/secvelope/report.json','--','/usr/local/bin/node','-e','x']);
 });
 test('LAUNCH-3: a writable root mounts read-write and masks sort by depth', () => {
   const { workspaceMountArgs } = require('../packages/cli/lib/kernel-launch.cjs');

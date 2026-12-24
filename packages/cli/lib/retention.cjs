@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // Local log rotation, operational artifact pruning, and verified receipt-archive
-// export. Receipt segments under .ringwall/store/ are hash-chained from genesis
-// and are NEVER deleted in place here, so `ringwall verify` stays valid.
+// export. Receipt segments under .secvelope/store/ are hash-chained from genesis
+// and are NEVER deleted in place here, so `secvelope verify` stays valid.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -21,13 +21,13 @@ const CUT_HINT_RE = /^receipt-[0-9a-f]{16}\.cut\.json$/;
 const ROTATED_LOG_RE = /^service-\d{8}T\d{6}(?:\.\d+)?Z(?:-\d+)?\.log$/;
 
 const HELP = [
-  'ringwall retention status [--project DIR] [--json]',
-  'ringwall retention rotate [--project DIR] [--max-log-mb MB] [--max-log-files N] [--dry-run] [--json]',
-  'ringwall retention prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--max-log-files N] [--archive-sealed] [--archive-dir DIR] [--dry-run] [--json]',
+  'secvelope retention status [--project DIR] [--json]',
+  'secvelope retention rotate [--project DIR] [--max-log-mb MB] [--max-log-files N] [--dry-run] [--json]',
+  'secvelope retention prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--max-log-files N] [--archive-sealed] [--archive-dir DIR] [--dry-run] [--json]',
   '',
-  'Inspects disk usage across .ringwall/, rotates .ringwall/service.log into .ringwall/reports/logs/,',
+  'Inspects disk usage across .secvelope/, rotates .secvelope/service.log into .secvelope/reports/logs/,',
   'and prunes expired operational artifacts (rotated logs, old cut hints, old kernel run records).',
-  'Signed receipt segments under .ringwall/store/ are never deleted in place so ringwall verify stays valid;',
+  'Signed receipt segments under .secvelope/store/ are never deleted in place so secvelope verify stays valid;',
   'pass --archive-sealed to write and offline-verify a .tar.gz archive outside the project.',
 ].join('\n');
 
@@ -131,7 +131,7 @@ function inspectLogs(stateDir) {
   const rotated = walkFiles(logsDir).filter(f => ROTATED_LOG_RE.test(f.name));
   const rotatedSummary = summaryFor(rotated);
   return {
-    activePath: '.ringwall/service.log',
+    activePath: '.secvelope/service.log',
     activeBytes,
     rotatedCount: rotatedSummary.fileCount,
     rotatedBytes: rotatedSummary.bytes,
@@ -187,8 +187,8 @@ function retentionStatus(loaded) {
 function ensurePrivateDir(dir) {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const st = fs.lstatSync(dir);
-  if (!st.isDirectory() || st.isSymbolicLink()) fail('RINGWALL_STATE_UNSAFE');
-  if (typeof process.getuid === 'function' && st.uid !== process.getuid()) fail('RINGWALL_STATE_UNSAFE');
+  if (!st.isDirectory() || st.isSymbolicLink()) fail('SECVELOPE_STATE_UNSAFE');
+  if (typeof process.getuid === 'function' && st.uid !== process.getuid()) fail('SECVELOPE_STATE_UNSAFE');
   fs.chmodSync(dir, 0o700);
 }
 
@@ -232,7 +232,7 @@ function rotateLogs(loaded, options = {}) {
       fs.truncateSync(activePath, 0);
       rotatedFile = path.relative(loaded.project, target);
     } else {
-      rotatedFile = path.join('.ringwall', 'reports', 'logs', `service-${stamp}.log`);
+      rotatedFile = path.join('.secvelope', 'reports', 'logs', `service-${stamp}.log`);
     }
   }
 
@@ -264,7 +264,7 @@ function rotateLogs(loaded, options = {}) {
 }
 
 function resolveArchiveDir(project, requestedDir, home = os.homedir()) {
-  const dir = requestedDir ? path.resolve(requestedDir) : path.join(home, '.ringwall', 'archive');
+  const dir = requestedDir ? path.resolve(requestedDir) : path.join(home, '.secvelope', 'archive');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const real = fs.realpathSync(dir);
   const info = fs.lstatSync(real);
@@ -284,7 +284,7 @@ async function archiveStoreVerified(loaded, stateApi, { archiveDir, dryRun }) {
   const label = path.basename(project).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[.-]+/, '') || 'project';
   const storeInfo = inspectStore(loaded.stateDir);
   if (dryRun) {
-    const plannedDir = archiveDir ? path.resolve(archiveDir) : path.join(os.homedir(), '.ringwall', 'archive');
+    const plannedDir = archiveDir ? path.resolve(archiveDir) : path.join(os.homedir(), '.secvelope', 'archive');
     return {
       archived: false,
       planned: true,
@@ -303,7 +303,7 @@ async function archiveStoreVerified(loaded, stateApi, { archiveDir, dryRun }) {
   }
   // The Git for Windows tar interprets a drive letter as a remote host.
   const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
-  const members = ['.ringwall', ...ARCHIVE_FILES.map(name => `.ringwall/${name}`).filter(rel => fs.existsSync(path.join(project, rel)))];
+  const members = ['.secvelope', ...ARCHIVE_FILES.map(name => `.secvelope/${name}`).filter(rel => fs.existsSync(path.join(project, rel)))];
   function walkRel(rel) {
     members.push(rel);
     const full = path.join(project, rel);
@@ -311,8 +311,8 @@ async function archiveStoreVerified(loaded, stateApi, { archiveDir, dryRun }) {
       for (const name of fs.readdirSync(full).sort()) walkRel(`${rel}/${name}`);
     }
   }
-  walkRel('.ringwall/store');
-  if (fs.existsSync(path.join(project, '.ringwall', 'reports'))) walkRel('.ringwall/reports');
+  walkRel('.secvelope/store');
+  if (fs.existsSync(path.join(project, '.secvelope', 'reports'))) walkRel('.secvelope/reports');
   const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
   try {
     execFileSync(tar, ['--no-recursion', '-czf', '-', '-C', project, '-T', '-'], { input: `${members.join('\n')}\n`, stdio: ['pipe', fd, 'pipe'] });
@@ -325,7 +325,7 @@ async function archiveStoreVerified(loaded, stateApi, { archiveDir, dryRun }) {
   fs.closeSync(fd);
 
   // Extract into a private temporary directory and verify offline before reporting success.
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-retention-verify-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-retention-verify-'));
   let verified = false;
   try {
     execFileSync(tar, ['-xzf', file, '-C', tmpDir], { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -391,7 +391,7 @@ async function pruneArtifacts(loaded, stateApi, options = {}) {
     }
   }
 
-  // 2. Old cut hints in .ringwall/reports/, always keeping the newest cut hint.
+  // 2. Old cut hints in .secvelope/reports/, always keeping the newest cut hint.
   const reportsDir = path.join(stateDir, 'reports');
   const repStat = statSafe(reportsDir);
   if (repStat && repStat.isDirectory() && !repStat.isSymbolicLink()) {
@@ -412,7 +412,7 @@ async function pruneArtifacts(loaded, stateApi, options = {}) {
     }
   }
 
-  // 3. Old kernel run records in .ringwall/runs/.
+  // 3. Old kernel run records in .secvelope/runs/.
   const runsDir = path.join(stateDir, 'runs');
   for (const item of walkFiles(runsDir)) {
     if (item.mtimeMs < cutoffMs) {
@@ -423,7 +423,7 @@ async function pruneArtifacts(loaded, stateApi, options = {}) {
   }
   if (!dryRun) removeEmptySubdirs(runsDir);
 
-  // 4. Optional verified archive of the receipt store (never mutates .ringwall/store/).
+  // 4. Optional verified archive of the receipt store (never mutates .secvelope/store/).
   let archive = null;
   if (options.archiveSealed === true) {
     archive = await archiveStoreVerified(loaded, stateApi, {
@@ -459,10 +459,10 @@ function renderRetention(report) {
       `project   ${report.project}`,
       `total     ${formatBytes(report.totalBytes)}`,
       `receipts  ${report.store.fileCount} files · ${formatBytes(report.store.bytes)} · ${report.store.sealedSegments} sealed segment(s) · open segment ${report.store.openSegmentIndex}`,
-      `logs      ${formatBytes(report.logs.activeBytes)} active (.ringwall/service.log) · ${report.logs.rotatedCount} rotated (${formatBytes(report.logs.rotatedBytes)})`,
+      `logs      ${formatBytes(report.logs.activeBytes)} active (.secvelope/service.log) · ${report.logs.rotatedCount} rotated (${formatBytes(report.logs.rotatedBytes)})`,
       `reports   ${report.reports.fileCount} cut hint(s) · ${formatBytes(report.reports.bytes)}`,
       `runs      ${report.runs.fileCount} file(s) · ${formatBytes(report.runs.bytes)}`,
-      `policy    receipt segments are hash-chained from genesis and never deleted in place (ringwall verify stays valid)`,
+      `policy    receipt segments are hash-chained from genesis and never deleted in place (secvelope verify stays valid)`,
     ];
     return lines.join('\n');
   }
@@ -470,8 +470,8 @@ function renderRetention(report) {
     const prefix = report.dryRun ? '[dry-run] ' : '';
     const lines = [
       report.rotated
-        ? `${prefix}rotated .ringwall/service.log (${formatBytes(report.rotatedBytes)}) -> ${report.rotatedFile}`
-        : `${prefix}no rotation needed (.ringwall/service.log below ${report.maxLogMb} MiB threshold)`,
+        ? `${prefix}rotated .secvelope/service.log (${formatBytes(report.rotatedBytes)}) -> ${report.rotatedFile}`
+        : `${prefix}no rotation needed (.secvelope/service.log below ${report.maxLogMb} MiB threshold)`,
     ];
     if (report.trimmedCount > 0) lines.push(`${prefix}trimmed ${report.trimmedCount} old rotated log(s) (${formatBytes(report.trimmedBytes)})`);
     return lines.join('\n');
@@ -481,7 +481,7 @@ function renderRetention(report) {
     `${prefix}pruned ${report.prunedCount} artifact(s) older than ${report.maxAgeDays}d (${formatBytes(report.bytesFreed)} freed); receipt store preserved`,
   ];
   if (report.rotation && report.rotation.rotated) {
-    lines.push(`${prefix}rotated .ringwall/service.log -> ${report.rotation.rotatedFile}`);
+    lines.push(`${prefix}rotated .secvelope/service.log -> ${report.rotation.rotatedFile}`);
   }
   if (report.archive) {
     lines.push(report.archive.archived

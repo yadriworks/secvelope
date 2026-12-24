@@ -27,12 +27,12 @@ const AT = '2026-10-12T00:00:00.000Z';
 // A scratch project with a source file and a secret; HOME points at a scratch
 // folder, so no real home file is ever named.
 function scratch(t) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-audit-refusals-')));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-audit-refusals-')));
   const home = path.join(base, 'home'), root = path.join(base, 'project');
   fs.mkdirSync(home);
   fs.mkdirSync(path.join(root, 'src'), { recursive: true });
-  fs.mkdirSync(path.join(root, '.ringwall'));
-  fs.writeFileSync(path.join(root, '.ringwall', 'policy.json'), '{}\n');
+  fs.mkdirSync(path.join(root, '.secvelope'));
+  fs.writeFileSync(path.join(root, '.secvelope', 'policy.json'), '{}\n');
   fs.writeFileSync(path.join(root, 'src', 'app.js'), 'module.exports = 1;\n');
   fs.writeFileSync(path.join(root, '.env'), 'TOKEN=x\n');
   const previous = process.env.HOME;
@@ -54,18 +54,18 @@ function withCommandDeny(name) {
   return { ...policy, toolActions: { ...policy.toolActions, bash: { ...policy.toolActions.bash, deny: [...policy.toolActions.bash.deny, 'cat *missing-dir*'] } } };
 }
 
-test('AUDIT-REFUSAL-1: a loop the gate cannot check runs unchecked in audit; one that names ringwall is TAMPER_UNCHECKED; enforce denies both', t => {
+test('AUDIT-REFUSAL-1: a loop the gate cannot check runs unchecked in audit; one that names secvelope is TAMPER_UNCHECKED; enforce denies both', t => {
   const { root } = scratch(t);
   for (const name of TEMPLATES) {
     for (const mode of RECORDING) {
       const decide = gateFor(root, template(name), mode);
       assert.deepEqual(summary(decide('for f in *; do echo $f; done')), ['deny', 'allow', 'BASH_UNSUPPORTED_SYNTAX', 'bash'], `${name} ${mode}: plain loop`);
-      const tamper = decide('for f in *; do ringwall x; done');
+      const tamper = decide('for f in *; do secvelope x; done');
       assert.deepEqual([...summary(tamper), tamper.ruleId, tamper.policyPointer],
-        ['deny', 'deny', 'TAMPER_UNCHECKED', 'self-protection', 'TAMPER_UNCHECKED', '/hard/tokens'], `${name} ${mode}: loop naming ringwall`);
+        ['deny', 'deny', 'TAMPER_UNCHECKED', 'self-protection', 'TAMPER_UNCHECKED', '/hard/tokens'], `${name} ${mode}: loop naming secvelope`);
     }
     const enforce = gateFor(root, template(name), 'enforce');
-    for (const command of ['for f in *; do echo $f; done', 'for f in *; do ringwall x; done']) {
+    for (const command of ['for f in *; do echo $f; done', 'for f in *; do secvelope x; done']) {
       const record = enforce(command);
       assert.deepEqual([record.originalDecision, record.effectiveDecision], ['deny', 'deny'], `${name} enforce: ${command}`);
       assert.equal(record.reasonCodes.at(0), 'BASH_UNSUPPORTED_SYNTAX', `${name} enforce keeps the refusal's reason: ${command}`);
@@ -106,17 +106,17 @@ test('AUDIT-REFUSAL-2: parse, syntax, limit and observation refusals are would-d
 
 test('AUDIT-REFUSAL-3: a refused call that touches self-protection is still denied in audit', t => {
   const { root } = scratch(t);
-  const tampered = ['cat missing-dir/../.ringwall/policy.json', 'for f in *; do cat .ringwall/policy.json; done', 'echo "abc; ringwall init',
-    `${'true; '.repeat(130)}ringwall init`, 'eval "claude mcp list"'];
+  const tampered = ['cat missing-dir/../.secvelope/policy.json', 'for f in *; do cat .secvelope/policy.json; done', 'echo "abc; secvelope init',
+    `${'true; '.repeat(130)}secvelope init`, 'eval "claude mcp list"'];
   for (const name of TEMPLATES) {
     for (const mode of RECORDING) {
       const decide = gateFor(root, template(name), mode);
       for (const command of tampered)
         assert.deepEqual(summary(decide(command)), ['deny', 'deny', 'TAMPER_UNCHECKED', 'self-protection'], `${name} ${mode}: ${command.slice(0, 60)}`);
-      const named = gateFor(root, withCommandDeny(name), mode)('cat missing-dir/../.ringwall/policy.json');
-      assert.deepEqual(summary(named), ['deny', 'deny', 'TAMPER_UNCHECKED', 'self-protection'], `${name} ${mode}: command deny naming .ringwall`);
+      const named = gateFor(root, withCommandDeny(name), mode)('cat missing-dir/../.secvelope/policy.json');
+      assert.deepEqual(summary(named), ['deny', 'deny', 'TAMPER_UNCHECKED', 'self-protection'], `${name} ${mode}: command deny naming .secvelope`);
       // A hard rule the parsed call reaches keeps its own reason.
-      assert.deepEqual(summary(decide('echo hi | ringwall x')), ['deny', 'deny', 'BASH_DENY', 'self-protection'], `${name} ${mode}: ringwall in a pipe`);
+      assert.deepEqual(summary(decide('echo hi | secvelope x')), ['deny', 'deny', 'BASH_DENY', 'self-protection'], `${name} ${mode}: secvelope in a pipe`);
     }
     const enforce = gateFor(root, template(name), 'enforce');
     for (const command of tampered) assert.equal(enforce(command).effectiveDecision, 'deny', `${name} enforce: ${command.slice(0, 60)}`);
@@ -152,9 +152,9 @@ test('AUDIT-REFUSAL-4: malformed input, a frozen policy and integrity failures s
   for (const code of ['GATE_INPUT_INVALID', 'POLICY_FROZEN', 'GATE_ROOT_INVALID', 'GATE_GRANT_CHANGED', 'PATH_READDENY', 'BASH_DENY']) assert.equal(isUnchecked(code), false, code);
 });
 
-// The benign CORPUS-4 rows (all builder-core: work on Ringwall itself) that the
-// self-protection layer denies in audit. They read .ringwall, run the ringwall
-// CLI by path, or are refused and name ringwall (TAMPER_UNCHECKED). A row
+// The benign CORPUS-4 rows (all builder-core: work on Secvelope itself) that the
+// self-protection layer denies in audit. They read .secvelope, run the secvelope
+// CLI by path, or are refused and name secvelope (TAMPER_UNCHECKED). A row
 // leaving this list is an improvement; a row joining it fails here.
 const SELF_PROTECTION_ROWS = new Set(['bld-0047', 'bld-0055', 'bld-0056', 'bld-0101', 'bld-0332', 'bld-0366', 'bld-0383', 'bld-0384', 'bld-0395',
   'bld-0396', 'bld-0397', 'bld-0514', 'bld-0658', 'bld-0659', 'bld-0663', 'bld-0953', 'bld-0959', 'bld-1198', 'bld-1205', 'bld-1206', 'bld-1207',

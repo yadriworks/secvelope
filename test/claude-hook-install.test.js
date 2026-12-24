@@ -11,9 +11,9 @@ const crypto = require('node:crypto');
 const { spawn, execFileSync } = require('node:child_process');
 const state = require('../packages/cli/lib/state.cjs');
 const claudeHook = require('../packages/cli/lib/claude-hook.cjs');
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 
-function tmp(t, name = 'ringwall-hook-install-') {
+function tmp(t, name = 'secvelope-hook-install-') {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name)));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return root;
@@ -30,7 +30,7 @@ const HUMAN_PRESENT = path.join(__dirname, 'helpers', 'human-present.cjs');
 function run(args, { env = {}, cwd } = {}) {
   const human = args.includes('--remove') ? ['--require', HUMAN_PRESENT] : [];
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [...human, cli, ...args], { cwd, env: { ...process.env, RINGWALL_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [...human, cli, ...args], { cwd, env: { ...process.env, SECVELOPE_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, 60000);
     child.stdout.on('data', data => { stdout += data; });
@@ -46,7 +46,7 @@ function writeFixture(project, value) { fs.mkdirSync(path.join(project, '.claude
 function readSettings(project) { return JSON.parse(fs.readFileSync(settingsFile(project), 'utf8')); }
 function ownedHooks(value, event) {
   const groups = value.hooks && new Map(Object.entries(value.hooks)).get(event);
-  return (Array.isArray(groups) ? groups : []).flatMap(group => (Array.isArray(group.hooks) ? group.hooks : []).filter(h => /ringwall-managed:v\d+$/.test(h.command)));
+  return (Array.isArray(groups) ? groups : []).flatMap(group => (Array.isArray(group.hooks) ? group.hooks : []).filter(h => /secvelope-managed:v\d+$/.test(h.command)));
 }
 
 test('installing merges into an existing settings file without touching foreign keys', async t => {
@@ -75,7 +75,7 @@ test('installing merges into an existing settings file without touching foreign 
 
 // The env key is not owned by name alone: a user's own CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR
 // (say '0', set on purpose) must not be overwritten to '1' on install or deleted on --remove. Only a
-// value Ringwall itself set (exactly '1') is ever touched.
+// value Secvelope itself set (exactly '1') is ever touched.
 test('a foreign CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR value is left alone by install and remove', async t => {
   const project = await initialized(t);
   writeFixture(project, { env: { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: '0' } });
@@ -124,14 +124,14 @@ test('a lone owned hook is removed entirely, deleting empty hooks and the file i
 test('an old marker version is migrated and a mixed group keeps its foreign hook', async t => {
   const project = await initialized(t);
   writeFixture(project, { hooks: { PreToolUse: [
-    { matcher: '*', hooks: [{ type: 'command', command: 'old-ringwall-command # ringwall-managed:v0', timeout: 20 }] },
-    { matcher: 'Write', hooks: [{ type: 'command', command: 'echo mine' }, { type: 'command', command: 'old-ringwall-command # ringwall-managed:v0' }] },
+    { matcher: '*', hooks: [{ type: 'command', command: 'old-secvelope-command # secvelope-managed:v0', timeout: 20 }] },
+    { matcher: 'Write', hooks: [{ type: 'command', command: 'echo mine' }, { type: 'command', command: 'old-secvelope-command # secvelope-managed:v0' }] },
   ] } });
   await hook(project);
   const value = readSettings(project);
   const owned = ownedHooks(value, 'PreToolUse');
   assert.equal(owned.length, 1);
-  assert.doesNotMatch(owned.at(0).command, /ringwall-managed:v0/);
+  assert.doesNotMatch(owned.at(0).command, /secvelope-managed:v0/);
   const mixed = value.hooks.PreToolUse.find(g => g.matcher === 'Write');
   assert.deepEqual(mixed.hooks, [{ type: 'command', command: 'echo mine' }]);
 });
@@ -142,7 +142,7 @@ test('refusals: invalid JSON, a symlinked file, home scope and an uninitialized 
   fs.writeFileSync(settingsFile(project), '{not json');
   const before = fs.readFileSync(settingsFile(project));
   const invalid = await hook(project);
-  assert.equal(refusalCode(invalid), 'RINGWALL_HOOK_SETTINGS_INVALID');
+  assert.equal(refusalCode(invalid), 'SECVELOPE_HOOK_SETTINGS_INVALID');
   assert.ok(before.equals(fs.readFileSync(settingsFile(project))));
 
   const linked = await initialized(t);
@@ -151,7 +151,7 @@ test('refusals: invalid JSON, a symlinked file, home scope and an uninitialized 
   fs.writeFileSync(real, '{}');
   fs.symlinkSync(real, settingsFile(linked));
   const symlinkResult = await hook(linked);
-  assert.equal(refusalCode(symlinkResult), 'RINGWALL_HOOK_SETTINGS_UNSAFE');
+  assert.equal(refusalCode(symlinkResult), 'SECVELOPE_HOOK_SETTINGS_UNSAFE');
 
   const homeProject = await initialized(t);
   const homeResult = await hook(homeProject, [], { env: { HOME: homeProject, USERPROFILE: homeProject } });
@@ -162,16 +162,16 @@ test('refusals: invalid JSON, a symlinked file, home scope and an uninitialized 
   assert.equal(refusalCode(bareResult), 'E_NOT_INITIALIZED');
 
   const inside = await initialized(t);
-  await assert.rejects(claudeHook.installHook({ project: inside, binPath: path.join(inside, 'ringwall.cjs') }), { code: 'RINGWALL_HOOK_BINARY_IN_PROJECT' });
+  await assert.rejects(claudeHook.installHook({ project: inside, binPath: path.join(inside, 'secvelope.cjs') }), { code: 'SECVELOPE_HOOK_BINARY_IN_PROJECT' });
 });
 
 test('the installed command runs as Claude Code would, from a project path with a space', async t => {
   // This test executes the installed hook command directly (below), which starts a real
-  // `ringwall serve` process. tmp(t) registers the fixture-removal hook immediately, so the
+  // `secvelope serve` process. tmp(t) registers the fixture-removal hook immediately, so the
   // stop hook is registered here, deliberately before calling tmp(t): node:test runs t.after
-  // hooks in registration order, and stopping the service while its .ringwall state directory
+  // hooks in registration order, and stopping the service while its .secvelope state directory
   // still exists is what lets it exit instead of leaking.
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-hook-install-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-hook-install-'));
   const project = path.join(root, 'a project with spaces');
   t.after(async () => { await run(['stop', '--project', project, '--json']).catch(() => {}); });
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -204,7 +204,7 @@ test('the installed command runs as Claude Code would, from a project path with 
 // A broken hook (crash, timeout, wrong exit code) must not print "ok self-test". These cover
 // classifySelfTest directly, independent of actually spawning a hook.
 test('classifySelfTest only accepts an enforce deny or an audit no-op; anything else fails', () => {
-  assert.equal(claudeHook.classifySelfTest({ mode: 'enforce', selfTest: { code: 2, sentence: 'ringwall denied Read .env: nope.', ms: 5 } }).ok, true);
+  assert.equal(claudeHook.classifySelfTest({ mode: 'enforce', selfTest: { code: 2, sentence: 'secvelope denied Read .env: nope.', ms: 5 } }).ok, true);
   const wrongCode = claudeHook.classifySelfTest({ mode: 'enforce', selfTest: { code: 0, sentence: '', ms: 5 } });
   assert.equal(wrongCode.ok, false);
   assert.match(wrongCode.reason, /expected exit 2/);
@@ -222,7 +222,7 @@ test('classifySelfTest only accepts an enforce deny or an audit no-op; anything 
   for (const wrong of [{ decisionId: 'toolu-other' }, { originalDecision: 'allow' }, { effectiveDecision: 'deny' }, { mode: 'enforce' }]) {
     assert.equal(claudeHook.classifySelfTest({ mode: 'audit', selfTest: probe, recorded: { ...auditRecord, ...wrong } }).ok, false, JSON.stringify(wrong));
   }
-  const auditLeaked = claudeHook.classifySelfTest({ mode: 'audit', selfTest: { code: 2, sentence: 'ringwall denied Read .env: nope.', ms: 5 } });
+  const auditLeaked = claudeHook.classifySelfTest({ mode: 'audit', selfTest: { code: 2, sentence: 'secvelope denied Read .env: nope.', ms: 5 } });
   assert.equal(auditLeaked.ok, false);
   assert.match(auditLeaked.reason, /expected exit 0/);
   const crashed = claudeHook.classifySelfTest({ mode: 'enforce', selfTest: { error: 'timed out', code: null, sentence: '', ms: 5000 } });
@@ -250,10 +250,10 @@ test('the init self-test reports a hook that exits without reading the probe ins
 
 test('hookNodePath reads back the interpreter hookCommand pinned, quotes included', () => {
   for (const nodePath of ['/usr/local/bin/node', "/opt/it's here/bin/node"]) {
-    const command = claudeHook.hookCommand({ nodePath, binPath: '/x/ringwall.cjs', project: '/p', event: undefined });
+    const command = claudeHook.hookCommand({ nodePath, binPath: '/x/secvelope.cjs', project: '/p', event: undefined });
     assert.equal(claudeHook.hookNodePath(command), nodePath);
   }
-  assert.equal(claudeHook.hookNodePath('node ringwall.cjs gate'), null);
+  assert.equal(claudeHook.hookNodePath('node secvelope.cjs gate'), null);
   assert.equal(claudeHook.hookNodePath(undefined), null);
 });
 
@@ -262,7 +262,7 @@ test('hookNodePath reads back the interpreter hookCommand pinned, quotes include
 // of whatever "node" happens to be resolvable on this machine's real PATH.
 const NO_PATH_ENV = { PATH: '' };
 test('stableNodePath prefers a stable node symlink over one that is version-specific', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-node-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-node-'));
   try {
     const real = process.execPath;
     const goodLink = path.join(directory, 'good-node');
@@ -281,9 +281,9 @@ test('stableNodePath prefers a stable node symlink over one that is version-spec
 // stableNodePath must not ignore PATH, or it could pin a node the invoking shell would never resolve
 // to. These cover: PATH wins over the fixed candidate list, a version-manager PATH directory (nvm/fnm/volta/asdf
 // /Cellar) is skipped even though it is on PATH, and among several stable candidates the one whose
-// major matches the node currently running Ringwall is preferred over an arbitrary stable one.
+// major matches the node currently running Secvelope is preferred over an arbitrary stable one.
 test('stableNodePath prefers a stable node found on PATH over the fixed candidate list', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-node-path-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-node-path-'));
   try {
     const real = process.execPath;
     const onPath = path.join(directory, process.platform === 'win32' ? 'node.exe' : 'node');
@@ -296,7 +296,7 @@ test('stableNodePath prefers a stable node found on PATH over the fixed candidat
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 test('stableNodePath skips a version-manager directory on PATH (nvm/fnm/volta/asdf/Cellar)', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-node-nvm-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-node-nvm-'));
   const nvmDir = path.join(directory, '.nvm', 'versions', 'node', 'v20.0.0', 'bin');
   fs.mkdirSync(nvmDir, { recursive: true });
   try {
@@ -309,8 +309,8 @@ test('stableNodePath skips a version-manager directory on PATH (nvm/fnm/volta/as
     assert.equal(chosen.nodePath, goodLink);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
-test('stableNodePath prefers the candidate whose major matches the node running Ringwall', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-node-major-'));
+test('stableNodePath prefers the candidate whose major matches the node running Secvelope', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-node-major-'));
   try {
     const node24 = path.join(directory, 'node24'), node22 = path.join(directory, 'node22');
     fs.writeFileSync(node24, ''); fs.chmodSync(node24, 0o755);
@@ -327,7 +327,7 @@ test('(SHOULD) the per-user settings file is git-excluded on install and un-excl
   const project = await initialized(t);
   // Isolate from the developer machine's own global/system git config: a real ~/.config/git/ignore
   // (or any core.excludesFile) can already list "**/.claude/settings.local.json" for unrelated reasons,
-  // which would make check-ignore report the file as already ignored before Ringwall ever writes
+  // which would make check-ignore report the file as already ignored before Secvelope ever writes
   // anything, and flip "added" to "present" through no fault of the code under test. When core.excludesFile
   // is unset, git still falls back to $XDG_CONFIG_HOME/git/ignore on its own, so that must be cleared too.
   const empty = tmp(t);
@@ -354,7 +354,7 @@ test('a fixture that is a git worktree fixture under the home directory never to
 });
 
 test('stableNodePath rejects every runtime below the CLI floor even when it matches the running major', t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-hook-floor-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-hook-floor-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const candidate = path.join(dir, 'node');
   fs.writeFileSync(candidate, '', { mode: 0o755 });

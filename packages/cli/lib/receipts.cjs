@@ -3,13 +3,13 @@
 'use strict';
 const privateFs = require('./private-fs.cjs');
 // Looking up one signed decision receipt in a project's store, and the cut hint that lets
-// `ringwall verify --expected-cut FILE` prove, offline, that the receipt is still in the signed history.
+// `secvelope verify --expected-cut FILE` prove, offline, that the receipt is still in the signed history.
 // A receipt's id is its record hash (64 hex characters); the hook's deny sentence shows its first 8.
 // Every segment is verified and anchored to the one before it while it is walked (the same walk as
 // state.verifySegments), so a lookup never returns a record from a history that does not verify.
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 const state = require('./state.cjs');
 
 const PREFIX = /^[0-9a-f]{8,64}$/;
@@ -29,7 +29,7 @@ async function walk(loaded, visit) {
     const bundle = await receipts.exportSegment(authority, index);
     const report = receipts.verifySegmentBundle(bundle, { publicKeys: authority.publicKeys,
       expectedContext: previous ? { streamId: authority.streamId, previous } : { streamId: authority.streamId } });
-    if (!report.valid || report.chainStatus !== (index === 1 ? 'genesis-verified' : 'anchored-verified')) throw failure('RINGWALL_RECEIPTS_INVALID');
+    if (!report.valid || report.chainStatus !== (index === 1 ? 'genesis-verified' : 'anchored-verified')) throw failure('SECVELOPE_RECEIPTS_INVALID');
     for (const file of JSON.parse(bundle.toString('utf8')).manifest.files) {
       for (const record of file.records) {
         position += 1;
@@ -62,17 +62,17 @@ async function receiptForDecision(project, eventId) {
   await walk(await loaded(project), entry => { if (entry.record.eventId === eventId) { found = entry; return false; } return true; });
   return found ? view(found) : null;
 }
-// The closed {tip, streamRecordCount} shape `ringwall verify --expected-cut` accepts, positioned at
+// The closed {tip, streamRecordCount} shape `secvelope verify --expected-cut` accepts, positioned at
 // the receipt: verify passes while that exact record still holds that exact place in the stream.
 function cutFor(receipt) {
   return { tip: { fileKey: receipt.fileKey, ordinal: receipt.ordinal, eventId: receipt.eventId, hash: receipt.id }, streamRecordCount: receipt.position };
 }
-// Saves the cut under .ringwall/reports (a private folder Ringwall already owns) and returns its path.
+// Saves the cut under .secvelope/reports (a private folder Secvelope already owns) and returns its path.
 function saveCutHint(stateDir, receipt) {
   const directory = path.join(stateDir, 'reports');
   if (!fs.existsSync(directory)) fs.mkdirSync(directory, { mode: 0o700 });
   const stat = fs.lstatSync(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || !privateFs.owned(stat)) throw failure('RINGWALL_STATE_UNSAFE');
+  if (!stat.isDirectory() || stat.isSymbolicLink() || !privateFs.owned(stat)) throw failure('SECVELOPE_STATE_UNSAFE');
   const file = path.join(directory, `receipt-${receipt.id.slice(0, 16)}.cut.json`);
   const temporary = `${file}.${process.pid}.tmp`;
   const fd = fs.openSync(temporary, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);

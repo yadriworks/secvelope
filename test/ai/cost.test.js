@@ -28,7 +28,7 @@ function clock(start = NOW) {
 }
 function record(at, fields = {}) {
   const iso = new Date(at).toISOString();
-  return { version: 1, owner: 'ringwall-cli', month: iso.slice(0, 7), day: iso.slice(0, 10),
+  return { version: 1, owner: 'secvelope-cli', month: iso.slice(0, 7), day: iso.slice(0, 10),
     monthUsdMicros: 0, dayUsdMicros: 0, calls: 0, reservations: [], ...fields };
 }
 function ensureDir(dir) {
@@ -66,7 +66,7 @@ function writeLock(dir, content, mode = 0o600) {
   return file;
 }
 function lockContent(fields) {
-  return `${JSON.stringify({ version: 1, owner: 'ringwall-cli', pid: process.pid, id: crypto.randomUUID(), at: Date.now(), ...fields })}\n`;
+  return `${JSON.stringify({ version: 1, owner: 'secvelope-cli', pid: process.pid, id: crypto.randomUUID(), at: Date.now(), ...fields })}\n`;
 }
 function deadPid() {
   return new Promise((resolve, reject) => {
@@ -269,7 +269,7 @@ test('C6: a new UTC month resets the month and the day, and open reservations ca
   const dir = path.join(tempRoot(t), 'ai');
   const start = Date.UTC(2026, 8, 1, 0, 0, 0, 0);
   const open = reservation(2_000, start - 1_000);
-  const before = writeLedgerText(dir, `${JSON.stringify({ version: 1, owner: 'ringwall-cli', month: '2026-08', day: '2026-08-31',
+  const before = writeLedgerText(dir, `${JSON.stringify({ version: 1, owner: 'secvelope-cli', month: '2026-08', day: '2026-08-31',
     monthUsdMicros: 3_000_000, dayUsdMicros: 500_000, calls: 7, reservations: [open] })}\n`);
   const c = clock(start);
   const ledger = createCostLedger({ dir, now: c.now });
@@ -309,7 +309,7 @@ test('C6: midnight inside a month resets only the day', t => {
 test('C6: a clock that steps back never zeroes recorded spend', t => {
   const root = tempRoot(t);
   const monthDir = path.join(root, 'month');
-  writeLedgerText(monthDir, `${JSON.stringify({ version: 1, owner: 'ringwall-cli', month: '2026-10', day: '2026-10-01',
+  writeLedgerText(monthDir, `${JSON.stringify({ version: 1, owner: 'secvelope-cli', month: '2026-10', day: '2026-10-01',
     monthUsdMicros: 4_999_000, dayUsdMicros: 999_000, calls: 12, reservations: [] })}\n`);
   const back = createCostLedger({ dir: monthDir, now: () => Date.UTC(2026, 8, 30, 23, 59, 59) });
   assertCap(back.reserve({ usdMicros: 900_000 }), 'AI_COST_CAP_MONTH');
@@ -370,7 +370,7 @@ test('C8: the ledger is 0600 in a 0700 directory, and no temp or lock file remai
   const value = stored(dir);
   assert.deepEqual(Object.keys(value), ['version', 'owner', 'month', 'day', 'monthUsdMicros', 'dayUsdMicros', 'calls', 'reservations']);
   assert.equal(value.version, 1);
-  assert.equal(value.owner, 'ringwall-cli');
+  assert.equal(value.owner, 'secvelope-cli');
 });
 test('C8: a symlinked, loosely permitted or hard-linked ledger is unsafe and left untouched', t => {
   const root = tempRoot(t);
@@ -756,7 +756,7 @@ test('C12: status on a missing directory reports zero totals and creates nothing
 });
 test('C12: defaultLedgerDir is a pure path under the given home', () => {
   const fakeHome = path.join(os.tmpdir(), 'rw-ai-fake-home');
-  assert.equal(defaultLedgerDir(fakeHome), path.join(fakeHome, '.ringwall', 'ai'));
+  assert.equal(defaultLedgerDir(fakeHome), path.join(fakeHome, '.secvelope', 'ai'));
   assert.equal(fs.existsSync(fakeHome), false);
   assert.throws(() => defaultLedgerDir(''), TypeError);
 });

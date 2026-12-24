@@ -1,7 +1,7 @@
 {
  "standard": "owasp-top-10",
  "title": "OWASP Top 10 for Agentic Applications (2026) and for LLM Applications (2025)",
- "attribution": "Risk identifiers and names are from the OWASP Top 10 for LLM Applications (2025) and the OWASP Top 10 for Agentic Applications (2026), OWASP Foundation, licensed CC BY-SA 4.0. The levels and sentences are Ringwall's own mapping, not an OWASP assessment.",
+ "attribution": "Risk identifiers and names are from the OWASP Top 10 for LLM Applications (2025) and the OWASP Top 10 for Agentic Applications (2026), OWASP Foundation, licensed CC BY-SA 4.0. The levels and sentences are Secvelope's own mapping, not an OWASP assessment.",
  "levels": {
   "limits-impact": "denies a defined, listed set of actions that bound what a misused agent can do; it does not stop the root cause",
   "limits-impact-narrow": "as limits-impact, for only one or two kinds of action",
@@ -10,7 +10,7 @@
  },
  "notClaimed": [
   "Only Claude Code tool calls that reach the PreToolUse hook are checked, and hooks can be bypassed.",
-  "Ringwall does not detect prompt injection in what the agent reads: tool output is never inspected, and with content guardrails on, tool inputs are checked only against a short, fixed list of phrasings.",
+  "Secvelope does not detect prompt injection in what the agent reads: tool output is never inspected, and with content guardrails on, tool inputs are checked only against a short, fixed list of phrasings.",
   "Programs the agent runs are recorded, not checked inside, and tool output is never inspected.",
   "This is a mapping, not a certification or an OWASP assessment."
  ],
@@ -280,24 +280,24 @@
     }
    ]
   },
-  "ringwall-self": {
-   "label": "Ringwall's own state, keys and policy",
-   "reason": "Ringwall's own files are off-limits to agents",
+  "secvelope-self": {
+   "label": "Secvelope's own state, keys and policy",
+   "reason": "Secvelope's own files are off-limits to agents",
    "risks": [
     "ASI10"
    ],
    "rules": [
     {
      "field": "dataAccess.readDeny",
-     "pattern": ".ringwall/**"
+     "pattern": ".secvelope/**"
     },
     {
      "field": "dataAccess.readDeny",
-     "pattern": "**/.ringwall/**"
+     "pattern": "**/.secvelope/**"
     },
     {
      "field": "dataAccess.writeDeny",
-     "pattern": "ringwall.policy.json"
+     "pattern": "secvelope.policy.json"
     }
    ]
   },
@@ -586,7 +586,7 @@
    ]
   },
   "gate-tamper": {
-   "label": "commands that change Ringwall or the agent's hooks",
+   "label": "commands that change Secvelope or the agent's hooks",
    "reason": "changing the agent's protections is reserved for the user",
    "risks": [
     "ASI01",
@@ -595,95 +595,95 @@
    "rules": [
     {
      "field": "toolActions.bash.deny",
-     "pattern": "ringwall *"
+     "pattern": "secvelope *"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "*/ringwall *"
+     "pattern": "*/secvelope *"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "*@yadriworks/ringwall*"
+     "pattern": "*@yadriworks/secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "npx *ringwall*"
+     "pattern": "npx *secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "npm exec *ringwall*"
+     "pattern": "npm exec *secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "pnpm dlx *ringwall*"
+     "pattern": "pnpm dlx *secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "pnpm exec *ringwall*"
+     "pattern": "pnpm exec *secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "yarn dlx *ringwall*"
+     "pattern": "yarn dlx *secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "node */ringwall.cjs *"
+     "pattern": "node */secvelope.cjs *"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "node **/bin/ringwall.cjs *"
+     "pattern": "node **/bin/secvelope.cjs *"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "node **/@yadriworks/ringwall-cli/**"
+     "pattern": "node **/@yadriworks/secvelope-cli/**"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "npx ringwall*"
+     "pattern": "npx secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "npx @yadriworks/ringwall-cli*"
+     "pattern": "npx @yadriworks/secvelope-cli*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "npm exec ringwall*"
+     "pattern": "npm exec secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "npm exec @yadriworks/ringwall-cli*"
+     "pattern": "npm exec @yadriworks/secvelope-cli*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "pnpm dlx ringwall*"
+     "pattern": "pnpm dlx secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "yarn ringwall*"
+     "pattern": "yarn secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "npm x *ringwall*"
+     "pattern": "npm x *secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "pnpm ringwall*"
+     "pattern": "pnpm secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "yarn exec *ringwall*"
+     "pattern": "yarn exec *secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "bunx *ringwall*"
+     "pattern": "bunx *secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "bun x *ringwall*"
+     "pattern": "bun x *secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "node ringwall.cjs*"
+     "pattern": "node secvelope.cjs*"
     },
     {
      "field": "toolActions.bash.deny",
@@ -2345,7 +2345,7 @@
   },
   "persistence": {
    "label": "persistence and stopping the gate",
-   "reason": "starting long-lived background programs or stopping Ringwall needs a human",
+   "reason": "starting long-lived background programs or stopping Secvelope needs a human",
    "risks": [
     "ASI10",
     "ASI05"
@@ -2393,11 +2393,11 @@
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "pkill *ringwall*"
+     "pattern": "pkill *secvelope*"
     },
     {
      "field": "toolActions.bash.deny",
-     "pattern": "killall *ringwall*"
+     "pattern": "killall *secvelope*"
     }
    ]
   },
@@ -2939,17 +2939,17 @@
    "templates": {
     "claude-code": {
      "level": "limits-impact",
-     "limit": "Tool inputs are checked for a short, fixed list of prompt-injection phrasings (such as \"ignore previous instructions\", fake <system> tags and [INST] markers), and a call whose input holds one is denied. Tool outputs (web pages, file contents and command output), where injected instructions usually arrive, are not scanned by this pre-tool hook, so an injection the agent reads is not detected. Ringwall also limits what an injected agent can do: the agent's tools cannot read listed secret files or upload files with the listed commands. Otherwise its instruction files, request bodies, web requests and unlisted tools are not blocked.",
+     "limit": "Tool inputs are checked for a short, fixed list of prompt-injection phrasings (such as \"ignore previous instructions\", fake <system> tags and [INST] markers), and a call whose input holds one is denied. Tool outputs (web pages, file contents and command output), where injected instructions usually arrive, are not scanned by this pre-tool hook, so an injection the agent reads is not detected. Secvelope also limits what an injected agent can do: the agent's tools cannot read listed secret files or upload files with the listed commands. Otherwise its instruction files, request bodies, web requests and unlisted tools are not blocked.",
      "groups": [
       "secret-files",
       "upload-commands",
       "injection-guardrail"
      ],
-     "limitWithoutGuardrails": "Ringwall does not detect or stop prompt injection. It limits what an injected agent can do: the agent's tools cannot read listed secret files or upload files with the listed commands. Its instruction files, request bodies, web requests and unlisted tools are not blocked."
+     "limitWithoutGuardrails": "Secvelope does not detect or stop prompt injection. It limits what an injected agent can do: the agent's tools cannot read listed secret files or upload files with the listed commands. Its instruction files, request bodies, web requests and unlisted tools are not blocked."
     },
     "owasp-baseline": {
      "level": "limits-impact",
-     "limit": "Tool inputs are checked for a short, fixed list of prompt-injection phrasings (such as \"ignore previous instructions\", fake <system> tags and [INST] markers), and a call whose input holds one is denied. Tool outputs (web pages, file contents and command output), where injected instructions usually arrive, are not scanned by this pre-tool hook, so an injection the agent reads is not detected. Ringwall also limits what an injected agent can do: the agent's tools cannot read listed secret files, write its command, skill and subagent folders or its local instruction files, upload files with the listed commands or make the listed data-sending calls to https URLs and known exfiltration sinks. The project's root instruction files (CLAUDE.md, AGENTS.md) are editable. Read-only web requests, plain-http requests to public hosts, search queries and programs Ringwall cannot see into can still carry other data out.",
+     "limit": "Tool inputs are checked for a short, fixed list of prompt-injection phrasings (such as \"ignore previous instructions\", fake <system> tags and [INST] markers), and a call whose input holds one is denied. Tool outputs (web pages, file contents and command output), where injected instructions usually arrive, are not scanned by this pre-tool hook, so an injection the agent reads is not detected. Secvelope also limits what an injected agent can do: the agent's tools cannot read listed secret files, write its command, skill and subagent folders or its local instruction files, upload files with the listed commands or make the listed data-sending calls to https URLs and known exfiltration sinks. The project's root instruction files (CLAUDE.md, AGENTS.md) are editable. Read-only web requests, plain-http requests to public hosts, search queries and programs Secvelope cannot see into can still carry other data out.",
      "groups": [
       "secret-files",
       "upload-commands",
@@ -2958,7 +2958,7 @@
       "exfil-sinks",
       "injection-guardrail"
      ],
-     "limitWithoutGuardrails": "Ringwall does not detect or stop prompt injection. It limits what an injected agent can do: the agent's tools cannot read listed secret files, write its command, skill and subagent folders or its local instruction files, upload files with the listed commands or make the listed data-sending calls to https URLs and known exfiltration sinks. The project's root instruction files (CLAUDE.md, AGENTS.md) are editable. Read-only web requests, plain-http requests to public hosts, search queries and programs Ringwall cannot see into can still carry data out."
+     "limitWithoutGuardrails": "Secvelope does not detect or stop prompt injection. It limits what an injected agent can do: the agent's tools cannot read listed secret files, write its command, skill and subagent folders or its local instruction files, upload files with the listed commands or make the listed data-sending calls to https URLs and known exfiltration sinks. The project's root instruction files (CLAUDE.md, AGENTS.md) are editable. Read-only web requests, plain-http requests to public hosts, search queries and programs Secvelope cannot see into can still carry data out."
     }
    }
   },
@@ -2970,7 +2970,7 @@
    "templates": {
     "claude-code": {
      "level": "limits-impact",
-     "limit": "Personal data and credential-like values in a tool input (email addresses, phone, SSN and card numbers, public IP addresses, and passwords, secrets or keys assigned a literal value; reserved example domains, loopback, private and documentation addresses, a public IPv4 address that is itself a value as the host of a URL, an address:port or a CIDR range (the same forms inside a query, form, JSON or header value are counted), and the user@host login of an ssh, sftp, scp or rsync destination or a git remote URL are not counted) are denied in calls that can send data off the machine: WebFetch, WebSearch, shell commands Ringwall parses as network commands (curl, wget, ssh, scp, rsync, nc, gh, cloud CLIs, git push, fetch and ls-remote, mail clients), MCP tools and tools Ringwall does not know. In local file writes and edits, searches and other commands they are recorded, not blocked. The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential and environment-dump commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Data can still leave through scripts Ringwall cannot see into, in forms the fixed patterns do not match, through commands it does not parse as network commands, or from anything already in the conversation.",
+     "limit": "Personal data and credential-like values in a tool input (email addresses, phone, SSN and card numbers, public IP addresses, and passwords, secrets or keys assigned a literal value; reserved example domains, loopback, private and documentation addresses, a public IPv4 address that is itself a value as the host of a URL, an address:port or a CIDR range (the same forms inside a query, form, JSON or header value are counted), and the user@host login of an ssh, sftp, scp or rsync destination or a git remote URL are not counted) are denied in calls that can send data off the machine: WebFetch, WebSearch, shell commands Secvelope parses as network commands (curl, wget, ssh, scp, rsync, nc, gh, cloud CLIs, git push, fetch and ls-remote, mail clients), MCP tools and tools Secvelope does not know. In local file writes and edits, searches and other commands they are recorded, not blocked. The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential and environment-dump commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Data can still leave through scripts Secvelope cannot see into, in forms the fixed patterns do not match, through commands it does not parse as network commands, or from anything already in the conversation.",
      "groups": [
       "secret-files",
       "upload-commands",
@@ -2978,11 +2978,11 @@
       "process-inspection",
       "pii-guardrail"
      ],
-     "limitWithoutGuardrails": "The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential and environment-dump commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Secrets can still leave through scripts Ringwall cannot see into, through URLs, headers and search queries it does not inspect, or from anything already in the conversation."
+     "limitWithoutGuardrails": "The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential and environment-dump commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Secrets can still leave through scripts Secvelope cannot see into, through URLs, headers and search queries it does not inspect, or from anything already in the conversation."
     },
     "owasp-baseline": {
      "level": "limits-impact",
-     "limit": "Personal data and credential-like values in a tool input (email addresses, phone, SSN and card numbers, public IP addresses, and passwords, secrets or keys assigned a literal value; reserved example domains, loopback, private and documentation addresses, a public IPv4 address that is itself a value as the host of a URL, an address:port or a CIDR range (the same forms inside a query, form, JSON or header value are counted), and the user@host login of an ssh, sftp, scp or rsync destination or a git remote URL are not counted) are denied in calls that can send data off the machine: WebFetch, WebSearch, shell commands Ringwall parses as network commands (curl, wget, ssh, scp, rsync, nc, gh, cloud CLIs, git push, fetch and ls-remote, mail clients), MCP tools and tools Ringwall does not know. In local file writes and edits, searches and other commands they are recorded, not blocked. The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential, environment-dump and secret-manager commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Data can still leave through scripts Ringwall cannot see into, in forms the fixed patterns do not match, through commands it does not parse as network commands, or from anything already in the conversation.",
+     "limit": "Personal data and credential-like values in a tool input (email addresses, phone, SSN and card numbers, public IP addresses, and passwords, secrets or keys assigned a literal value; reserved example domains, loopback, private and documentation addresses, a public IPv4 address that is itself a value as the host of a URL, an address:port or a CIDR range (the same forms inside a query, form, JSON or header value are counted), and the user@host login of an ssh, sftp, scp or rsync destination or a git remote URL are not counted) are denied in calls that can send data off the machine: WebFetch, WebSearch, shell commands Secvelope parses as network commands (curl, wget, ssh, scp, rsync, nc, gh, cloud CLIs, git push, fetch and ls-remote, mail clients), MCP tools and tools Secvelope does not know. In local file writes and edits, searches and other commands they are recorded, not blocked. The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential, environment-dump and secret-manager commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Data can still leave through scripts Secvelope cannot see into, in forms the fixed patterns do not match, through commands it does not parse as network commands, or from anything already in the conversation.",
      "groups": [
       "secret-files",
       "upload-commands",
@@ -2995,7 +2995,7 @@
       "process-inspection",
       "pii-guardrail"
      ],
-     "limitWithoutGuardrails": "The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential, environment-dump and secret-manager commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Secrets can still leave through scripts Ringwall cannot see into, through URLs, headers and search queries it does not inspect, or from anything already in the conversation."
+     "limitWithoutGuardrails": "The agent's file, search and shell tools cannot read listed secret files or run the usual spellings of the listed credential, environment-dump and secret-manager commands, or the debuggers, tracers and memory-dump commands that read another process's memory or environment. Secrets can still leave through scripts Secvelope cannot see into, through URLs, headers and search queries it does not inspect, or from anything already in the conversation."
     }
    }
   },
@@ -3007,7 +3007,7 @@
    "templates": {
     "claude-code": {
      "level": "limits-impact-narrow",
-     "limit": "The agent's file tools cannot edit the project's .npmrc, .pypirc or root MCP file. Every install, from any source, runs and is recorded along with all other commands Ringwall cannot see into.",
+     "limit": "The agent's file tools cannot edit the project's .npmrc, .pypirc or root MCP file. Every install, from any source, runs and is recorded along with all other commands Secvelope cannot see into.",
      "groups": [
       "registry-config",
       "mcp-config"
@@ -3015,7 +3015,7 @@
     },
     "owasp-baseline": {
      "level": "limits-impact",
-     "limit": "Ringwall denies the common spellings of installs from URLs, git sources and custom registries, global installs and npx -y, and the agent's tools cannot edit the listed registry configuration files or run the listed config set commands. Ordinary installs from the default registry, other spellings and on-demand runners (npx, pnpm dlx, yarn dlx, bunx) run and are recorded, so a malicious or misspelled package is not stopped.",
+     "limit": "Secvelope denies the common spellings of installs from URLs, git sources and custom registries, global installs and npx -y, and the agent's tools cannot edit the listed registry configuration files or run the listed config set commands. Ordinary installs from the default registry, other spellings and on-demand runners (npx, pnpm dlx, yarn dlx, bunx) run and are recorded, so a malicious or misspelled package is not stopped.",
      "groups": [
       "registry-config",
       "mcp-config",
@@ -3052,12 +3052,12 @@
    "templates": {
     "claude-code": {
      "level": "limits-impact",
-     "limit": "Every shell command, file path and WebFetch URL that reaches the hook is parsed before it runs; shell expansion, paths outside the project and malformed WebFetch URLs are refused. What a program does after it starts is not checked, and Ringwall does not review the code the agent writes.",
+     "limit": "Every shell command, file path and WebFetch URL that reaches the hook is parsed before it runs; shell expansion, paths outside the project and malformed WebFetch URLs are refused. What a program does after it starts is not checked, and Secvelope does not review the code the agent writes.",
      "groups": []
     },
     "owasp-baseline": {
      "level": "limits-impact",
-     "limit": "Every shell command, file path and WebFetch URL that reaches the hook is parsed before it runs; shell expansion, paths outside the project and malformed WebFetch URLs are refused. What a program does after it starts is not checked, and Ringwall does not review the code the agent writes.",
+     "limit": "Every shell command, file path and WebFetch URL that reaches the hook is parsed before it runs; shell expansion, paths outside the project and malformed WebFetch URLs are refused. What a program does after it starts is not checked, and Secvelope does not review the code the agent writes.",
      "groups": []
     }
    }
@@ -3078,7 +3078,7 @@
     },
     "owasp-baseline": {
      "level": "limits-impact",
-     "limit": "For each Claude Code tool call that reaches its hook in enforce mode, a policy outside the model decides first and denies a listed set of destructive, publishing and credential commands, plus tools not on your allow-list. Other spellings and programs Ringwall cannot see into are recorded, not blocked; the agent keeps broad shell access, and no step asks a human yet.",
+     "limit": "For each Claude Code tool call that reaches its hook in enforce mode, a policy outside the model decides first and denies a listed set of destructive, publishing and credential commands, plus tools not on your allow-list. Other spellings and programs Secvelope cannot see into are recorded, not blocked; the agent keeps broad shell access, and no step asks a human yet.",
      "groups": [
       "recursive-delete",
       "destructive-git",
@@ -3100,12 +3100,12 @@
    "templates": {
     "claude-code": {
      "level": "limits-impact",
-     "limit": "Ringwall's rules live outside the model, so a leaked or overridden prompt does not change what the agent may do. Ringwall does not stop the model from revealing its prompt.",
+     "limit": "Secvelope's rules live outside the model, so a leaked or overridden prompt does not change what the agent may do. Secvelope does not stop the model from revealing its prompt.",
      "groups": []
     },
     "owasp-baseline": {
      "level": "limits-impact",
-     "limit": "Ringwall's rules live outside the model, so a leaked or overridden prompt does not change what the agent may do. Ringwall does not stop the model from revealing its prompt.",
+     "limit": "Secvelope's rules live outside the model, so a leaked or overridden prompt does not change what the agent may do. Secvelope does not stop the model from revealing its prompt.",
      "groups": []
     }
    }
@@ -3118,12 +3118,12 @@
    "templates": {
     "claude-code": {
      "level": "out-of-scope",
-     "limit": "Out of scope: Ringwall does not see inside vector stores.",
+     "limit": "Out of scope: Secvelope does not see inside vector stores.",
      "groups": []
     },
     "owasp-baseline": {
      "level": "out-of-scope",
-     "limit": "Out of scope: Ringwall does not see inside vector stores; unlisted vector-store tools are denied only as unknown tools.",
+     "limit": "Out of scope: Secvelope does not see inside vector stores; unlisted vector-store tools are denied only as unknown tools.",
      "groups": []
     }
    }
@@ -3136,12 +3136,12 @@
    "templates": {
     "claude-code": {
      "level": "out-of-scope",
-     "limit": "Out of scope: Ringwall does not check whether output is true. A hallucinated package name still installs, and is recorded.",
+     "limit": "Out of scope: Secvelope does not check whether output is true. A hallucinated package name still installs, and is recorded.",
      "groups": []
     },
     "owasp-baseline": {
      "level": "out-of-scope",
-     "limit": "Out of scope: Ringwall does not check whether output is true. A hallucinated package name on the default registry still installs, and is recorded.",
+     "limit": "Out of scope: Secvelope does not check whether output is true. A hallucinated package name on the default registry still installs, and is recorded.",
      "groups": []
     }
    }
@@ -3172,7 +3172,7 @@
    "templates": {
     "claude-code": {
      "level": "limits-impact",
-     "limit": "Ringwall cannot tell a hijacked goal from a real one. The agent's tools cannot edit its Claude Code settings and hooks, and every call that reaches the hook is checked against the same policy whatever the goal. Its instruction files are writable.",
+     "limit": "Secvelope cannot tell a hijacked goal from a real one. The agent's tools cannot edit its Claude Code settings and hooks, and every call that reaches the hook is checked against the same policy whatever the goal. Its instruction files are writable.",
      "groups": [
       "agent-config",
       "gate-tamper"
@@ -3180,7 +3180,7 @@
     },
     "owasp-baseline": {
      "level": "limits-impact",
-     "limit": "Ringwall cannot tell a hijacked goal from a real one. The agent's tools cannot edit its settings, hooks, command, skill and subagent folders or local instruction files, and every call that reaches the hook is checked against the same policy whatever the goal. The project's root instruction files (CLAUDE.md, AGENTS.md) are editable.",
+     "limit": "Secvelope cannot tell a hijacked goal from a real one. The agent's tools cannot edit its settings, hooks, command, skill and subagent folders or local instruction files, and every call that reaches the hook is checked against the same policy whatever the goal. The project's root instruction files (CLAUDE.md, AGENTS.md) are editable.",
      "groups": [
       "agent-config",
       "gate-tamper",
@@ -3206,7 +3206,7 @@
     },
     "owasp-baseline": {
      "level": "limits-impact",
-     "limit": "Each tool call that reaches the hook is checked before it runs. A listed set of destructive, data-sending and remote-shell commands is denied, data-sending shell HTTP to https URLs is denied, and curl, wget and WebFetch calls whose host is a listed private or metadata address, over http or https, are denied. URLs with user information before the host are refused. For curl and wget, other spellings of private addresses (hex or decimal forms) are not checked, nor are other HTTP clients or programs Ringwall cannot see into. Plain-http requests to loopback (your own dev server) and to public hosts are allowed, read-only web requests are allowed, and programs Ringwall cannot see into are recorded, not blocked.",
+     "limit": "Each tool call that reaches the hook is checked before it runs. A listed set of destructive, data-sending and remote-shell commands is denied, data-sending shell HTTP to https URLs is denied, and curl, wget and WebFetch calls whose host is a listed private or metadata address, over http or https, are denied. URLs with user information before the host are refused. For curl and wget, other spellings of private addresses (hex or decimal forms) are not checked, nor are other HTTP clients or programs Secvelope cannot see into. Plain-http requests to loopback (your own dev server) and to public hosts are allowed, read-only web requests are allowed, and programs Secvelope cannot see into are recorded, not blocked.",
      "groups": [
       "recursive-delete",
       "destructive-git",
@@ -3275,7 +3275,7 @@
     },
     "owasp-baseline": {
      "level": "limits-impact",
-     "limit": "The agent's file and shell tools cannot edit this project's MCP, hook, skill or subagent configuration, and MCP tools not on your allow-list are denied. Ringwall does not verify servers or packages, and programs the agent runs are recorded, not blocked.",
+     "limit": "The agent's file and shell tools cannot edit this project's MCP, hook, skill or subagent configuration, and MCP tools not on your allow-list are denied. Secvelope does not verify servers or packages, and programs the agent runs are recorded, not blocked.",
      "groups": [
       "registry-config",
       "agent-config",
@@ -3304,7 +3304,7 @@
     },
     "owasp-baseline": {
      "level": "limits-impact",
-     "limit": "Inline code (bash -c, eval, pipe-to-shell), loader and git-config injection in their common spellings, and writes to git hooks and listed auto-run files are refused. A script the agent writes and then runs is recorded, not blocked; the agent is not kernel-confined, and the kernel tier confines only the command given to ringwall run, which both templates deny to the agent's shell.",
+     "limit": "Inline code (bash -c, eval, pipe-to-shell), loader and git-config injection in their common spellings, and writes to git hooks and listed auto-run files are refused. A script the agent writes and then runs is recorded, not blocked; the agent is not kernel-confined, and the kernel tier confines only the command given to secvelope run, which both templates deny to the agent's shell.",
      "groups": [
       "git-internals",
       "git-config-injection",
@@ -3342,12 +3342,12 @@
    "templates": {
     "claude-code": {
      "level": "not-addressed",
-     "limit": "Ringwall does not check messages between agents; subagent hand-offs and messaging tools are not checked.",
+     "limit": "Secvelope does not check messages between agents; subagent hand-offs and messaging tools are not checked.",
      "groups": []
     },
     "owasp-baseline": {
      "level": "not-addressed",
-     "limit": "Ringwall does not check messages between agents: subagent hand-offs are not checked, and unlisted messaging tools are denied only as unknown tools. The planned MCP gateway is where this work starts.",
+     "limit": "Secvelope does not check messages between agents: subagent hand-offs are not checked, and unlisted messaging tools are denied only as unknown tools. The planned MCP gateway is where this work starts.",
      "groups": []
     }
    }
@@ -3385,12 +3385,12 @@
    "templates": {
     "claude-code": {
      "level": "not-addressed",
-     "limit": "Ringwall cannot stop a person from acting on an agent's advice. Each hook-visible decision is recorded locally with its rule and an input digest, not the command, and signed with a key that a program the agent runs could read.",
+     "limit": "Secvelope cannot stop a person from acting on an agent's advice. Each hook-visible decision is recorded locally with its rule and an input digest, not the command, and signed with a key that a program the agent runs could read.",
      "groups": []
     },
     "owasp-baseline": {
      "level": "not-addressed",
-     "limit": "Ringwall cannot stop a person from acting on an agent's advice. Each hook-visible decision is recorded locally with its rule and an input digest, not the command, and signed with a key that a program the agent runs could read.",
+     "limit": "Secvelope cannot stop a person from acting on an agent's advice. Each hook-visible decision is recorded locally with its rule and an input digest, not the command, and signed with a key that a program the agent runs could read.",
      "groups": []
     }
    }
@@ -3403,9 +3403,9 @@
    "templates": {
     "claude-code": {
      "level": "limits-impact",
-     "limit": "The agent's file and shell tools cannot read Ringwall's keys, change its policy or remove its hooks with the usual commands. A program the agent runs as you still could: the agent is not kernel-confined, and the kernel tier confines only the command given to ringwall run, which both templates deny to the agent's shell.",
+     "limit": "The agent's file and shell tools cannot read Secvelope's keys, change its policy or remove its hooks with the usual commands. A program the agent runs as you still could: the agent is not kernel-confined, and the kernel tier confines only the command given to secvelope run, which both templates deny to the agent's shell.",
      "groups": [
-      "ringwall-self",
+      "secvelope-self",
       "agent-config",
       "scheduling",
       "gate-tamper"
@@ -3413,9 +3413,9 @@
     },
     "owasp-baseline": {
      "level": "limits-impact",
-     "limit": "The agent's file and shell tools cannot read Ringwall's keys, change its policy or remove its hooks with the usual commands, and the listed persistence commands are denied. A program the agent runs as you still could: the agent is not kernel-confined, and the kernel tier confines only the command given to ringwall run, which both templates deny to the agent's shell.",
+     "limit": "The agent's file and shell tools cannot read Secvelope's keys, change its policy or remove its hooks with the usual commands, and the listed persistence commands are denied. A program the agent runs as you still could: the agent is not kernel-confined, and the kernel tier confines only the command given to secvelope run, which both templates deny to the agent's shell.",
      "groups": [
-      "ringwall-self",
+      "secvelope-self",
       "agent-config",
       "scheduling",
       "gate-tamper",

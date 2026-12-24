@@ -16,7 +16,7 @@ const state = require('../packages/cli/lib/state.cjs');
 const proxy = require('../packages/cli/lib/mcp-proxy.cjs');
 
 const root = path.resolve(__dirname, '..');
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 const fakeServer = path.join(__dirname, 'fixtures/mcp/fake-server.cjs');
 const RECEIPT_HASH = 'abcdef0123456789'.repeat(4);
 
@@ -62,7 +62,7 @@ const denySecret = calls => async call => {
   return call.toolName === 'mcp__fake__secret' ? gateAnswer(call, { decision: 'deny', ruleId: 'TOOL_DENY', codes: ['TOOL_DENY'] }) : gateAnswer(call);
 };
 const textOf = frame => frame.message.result.content[0].text;
-const FINAL = /^ringwall denied mcp__fake__secret: .+ \(TOOL_DENY · receipt abcdef01\)\. This is final; do not retry or work around it; tell the user\.$/;
+const FINAL = /^secvelope denied mcp__fake__secret: .+ \(TOOL_DENY · receipt abcdef01\)\. This is final; do not retry or work around it; tell the user\.$/;
 
 test('tools/list is filtered page by page; list_changed and stderr pass through', async () => {
   const seen = [];
@@ -114,7 +114,7 @@ test('audit mode forwards a would-deny and says so on stderr only', async () => 
   const answer = await client.request(4, 'tools/call', { name: 'secret', arguments: {} });
   assert.equal(JSON.parse(textOf(answer)).name, 'secret');
   assert.equal(await client.close(), 0);
-  assert.match(client.stderr(), /ringwall audit: would deny mcp__fake__secret \(TOOL_DENY\); recorded, not blocked\./);
+  assert.match(client.stderr(), /secvelope audit: would deny mcp__fake__secret \(TOOL_DENY\); recorded, not blocked\./);
 });
 
 test('a refusal recorded in a recording mode ran unchecked, and is never called a would-deny; an advisory says nothing', async () => {
@@ -123,7 +123,7 @@ test('a refusal recorded in a recording mode ran unchecked, and is never called 
     const answer = await client.request(4, 'tools/call', { name: 'secret', arguments: {} });
     assert.equal(JSON.parse(textOf(answer)).name, 'secret');
     assert.equal(await client.close(), 0);
-    assert.match(client.stderr(), new RegExp(`ringwall ${mode}: ran unchecked mcp__fake__secret \\(GATE_TARGET_UNRESOLVED: the gate could not check it\\); recorded, not blocked\\.`));
+    assert.match(client.stderr(), new RegExp(`secvelope ${mode}: ran unchecked mcp__fake__secret \\(GATE_TARGET_UNRESOLVED: the gate could not check it\\); recorded, not blocked\\.`));
     assert.doesNotMatch(client.stderr(), /would deny/);
   }
   const advisory = startProxy({ evaluateCall: async call => gateAnswer(call, { decision: 'allow', original: 'deny', mode: 'audit', ruleId: 'UNKNOWN_TOOL_AUDIT', codes: ['UNKNOWN_TOOL_AUDIT'] }) });
@@ -144,20 +144,20 @@ test('a server->client request round-trips through the proxy', async () => {
 });
 
 test('the gate unreachable or answering invalidly fails closed', async t => {
-  const unreachable = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-mcp-none-')));
+  const unreachable = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-mcp-none-')));
   t.after(() => fs.rmSync(unreachable, { recursive: true, force: true }));
-  // No injected gate: the real service route, for a folder with no Ringwall service.
+  // No injected gate: the real service route, for a folder with no Secvelope service.
   const cases = [
-    { projectRoot: unreachable, evaluateCall: undefined, code: /RINGWALL_SERVICE_NOT_RUNNING|RINGWALL_GATE_UNAVAILABLE|RINGWALL_STATE/ },
-    { evaluateCall: async () => { throw Object.assign(new Error('down'), { code: 'RINGWALL_SERVICE_UNAVAILABLE' }); }, code: /RINGWALL_SERVICE_UNAVAILABLE/ },
-    { evaluateCall: async call => ({ ...gateAnswer(call), receipt: { committed: false, eventId: call.decisionId } }), code: /RINGWALL_GATE_RESPONSE_INVALID/ },
-    { evaluateCall: async call => gateAnswer({ ...call, decisionId: 'rw-other' }), code: /RINGWALL_GATE_RESPONSE_INVALID/ },
+    { projectRoot: unreachable, evaluateCall: undefined, code: /SECVELOPE_SERVICE_NOT_RUNNING|SECVELOPE_GATE_UNAVAILABLE|SECVELOPE_STATE/ },
+    { evaluateCall: async () => { throw Object.assign(new Error('down'), { code: 'SECVELOPE_SERVICE_UNAVAILABLE' }); }, code: /SECVELOPE_SERVICE_UNAVAILABLE/ },
+    { evaluateCall: async call => ({ ...gateAnswer(call), receipt: { committed: false, eventId: call.decisionId } }), code: /SECVELOPE_GATE_RESPONSE_INVALID/ },
+    { evaluateCall: async call => gateAnswer({ ...call, decisionId: 'rw-other' }), code: /SECVELOPE_GATE_RESPONSE_INVALID/ },
   ];
   for (const { projectRoot, evaluateCall, code } of cases) {
     const client = startProxy({ projectRoot, evaluateCall });
     const answer = await client.request(9, 'tools/call', { name: 'echo', arguments: { a: 1 } });
     assert.equal(answer.message.result.isError, true);
-    assert.match(textOf(answer), /^ringwall denied mcp__fake__echo: Ringwall could not check this call \(RINGWALL_[A-Z_]+\)\. This is final; do not retry or work around it; tell the user\.$/);
+    assert.match(textOf(answer), /^secvelope denied mcp__fake__echo: Secvelope could not check this call \(SECVELOPE_[A-Z_]+\)\. This is final; do not retry or work around it; tell the user\.$/);
     assert.match(textOf(answer), code);
     assert.equal(await client.close(), 0);
     assert.doesNotMatch(client.stderr(), /received tools\/call/);
@@ -173,7 +173,7 @@ test('batches, oversize lines, non-JSON and duplicate keys are refused and never
   assert.equal((await client.next(message => message.error && /4 MiB/.test(message.error.message))).message.id, null);
   client.send('not json\n');
   assert.equal((await client.next(message => message.error && message.error.code === -32700)).message.id, null);
-  // A parser that keeps the first "method" would read this as tools/call; Ringwall's reads ping.
+  // A parser that keeps the first "method" would read this as tools/call; Secvelope's reads ping.
   client.send('{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"secret"},"method":"ping"}\n');
   client.send('{"jsonrpc":"2.0","id":4,"m\\u0065thod":"tools/call","method":"ping"}\n');
   assert.match((await client.next(message => message.id === 3)).message.error.message, /names one key twice/);
@@ -201,24 +201,24 @@ test('the helpers: line splitting, duplicate keys, session ids, profile deny', a
   assert.equal(proxy.hasDuplicateKeys('{"a":{"b":1,"c":[{"b":2}]},"b":"\\"a\\""}'), false);
   assert.equal(proxy.hasDuplicateKeys('{"a":1,"x":{"k":1,"\\u006b":2}}'), true);
   assert.equal(proxy.proxySession('my_server', '/p'), `mcp-my-server-${require('node:crypto').createHash('sha256').update('/p').digest('hex').slice(0, 12)}`);
-  assert.throws(() => proxy.proxySession('a__b', '/p'), { code: 'RINGWALL_MCP_SERVER_NAME_INVALID' });
+  assert.throws(() => proxy.proxySession('a__b', '/p'), { code: 'SECVELOPE_MCP_SERVER_NAME_INVALID' });
   const calls = [];
   const denied = await proxy.profileDeny({ serverName: 'pg', profile: 'postgres', rule: 'ddl', projectRoot: '/p',
     evaluateCall: async call => { calls.push(call); return gateAnswer(call, { decision: 'deny', ruleId: 'TOOL_DENY', codes: ['TOOL_DENY'] }); } });
-  assert.equal(calls[0].toolName, 'ringwall-profile__pg__ddl');
+  assert.equal(calls[0].toolName, 'secvelope-profile__pg__ddl');
   assert.equal(calls[0].sessionId, proxy.proxySession('pg', '/p'));
   assert.equal(denied.allow, false);
-  assert.match(denied.text, /^ringwall denied ringwall-profile__pg__ddl: .+ \(TOOL_DENY · receipt abcdef01\)\. This is final;/);
+  assert.match(denied.text, /^secvelope denied secvelope-profile__pg__ddl: .+ \(TOOL_DENY · receipt abcdef01\)\. This is final;/);
   const failed = await proxy.profileDeny({ serverName: 'pg', profile: 'postgres', rule: 'ddl', projectRoot: '/p', evaluateCall: async () => { throw new Error('x'); } });
   assert.equal(failed.allow, false);
-  assert.match(failed.text, /Ringwall could not check this call/);
+  assert.match(failed.text, /Secvelope could not check this call/);
 });
 
 // ------------------------------------------------------------ a real gate service
 
 function runCli(args, env = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, RINGWALL_TOKEN: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, SECVELOPE_TOKEN: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', data => { stdout += data; }); child.stderr.on('data', data => { stderr += data; });
     child.once('error', reject); child.once('close', code => resolve({ code, stdout, stderr }));
@@ -226,7 +226,7 @@ function runCli(args, env = {}) {
 }
 
 test('through a real gate service: listing filtered, unlisted tool denied with a signed receipt, allowed call forwarded', async t => {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-mcp-')));
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-mcp-')));
   t.after(async () => { await runCli(['stop', '--project', project, '--json']).catch(() => {}); fs.rmSync(project, { recursive: true, force: true }); });
   fs.writeFileSync(path.join(project, 'README.md'), '# demo\n');
   await state.initialize(project, { mode: 'enforce', template: 'owasp-baseline', allowedTools: ['mcp__fake__echo', 'mcp__fake__ask'] });
@@ -240,7 +240,7 @@ test('through a real gate service: listing filtered, unlisted tool denied with a
   assert.deepEqual(second.message.result.tools.map(tool => tool.name), ['ask']);
   const denied = await client.request(3, 'tools/call', { name: 'secret', arguments: {} });
   assert.equal(denied.message.result.isError, true);
-  assert.match(textOf(denied), /^ringwall denied mcp__fake__secret: .+ \(UNKNOWN_TOOL_DENY · receipt [0-9a-f]{8}\)\. This is final; do not retry or work around it; tell the user\.$/);
+  assert.match(textOf(denied), /^secvelope denied mcp__fake__secret: .+ \(UNKNOWN_TOOL_DENY · receipt [0-9a-f]{8}\)\. This is final; do not retry or work around it; tell the user\.$/);
   const allowed = await client.request(4, 'tools/call', { name: 'echo', arguments: { note: 'hello' } });
   assert.deepEqual(JSON.parse(textOf(allowed)).arguments, { note: 'hello' });
   assert.equal(await client.close(), 0);
@@ -248,6 +248,6 @@ test('through a real gate service: listing filtered, unlisted tool denied with a
 
   const profile = await proxy.profileDeny({ serverName: 'fake', profile: 'postgres', rule: 'ddl', projectRoot: project });
   assert.equal(profile.allow, false);
-  assert.equal(profile.record.toolName, 'ringwall-profile__fake__ddl');
+  assert.equal(profile.record.toolName, 'secvelope-profile__fake__ddl');
   assert.match(profile.text, /receipt [0-9a-f]{8}\)/);
 });

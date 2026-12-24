@@ -4,7 +4,7 @@
 const { runNpm } = require('./lib/run-npm');
 // Builds the npm tarballs of packages/core and packages/cli from tracked files only.
 // Each package is staged from `git ls-files` (the working-tree bytes of its tracked
-// files), so an untracked .env, a .ringwall/ store, editor files or local build output in
+// files), so an untracked .env, a .secvelope/ store, editor files or local build output in
 // a package folder can never be packed. Every tarball is then checked entry by entry:
 // anything missing, unexpected or forbidden deletes the tarballs and fails the pack.
 const fs = require('node:fs');
@@ -22,11 +22,11 @@ const LICENCE_FILES = ['package.json', 'LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.
 // The only untracked file a tarball may hold: the CLI's source-commit stamp.
 const STAMP = 'lib/build-info.json';
 // The CLI ships its exact core package here and nowhere else under node_modules.
-const BUNDLED_CORE = 'node_modules/@yadriworks/ringwall-core/';
-// Never packed, even when tracked: environment files, the .ringwall store, key and
+const BUNDLED_CORE = 'node_modules/@yadriworks/secvelope-core/';
+// Never packed, even when tracked: environment files, the .secvelope store, key and
 // keystore files (PEM, ssh identities, PKCS#12, Java keystores, PuTTY keys), npm and
 // netrc credential files, tests, .DS_Store and node_modules.
-const FORBIDDEN = [/(?:^|\/)\.env/i, /(?:^|\/)\.ringwall(?:\/|$)/i, /\.pem$/i, /\.key$/i,
+const FORBIDDEN = [/(?:^|\/)\.env/i, /(?:^|\/)\.(?:secvelope|ringwall)(?:\/|$)/i, /\.pem$/i, /\.key$/i,
   /(?:^|\/)id_(?:rsa|dsa|ecdsa|ed25519)/i, /\.(?:p12|pfx|jks|keystore|ppk)$/i,
   /(?:^|\/)\.(?:netrc|npmrc)$/i,
   /(?:^|\/)tests?\//i, /(?:^|\/)\.DS_Store$/i, /(?:^|\/)node_modules(?:\/|$)/i];
@@ -119,7 +119,7 @@ function sourceIdentity() {
 function packCli(destination) {
   const out=path.resolve(destination);
   fs.mkdirSync(out,{recursive:true});
-  const work=fs.mkdtempSync(path.join(os.tmpdir(),'ringwall-pack-'));
+  const work=fs.mkdtempSync(path.join(os.tmpdir(),'secvelope-pack-'));
   const cache=path.join(work,'npm-cache'), produced=[];
   try {
     const coreStage=path.join(work,'core'), cliStage=path.join(work,'cli');

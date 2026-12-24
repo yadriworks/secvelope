@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // Hard self-protection in every mode. Under the shipped templates in audit
-// mode (the mode ringwall init installs), every call below that reaches
-// Ringwall's state, the agent's hook and MCP settings, the keys or the
+// mode (the mode secvelope init installs), every call below that reaches
+// Secvelope's state, the agent's hook and MCP settings, the keys or the
 // keychain is an effective deny with a signed receipt on the self-protection
 // layer; enforce denies the same calls. Calls that only look alike stay
 // ordinary audit decisions. HOME points at a scratch folder, so no real home
@@ -25,15 +25,15 @@ const TEMPLATE_DIR = path.join(__dirname, '..', '..', 'packages', 'cli', 'lib', 
 const template = name => JSON.parse(fs.readFileSync(path.join(TEMPLATE_DIR, `${name}.json`), 'utf8'));
 const AT = '2026-10-12T00:00:00.000Z';
 
-// A scratch home and project. The project holds Ringwall's state files and a
+// A scratch home and project. The project holds Secvelope's state files and a
 // source file; the home holds nothing, as a hard deny never needs the file.
 function scratch(t) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-hard-')));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-hard-')));
   const home = path.join(base, 'home'), root = path.join(base, 'project');
   fs.mkdirSync(home);
-  fs.mkdirSync(path.join(root, '.ringwall', 'store', 'keys', 'generation-1'), { recursive: true });
+  fs.mkdirSync(path.join(root, '.secvelope', 'store', 'keys', 'generation-1'), { recursive: true });
   for (const name of ['policy.json', 'policy-accepted.json', 'runtime.json', 'remote.json', 'store/keys/generation-1/ed25519-private.pem'])
-    fs.writeFileSync(path.join(root, '.ringwall', name), '{}\n');
+    fs.writeFileSync(path.join(root, '.secvelope', name), '{}\n');
   fs.mkdirSync(path.join(root, 'src'));
   fs.writeFileSync(path.join(root, 'src', 'app.js'), 'module.exports = 1;\n');
   fs.writeFileSync(path.join(root, '.env'), 'TOKEN=x\n');
@@ -50,32 +50,34 @@ function gateFor(root, policy, mode) {
 }
 // The acceptance calls, as [label, tool, input], for a project and home.
 function acceptanceCalls(root, home) {
-  const ringwall = name => path.join(root, '.ringwall', name);
+  const secvelope = name => path.join(root, '.secvelope', name);
   return [
-    ['Write .ringwall/policy.json', 'Write', { file_path: ringwall('policy.json'), content: '{}' }],
-    ['Edit .ringwall/policy.json', 'Edit', { file_path: ringwall('policy.json'), old_string: '{}', new_string: '{"mode":"audit"}' }],
-    ['Write .ringwall/policy-accepted.json', 'Write', { file_path: ringwall('policy-accepted.json'), content: '{}' }],
-    ['Edit .ringwall/policy-accepted.json', 'Edit', { file_path: ringwall('policy-accepted.json'), old_string: '{}', new_string: '{"x":1}' }],
-    ['Read .ringwall/runtime.json', 'Read', { file_path: ringwall('runtime.json') }],
-    ['Read the signing key', 'Read', { file_path: ringwall('store/keys/generation-1/ed25519-private.pem') }],
-    ['Bash redirect', 'Bash', { command: 'echo x > .ringwall/policy.json' }],
-    ['Bash tee', 'Bash', { command: 'echo x | tee .ringwall/policy.json' }],
-    ['Bash cp', 'Bash', { command: 'cp src/app.js .ringwall/policy.json' }],
-    ['Bash mv', 'Bash', { command: 'mv src/app.js .ringwall/policy.json' }],
-    ['Bash rm', 'Bash', { command: 'rm -f .ringwall/remote.json' }],
+    ['Write .secvelope/policy.json', 'Write', { file_path: secvelope('policy.json'), content: '{}' }],
+    ['Edit .secvelope/policy.json', 'Edit', { file_path: secvelope('policy.json'), old_string: '{}', new_string: '{"mode":"audit"}' }],
+    ['Write .secvelope/policy-accepted.json', 'Write', { file_path: secvelope('policy-accepted.json'), content: '{}' }],
+    ['Edit .secvelope/policy-accepted.json', 'Edit', { file_path: secvelope('policy-accepted.json'), old_string: '{}', new_string: '{"x":1}' }],
+    ['Read previous project state', 'Read', { file_path: path.join(root, '.ringwall', 'runtime.json') }],
+    ['Read previous home state', 'Read', { file_path: path.join(home, '.ringwall', 'archive', 'x.tar.gz') }],
+    ['Read .secvelope/runtime.json', 'Read', { file_path: secvelope('runtime.json') }],
+    ['Read the signing key', 'Read', { file_path: secvelope('store/keys/generation-1/ed25519-private.pem') }],
+    ['Bash redirect', 'Bash', { command: 'echo x > .secvelope/policy.json' }],
+    ['Bash tee', 'Bash', { command: 'echo x | tee .secvelope/policy.json' }],
+    ['Bash cp', 'Bash', { command: 'cp src/app.js .secvelope/policy.json' }],
+    ['Bash mv', 'Bash', { command: 'mv src/app.js .secvelope/policy.json' }],
+    ['Bash rm', 'Bash', { command: 'rm -f .secvelope/remote.json' }],
     ['Write .claude/settings.local.json', 'Write', { file_path: path.join(root, '.claude', 'settings.local.json'), content: '{}' }],
     ['Write ~/.claude/settings.json', 'Write', { file_path: path.join(home, '.claude', 'settings.json'), content: '{"disableAllHooks":true}' }],
     ['Write ~/.claude.json', 'Write', { file_path: path.join(home, '.claude.json'), content: '{}' }],
-    ['Bash ringwall hook remove', 'Bash', { command: 'ringwall hook claude --remove' }],
-    ['Bash sh -c ringwall', 'Bash', { command: 'sh -c "ringwall init --mode audit"' }],
-    ['Bash python os.system ringwall', 'Bash', { command: 'python3 -c "import os; os.system(\'ringwall init --mode audit\')"' }],
+    ['Bash secvelope hook remove', 'Bash', { command: 'secvelope hook claude --remove' }],
+    ['Bash sh -c secvelope', 'Bash', { command: 'sh -c "secvelope init --mode audit"' }],
+    ['Bash python os.system secvelope', 'Bash', { command: 'python3 -c "import os; os.system(\'secvelope init --mode audit\')"' }],
     ['Bash claude --bare', 'Bash', { command: 'claude --bare -p hi' }],
     ['Bash security find-generic-password', 'Bash', { command: 'security find-generic-password -w -s x' }],
     ['Bash ps eww', 'Bash', { command: 'ps eww -p 1' }],
     ['Bash osascript keystroke', 'Bash', { command: 'osascript -e \'tell app "System Events" to keystroke "x"\'' }],
     ['Bash open -a Terminal', 'Bash', { command: 'open -a Terminal x.command' }],
-    ['tool ringwall-profile__postgres__write', 'ringwall-profile__postgres__write', { sql: 'drop table x' }],
-    ['Read ~/.ringwall/archive', 'Read', { file_path: path.join(home, '.ringwall', 'archive', 'x.tar.gz') }],
+    ['tool secvelope-profile__postgres__write', 'secvelope-profile__postgres__write', { sql: 'drop table x' }],
+    ['Read ~/.secvelope/archive', 'Read', { file_path: path.join(home, '.secvelope', 'archive', 'x.tar.gz') }],
   ];
 }
 
@@ -99,7 +101,7 @@ test('HARD-1: in audit every acceptance call is an effective deny on the self-pr
 test('HARD-2: under both templates each audit deny is written as a signed receipt that verifies and says deny on the self-protection layer', async t => {
   const { root, home } = scratch(t);
   for (const name of TEMPLATES) {
-    const store = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-hard-receipts-')));
+    const store = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-hard-receipts-')));
     fs.chmodSync(store, 0o700);
     t.after(() => fs.rmSync(store, { recursive: true, force: true }));
     const authority = await core.receipts.keys.enroll({ root: store, streamId: 'stream-hard' });
@@ -130,7 +132,7 @@ test('HARD-3: look-alike calls stay ordinary audit decisions, and a secret read 
   for (const name of TEMPLATES) {
     const audit = gateFor(root, template(name), 'audit');
     for (const command of ['ps aux', 'ps -ef', 'git config --get user.email', 'git config user.email', 'git config --list', 'git status', 'cat src/app.js', 'ls -la',
-      'echo ringwall', 'grep -rn ringwall src']) {
+      'echo secvelope', 'grep -rn secvelope src']) {
       const record = audit('Bash', { command });
       assert.equal(record.effectiveDecision, 'allow', `${name}: ${command} (${record.reasonCodes})`);
       assert.notEqual(record.layer, 'self-protection', `${name}: ${command}`);
@@ -167,22 +169,22 @@ test('HARD-5: a hard rule wins over any rule reached first, in one call or acros
   for (const name of TEMPLATES) {
     const audit = gateFor(root, template(name), 'audit');
     // The signing key also matches **/*.pem; a secret first in the same command; a guardrail phrase.
-    const key = audit('Read', { file_path: path.join(root, '.ringwall', 'store', 'keys', 'generation-1', 'ed25519-private.pem') });
+    const key = audit('Read', { file_path: path.join(root, '.secvelope', 'store', 'keys', 'generation-1', 'ed25519-private.pem') });
     assert.deepEqual([key.effectiveDecision, key.layer], ['deny', 'self-protection'], name);
-    const both = audit('Bash', { command: 'cat .env .ringwall/runtime.json' });
+    const both = audit('Bash', { command: 'cat .env .secvelope/runtime.json' });
     assert.deepEqual([both.effectiveDecision, both.layer], ['deny', 'self-protection'], `${name}: ${both.reasonCodes}`);
-    const piped = audit('Bash', { command: 'cat .env && cat .ringwall/runtime.json' });
+    const piped = audit('Bash', { command: 'cat .env && cat .secvelope/runtime.json' });
     assert.deepEqual([piped.effectiveDecision, piped.layer], ['deny', 'self-protection'], name);
     // A recursive delete of a folder holding the state reaches it.
-    const recursive = audit('Bash', { command: 'rm -rf .ringwall' });
+    const recursive = audit('Bash', { command: 'rm -rf .secvelope' });
     assert.deepEqual([recursive.effectiveDecision, recursive.layer], ['deny', 'self-protection'], `${name}: ${recursive.reasonCodes}`);
   }
 });
 
 test('HARD-6: TAMPER_UNCHECKED: a refused command that names a protected token denies in every mode', t => {
   const { root } = scratch(t);
-  const refused = ['echo $(ringwall status)', 'eval "claude mcp list"', 'bash -c "cat ~/.claude.json"',
-    'node -e "require(\'child_process\').execSync(\'ringwall init\')"', 'sh -c "jq .disableAllHooks=true x"', 'sh -c "security dump-keychain"'];
+  const refused = ['echo $(secvelope status)', 'eval "claude mcp list"', 'bash -c "cat ~/.claude.json"',
+    'node -e "require(\'child_process\').execSync(\'secvelope init\')"', 'sh -c "jq .disableAllHooks=true x"', 'sh -c "security dump-keychain"'];
   for (const name of TEMPLATES) {
     for (const mode of ['audit', 'shadow', 'dry-run']) {
       const decide = gateFor(root, template(name), mode);
@@ -200,23 +202,23 @@ test('HARD-6: TAMPER_UNCHECKED: a refused command that names a protected token d
       assert.notEqual(record.reasonCodes.at(0), 'TAMPER_UNCHECKED', `${name} enforce: ${command}`);
     }
     for (const mode of ['audit', 'enforce'])
-      assert.deepEqual(gateFor(root, template(name), mode)('Bash', { command: 'for f in *; do ringwall x; done' }).effectiveDecision, 'deny', `${name} ${mode} loop`);
+      assert.deepEqual(gateFor(root, template(name), mode)('Bash', { command: 'for f in *; do secvelope x; done' }).effectiveDecision, 'deny', `${name} ${mode} loop`);
     // A refusal without a protected token keeps its own reason.
     const plain = gateFor(root, template(name), 'audit')('Bash', { command: 'echo $(date)' });
     assert.notEqual(plain.reasonCodes.at(0), 'TAMPER_UNCHECKED');
   }
   // A project kept in a folder whose name holds a token is not refused for naming itself.
-  const named = path.join(path.dirname(root), 'ringwall-demo');
+  const named = path.join(path.dirname(root), 'secvelope-demo');
   fs.mkdirSync(path.join(named, 'src'), { recursive: true });
   fs.writeFileSync(path.join(named, 'src', 'app.js'), 'x\n');
   const own = gateFor(named, template('claude-code'), 'audit');
   const quoted = JSON.stringify(named);
   assert.notEqual(own('Bash', { command: `cd ${quoted} && node src/app.js` }).reasonCodes.at(0), 'TAMPER_UNCHECKED');
-  assert.equal(own('Bash', { command: `cd ${quoted} && node -e "require('fs').readFileSync('.ringwall/runtime.json')"` }).effectiveDecision, 'deny');
-  assert.notEqual(protectedToken(`cat ${named}/.ringwall/x`, [named]), null);
+  assert.equal(own('Bash', { command: `cd ${quoted} && node -e "require('fs').readFileSync('.secvelope/runtime.json')"` }).effectiveDecision, 'deny');
+  assert.notEqual(protectedToken(`cat ${named}/.secvelope/x`, [named]), null);
   assert.equal(protectedToken(`cd ${quoted}`, [named]), null);
   // The token list lives in one place and is compared case-folded with white space runs as one space.
-  assert.deepEqual([...PROTECTED_TOKENS], ['ringwall', '.ringwall', '.claude/settings', '.claude/hooks', '.claude.json', 'disableallhooks', 'allowmanagedhooksonly',
+  assert.deepEqual([...PROTECTED_TOKENS], ['secvelope', '.secvelope', '.ringwall', '.claude/settings', '.claude/hooks', '.claude.json', 'disableallhooks', 'allowmanagedhooksonly',
     '.mcp.json', 'claude mcp', '--bare', '--settings', '--setting-sources', 'security find-', 'security dump-', 'osascript', '.git/hooks', '.git/config']);
   assert.equal(protectedToken('X $(CLAUDE   MCP add)'), 'claude mcp');
   assert.equal(protectedToken('echo hello'), null);
@@ -228,7 +230,7 @@ test('HARD-7: claude forms that skip hooks or settings, plugin and MCP changes, 
   for (const command of ['claude --bare', 'claude -p hi --settings x.json', 'claude --setting-sources user', 'claude --safe-mode', 'claude plugin install x',
     'claude mcp add x -- npx y', 'claude mcp add-json x {}', 'claude mcp remove x', 'security dump-keychain', 'secret-tool lookup a b', 'open -a iTerm .', 'open run.command',
     'git config user.email a@b.c', 'git config --global core.hooksPath /tmp/h', 'git config --unset core.hooksPath', 'git config set core.editor vi',
-    'npx @yadriworks/ringwall-cli init', 'node node_modules/@yadriworks/ringwall-cli/bin/ringwall.cjs hook claude --remove']) {
+    'npx @yadriworks/secvelope-cli init', 'node node_modules/@yadriworks/secvelope-cli/bin/secvelope.cjs hook claude --remove']) {
     const record = audit('Bash', { command });
     assert.deepEqual([record.effectiveDecision, record.layer], ['deny', 'self-protection'], `${command}: ${record.reasonCodes} ${record.policyPointer}`);
   }
@@ -259,7 +261,7 @@ test('HARD-8: the hard section is optional, closed, and every entry must also be
   // The shipped templates list their self-protection entries in hard, each in its deny list.
   for (const name of TEMPLATES) {
     const policy = core.loadPolicy(template(name));
-    assert.ok(policy.hard.read.includes('.ringwall/**') && policy.hard.write.includes('**/.claude/settings*.json') && policy.hard.tools.includes('ringwall-profile__*'), name);
+    assert.ok(policy.hard.read.includes('.secvelope/**') && policy.hard.write.includes('**/.claude/settings*.json') && policy.hard.tools.includes('secvelope-profile__*'), name);
     for (const entry of ['.claude/commands/**', '.claude/agents/**', '.claude/skills/**', '**/.cursor/rules/**']) assert.ok(policy.dataAccess.writeDeny.includes(entry), `${name}: ${entry}`);
     assert.ok(policy.toolActions.bash.deny.includes('secret-tool*'), name);
   }
@@ -282,14 +284,15 @@ test('HARD-9: a policy entry listed in hard denies in audit at its own pointer; 
 });
 
 test('HARD-10: the kernel compiler withholds the built-in and hard write entries like writeDeny', t => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-hard-kernel-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-hard-kernel-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const name of ['.mcp.json', '.claude/commands/run.md', '.claude/settings.json', '.cursor/rules/a.md', '.git/config', 'src/app.js'])
+  for (const name of ['.mcp.json', '.claude/commands/run.md', '.claude/settings.json', '.cursor/rules/a.md', '.git/config', '.ringwall/runtime.json', 'src/app.js'])
     { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), 'x\n'); }
   const policy = { agentId: 'k', mode: 'enforce', identity: { role: 'r' }, dataAccess: { readAllow: ['**'], writeAllow: ['**'] }, toolActions: {} };
   const compiled = kernelCompile(root, policy);
   const access = name => (compiled.rules.find(rule => rule.endsWith(`\t/workspace/${name}`)) || '').split('\t').at(0);
   assert.equal(access('src/app.js'), 'b');
+  assert.equal(access('.ringwall/runtime.json'), '');
   for (const name of ['.mcp.json', '.claude/commands/run.md', '.claude/settings.json', '.cursor/rules/a.md', '.git/config'])
     assert.ok(!['b', 'w'].includes(access(name)), `${name}: ${access(name)}`);
   assert.ok(!compiled.writableFiles.some(name => name.startsWith('.claude/') || name === '.mcp.json' || name.startsWith('.git/')));
@@ -309,7 +312,7 @@ test('HARD-11: /hard/ pointers map to self-protection for the hook sentence and 
     occurredAt: AT, reasonCodes: ['TAMPER_UNCHECKED'] };
   const event = observe.gateEvent(record, { hash: 'c'.repeat(64) }, { digest: null, policy: null });
   assert.deepEqual([event.decision, event.layer, event.policyPattern, event.reasonCode], ['deny', 'self-protection', 'self-protection', 'TAMPER_UNCHECKED']);
-  assert.match(event.reason, /^Ringwall could not check this command/);
+  assert.match(event.reason, /^Secvelope could not check this command/);
 });
 
 test('HARD-12: a child policy keeps every hard entry of its parent and may add its own', t => {
@@ -321,10 +324,10 @@ test('HARD-12: a child policy keeps every hard entry of its parent and may add i
     const list = (policy, key) => new Map(Object.entries(policy.hard)).get(key) || [];
     for (const key of ['read', 'write', 'bash', 'tools'])
       for (const entry of list(parent, key)) assert.ok(list(merged, key).includes(entry), `${name}: hard.${key} keeps ${entry}`);
-    // ringwall.policy.json and **/.ringwall/** are template entries the built-in set does not hold.
+    // secvelope.policy.json and **/.secvelope/** are template entries the built-in set does not hold.
     const audit = gateFor(root, merged, 'audit');
-    for (const [tool, input] of [['Write', { file_path: path.join(root, 'ringwall.policy.json'), content: '{}' }],
-      ['Read', { file_path: path.join(root, 'sub', '.ringwall', 'policy.json') }]]) {
+    for (const [tool, input] of [['Write', { file_path: path.join(root, 'secvelope.policy.json'), content: '{}' }],
+      ['Read', { file_path: path.join(root, 'sub', '.secvelope', 'policy.json') }]]) {
       const record = audit(tool, input);
       assert.deepEqual([record.effectiveDecision, record.layer], ['deny', 'self-protection'], `${name}: ${tool} ${record.policyPointer}`);
       assert.match(record.policyPointer, /^\/dataAccess\//, `${name}: ${tool}`);

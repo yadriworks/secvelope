@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// `ringwall allow RECEIPT [--exact] [--for DURATION]`: after a denial, propose the narrowest policy change
+// `secvelope allow RECEIPT [--exact] [--for DURATION]`: after a denial, propose the narrowest policy change
 // that lets that same call through, show it with its consequences, and make it only when a person at a
 // terminal confirms (lib/presence.cjs). There is no --yes.
 //
@@ -16,15 +16,15 @@
 //     that holds it, <dir>/**, because the gate admits an outside grant only as an existing folder;
 //     the review says it also allows every path under that folder;
 //   - a deny-list match is narrowed by removing a deny entry only when it names exactly this target and
-//     is not a protection Ringwall ships, and only when an exactness check over a generated corpus of
+//     is not a protection Secvelope ships, and only when an exactness check over a generated corpus of
 //     calls around the target (case, Unicode, suffix, child, sibling and wrapper variants, decided by
 //     the real gate) shows the deny lists then match exactly what they matched before minus this
 //     target. Otherwise (a wildcard deny, or a removal that fails the check) a path or command deny
 //     gets a core exact-match exception for this one target instead (W1.24; OD-2 fallback); an API or
 //     tool deny is refused, not widened. Never widened at all: secret-file rules, content guardrails,
-//     self-protection (.ringwall, .claude, .mcp.json, git and agent hooks, the built-in hard set),
-//     Ringwall profile rules and its own probes (self-test, kernel canary);
-//   - a call Ringwall could not read (a parser refusal such as BASH_UNSUPPORTED_SYNTAX) is explained,
+//     self-protection (.secvelope, .claude, .mcp.json, git and agent hooks, the built-in hard set),
+//     Secvelope profile rules and its own probes (self-test, kernel canary);
+//   - a call Secvelope could not read (a parser refusal such as BASH_UNSUPPORTED_SYNTAX) is explained,
 //     with the simpler form that passes; no rule is proposed.
 // The proposed policy is built into a gate before anything is shown or written (a policy the gate
 // would refuse would fail every call closed). Before the confirmation the review shows the denied call,
@@ -33,7 +33,7 @@
 // changed rule only, before and after), what stays on, the scope and the expiry. A replay that lets an
 // attack probe through refuses the change. --for writes an expiring rule: the service ignores it once
 // its time has passed and removes it from the file. The change goes through the same policy rewrite
-// every Ringwall command uses, so the accepted-policy record follows it; a policy file that is not the
+// every Secvelope command uses, so the accepted-policy record follows it; a policy file that is not the
 // accepted one is refused before anything is written. Every target is shown through the strict
 // renderer (lib/render-safe.cjs).
 const fs = require('node:fs');
@@ -41,7 +41,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { performance } = require('node:perf_hooks');
-const { createGate, loadPolicy, glob, selfProtection, analyzeBash } = require('@yadriworks/ringwall-core');
+const { createGate, loadPolicy, glob, selfProtection, analyzeBash } = require('@yadriworks/secvelope-core');
 const state = require('./state.cjs');
 const service = require('./service.cjs');
 const presence = require('./presence.cjs');
@@ -60,14 +60,14 @@ const REPLAY_BUDGET_MS = 2000;
 const WILDCARD = /[*?]/;
 const WIDER = 'matches more than this call';
 const HELP = [
-  'ringwall allow RECEIPT [--exact] [--for DURATION] [--project DIR] [--json]',
+  'secvelope allow RECEIPT [--exact] [--for DURATION] [--project DIR] [--json]',
   '  After a denial: shows the narrowest policy change that lets that same call through and makes it once you',
   '  confirm at the terminal. RECEIPT is the 8 or more hex characters after "receipt" in the denial or in',
-  '  ringwall observe. Denials are kept for 7 days.',
+  '  secvelope observe. Denials are kept for 7 days.',
   '  allow-list miss   adds the exact path, the exact command (and the same command with more arguments),',
   '                    scheme://host/path* of a URL, or the exact tool name; a path outside the project',
   '                    adds the folder that holds it (<dir>/**, every path under it)',
-  '  denied by a rule  removes the deny entry only when it names exactly this call, nothing else, and Ringwall',
+  '  denied by a rule  removes the deny entry only when it names exactly this call, nothing else, and Secvelope',
   '                    did not ship it; otherwise, for a path or command rule, adds an exact-match exception',
   '                    for this one path or command line; secret-file, guardrail and self-protection rules',
   '                    are never widened',
@@ -98,9 +98,9 @@ function durationText(ms) {
 // SELF_COMMAND below covers them.
 const hardPatterns = (...families) => Object.freeze(selfProtection.HARD_MINIMUM.filter(entry => families.includes(entry.family) && typeof entry.pattern === 'string').map(entry => entry.pattern));
 const HARD_MINIMUM = Object.freeze({ read: hardPatterns('read'), write: hardPatterns('read', 'write'), bash: hardPatterns('bash'), tools: hardPatterns('tools') });
-// Ringwall's own configuration, the agent's settings and hooks, and git's: never loosened by allow.
-const SELF_PROTECTION = /(^|\/)(\.ringwall|\.claude|\.git|\.mcp\.json|\.mcp|\.cursor|\.codex|\.gemini)(\/|$)|(^|\/)\.claude\.json$|ringwall\.policy|(^|\/)hooks(\/|$)/i;
-const SELF_COMMAND = /ringwall|claude|disableAllHooks|allowManagedHooksOnly|\.mcp\.json|^\*?\/?(security|secret-tool|osascript)\b|^open (-a (Terminal|iTerm)|.*\.command)|^git (config|-c|--config-env)|^ps (e|-E)/i;
+// Secvelope's own configuration, the agent's settings and hooks, and git's: never loosened by allow.
+const SELF_PROTECTION = /(^|\/)(\.secvelope|\.claude|\.git|\.mcp\.json|\.mcp|\.cursor|\.codex|\.gemini)(\/|$)|(^|\/)\.claude\.json$|secvelope\.policy|(^|\/)hooks(\/|$)/i;
+const SELF_COMMAND = /secvelope|claude|disableAllHooks|allowManagedHooksOnly|\.mcp\.json|^\*?\/?(security|secret-tool|osascript)\b|^open (-a (Terminal|iTerm)|.*\.command)|^git (config|-c|--config-env)|^ps (e|-E)/i;
 // A path that names a credential or key file in any of the shapes the shipped templates deny.
 const SECRET_PATH = /(^|\/)\.env(\.|$)|\.envrc$|secret|credential|\.pem$|\.key$|\.p8$|\.p12$|\.pfx$|\.jks$|\.keystore$|\.ovpn$|\.kdbx$|id_(rsa|ecdsa|ed25519|dsa)|(^|\/)\.(ssh|aws|azure|kube|gnupg|docker)(\/|$)|gcloud|\.netrc$|\.git-credentials$|\.npmrc$|\.pypirc$|\.pgpass$|\.tfstate|\.tfvars$|service-account|token|passw|keychain/i;
 function listsOf(policy, family) {
@@ -111,7 +111,7 @@ function listsOf(policy, family) {
   if (family === 'api') return pick(tools.api, 'deny');
   return pick(tools, 'denied');
 }
-// Every deny entry a shipped template holds: a protection Ringwall ships is never removed by allow.
+// Every deny entry a shipped template holds: a protection Secvelope ships is never removed by allow.
 const SHIPPED = new Map(['path', 'bash', 'api', 'tool'].map(family => [family, new Set([...listsOf(CLAUDE_CODE_TEMPLATE, family), ...listsOf(OWASP_TEMPLATE, family)])]));
 const HARD = new Map([['path', new Set([...HARD_MINIMUM.read, ...HARD_MINIMUM.write])], ['bash', new Set(HARD_MINIMUM.bash)], ['api', new Set()], ['tool', new Set(HARD_MINIMUM.tools)]]);
 const DENY_LISTS = new Map([
@@ -120,7 +120,7 @@ const DENY_LISTS = new Map([
   ['BASH_DENY', ['bash', /^\/toolActions\/bash\/deny\/\d+$/]], ['API_DENY', ['api', /^\/toolActions\/api\/deny\/\d+$/]], ['TOOL_DENY', ['tool', /^\/toolActions\/denied\/\d+$/]],
 ]);
 const ALLOW_MISSES = new Set(['PATH_NOT_ALLOWED', 'BASH_NOT_ALLOWED', 'API_NOT_ALLOWED', 'UNKNOWN_TOOL_DENY', 'UNKNOWN_TOOL_AUDIT']);
-// Rewrites that let a call Ringwall could not read pass, by reason code.
+// Rewrites that let a call Secvelope could not read pass, by reason code.
 const REWRITES = new Map([
   ['BASH_INDIRECTION', 'write the values out instead of $(…), backticks or variables, and run each command as its own call instead of eval, xargs or a pipe into a shell'],
   ['BASH_UNSUPPORTED_SYNTAX', 'quote globs (\'*.ts\'), write paths out instead of ~, run the parts of a subshell or loop as separate calls, and put git grep paths after --'],
@@ -134,23 +134,23 @@ const REWRITES = new Map([
 function pointerOf(entry) { return typeof entry.policyPointer === 'string' ? entry.policyPointer : null; }
 function shownPointer(pointer) { return pointer ? pointer.replace(/^\//, '').replace(/\/(\d+)$/, '[$1]').replaceAll('/', '.') : 'built in'; }
 function listPointer(pointer) { return pointer.replace(/\/\d+$/, ''); }
-const NEVER_SELF = 'self-protection (Ringwall\'s, the agent\'s and git\'s own files, settings and hooks)';
+const NEVER_SELF = 'self-protection (Secvelope\'s, the agent\'s and git\'s own files, settings and hooks)';
 const NEVER_SECRET = 'a secret-file rule';
 // What class a deny entry of `family` (path, bash, api, tool) is in: { kind: 'never', why } when allow
 // never loosens it, { kind: 'deny' } when it is narrowable. `value` is the denied target, when known.
 function denyClass(family, pattern, value = '') {
-  if (HARD.get(family).has(pattern)) return { kind: 'never', why: family === 'tool' ? 'a Ringwall profile rule' : NEVER_SELF };
+  if (HARD.get(family).has(pattern)) return { kind: 'never', why: family === 'tool' ? 'a Secvelope profile rule' : NEVER_SELF };
   if (family === 'path' && (SELF_PROTECTION.test(pattern) || SELF_PROTECTION.test(value))) return { kind: 'never', why: NEVER_SELF };
-  if (family === 'bash' && SELF_COMMAND.test(pattern)) return { kind: 'never', why: 'self-protection (commands that change Ringwall, the agent\'s settings or the keychain)' };
-  if (family === 'tool' && /^ringwall-profile__/i.test(pattern)) return { kind: 'never', why: 'a Ringwall profile rule' };
+  if (family === 'bash' && SELF_COMMAND.test(pattern)) return { kind: 'never', why: 'self-protection (commands that change Secvelope, the agent\'s settings or the keychain)' };
+  if (family === 'tool' && /^secvelope-profile__/i.test(pattern)) return { kind: 'never', why: 'a Secvelope profile rule' };
   if (family === 'path' && (SECRET_PATH.test(pattern) || SECRET_PATH.test(value))) return { kind: 'never', why: NEVER_SECRET };
   if (family === 'path' && SHIPPED.get('path').has(pattern)) return { kind: 'never', why: NEVER_SECRET };
-  if (SHIPPED.get(family).has(pattern)) return { kind: 'never', why: 'a protection Ringwall ships in its policy templates' };
+  if (SHIPPED.get(family).has(pattern)) return { kind: 'never', why: 'a protection Secvelope ships in its policy templates' };
   return { kind: 'deny' };
 }
 
 // What allow can do about one journal entry:
-//   { kind: 'refusal', code }                        a call Ringwall could not read
+//   { kind: 'refusal', code }                        a call Secvelope could not read
 //   { kind: 'never', why }                           a rule allow never widens
 //   { kind: 'cannot', why }                          no single narrow change exists
 //   { kind: 'miss' } / { kind: 'deny', family }      an allow-list miss / a deny-list match
@@ -158,25 +158,25 @@ function classify(entry) {
   const code = typeof entry.reasonCode === 'string' ? entry.reasonCode : 'POLICY_DENY', pointer = pointerOf(entry);
   const target = entry.target && typeof entry.target === 'object' ? entry.target : null;
   const value = target && typeof target.value === 'string' ? target.value : '';
-  if (typeof entry.sessionId === 'string' && entry.sessionId.startsWith('ringwall-')) return { kind: 'never', why: 'a Ringwall self-test or kernel canary probe' };
+  if (typeof entry.sessionId === 'string' && entry.sessionId.startsWith('secvelope-')) return { kind: 'never', why: 'a Secvelope self-test or kernel canary probe' };
   if (pointer && pointer.startsWith('/hard/')) return { kind: 'never', why: NEVER_SELF };
   // An input too long for the content check to read is a refusal (split it), not a guardrail verdict.
   if (code === 'GUARDRAIL_LIMIT_EXCEEDED') return { kind: 'refusal', code };
   if (code.startsWith('GUARDRAIL_') || (pointer && pointer.startsWith('/contentGuardrails'))) return { kind: 'never', why: 'a content guardrail' };
-  if ((typeof entry.ruleId === 'string' && entry.ruleId.startsWith('ringwall-profile__')) || (pointer && pointer.startsWith('/dataAccess/agentState')) ||
-      /^ringwall-profile__/i.test(String(entry.toolName)))
-    return { kind: 'never', why: 'a Ringwall profile rule' };
+  if ((typeof entry.ruleId === 'string' && entry.ruleId.startsWith('secvelope-profile__')) || (pointer && pointer.startsWith('/dataAccess/agentState')) ||
+      /^secvelope-profile__/i.test(String(entry.toolName)))
+    return { kind: 'never', why: 'a Secvelope profile rule' };
   if (code === 'TAMPER_UNCHECKED') return { kind: 'never', why: NEVER_SELF };
   if (claudeHook.isRefusal(code) || REWRITES.has(code) || code.startsWith('GATE_')) return { kind: 'refusal', code };
   if (code === 'POLICY_FROZEN') return { kind: 'cannot', why: 'the policy is frozen, so every call is denied whatever its rules say' };
   if (code.startsWith('AUTHORITY_') || code.startsWith('IDENTITY_')) return { kind: 'cannot', why: 'the policy\'s identity or authority settings exclude this call, and allow changes rule lists only' };
-  if (code === 'SUBPROCESS_DENY') return { kind: 'cannot', why: 'the policy denies commands whose file access Ringwall cannot see (subprocessPolicy), and allow changes rule lists only' };
+  if (code === 'SUBPROCESS_DENY') return { kind: 'cannot', why: 'the policy denies commands whose file access Secvelope cannot see (subprocessPolicy), and allow changes rule lists only' };
   if (claudeHook.NAME_STEPS.has(entry.ruleId)) return { kind: 'cannot', why: claudeHook.PLAIN_REASONS.get(entry.ruleId) };
   const denyList = DENY_LISTS.get(code);
   if (denyList) {
     const [family, shape] = denyList, pattern = typeof entry.pattern === 'string' ? entry.pattern : null;
     // A deny without a policy entry (env dumps, ps environ, SIGUSR1) is built in.
-    if (!pointer || !shape.test(pointer) || pattern === null) return { kind: 'never', why: 'a protection built into Ringwall (credential and process inspection)' };
+    if (!pointer || !shape.test(pointer) || pattern === null) return { kind: 'never', why: 'a protection built into Secvelope (credential and process inspection)' };
     const verdict = denyClass(family, pattern, value);
     return verdict.kind === 'never' ? verdict : { kind: 'deny', family, pattern };
   }
@@ -284,7 +284,7 @@ function propose(entry, verdict, raw, { exact }, project) {
 // refuses too. API and tool denies have no exceptions.
 const EXCEPTION_LISTS = new Map([['PATH_READDENY', '/dataAccess/readExceptions'], ['PATH_WRITEDENY', '/dataAccess/writeExceptions'],
   ['PATH_EDITDENY', '/dataAccess/writeExceptions'], ['BASH_DENY', '/toolActions/bash/exceptions']]);
-const EXCEPTION_NOTE = 'exactly this target, compared as written, case and all; nothing else is lifted, and ringwall run refuses a policy with exceptions';
+const EXCEPTION_NOTE = 'exactly this target, compared as written, case and all; nothing else is lifted, and secvelope run refuses a policy with exceptions';
 function exceptionList(entry) { return EXCEPTION_LISTS.get(entry.reasonCode) || null; }
 // { edits, notes, exception: true } or { cannot }. raw is the policy as written.
 function exceptionProposal(entry, raw, project) {
@@ -460,7 +460,7 @@ let checkCounter = 0;
 function decide(gate, call) {
   checkCounter += 1;
   try {
-    const { record } = gate.evaluate({ decisionId: `allow-check-${process.pid}-${checkCounter}`, sessionId: 'ringwall-allow-check', toolName: call.toolName, toolInput: call.toolInput, occurredAt: new Date().toISOString() });
+    const { record } = gate.evaluate({ decisionId: `allow-check-${process.pid}-${checkCounter}`, sessionId: 'secvelope-allow-check', toolName: call.toolName, toolInput: call.toolInput, occurredAt: new Date().toISOString() });
     return { decision: record.effectiveDecision, code: Array.isArray(record.reasonCodes) && record.reasonCodes.length ? record.reasonCodes.at(0) : null, pointer: record.policyPointer };
   } catch (error) { return { decision: 'deny', code: typeof error.code === 'string' ? error.code : 'GATE_INPUT_INVALID', pointer: null }; }
 }
@@ -556,8 +556,8 @@ function reviewText({ entry, proposal, check, exactness, replayed, before, after
     `check     the same call is ${check.decision === 'allow' ? 'allowed' : 'still denied'} under the changed policy`,
     `replay    ${replayLine(replayed)}`,
     `stays on  ${guardrailText(after)} · ${denyCount(after)} of ${denyCount(before)} deny rules${removed ? ` (${removed} removed above)` : ''} · mode ${clean(after.mode || 'enforce', 20)}`,
-    'scope     this project only (.ringwall/policy.json); the accepted-policy record follows the change',
-    `expiry    ${expiresAt ? `${expiresAt} (in ${durationText(forMs)}); the gate ignores the change from then on and the service removes it` : 'none: the change stays until you remove it from .ringwall/policy.json'}`,
+    'scope     this project only (.secvelope/policy.json); the accepted-policy record follows the change',
+    `expiry    ${expiresAt ? `${expiresAt} (in ${durationText(forMs)}); the gate ignores the change from then on and the service removes it` : 'none: the change stays until you remove it from .secvelope/policy.json'}`,
   ].join('\n');
 }
 
@@ -589,7 +589,7 @@ async function receiptAgrees(project, entry, findDecision) {
     record.originalDecision === 'deny' && Array.isArray(record.reasonCodes) && record.reasonCodes.at(0) === entry.reasonCode;
   return { checked: true, same };
 }
-function conflict() { const error = new Error('POLICY_CHANGED_OUTSIDE_RINGWALL'); error.code = 'POLICY_CHANGED_OUTSIDE_RINGWALL'; return error; }
+function conflict() { const error = new Error('POLICY_CHANGED_OUTSIDE_SECVELOPE'); error.code = 'POLICY_CHANGED_OUTSIDE_SECVELOPE'; return error; }
 
 // Resolves to the exit code. io: { stdin, stdout, stderr } plus what presence.requireHuman accepts for
 // tests (readProcess, pid, terminal, phrase). now: the clock in ms (tests move it).
@@ -598,7 +598,7 @@ async function runAllow({ project, receipt, exact = false, forDuration, json = f
   const id = typeof receipt === 'string' ? receipt.toLowerCase() : '';
   if (!RECEIPT_PREFIX.test(id)) return out.fail('E_ALLOW_RECEIPT_INVALID', {});
   const forMs = forDuration === undefined ? null : parseDuration(forDuration);
-  if (Number.isNaN(forMs)) return out.fail('E_USAGE', { message: '--for takes a duration such as 30m, 8h or 2d, at most 30d.', next: 'ringwall allow RECEIPT --for 8h' });
+  if (Number.isNaN(forMs)) return out.fail('E_USAGE', { message: '--for takes a duration such as 30m, 8h or 2d, at most 30d.', next: 'secvelope allow RECEIPT --for 8h' });
   const loaded = await state.loadState(project);
   const matches = service.findDenials(loaded.stateDir, id, now());
   if (!matches.length) return out.fail('E_ALLOW_NOT_FOUND', { message: `No denial with receipt ${id.slice(0, 16)} is in this project's denial journal (it keeps the last 7 days).` });
@@ -610,23 +610,23 @@ async function runAllow({ project, receipt, exact = false, forDuration, json = f
   try { entry = outsideCommandTarget(journaled, readRawPolicy(loaded), loaded.project); } catch (_) { entry = journaled; }
   const facts = [`receipt ${short}: ${deniedLine(entry)}`];
   if (agrees.checked && !agrees.same) return out.fail('E_ALLOW_RECEIPT_MISMATCH', { facts });
-  if (entry.liftedAt) return out.ok([`receipt ${short}: this denial was already lifted by ringwall allow at ${clean(entry.liftedAt, 40)}; nothing to change`], { allowed: true, receipt: entry.receipt, edits: [], already: true, lifted: entry.liftedAt });
+  if (entry.liftedAt) return out.ok([`receipt ${short}: this denial was already lifted by secvelope allow at ${clean(entry.liftedAt, 40)}; nothing to change`], { allowed: true, receipt: entry.receipt, edits: [], already: true, lifted: entry.liftedAt });
 
   const verdict = classify(entry);
   if (verdict.kind === 'refusal') {
     const reason = claudeHook.REFUSAL_REASONS.get(verdict.code) || claudeHook.plainReason(verdict.code);
-    return out.fail('E_ALLOW_REFUSAL', { facts: [...facts, `Ringwall could not read this call (${clean(reason, 240)}), so no rule decided it and no rule can allow it`],
+    return out.fail('E_ALLOW_REFUSAL', { facts: [...facts, `Secvelope could not read this call (${clean(reason, 240)}), so no rule decided it and no rule can allow it`],
       next: `Ask for the same step in a simpler form: ${REWRITES.get(verdict.code) || 'split it into plain commands, one call each'}.`, extra: { receipt: entry.receipt, reasonCode: verdict.code } });
   }
   if (verdict.kind === 'never') {
-    return out.fail('E_ALLOW_NEVER_WIDEN', { facts, message: `Receipt ${short} was denied by ${verdict.why}; ringwall allow never widens secret-file, guardrail, self-protection or Ringwall profile rules.`,
+    return out.fail('E_ALLOW_NEVER_WIDEN', { facts, message: `Receipt ${short} was denied by ${verdict.why}; secvelope allow never widens secret-file, guardrail, self-protection or Secvelope profile rules.`,
       extra: { receipt: entry.receipt, rule: verdict.why } });
   }
   if (verdict.kind === 'cannot') return out.fail('E_ALLOW_NO_NARROW_RULE', { facts, message: `No narrow rule can allow receipt ${short}: ${clean(verdict.why, 300)}.`, extra: { receipt: entry.receipt } });
 
   // Only the accepted policy is ever rewritten (state.rewritePolicy writes the file before it can tell
   // that the old one was not accepted), so this is checked here and again under the policy lock.
-  if (state.policyChanged(loaded)) return out.fail('POLICY_CHANGED_OUTSIDE_RINGWALL', { facts });
+  if (state.policyChanged(loaded)) return out.fail('POLICY_CHANGED_OUTSIDE_SECVELOPE', { facts });
   const before = readRawPolicy(loaded);
   let proposal = propose(entry, verdict, before, { exact }, loaded.project);
   // A deny pattern that covers more than this call: an exact-match exception instead (OD-2 fallback).
@@ -685,7 +685,7 @@ async function runAllow({ project, receipt, exact = false, forDuration, json = f
 
   // The policy must still be the accepted one, and the one reviewed. Checked before anything is written.
   const latest = await state.loadState(project);
-  if (state.policyChanged(latest) || latest.policyDigest !== loaded.policyDigest) return out.fail('POLICY_CHANGED_OUTSIDE_RINGWALL', { facts });
+  if (state.policyChanged(latest) || latest.policyDigest !== loaded.policyDigest) return out.fail('POLICY_CHANGED_OUTSIDE_SECVELOPE', { facts });
   // The expiry is written first, so a rule never outlives it.
   if (expiresAt) service.addGrant(loaded.stateDir, { receipt: entry.receipt, addedAt: new Date(startedAt).toISOString(), expiresAt, edits: proposal.edits });
   const reviewed = JSON.stringify(before);
@@ -697,16 +697,16 @@ async function runAllow({ project, receipt, exact = false, forDuration, json = f
       return after;
     }, 'allow');
   } catch (error) {
-    if (error.code === 'POLICY_CHANGED_OUTSIDE_RINGWALL') return out.fail('POLICY_CHANGED_OUTSIDE_RINGWALL', { facts });
+    if (error.code === 'POLICY_CHANGED_OUTSIDE_SECVELOPE') return out.fail('POLICY_CHANGED_OUTSIDE_SECVELOPE', { facts });
     throw error;
   }
-  if (!rewritten.accepted) return out.fail('POLICY_CHANGED_OUTSIDE_RINGWALL', { facts });
+  if (!rewritten.accepted) return out.fail('POLICY_CHANGED_OUTSIDE_SECVELOPE', { facts });
   const liftedAt = new Date(now()).toISOString();
   try { service.markDenialLifted(loaded.stateDir, entry.receipt, liftedAt, now()); } catch (_) { /* the rule is in place either way */ }
   // The policy file's SHA-256 before (the bytes the rewrite replaced: still the accepted ones, checked
   // above and under the lock) and after (the bytes it wrote, as recorded under the lock; a read now could
   // show another writer's file, such as the service undoing an expired allow --for grant), shown at 12
-  // hex as policy accept shows them, so the person can compare with `shasum -a 256 .ringwall/policy.json`.
+  // hex as policy accept shows them, so the person can compare with `shasum -a 256 .secvelope/policy.json`.
   const policySha256Before = latest.policyDigest, policySha256 = rewritten.sha256;
   return out.ok([
     ...changeLines,

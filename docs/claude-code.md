@@ -3,7 +3,7 @@
 
 # Claude Code integration
 
-`ringwall init` detects Claude Code (a `.claude` folder inside the project, or a
+`secvelope init` detects Claude Code (a `.claude` folder inside the project, or a
 `claude` executable on `PATH`) and, unless `--no-hooks` is given, wires three
 owned hooks (PreToolUse, SessionStart and Stop) into
 `.claude/settings.local.json` using the `claude-code` policy template. A new
@@ -16,19 +16,19 @@ top-level [README](../README.md#claude-code) for the shorter summary and
 
 ## What gets installed
 
-`ringwall hook claude` (which `ringwall init` calls for you) merges three groups
+`secvelope hook claude` (which `secvelope init` calls for you) merges three groups
 into `.claude/settings.local.json`, each a single `matcher: "*"` group holding
 exactly one owned command hook, marked with a trailing
-`# ringwall-managed:v1` comment so a later install or remove can find and
+`# secvelope-managed:v1` comment so a later install or remove can find and
 replace only that hook without touching anything else in the file:
 
 | Event | Command | Timeout |
 |---|---|---|
-| `PreToolUse` | `ringwall gate --agent claude --project DIR` | 20s |
-| `SessionStart` | `ringwall gate --agent claude --project DIR --event session-start` | 10s |
-| `Stop` | `ringwall gate --agent claude --project DIR --event stop` | 10s |
+| `PreToolUse` | `secvelope gate --agent claude --project DIR` | 20s |
+| `SessionStart` | `secvelope gate --agent claude --project DIR --event session-start` | 10s |
+| `Stop` | `secvelope gate --agent claude --project DIR --event stop` | 10s |
 
-If the host's timeout fires before the hook answers, Ringwall has not decided the call and
+If the host's timeout fires before the hook answers, Secvelope has not decided the call and
 there may be no receipt for it; the [threat model](threat-model.md#known-bypasses) lists this
 among the known bypasses.
 
@@ -43,17 +43,17 @@ never blocks).
 
 Before that invocation the command runs a POSIX guard,
 `[ -x NODE ] && [ -f CLI ] || { printf ... >&2; exit CODE; };`, with the same
-`CODE`. When the pinned Node or the Ringwall CLI is no longer where the hook
-expects it (Ringwall was uninstalled or moved, or Node was upgraded), the hook
-prints one line that starts with `ringwall denied` and names the fix, instead
-of a Node stack trace: run `ringwall init` in the project to re-pin the hook, or
-remove it with `ringwall hook claude --remove` (or by deleting the
-`# ringwall-managed:v1` entries from `.claude/settings.local.json`) and restart
+`CODE`. When the pinned Node or the Secvelope CLI is no longer where the hook
+expects it (Secvelope was uninstalled or moved, or Node was upgraded), the hook
+prints one line that starts with `secvelope denied` and names the fix, instead
+of a Node stack trace: run `secvelope init` in the project to re-pin the hook, or
+remove it with `secvelope hook claude --remove` (or by deleting the
+`# secvelope-managed:v1` entries from `.claude/settings.local.json`) and restart
 Claude Code. A hook written before the guard existed, or before the Stop tally
-existed (no `Stop` entry), is reported as stale by `ringwall test`, and
-`ringwall init` or `ringwall hook claude` rewrites it.
+existed (no `Stop` entry), is reported as stale by `secvelope test`, and
+`secvelope init` or `secvelope hook claude` rewrites it.
 
-Ringwall also sets `env.CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1"` in the
+Secvelope also sets `env.CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1"` in the
 same file, but only when that key is absent. Claude Code keeps the Bash
 tool's working directory across an entire session (a `cd sub` in one call
 means the next call's `cwd` has moved), and the gate never trusts a hook
@@ -61,12 +61,12 @@ payload's own `cwd` as authority for a path: the shell's stated working
 directory is not a fact. Setting this key tells Claude Code to reset
 the Bash tool's cwd to the project root after every command, closing that gap
 at the source. If the project's settings already set that key to a different
-value, Ringwall never overwrites it: the install summary carries a warning
-instead, and `ringwall hook claude --remove` never deletes a value it did not
+value, Secvelope never overwrites it: the install summary carries a warning
+instead, and `secvelope hook claude --remove` never deletes a value it did not
 set (only a value of exactly `"1"` is ever removed).
 
-With the `claude-code` template, `ringwall init` also writes three grants into
-`.ringwall/policy.json`, outside the hook: Claude Code's task output folder for
+With the `claude-code` template, `secvelope init` also writes three grants into
+`.secvelope/policy.json`, outside the hook: Claude Code's task output folder for
 the project, the OS temp folder and `~/.claude/plans`, each readable and
 writable with the deny lists still applied. They never provide a working
 directory, a git repository or a link source. See
@@ -81,66 +81,66 @@ and `--remove` undoes exactly that addition.
 
 ## The fail-closed contract
 
-Every `ringwall gate --agent claude` call answers with exit 2 and one deny
+Every `secvelope gate --agent claude` call answers with exit 2 and one deny
 line, never a silent allow, when the check itself fails: a
 crashed or unreachable local service (after attempting to start one, within
 the hook's own deadline), a malformed hook payload, an oversized call, a
-deadline exceeded, or `.ringwall` state that failed to load. Each has its own
-`RINGWALL_HOOK_*` code and a plain-language sentence naming the next step
-(usually `ringwall status`). A project moved since `ringwall init` is denied
-with `RINGWALL_PROJECT_MOVED`, which names both folders and `ringwall relocate`.
+deadline exceeded, or `.secvelope` state that failed to load. Each has its own
+`SECVELOPE_HOOK_*` code and a plain-language sentence naming the next step
+(usually `secvelope status`). A project moved since `secvelope init` is denied
+with `SECVELOPE_PROJECT_MOVED`, which names both folders and `secvelope relocate`.
 A session in a folder outside the hook's project (for example a copy whose
 settings still name the original) is denied with
-`RINGWALL_HOOK_PROJECT_MISMATCH` and never decided against the other project's
-state. A local service started by another Ringwall build is replaced; within
+`SECVELOPE_HOOK_PROJECT_MISMATCH` and never decided against the other project's
+state. A local service started by another Secvelope build is replaced; within
 its first 2 seconds the call is denied as recoverable
-(`RINGWALL_SERVICE_BUILD_BUSY`) and succeeds on retry. There is no "the check
+(`SECVELOPE_SERVICE_BUILD_BUSY`) and succeeds on retry. There is no "the check
 failed, so allow" path anywhere in this hook. The hook also denies events from
 other agents that load Claude Code's settings hooks, such as Cursor: any event
 other than `PreToolUse`, `SessionStart` or `Stop`, or none, gets exit 2 with one line
-naming the event (`RINGWALL_HOOK_EVENT_UNSUPPORTED`); native adapters for those
+naming the event (`SECVELOPE_HOOK_EVENT_UNSUPPORTED`); native adapters for those
 agents are planned.
 
-Hook timeouts: `ringwall init` writes a timeout of 20 seconds for the
+Hook timeouts: `secvelope init` writes a timeout of 20 seconds for the
 `PreToolUse` hook and 10 seconds each for the `SessionStart` and `Stop` hooks into
 `.claude/settings.local.json`, and the hook's own deadline is 10 seconds for
-`PreToolUse` and 8 seconds for `SessionStart` and `Stop` (`RINGWALL_HOOK_DEADLINE_MS` can
-only lower it), so the hook answers with its `RINGWALL_HOOK_DEADLINE` deny or
+`PreToolUse` and 8 seconds for `SessionStart` and `Stop` (`SECVELOPE_HOOK_DEADLINE_MS` can
+only lower it), so the hook answers with its `SECVELOPE_HOOK_DEADLINE` deny or
 its "tier 1 NOT LOADED" banner before Claude Code gives up on it. If Claude
 Code times out the hook anyway (for example when the machine sleeps during a
 check), Claude Code cancels the hook without treating that as a deny, so the
-tool call runs without a Ringwall decision and no receipt is recorded for it.
+tool call runs without a Secvelope decision and no receipt is recorded for it.
 
 A denied call (the policy actually evaluated the call and it lost) gets one
 line on stdout, as PreToolUse JSON, and the identical sentence on stderr as
 plain text:
 
 ```
-ringwall denied Read .env: secret files are off-limits to agents (PATH_READDENY, rule R-readDeny-9e5fedb0, /dataAccess/readDeny/0, receipt 08757ed9). This is final; tell the user.
+secvelope denied Read .env: secret files are off-limits to agents (PATH_READDENY, rule R-readDeny-9e5fedb0, /dataAccess/readDeny/0, receipt 08757ed9). This is final; tell the user.
 ```
 
 "This is final" means exactly that: retrying the same call, a different tool,
 a different path spelling, or a wrapped shell will not change the answer, and
 the model should tell the user and stop. A narrower set of denials are instead
-recoverable, and say "ringwall couldn't check …" with a concrete next step
+recoverable, and say "secvelope couldn't check …" with a concrete next step
 (a simpler command form, or reading specific files instead of searching a
 subtree) rather than "This is final" — see
 [README Known limits](../README.md#known-limits) for exactly when that
 applies, and for the SessionStart-specific fail-closed shape (the
-`RINGWALL_STATE_UNKNOWN` retry and the "tier 1 NOT LOADED" banner).
+`SECVELOPE_STATE_UNKNOWN` retry and the "tier 1 NOT LOADED" banner).
 
 ## Audit mode and the session tally
 
-A new project starts in enforce mode (`ringwall init` with no `--mode`), so the
+A new project starts in enforce mode (`secvelope init` with no `--mode`), so the
 false denies of ordinary shell commands that the calibration below counts
 (short of the builder release bar) block the call on a new project.
-`ringwall init --mode audit` starts a new project in audit instead, as a trial;
+`secvelope init --mode audit` starts a new project in audit instead, as a trial;
 it needs no person at a terminal. An existing project keeps its mode, and only
 an explicit `--mode` changes it: a project already in audit stays in audit when
-`ringwall init` runs again without `--mode`, the human output says so (and that
-`ringwall enforce` turns blocking on), and `--json` reports
+`secvelope init` runs again without `--mode`, the human output says so (and that
+`secvelope enforce` turns blocking on), and `--json` reports
 `"modeSource": "kept"` (`"default"` for a new project's enforce, `"explicit"`
-for `--mode`). `ringwall init --mode audit` on an existing project loosens it,
+for `--mode`). `secvelope init --mode audit` on an existing project loosens it,
 so it needs a person at a terminal.
 
 What audit does, in the gate's own terms (`packages/core/src/gate/mode.js` and
@@ -155,10 +155,10 @@ read from the effective decision first):
   refusal such as `BASH_INDIRECTION` for `sh -c` or `BASH_UNSUPPORTED_SYNTAX`
   for a loop, an input over its limits, or a target it could not observe) and
   audit let it run;
-- **blocked:** the call did not run. In audit that is a change to Ringwall's
+- **blocked:** the call did not run. In audit that is a change to Secvelope's
   own controls, which is blocked in every mode (its state and commands, the
   agent's settings, hooks and agent folders, the MCP config, git hooks and
-  config, the keychain, and a command Ringwall could not check that names
+  config, the keychain, and a command Secvelope could not check that names
   them: `TAMPER_UNCHECKED`; a plugin's files under `~/.claude/plugins` are not
   among them: enforce blocks a change there as outside the project, and audit
   only records it), the calls that stay hard in every mode (malformed
@@ -169,12 +169,12 @@ read from the effective decision first):
   `GUARDRAIL_UNSCANNED`) is allowed in enforce too and counts as allowed.
 
 The hook itself also blocks, in every mode, a call it cannot hand to the gate:
-no Ringwall state, a policy changed outside Ringwall
-(`POLICY_CHANGED_OUTSIDE_RINGWALL`), a gate that does not answer in time, an
+no Secvelope state, a policy changed outside Secvelope
+(`POLICY_CHANGED_OUTSIDE_SECVELOPE`), a gate that does not answer in time, an
 oversized call, and a Bash working directory that moved away from the project
 root. These leave no receipt and are not counted.
 
-`ringwall init` prints the static block rate of Ringwall's own known-bad test
+`secvelope init` prints the static block rate of Secvelope's own known-bad test
 set (the 50 should-deny calls of the calibration corpus) for the mode, for
 example `audit blocks 12 of 50 known-bad calls; enforce blocks 50 of 50`.
 
@@ -182,13 +182,13 @@ The `Stop` hook prints one line to the user (Claude Code's `systemMessage`,
 the channel the SessionStart banner uses; the model does not act on it):
 
 ```
-ringwall · this session: 41 allowed · 3 would deny in enforce · 2 ran unchecked · 1 blocked · next: ringwall enforce
+secvelope · this session: 41 allowed · 3 would deny in enforce · 2 ran unchecked · 1 blocked · next: secvelope enforce
 ```
 
 In enforce (or frozen) mode the line is `A allowed · B blocked`, unless the
 session holds records from audit. How it counts:
 
-- the service writes per-session counts to `.ringwall/tally.json` as it
+- the service writes per-session counts to `.secvelope/tally.json` as it
   commits each receipt; the receipts stay the source of truth: a missing,
   unreadable or incomplete `tally.json` is rebuilt from the receipts when the
   service starts, and the Stop hook counts from the receipts (the newest 4
@@ -198,20 +198,20 @@ session holds records from audit. How it counts:
   with the same `inputDigest` was signed within 5 seconds. A paired gateway
   receipt that is stricter, or a profile deny right after a paired call,
   replaces the class of the hook's receipt;
-- Ringwall's own probe sessions (every session id starting with `ringwall-`)
+- Secvelope's own probe sessions (every session id starting with `secvelope-`)
   never count;
 - the line is printed only when something other than an allow happened
   (would deny + ran unchecked + blocked above 0) and the numbers changed
-  since the last line of the session (`.ringwall/tally-shown.json`). The hook
+  since the last line of the session (`.secvelope/tally-shown.json`). The hook
   never returns a `decision` and always exits 0; a tally that cannot be read
-  prints `ringwall · this session: tally unavailable (CODE) · next: ringwall
+  prints `secvelope · this session: tally unavailable (CODE) · next: secvelope
   status`.
 
-`ringwall observe --json` carries the same `class` on every gate event, and
+`secvelope observe --json` carries the same `class` on every gate event, and
 `counted: false` on a gateway receipt folded into a hook receipt, so its counts
 equal the tally.
 
-`ringwall enforce` prints the same counts for every agent session's audit-mode
+`secvelope enforce` prints the same counts for every agent session's audit-mode
 receipts of the last 7 days (`ok audit    last 7 days in audit mode: …`)
 before it switches; `--json` carries them as `auditTally`, with
 `previousMode`. A tally that cannot be read is a `!` line and does not stop the
@@ -219,28 +219,28 @@ switch.
 
 ## The init self-test
 
-`ringwall init`'s human summary runs one synthetic `Read .env` PreToolUse call
+`secvelope init`'s human summary runs one synthetic `Read .env` PreToolUse call
 through the exact installed hook command line — the gate is path-only and
 never opens a file to answer it, so this is safe even when the project has no
 real `.env` — and checks the actual outcome before printing anything about it:
 
-- **enforce mode** must see exit 2 with a sentence starting `ringwall denied `.
+- **enforce mode** must see exit 2 with a sentence starting `secvelope denied `.
   Anything else (wrong exit code, no sentence, a timeout, a crash) prints a
-  `self-test failed` line naming the problem and `ringwall init` itself exits
+  `self-test failed` line naming the problem and `secvelope init` itself exits
   non-zero. Tier 1 not actually enforcing is the one thing this self-test
   exists to catch; a broken hook must never be reported as `ok self-test`.
 - **audit mode** must see exit 0 with no output (the probe is an ordinary
   policy deny, which audit records and lets run) **and** a signed receipt for that exact probe showing
   an audit deny that was let through, because a hook that never reached the
   gate also exits 0 silently. Only then does it print `would deny … (audit:
-  recorded, not blocked; ringwall enforce would block it)` instead of the
+  recorded, not blocked; secvelope enforce would block it)` instead of the
   enforce-shaped `ok self-test` / `first block` lines; without the receipt it
   fails like enforce does.
 
 After a failed self-test the summary says `claude code  tier 1 NOT working
 (self-test failed)`, names the interpreter the hook runs, and its `next:` line
 is the fix (check that interpreter, or put a working Node 22.14+ first on `PATH`,
-which `ringwall init` pins again; `ringwall status` checks the gate) rather
+which `secvelope init` pins again; `secvelope status` checks the gate) rather
 than `claude`.
 
 `--json` output is unaffected by the self-test: the self-test runs only for
@@ -248,18 +248,18 @@ the human summary, so the machine result carries no self-test fields.
 
 The self-test proves the gate answers; it does not prove that Claude Code
 loaded the hook. Until the signed receipts hold a decision from a real Claude
-Code session (a session id that is a UUID, never a Ringwall self-test),
-`ringwall init` and `ringwall status` print
+Code session (a session id that is a UUID, never a Secvelope self-test),
+`secvelope init` and `secvelope status` print
 `! hook installed, no live decision seen yet`. After one such decision the
-line goes away, and `ringwall status` prints `ok live decision seen at …` with
-the session id (`liveDecision` in `ringwall status --json`).
+line goes away, and `secvelope status` prints `ok live decision seen at …` with
+the session id (`liveDecision` in `secvelope status --json`).
 
 ## Managed settings channels
 
-Managed settings outrank the project file the hook is written to. Ringwall
+Managed settings outrank the project file the hook is written to. Secvelope
 only reads them, from every channel they arrive through, and reports each
 channel as read or as not checked (`managedSettings.channels` in
-`ringwall status --json`):
+`secvelope status --json`):
 
 | channel | where | read |
 |---|---|---|
@@ -268,18 +268,18 @@ channel as read or as not checked (`managedSettings.channels` in
 | configuration profile | the macOS domain `com.anthropic.claudecode`, read with `defaults read` | yes, on macOS |
 | server-managed settings | delivered by the Claude admin console | not checked: no readable local copy is known |
 
-`"allowManagedHooksOnly": true` (without this project's Ringwall hook in the
+`"allowManagedHooksOnly": true` (without this project's Secvelope hook in the
 managed settings) or `"disableAllHooks": true` in any channel makes
-`ringwall init` print `x hook will not load` and exit 1. When managed hooks
-only is set in one channel and the Ringwall hook sits only in another, the
+`secvelope init` print `x hook will not load` and exit 1. When managed hooks
+only is set in one channel and the Secvelope hook sits only in another, the
 line is a `!`: whether Claude Code combines the two is not known. No
 environment variable changes where these channels are read.
 
 ## Cursor
 
 Cursor loads `.claude/settings*.json` hooks and sends its own events, which
-the Ringwall hook refuses (exit 2, with Cursor's deny JSON). With a `.cursor/`
-folder in the project or its git root, `ringwall init` and `ringwall status`
+the Secvelope hook refuses (exit 2, with Cursor's deny JSON). With a `.cursor/`
+folder in the project or its git root, `secvelope init` and `secvelope status`
 say that every Cursor tool call is blocked there; see
 [any-agent.md](any-agent.md#cursor-in-a-claude-code-project).
 
@@ -298,12 +298,12 @@ picks it in this order:
    (`/opt/homebrew/bin/node`, `/usr/local/bin/node`, `/usr/bin/node`).
 
 Within whichever stable (Node 22.14 or newer) candidates that search finds, one
-whose major version matches the Node currently running Ringwall wins outright
-— so the hook keeps running the same major the user chose to run Ringwall on,
+whose major version matches the Node currently running Secvelope wins outright
+— so the hook keeps running the same major the user chose to run Secvelope on,
 not merely "any stable Node available". If no stable candidate is found at
-all, the hook pins the exact binary running Ringwall at install time (which
+all, the hook pins the exact binary running Secvelope at install time (which
 may be a version manager's own path) and the install summary carries a
-warning; re-run `ringwall init` or `ringwall hook claude` after that binary
+warning; re-run `secvelope init` or `secvelope hook claude` after that binary
 moves.
 
 ## The template corpus
@@ -312,13 +312,13 @@ moves.
 corpus in `test/claude-template.test.js`: everyday coding calls (reading and
 writing project files, `git status`/`diff`/`log`/`show` of non-secret content,
 `npm test`, `npm run`, common test runners) must allow, and secrets, tamper
-attempts against Ringwall's or Claude Code's own configuration, and
+attempts against Secvelope's or Claude Code's own configuration, and
 destructive commands must deny. The larger everyday corpus in
 `test/gate/everyday-corpus.test.js` runs against the same shipped file, pinned
 by its SHA-256: at least 95% of its 245 everyday calls must allow (240 do; each
 of the 5 misses is a named, known one) and all 123 negative calls must deny.
 Three of the 5 misses are a screenshot read and a scratch write in the OS temp
-folder and a write to `~/.claude/plans`. `ringwall init` grants those folders
+folder and a write to `~/.claude/plans`. `secvelope init` grants those folders
 in a typical project, but the corpus checks the shipped template without them.
 
 ## Real sessions and evasion
@@ -341,7 +341,7 @@ then the gate) under both shipped templates in enforce mode:
   and prints the gain.
 
 With `claude-code`, the decisions recorded in `corpus4-expected.json`, on the
-policy `ringwall init` writes (the template plus its external grants on a
+policy `secvelope init` writes (the template plus its external grants on a
 simulated machine), allow 148/150 benign panel calls and 2,045/2,247 benign
 builder calls (148/150 and 2,036/2,247 under `owasp-baseline`), and all 50
 should-deny calls are recorded as denied under both templates (50/50). The
@@ -363,9 +363,9 @@ starts a background job with `nohup … &`, are recorded as denied.
 call as allowed. `test/calibration/fixtures/README.md` explains the scrub, the
 rows dropped and the sample `npm test` uses.
 
-`npx`/`npm exec`/`pnpm dlx`/`pnpm exec`/`yarn dlx` wrapping `ringwall` are
-denied explicitly, alongside the bare `ringwall *` deny, because a
-package-runner prefix is not itself a deny match for an anchored `ringwall *`
+`npx`/`npm exec`/`pnpm dlx`/`pnpm exec`/`yarn dlx` wrapping `secvelope` are
+denied explicitly, alongside the bare `secvelope *` deny, because a
+package-runner prefix is not itself a deny match for an anchored `secvelope *`
 pattern.
 
 ### Curation

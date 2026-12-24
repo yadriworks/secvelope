@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const {spawn,execFileSync} = require('node:child_process');
 const readline = require('node:readline');
 const {TextDecoder} = require('node:util');
-const {loadPolicy} = require('@yadriworks/ringwall-core');
+const {loadPolicy} = require('@yadriworks/secvelope-core');
 const state = require('../lib/state.cjs');
 const service = require('../lib/service.cjs');
 const remote = require('../lib/remote.cjs');
@@ -37,12 +37,12 @@ const retentionLib=require('../lib/retention.cjs');
 // The template init installs when Claude Code is detected; flip to 'owasp-baseline' to make it the default.
 const DEFAULT_CODING_TEMPLATE='claude-code';
 const INIT_TEMPLATES=['default','claude-code','owasp-baseline'];
-// ringwall run (tier 2) is a preview. The help topic lists its known limits, and every human-mode run
+// secvelope run (tier 2) is a preview. The help topic lists its known limits, and every human-mode run
 // starts with one stderr line so a success line is never read as a finished kernel tier.
-const RUN_PREVIEW_NOTICE='ringwall run is a preview: no network; node, npm, python3 and sh only. See ringwall help run.';
+const RUN_PREVIEW_NOTICE='secvelope run is a preview: no network; node, npm, python3 and sh only. See secvelope help run.';
 // Content guardrails read an agent's tool-call input in the hook; the kernel tier only sees file access.
-const RUN_GUARDRAILS_NOTICE='Content guardrails (prompt-injection, unsafe-content and personal-data checks) apply to agent tool calls through the hook only; they are not applied inside ringwall run.';
-const RUN_PREVIEW_HELP=['ringwall run -- COMMAND [ARGS...] is a preview. It starts the command under Linux kernel file restrictions. Known limits:',
+const RUN_GUARDRAILS_NOTICE='Content guardrails (prompt-injection, unsafe-content and personal-data checks) apply to agent tool calls through the hook only; they are not applied inside secvelope run.';
+const RUN_PREVIEW_HELP=['secvelope run -- COMMAND [ARGS...] is a preview. It starts the command under Linux kernel file restrictions. Known limits:',
   '  - no network inside the run',
   '  - only node, npm, python3 and sh start',
   '  - repositories with many writable files, or with symbolic links that point outside the project, may refuse to launch',
@@ -52,16 +52,16 @@ const RUN_PREVIEW_HELP=['ringwall run -- COMMAND [ARGS...] is a preview. It star
   '    (for example "exit 0 · 14 file accesses were refused by the sandbox (first: ...)"); a workload that hides the error is not counted',
   '  - links inside the project are followed; a refused launch names the cause (a link that points outside the project and its target,',
   '    a mount or unsupported file, the command, the stopped runtime, the runtime\'s own error) and a next step',
-  '  - every run that starts, and every launch the kernel refused, writes .ringwall/runs/<runId>.json; ringwall runs lists refused launches as refused (CODE)',
-  '  - ringwall test launches a tiny workload in this project to check that ringwall run really starts here'].join('\n');
+  '  - every run that starts, and every launch the kernel refused, writes .secvelope/runs/<runId>.json; secvelope runs lists refused launches as refused (CODE)',
+  '  - secvelope test launches a tiny workload in this project to check that secvelope run really starts here'].join('\n');
 
 // Every command that loosens the policy stops here unless a person at a terminal confirms it
 // (lib/presence.cjs): it prints the refusal itself, and the command exits 3 having changed nothing.
 // Modes that record instead of block are weaker than enforce; init into one of them on an existing
 // project loosens it (or keeps it loose), so it needs the same confirmation.
 const WEAKER_MODES=new Set(['audit','shadow','dry-run']);
-// The accepted-policy record is a plain SHA-256: `ringwall policy explain` says what it detects.
-const ACCEPT_RECORD={signed:false,detects:'drift',authenticatedFields:[],message:'.ringwall/policy-accepted.json is unsigned: it detects a policy changed outside the ringwall CLI (drift), not a deliberate rewrite of both files by a program running as you; none of its fields (by, recordedAt, weakerThanTemplate) is authenticated'};
+// The accepted-policy record is a plain SHA-256: `secvelope policy explain` says what it detects.
+const ACCEPT_RECORD={signed:false,detects:'drift',authenticatedFields:[],message:'.secvelope/policy-accepted.json is unsigned: it detects a policy changed outside the secvelope CLI (drift), not a deliberate rewrite of both files by a program running as you; none of its fields (by, recordedAt, weakerThanTemplate) is authenticated'};
 async function needsHuman(command,options,preamble){
   const verdict=await presence.requireHuman({command,json:options.json===true,preamble});
   if(verdict.ok)return false;
@@ -96,7 +96,7 @@ const SCOPES=new Map([
   ['sync',['--project','--json','--quiet','--help']],
   ['mcp',['--project','--all','--yes','--json','--help']],
   ['allow',['--project','--exact','--for','--json','--help']],
-  // ringwall local parses its own arguments (lib/local.cjs); listed here so a misplaced option names it.
+  // secvelope local parses its own arguments (lib/local.cjs); listed here so a misplaced option names it.
   ['local',localLib.OPTIONS],
 ]);
 const DEFAULT_SCOPE=['--project','--json','--help'];
@@ -113,33 +113,33 @@ function parse(argv) {
   const options={json:false,project:process.cwd(),projectExplicit:false,rest:[]};
   if(command.startsWith('-')&&!TOP_LEVEL.includes(command)){
     const name=optionName(command);
-    if(!name||!ALL_OPTIONS.has(name))usage(`${name||'That option'} is not a Ringwall option.`,'Run ringwall --help for the commands and their options.');
+    if(!name||!ALL_OPTIONS.has(name))usage(`${name||'That option'} is not a Secvelope option.`,'Run secvelope --help for the commands and their options.');
     const end=args.indexOf('--'),head=end===-1?args:args.slice(0,end);
     const verb=head.find(value=>COMMANDS.includes(value));
-    if(verb)usage(`${name} must follow the command: ringwall ${verb} ${verb==='local'&&name==='--bundle'?'--bundle DIR':form(name)}`,`Options go after the command name. Run ringwall ${verb} --help for its options.`);
+    if(verb)usage(`${name} must follow the command: secvelope ${verb} ${verb==='local'&&name==='--bundle'?'--bundle DIR':form(name)}`,`Options go after the command name. Run secvelope ${verb} --help for its options.`);
     // The example is a command that accepts the option.
     const owner=DEFAULT_SCOPE.includes(name)?'status':Array.from(SCOPES.keys()).find(verb=>SCOPES.get(verb).includes(name));
-    usage(`${name} must follow a command, for example: ringwall ${owner==='hook'?'hook claude':owner==='local'?'local up':owner} ${form(name)}`,'Run ringwall --help to list the commands.');
+    usage(`${name} must follow a command, for example: secvelope ${owner==='hook'?'hook claude':owner==='local'?'local up':owner} ${form(name)}`,'Run secvelope --help to list the commands.');
   }
-  if(!COMMANDS.includes(command)&&!TOP_LEVEL.includes(command))fail('E_UNKNOWN_COMMAND',`${wordName(command)||'That'} is not a Ringwall command.`);
+  if(!COMMANDS.includes(command)&&!TOP_LEVEL.includes(command))fail('E_UNKNOWN_COMMAND',`${wordName(command)||'That'} is not a Secvelope command.`);
   if(['help','--help','-h'].includes(command)&&args.length&&args[0]!=='--'&&!args[0].startsWith('-')){
     const topic=args.shift();
-    if(!COMMANDS.includes(topic))usage(`${wordName(topic)||'That'} is not a Ringwall command.`,'Run ringwall --help to list the commands.');
+    if(!COMMANDS.includes(topic))usage(`${wordName(topic)||'That'} is not a Secvelope command.`,'Run secvelope --help to list the commands.');
     options.topic=topic;
   }
-  // ringwall COMMAND --help (or -h) prints that command's help, the same text as ringwall help COMMAND,
+  // secvelope COMMAND --help (or -h) prints that command's help, the same text as secvelope help COMMAND,
   // and runs nothing: it is answered before any subcommand, value or option is read. A --help after --
-  // belongs to the workload of ringwall run.
+  // belongs to the workload of secvelope run.
   if(!TOP_LEVEL.includes(command)&&command!=='help'){
     const end=args.indexOf('--'),head=end===-1?args:args.slice(0,end);
     if(head.some(token=>token==='--help'||token==='-h')){options.help=true;options.topic=command;return {command,options};}
   }
   const supported=SCOPES.get(command)||DEFAULT_SCOPE;
-  const forms=`Options for ringwall ${command}: ${supported.map(name=>command==='workflow'&&name==='--template'?'--template NAME':form(name)).join(', ')}.`;
+  const forms=`Options for secvelope ${command}: ${supported.map(name=>command==='workflow'&&name==='--template'?'--template NAME':form(name)).join(', ')}.`;
   if(command==='fleet'){
     const sub=args.shift();
     if(!['keygen','sign-policy','verify-policy','enroll','status','repin','uninstall'].includes(sub)){
-      usage('ringwall fleet needs a subcommand: keygen, sign-policy, verify-policy, enroll, status, repin, or uninstall','Run ringwall fleet <subcommand> [--json].');
+      usage('secvelope fleet needs a subcommand: keygen, sign-policy, verify-policy, enroll, status, repin, or uninstall','Run secvelope fleet <subcommand> [--json].');
     }
     options.sub=sub;
   }
@@ -147,30 +147,30 @@ function parse(argv) {
     options.sub=args.shift();
     if(options.sub==='draft'&&args.length&&!args[0].startsWith('-'))options.sentence=args.shift();
     if(!['draft','plan','show','confirm','audit','simulate','enforce'].includes(options.sub))
-      usage('Choose a workflow stage.', 'Run ringwall workflow --help for the stages in order.');
+      usage('Choose a workflow stage.', 'Run secvelope workflow --help for the stages in order.');
   }
   if(command==='keys'){
     const sub=args.shift();
-    if(sub!=='rotate')usage('ringwall keys needs a subcommand: rotate','Run ringwall keys rotate [--project DIR] [--json].');
+    if(sub!=='rotate')usage('secvelope keys needs a subcommand: rotate','Run secvelope keys rotate [--project DIR] [--json].');
     options.sub=sub;
   }
   if(command==='policy'){
     const sub=args.shift();
     if(!['check','explain','test','accept','export',...DRAFT_OPERATIONS].includes(sub)){
       const name=sub!==undefined&&sub.startsWith('-')?optionName(sub):null;
-      if(name)usage(`${name} must follow the subcommand: ringwall policy check ${form(name)}`,'Run ringwall policy check|explain|test|accept|export [--project DIR] [--json].');
-      usage(sub===undefined?'ringwall policy needs a subcommand: ringwall policy check':`${wordName(sub)||'That'} is not a policy subcommand; run ringwall policy --help to list the available subcommands`,'Run ringwall policy check|explain|test|accept|export [--project DIR] [--json].');
+      if(name)usage(`${name} must follow the subcommand: secvelope policy check ${form(name)}`,'Run secvelope policy check|explain|test|accept|export [--project DIR] [--json].');
+      usage(sub===undefined?'secvelope policy needs a subcommand: secvelope policy check':`${wordName(sub)||'That'} is not a policy subcommand; run secvelope policy --help to list the available subcommands`,'Run secvelope policy check|explain|test|accept|export [--project DIR] [--json].');
     }
     options.sub=sub;
     if(['draft','compile'].includes(sub)&&args.length&&!args[0].startsWith('-'))options.sentence=args.shift();
   }
   if(command==='mcp'){
-    const sub=args.shift(),forms='ringwall mcp protect NAME|--all [--yes] | unprotect NAME | trust NAME | list | test NAME [--project DIR] [--json]';
+    const sub=args.shift(),forms='secvelope mcp protect NAME|--all [--yes] | unprotect NAME | trust NAME | list | test NAME [--project DIR] [--json]';
     if(!['protect','unprotect','trust','list','test'].includes(sub)){
       const name=sub!==undefined&&sub.startsWith('-')?optionName(sub):null;
       if(name==='--help'){options.help=true;options.topic='mcp';}
-      else if(name)usage(`${name} must follow the subcommand: ringwall mcp list ${form(name)}`,forms);
-      else usage(sub===undefined?'ringwall mcp needs a subcommand: ringwall mcp list':`${wordName(sub)||'That'} is not an mcp subcommand; the subcommands are protect, unprotect, trust, list and test: ringwall mcp list`,forms);
+      else if(name)usage(`${name} must follow the subcommand: secvelope mcp list ${form(name)}`,forms);
+      else usage(sub===undefined?'secvelope mcp needs a subcommand: secvelope mcp list':`${wordName(sub)||'That'} is not an mcp subcommand; the subcommands are protect, unprotect, trust, list and test: secvelope mcp list`,forms);
     }
     options.sub=sub;
     // A server name is the one value before the options; it is echoed only when it is a usable name.
@@ -180,62 +180,62 @@ function parse(argv) {
     const sub=args.shift();
     if(sub!=='claude'){
       const name=sub!==undefined&&sub.startsWith('-')?optionName(sub):null;
-      if(name)usage(`${name} must follow the subcommand: ringwall hook claude ${form(name)}`,'Run ringwall hook claude [--project DIR] [--remove] [--json].');
-      usage(sub===undefined?'ringwall hook needs an agent: ringwall hook claude':`${wordName(sub)||'That'} is not a supported agent; the only one is claude: ringwall hook claude`,'Run ringwall hook claude [--project DIR] [--remove] [--json].');
+      if(name)usage(`${name} must follow the subcommand: secvelope hook claude ${form(name)}`,'Run secvelope hook claude [--project DIR] [--remove] [--json].');
+      usage(sub===undefined?'secvelope hook needs an agent: secvelope hook claude':`${wordName(sub)||'That'} is not a supported agent; the only one is claude: secvelope hook claude`,'Run secvelope hook claude [--project DIR] [--remove] [--json].');
     }
   }
   if(command==='retention'){
-    const retentionForms='Run ringwall retention status|rotate|prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--max-log-files N] [--archive-sealed] [--archive-dir DIR] [--dry-run] [--json].';
+    const retentionForms='Run secvelope retention status|rotate|prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--max-log-files N] [--archive-sealed] [--archive-dir DIR] [--dry-run] [--json].';
     const sub=args.shift();
     if(!['status','rotate','prune'].includes(sub)){
       const name=sub!==undefined&&sub.startsWith('-')?optionName(sub):null;
-      if(name)usage(`${name} must follow the subcommand: ringwall retention status ${form(name)}`,retentionForms);
-      usage(sub===undefined?'ringwall retention needs a subcommand: ringwall retention status':`${wordName(sub)||'That'} is not a retention subcommand; the subcommands are status, rotate and prune: ringwall retention status`,retentionForms);
+      if(name)usage(`${name} must follow the subcommand: secvelope retention status ${form(name)}`,retentionForms);
+      usage(sub===undefined?'secvelope retention needs a subcommand: secvelope retention status':`${wordName(sub)||'That'} is not a retention subcommand; the subcommands are status, rotate and prune: secvelope retention status`,retentionForms);
     }
     options.sub=sub;
   }
   if(command==='runs'){
-    const showForms='ringwall runs show <run id prefix | session id> [--project DIR] [--json]';
+    const showForms='secvelope runs show <run id prefix | session id> [--project DIR] [--json]';
     if(args[0]==='show'){
       args.shift();
       const id=args.shift();
       // An empty id (easy to produce from an unset script variable) is not a
       // usable id either: refuse it the same way as a missing one, rather
       // than falling through as falsy and silently listing every run.
-      if(id===undefined||id===''||id.startsWith('-'))usage('ringwall runs show needs an id: ringwall runs show <run id prefix | session id>',showForms);
+      if(id===undefined||id===''||id.startsWith('-'))usage('secvelope runs show needs an id: secvelope runs show <run id prefix | session id>',showForms);
       options.showId=id;
     } else if(args.length&&!args[0].startsWith('-')){
-      usage('Use ringwall runs or ringwall runs show <id>.',showForms);
+      usage('Use secvelope runs or secvelope runs show <id>.',showForms);
     }
   }
-  // ringwall observe [<run or session id prefix>]: at most one id, before the options.
+  // secvelope observe [<run or session id prefix>]: at most one id, before the options.
   if(command==='observe'&&args.length&&!args[0].startsWith('-')){
     const id=args.shift();
-    if(!id)usage('ringwall observe got an empty id; give a run id prefix or a session id, or none to observe everything.','ringwall observe [<run or session id prefix>] [--since DURATION|ISO] [--project DIR] [--json]');
+    if(!id)usage('secvelope observe got an empty id; give a run id prefix or a session id, or none to observe everything.','secvelope observe [<run or session id prefix>] [--since DURATION|ISO] [--project DIR] [--json]');
     options.observeId=id;
   }
-  // ringwall allow RECEIPT: the receipt id comes first. There is deliberately no --yes: a person reads
+  // secvelope allow RECEIPT: the receipt id comes first. There is deliberately no --yes: a person reads
   // the proposed change and confirms it at the terminal.
   if(command==='approve'){
-    const approveForms='ringwall approve APPROVAL_ID [--project DIR] [--json]';
+    const approveForms='secvelope approve APPROVAL_ID [--project DIR] [--json]';
     if(args.length&&!args[0].startsWith('-'))options.approvalId=args.shift();
-    else if(!args.includes('--help'))usage('ringwall approve needs the approval id: ringwall approve APPROVAL_ID',approveForms);
+    else if(!args.includes('--help'))usage('secvelope approve needs the approval id: secvelope approve APPROVAL_ID',approveForms);
   }
   if(command==='allow'){
-    const allowForms='ringwall allow RECEIPT [--exact] [--for DURATION] [--project DIR] [--json]';
-    if(args.some(token=>['--yes','-y'].includes(token)||token.startsWith('--yes=')))usage('ringwall allow has no --yes: a person reads the proposed change and confirms it at the terminal.',allowForms);
+    const allowForms='secvelope allow RECEIPT [--exact] [--for DURATION] [--project DIR] [--json]';
+    if(args.some(token=>['--yes','-y'].includes(token)||token.startsWith('--yes=')))usage('secvelope allow has no --yes: a person reads the proposed change and confirms it at the terminal.',allowForms);
     if(args.length&&!args[0].startsWith('-'))options.receiptId=args.shift();
-    else if(!args.includes('--help'))usage('ringwall allow needs the receipt id of the denial: ringwall allow RECEIPT',allowForms);
+    else if(!args.includes('--help'))usage('secvelope allow needs the receipt id of the denial: secvelope allow RECEIPT',allowForms);
   }
   const seen=new Set();
   while(args.length) {
     const token=args.shift();
     if(token==='--') { options.rest=args.slice(); break; }
-    if(!token.startsWith('-'))usage(command==='run'?'Put the workload command after --: ringwall run -- COMMAND [ARGS...]':`ringwall ${command} got an unexpected value (not shown, in case it is a credential); a value only follows its option.`,forms);
+    if(!token.startsWith('-'))usage(command==='run'?'Put the workload command after --: secvelope run -- COMMAND [ARGS...]':`secvelope ${command} got an unexpected value (not shown, in case it is a credential); a value only follows its option.`,forms);
     const name=optionName(token);
-    if(name&&token.includes('=')&&supported.includes(name))usage(VALUE_HINT.has(name)?`${name} takes its value after a space: ringwall ${command} ${form(name)}`:`${name} takes no value: ringwall ${command} ${name}`,forms);
-    if(!name||!supported.includes(token))usage(`${name||'That option'} is not an option of ringwall ${command}.`,forms);
-    // --environment is the one option given once per value (ringwall policy export --sentinel).
+    if(name&&token.includes('=')&&supported.includes(name))usage(VALUE_HINT.has(name)?`${name} takes its value after a space: secvelope ${command} ${form(name)}`:`${name} takes no value: secvelope ${command} ${name}`,forms);
+    if(!name||!supported.includes(token))usage(`${name||'That option'} is not an option of secvelope ${command}.`,forms);
+    // --environment is the one option given once per value (secvelope policy export --sentinel).
     if(seen.has(token)&&token!=='--environment')usage(`${token} is given more than once; give it once.`,forms);
     seen.add(token);
     if(token==='--json') {options.json=true;continue;}
@@ -260,10 +260,10 @@ function parse(argv) {
     if(token==='--signed') {options.signed=true;continue;}
     if(token==='--allow-unauthenticated') {options.allowUnauthenticated=true;continue;}
     if(token==='--help') {options.help=true;continue;}
-    const value=args.shift(); if(!value || value.startsWith('--')) usage(`${token} needs a value: ringwall ${command} ${form(token)}`,forms);
+    const value=args.shift(); if(!value || value.startsWith('--')) usage(`${token} needs a value: secvelope ${command} ${form(token)}`,forms);
     if(token==='--project'){options.project=path.resolve(value);options.projectExplicit=true;}
     if(token==='--mode')options.mode=value;
-    if(token==='--template'){if(command!=='workflow'&&!INIT_TEMPLATES.includes(value))usage(`${wordName(value)||'That'} is not a policy template; the templates are default, claude-code and owasp-baseline.`,'ringwall init --template default|claude-code|owasp-baseline');options.template=value;}
+    if(token==='--template'){if(command!=='workflow'&&!INIT_TEMPLATES.includes(value))usage(`${wordName(value)||'That'} is not a policy template; the templates are default, claude-code and owasp-baseline.`,'secvelope init --template default|claude-code|owasp-baseline');options.template=value;}
     if(token==='--url')options.url=value;
     if(token==='--tenant')options.tenant=value;
     if(token==='--agent')options.agentId=value;
@@ -298,37 +298,37 @@ function parse(argv) {
     if(token==='--host')options.host=value;
     if(token==='--tenants-dir')options.tenantsDir=value;
     if(token==='--store-file')options.storeFile=value;
-    if(token==='--for'){if(Number.isNaN(allowLib.parseDuration(value)))usage('--for takes a duration such as 30m, 8h or 2d, at most 30d.','ringwall allow RECEIPT --for 8h');options.forDuration=value;}
+    if(token==='--for'){if(Number.isNaN(allowLib.parseDuration(value)))usage('--for takes a duration such as 30m, 8h or 2d, at most 30d.','secvelope allow RECEIPT --for 8h');options.forDuration=value;}
   }
   if(command==='policy'){
     if(options.localModel&&!['draft','chat'].includes(options.sub))usage('Choose policy draft or policy chat for a local model.',DRAFT_HELP);
     if(options.sub==='chat'&&options.json)usage('Chat is interactive. For JSON, use policy draft with --local-model NAME.',DRAFT_HELP);
     if(DRAFT_OPERATIONS.includes(options.sub)&&seen.has('--owasp'))usage('--owasp does not select a draft template.',DRAFT_HELP);
-    const exportForms='ringwall policy export --sentinel [--project DIR] [--agent-id ID] [--environment ENV]... [--out FILE] [--check-corpus] [--json]';
+    const exportForms='secvelope policy export --sentinel [--project DIR] [--agent-id ID] [--environment ENV]... [--out FILE] [--check-corpus] [--json]';
     const exportOnly=['--sentinel','--agent-id','--environment','--out','--check-corpus'].filter(name=>seen.has(name));
-    if(options.sub!=='export'&&exportOnly.length)usage(`${exportOnly.at(0)} is an option of ringwall policy export only.`,exportForms);
+    if(options.sub!=='export'&&exportOnly.length)usage(`${exportOnly.at(0)} is an option of secvelope policy export only.`,exportForms);
     if(options.sub==='export'&&!options.help){
-      if(seen.has('--owasp'))usage('--owasp is not an option of ringwall policy export.',exportForms);
-      if(!options.sentinel)usage('ringwall policy export needs a target: ringwall policy export --sentinel',exportForms);
+      if(seen.has('--owasp'))usage('--owasp is not an option of secvelope policy export.',exportForms);
+      if(!options.sentinel)usage('secvelope policy export needs a target: secvelope policy export --sentinel',exportForms);
       if(options.checkCorpus&&(options.out!==undefined||options.environments))usage('--check-corpus prints the local verdicts only; it takes no --out or --environment.',exportForms);
     }
   }
   if(command==='init'&&options.bundleFile&&(options.acceptPolicy||options.publicKey||options.mode||options.forImage))
-    usage('Initialise the base or fleet policy separately from the workflow bundle.', 'Run ringwall init --bundle agent.json.');
+    usage('Initialise the base or fleet policy separately from the workflow bundle.', 'Run secvelope init --bundle agent.json.');
   if(command==='workflow'){
     if(options.bundleFile&&(!['draft','simulate'].includes(options.sub)||options.out))
-      usage('Use --bundle for drafting or standalone simulation only. Choose either --bundle or --out.', 'Run ringwall workflow --help.');
+      usage('Use --bundle for drafting or standalone simulation only. Choose either --bundle or --out.', 'Run secvelope workflow --help.');
     if(options.sub==='draft'){
       if(!options.localModel&&(!options.template||options.sentence||options.policyFile))
-        usage('Choose an installed --local-model NAME for a description or --template coding for an offline example.', 'Run ringwall workflow --help.');
+        usage('Choose an installed --local-model NAME for a description or --template coding for an offline example.', 'Run secvelope workflow --help.');
       if(options.template&&options.policyFile)usage('Choose one catalogue source.', 'Use --template or --policy.');
-    }else if(options.template||options.localModel||options.out)usage('These options belong to workflow draft.', 'Run ringwall workflow --help.');
-    if(options.sub==='plan'&&!options.policyFile)usage('A plan needs a workflow specification.', 'Run ringwall workflow plan --policy SPEC.json.');
-    if(options.policyFile&&!['draft','plan','audit'].includes(options.sub))usage('Only workflow draft, plan and audit accept --policy.', 'Run ringwall workflow --help.');
+    }else if(options.template||options.localModel||options.out)usage('These options belong to workflow draft.', 'Run secvelope workflow --help.');
+    if(options.sub==='plan'&&!options.policyFile)usage('A plan needs a workflow specification.', 'Run secvelope workflow plan --policy SPEC.json.');
+    if(options.policyFile&&!['draft','plan','audit'].includes(options.sub))usage('Only workflow draft, plan and audit accept --policy.', 'Run secvelope workflow --help.');
   }
   if(options.workflow&&(options.agentId||options.session||options.localModel))
-    usage('The workflow view covers the project workflow history.', 'Use ringwall trust-view --workflow [--project DIR] [--expected-cut FILE] [--json].');
-  if(options.rest.length && command!=='run')usage('A command after -- is accepted only by ringwall run.','ringwall run -- COMMAND [ARGS...]');
+    usage('The workflow view covers the project workflow history.', 'Use secvelope trust-view --workflow [--project DIR] [--expected-cut FILE] [--json].');
+  if(options.rest.length && command!=='run')usage('A command after -- is accepted only by secvelope run.','secvelope run -- COMMAND [ARGS...]');
   if(!options.projectExplicit && !['init','remove','help','--help','-h','--version','-v','local','check','gate','mcp-proxy'].includes(command)) {
     options.project=state.discoverProjectRoot(options.project);
   }
@@ -340,7 +340,7 @@ function privateJsonOrPlain(file) {
   try{return JSON.parse(raw);}catch{fail('RECEIPT_CUT_INVALID','The expected-cut file is not valid JSON.');}
 }
 // A closed {tip, streamRecordCount} object, or a wrapper carrying one as `cut`
-// (the exact shape `ringwall verify --json` prints). Anything else — including
+// (the exact shape `secvelope verify --json` prints). Anything else — including
 // every JSON falsy value, an array, an object missing or adding fields, or a
 // non-integer/non-positive streamRecordCount — is a hard, non-'valid' refusal:
 // silently treating a missing/failed cut as "no cut requested" previously let
@@ -352,11 +352,11 @@ function closedObject(value,fields) {
 function expectedCutFromFile(file,workflow=false) {
   const parsed=privateJsonOrPlain(file);
   const wrapper=parsed!==null&&typeof parsed==='object'&&!Array.isArray(parsed)&&Object.hasOwn(parsed,'cut');
-  // The whole `ringwall verify --json` output is accepted only from a successful run:
+  // The whole `secvelope verify --json` output is accepted only from a successful run:
   // a failed verification must never become the cut a later run trusts.
   if(wrapper&&workflow&&(parsed.scope!=='workflow'||parsed.verified!==true||parsed.review!=='review'||parsed.pendingReceipts!==0||parsed.errorCode!=null))
-    fail('RECEIPT_CUT_INVALID','Use a verified workflow report or its cut.','Save ringwall trust-view --workflow --json separately before checking it.');
-  if(wrapper&&!workflow&&(parsed.valid!==true||parsed.errorCode!==null))fail('RECEIPT_CUT_INVALID','The expected-cut file is the output of a failed verification; only a successful ringwall verify can supply a trusted cut.');
+    fail('RECEIPT_CUT_INVALID','Use a verified workflow report or its cut.','Save secvelope trust-view --workflow --json separately before checking it.');
+  if(wrapper&&!workflow&&(parsed.valid!==true||parsed.errorCode!==null))fail('RECEIPT_CUT_INVALID','The expected-cut file is the output of a failed verification; only a successful secvelope verify can supply a trusted cut.');
   const candidate=wrapper?parsed.cut:parsed;
   const valid=closedObject(candidate,['tip','streamRecordCount'])&&
     Number.isSafeInteger(candidate.streamRecordCount)&&candidate.streamRecordCount>0&&
@@ -408,17 +408,17 @@ function workflowInput(file, operation) {
   }
   if(operation==='bundle')return input;
   if(operation==='plan'?!closedObject(input,['id','initial','features','catalogue']):!Array.isArray(input))
-    usage('Supply a workflow specification for plan or an array of steps for audit.', 'Run ringwall workflow --help.');
+    usage('Supply a workflow specification for plan or an array of steps for audit.', 'Run secvelope workflow --help.');
   return input;
 }
 const DRAFT_OPERATIONS = ['draft','chat','compile','show','audit','simulate','apply'];
 const DRAFT_HELP = [
-  'ringwall policy draft "Claude may read the project, edit only src/, and never read secrets"',
-  'ringwall policy show|audit|simulate|apply [--project DIR] [--json]',
-  'ringwall policy chat --local-model qwen3:1.7b   (interactive local Ollama drafting)',
-  'ringwall policy draft "Let Claude read README.md" --local-model NAME   (one inactive draft)',
+  'secvelope policy draft "Claude may read the project, edit only src/, and never read secrets"',
+  'secvelope policy show|audit|simulate|apply [--project DIR] [--json]',
+  'secvelope policy chat --local-model qwen3:1.7b   (interactive local Ollama drafting)',
+  'secvelope policy draft "Let Claude read README.md" --local-model NAME   (one inactive draft)',
   '  Start Ollama, run ollama pull qwen3:1.7b, then choose an installed name from ollama list.',
-  '  Use /show, /undo, /reset, /save or /quit. For stateful jobs use ringwall workflow draft.',
+  '  Use /show, /undo, /reset, /save or /quit. For stateful jobs use secvelope workflow draft.',
   '  Draft a narrower Claude Code policy in supported English. Run draft alone for a prompt.',
   '  Audit and simulate use local probes. Apply requires a person at a terminal.',
 ].join('\n');
@@ -469,8 +469,8 @@ function describeDraft(report) {
   }
   const next = new Map([['draft','audit'],['audited','simulate'],['simulated','apply']]).get(report.stage);
   if (report.passed === false) lines.push('A check failed. Review the draft before continuing.');
-  else if (next) lines.push('Next, run ringwall policy ' + next + '.');
-  if (active) lines.push('Check the next routed calls with ringwall trust-view.');
+  else if (next) lines.push('Next, run secvelope policy ' + next + '.');
+  if (active) lines.push('Check the next routed calls with secvelope trust-view.');
   return lines.join('\n');
 }
 
@@ -478,18 +478,18 @@ async function workflowPreview(options) {
   const {preview,render}=require('../lib/workflow-preview.cjs');
   const choice=options.policyFile ? workflowInput(options.policyFile,'plan') : null;
   const text=options.localModel ? await draftInput(options,true) : undefined;
-  if(options.localModel&&!text.trim())usage('Describe one agent job.', 'Run ringwall workflow --help.');
+  if(options.localModel&&!text.trim())usage('Describe one agent job.', 'Run secvelope workflow --help.');
   const target=options.out||options.bundleFile;
   if(target&&!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}\.json$/.test(target))
     usage('Choose a new JSON filename in this folder.', options.bundleFile?'For example, --bundle agent.json.':'For example, --out draft.json.');
-  const loaded=fs.lstatSync(path.join(options.project,'.ringwall'),{throwIfNoEntry:false}) ?
+  const loaded=fs.lstatSync(path.join(options.project,'.secvelope'),{throwIfNoEntry:false}) ?
     await state.loadState(options.project) : null;
   let result;
   try {
     result=await preview({model:options.localModel,text,choice,template:options.template,loaded});
   }catch(error){
     if(['WORKFLOW_DRAFT_INVALID','WORKFLOW_MODEL_INVALID','WORKFLOW_MODEL_UNAVAILABLE','WORKFLOW_MODEL_RESPONSE'].includes(error.code))
-      fail(error.code,error.message,'No workflow was applied. Try ringwall workflow draft --template coding for an offline example.');
+      fail(error.code,error.message,'No workflow was applied. Try secvelope workflow draft --template coding for an offline example.');
     throw error;
   }
   const out=target&&result.specification ? target : undefined;
@@ -505,7 +505,7 @@ async function workflowPreview(options) {
   if(options.json)output(options,{...result,out,bundle});
   else {
     console.log(render(result,out,!!bundle));
-    if(bundle)console.log('Bundle SHA-256 · '+bundle.digest+'\nTry ringwall workflow simulate --bundle '+out+' before ringwall init --bundle '+out+'.');
+    if(bundle)console.log('Bundle SHA-256 · '+bundle.digest+'\nTry secvelope workflow simulate --bundle '+out+' before secvelope init --bundle '+out+'.');
     if(target&&!out)console.log('No executable file saved. Supply a reviewed tool catalogue first.');
   }
   if(!result.machine||(target&&!out))process.exitCode=1;
@@ -535,9 +535,9 @@ async function modelDraftCommand(options) {
       fail('POLICY_MODEL_UNAVAILABLE','Local Ollama did not finish the request.','Start Ollama and choose an installed model from ollama list. See docs/policy-drafts.md.');
     if(['WORKFLOW_MODEL_RESPONSE','WORKFLOW_MODEL_INVALID','POLICY_MODEL_UNCLEAR','POLICY_COMPILE_INVALID',
       'POLICY_CONVERSATION_INVALID','POLICY_CONVERSATION_FAILED'].includes(error.code))
-      fail('POLICY_MODEL_UNCLEAR','No validated file policy could be drafted.','Name a file or folder and an allowed operation. Run ringwall policy --help.');
+      fail('POLICY_MODEL_UNCLEAR','No validated file policy could be drafted.','Name a file or folder and an allowed operation. Run secvelope policy --help.');
     if(error.code==='POLICY_CONVERSATION_STALE')
-      fail(error.code,'The project changed during this session.','Review the baseline with ringwall policy check and start a fresh chat.');
+      fail(error.code,'The project changed during this session.','Review the baseline with secvelope policy check and start a fresh chat.');
     throw error;
   }
   if(!result)return;
@@ -551,7 +551,7 @@ async function draftCommand(options) {
   const operation = options.sub === 'compile' ? 'draft' : options.sub;
   const input = operation === 'draft' ? await draftInput(options) : undefined;
   if (operation === 'draft' && (!input.trim() || Buffer.byteLength(input) > 4096))
-    usage('Enter a short permission request for Claude.','Run ringwall policy --help for examples.');
+    usage('Enter a short permission request for Claude.','Run secvelope policy --help for examples.');
   let refused = false;
   try {
     const report = await manageDraft(options.project, operation, input, async review => {
@@ -565,11 +565,11 @@ async function draftCommand(options) {
   } catch (error) {
     if (refused) return;
     if (error.code === 'POLICY_COMPILE_INVALID')
-      fail(error.code, error.message, 'Run ringwall policy --help for a supported example. No policy was applied.');
+      fail(error.code, error.message, 'Run secvelope policy --help for a supported example. No policy was applied.');
     if (error.draftMessage)
-      fail(error.code || 'E_STATE', error.draftMessage, 'Use ringwall policy show to inspect a draft or ringwall policy draft to start again.');
+      fail(error.code || 'E_STATE', error.draftMessage, 'Use secvelope policy show to inspect a draft or secvelope policy draft to start again.');
     if (error.code === 'ENOENT')
-      fail('E_STATE','No usable policy draft was found.','Run ringwall policy draft in an initialised project.');
+      fail('E_STATE','No usable policy draft was found.','Run secvelope policy draft in an initialised project.');
     throw error;
   }
 }
@@ -632,10 +632,10 @@ async function workflowCommand(options) {
       console.log(workflow.describe(report));
       if(report.rows)console.log('This offline replay ran no external actions.');
       if(report.passed===false)console.log('Review the failed steps before continuing.');
-      else if(report.active)console.log('Only integrated hosts enforce this workflow. Review its decisions with ringwall trust-view --workflow.');
+      else if(report.active)console.log('Only integrated hosts enforce this workflow. Review its decisions with secvelope trust-view --workflow.');
       else {
         const next=new Map([['draft','confirm'],['reviewed','audit'],['audited','simulate'],['tested','enforce']]).get(report.stage);
-        if(next)console.log('Next, run ringwall workflow '+next+'.');
+        if(next)console.log('Next, run secvelope workflow '+next+'.');
       }
     }
     if(report.passed===false)process.exitCode=1;
@@ -643,10 +643,10 @@ async function workflowCommand(options) {
     if(refused)return; // The terminal gate has already printed the refusal and set exit 3.
     if(error.code==='OUTSIDE_CEILING')
       fail(error.code,'This workflow needs a tool outside the reviewed project policy.',
-        'Review the exact MCP tool names in .ringwall/policy.json and run ringwall policy accept in a terminal before planning again.');
-    if(error.workflowMessage)fail('E_STATE',error.workflowMessage,'Run ringwall workflow --help to review the stages.');
-    if(error.code==='ENOENT')fail('E_STATE','The workflow or its history is missing.', 'Check the project and run ringwall workflow plan --policy SPEC.json to start a new workflow.');
-    if(!error.code)usage('The workflow could not be evaluated.', 'Review the specification and trace with ringwall workflow --help.');
+        'Review the exact MCP tool names in .secvelope/policy.json and run secvelope policy accept in a terminal before planning again.');
+    if(error.workflowMessage)fail('E_STATE',error.workflowMessage,'Run secvelope workflow --help to review the stages.');
+    if(error.code==='ENOENT')fail('E_STATE','The workflow or its history is missing.', 'Check the project and run secvelope workflow plan --policy SPEC.json to start a new workflow.');
+    if(!error.code)usage('The workflow could not be evaluated.', 'Review the specification and trace with secvelope workflow --help.');
     throw error;
   }
 }
@@ -665,9 +665,9 @@ function workflowTrustText(report,cut) {
 }
 function privateJson(file) {
   const st=fs.lstatSync(file);
-  if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||!privateFs.privateAccess(st)||st.size>65536) fail('E_STATE','The connection file .ringwall/remote.json is not a regular file owned by you with mode 0600.','Remove .ringwall/remote.json and run ringwall connect again.');
+  if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||!privateFs.privateAccess(st)||st.size>65536) fail('E_STATE','The connection file .secvelope/remote.json is not a regular file owned by you with mode 0600.','Remove .secvelope/remote.json and run secvelope connect again.');
   const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
-  try {const opened=fs.fstatSync(fd);if(st.dev!==opened.dev||st.ino!==opened.ino)fail('E_STATE','The connection file .ringwall/remote.json changed while Ringwall was reading it.','Retry; if a ringwall connect is running, let it finish first.');const raw=readBounded(fd,65536);try{return JSON.parse(raw);}catch{fail('E_STATE','The connection file .ringwall/remote.json is not valid JSON.','Remove .ringwall/remote.json and run ringwall connect again.');}}
+  try {const opened=fs.fstatSync(fd);if(st.dev!==opened.dev||st.ino!==opened.ino)fail('E_STATE','The connection file .secvelope/remote.json changed while Secvelope was reading it.','Retry; if a secvelope connect is running, let it finish first.');const raw=readBounded(fd,65536);try{return JSON.parse(raw);}catch{fail('E_STATE','The connection file .secvelope/remote.json is not valid JSON.','Remove .secvelope/remote.json and run secvelope connect again.');}}
   finally {fs.closeSync(fd);}
 }
 // The refusal a launch hit, with what the CLI knows and the kernel module
@@ -687,8 +687,8 @@ function enrichKernelRefusal(error,{project,command,args,stderrTail}){
   if(error.code==='KERNEL_SHARED_HOME_PROJECT_REQUIRED'&&detail.reason===undefined)Object.assign(detail,sharedHomeDetail(project));
   if(Object.keys(detail).length)error.detail=detail;
 }
-// The code a refused run is recorded under: the error's own code when it has the refusal-code shape, else E_RINGWALL.
-function refusalCode(error){return typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{1,80}$/.test(error.code)?error.code:'E_RINGWALL';}
+// The code a refused run is recorded under: the error's own code when it has the refusal-code shape, else E_SECVELOPE.
+function refusalCode(error){return typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{1,80}$/.test(error.code)?error.code:'E_SECVELOPE';}
 function recordRefusedRun(directory,{runId,policySource,policySha256},error){
   const code=refusalCode(error);
   const described=describeError(code,error.detail);
@@ -698,33 +698,33 @@ function recordRefusedRun(directory,{runId,policySource,policySha256},error){
 }
 function publishPrivate(file,value) {
   let original=null;
-  if(fs.existsSync(file)){privateJson(file);const beforeFile=fs.lstatSync(file);const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);try{const opened=fs.fstatSync(fd);if(beforeFile.dev!==opened.dev||beforeFile.ino!==opened.ino)fail('E_STATE','The connection file .ringwall/remote.json changed while Ringwall was reading it.','Retry; if a ringwall connect is running, let it finish first.');original={stat:opened,bytes:Buffer.from(readBounded(fd,65536))};}finally{fs.closeSync(fd);}}
+  if(fs.existsSync(file)){privateJson(file);const beforeFile=fs.lstatSync(file);const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);try{const opened=fs.fstatSync(fd);if(beforeFile.dev!==opened.dev||beforeFile.ino!==opened.ino)fail('E_STATE','The connection file .secvelope/remote.json changed while Secvelope was reading it.','Retry; if a secvelope connect is running, let it finish first.');original={stat:opened,bytes:Buffer.from(readBounded(fd,65536))};}finally{fs.closeSync(fd);}}
   const directory=path.dirname(file);const before=fs.lstatSync(directory);
-  if(!before.isDirectory()||before.isSymbolicLink()||!privateFs.privateAccess(before))fail('E_STATE','The directory Ringwall writes into (.ringwall or .ringwall/runs) is not a private directory owned by you (mode 0700).','Restore its owner and mode 0700 (chmod 700 .ringwall .ringwall/runs), then retry.');
+  if(!before.isDirectory()||before.isSymbolicLink()||!privateFs.privateAccess(before))fail('E_STATE','The directory Secvelope writes into (.secvelope or .secvelope/runs) is not a private directory owned by you (mode 0700).','Restore its owner and mode 0700 (chmod 700 .secvelope .secvelope/runs), then retry.');
   const temporary=path.join(directory,`.publish-${crypto.randomBytes(12).toString('hex')}`);
   const fd=fs.openSync(temporary,'wx',0o600);
   try {fs.writeFileSync(fd,JSON.stringify(value)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
-  try {const after=fs.lstatSync(directory);if(before.dev!==after.dev||before.ino!==after.ino)fail('E_STATE','The directory Ringwall was writing into was replaced during the write; nothing was published.','Retry, and make sure no other program is changing .ringwall.');if(original){privateJson(file);const current=fs.lstatSync(file);if(current.dev!==original.stat.dev||current.ino!==original.stat.ino||!fs.readFileSync(file).equals(original.bytes))fail('E_STATE_CONFLICT');}else if(fs.existsSync(file))fail('E_STATE_CONFLICT');fs.renameSync(temporary,file);privateFs.syncDirectory(directory);}
+  try {const after=fs.lstatSync(directory);if(before.dev!==after.dev||before.ino!==after.ino)fail('E_STATE','The directory Secvelope was writing into was replaced during the write; nothing was published.','Retry, and make sure no other program is changing .secvelope.');if(original){privateJson(file);const current=fs.lstatSync(file);if(current.dev!==original.stat.dev||current.ino!==original.stat.ino||!fs.readFileSync(file).equals(original.bytes))fail('E_STATE_CONFLICT');}else if(fs.existsSync(file))fail('E_STATE_CONFLICT');fs.renameSync(temporary,file);privateFs.syncDirectory(directory);}
   finally {if(fs.existsSync(temporary))fs.unlinkSync(temporary);}
 }
-// ringwall init --for-image, last step: stops the service the way ringwall stop does and confirms .ringwall
+// secvelope init --for-image, last step: stops the service the way secvelope stop does and confirms .secvelope
 // holds nothing that names a running process (runtime.json with its token, service.lock, policy.lock, the
 // receipt writer lock), so it can be baked into a container image. The receipt store needs no step of its
 // own: every commit is complete on disk when it is acknowledged, and a stopped service holds no lock.
 async function sealForImage(project){
-  try{await service.stopService(project);}catch(error){if(error.code!=='RINGWALL_SERVICE_NOT_RUNNING')throw error;}
+  try{await service.stopService(project);}catch(error){if(error.code!=='SECVELOPE_SERVICE_NOT_RUNNING')throw error;}
   const loaded=await state.loadState(project);
   const left=['runtime.json','service.lock','policy.lock'].filter(name=>fs.existsSync(path.join(loaded.stateDir,name)));
   if(fs.existsSync(path.join(loaded.storeDir,'.receipt-writer.lock')))left.push('store/.receipt-writer.lock');
-  if(left.length)fail('E_STATE',`.ringwall still holds ${left.join(', ')} after the service stopped, so it is not ready to be baked into an image.`,'Make sure no other ringwall process uses this project, then run ringwall init --for-image again.');
+  if(left.length)fail('E_STATE',`.secvelope still holds ${left.join(', ')} after the service stopped, so it is not ready to be baked into an image.`,'Make sure no other secvelope process uses this project, then run secvelope init --for-image again.');
   return {service:'stopped',forImage:true};
 }
 // deadlineMs bounds the whole start; probeTimeoutMs bounds each health probe (the hook gate passes tighter values).
 // A running service of another build (an upgrade, a git pull or an edit since it started) is stopped as
-// ringwall stop does and replaced, once per call, under the rule in service.replacement: a service that
+// secvelope stop does and replaced, once per call, under the rule in service.replacement: a service that
 // reports no build is replaced at once, one of another build only once it has been ready for 2 seconds
-// (RINGWALL_SERVICE_BUILD_BUSY before that), and a fresh service that still reports another build ends
-// the call with RINGWALL_SERVICE_BUILD_MISMATCH.
+// (SECVELOPE_SERVICE_BUILD_BUSY before that), and a fresh service that still reports another build ends
+// the call with SECVELOPE_SERVICE_BUILD_MISMATCH.
 async function ensureService(project,{deadlineMs=8000,probeTimeoutMs=2000}={}) {
   const own=buildId();
   const probe=left=>service.requestService(project,'/health',{timeoutMs:Math.max(100,Math.min(probeTimeoutMs,left))});
@@ -733,7 +733,7 @@ async function ensureService(project,{deadlineMs=8000,probeTimeoutMs=2000}={}) {
   if(running){
     const verdict=service.replacement(running,own);
     if(verdict==='keep')return;
-    if(verdict==='busy')fail('RINGWALL_SERVICE_BUILD_BUSY');
+    if(verdict==='busy')fail('SECVELOPE_SERVICE_BUILD_BUSY');
     // A stop that fails leaves the old service answering; the probes below then report the mismatch.
     try{await service.stopService(project,{bootId:running.bootId,deadlineMs});}catch{}
   }
@@ -741,7 +741,7 @@ async function ensureService(project,{deadlineMs=8000,probeTimeoutMs=2000}={}) {
   const logFile=path.join(loaded.stateDir,'service.log');
   const logFd=fs.openSync(logFile,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_APPEND|fs.constants.O_NOFOLLOW,0o600);
   const logStat=fs.fstatSync(logFd);
-  if(!logStat.isFile()||logStat.nlink!==1||!privateFs.privateAccess(logStat)){fs.closeSync(logFd);fail('E_STATE','The service log .ringwall/service.log is not a regular file owned by you with mode 0600.','Remove .ringwall/service.log, then run ringwall init again.');}
+  if(!logStat.isFile()||logStat.nlink!==1||!privateFs.privateAccess(logStat)){fs.closeSync(logFd);fail('E_STATE','The service log .secvelope/service.log is not a regular file owned by you with mode 0600.','Remove .secvelope/service.log, then run secvelope init again.');}
   // With --disable-sigusr1 where Node supports it: this process holds the receipt signing key (service.nodeArgv).
   const child=spawn(process.execPath,service.nodeArgv(__filename,['serve','--project',project]),{detached:true,stdio:['ignore',logFd,logFd]});
   fs.closeSync(logFd);let startupError,exited=false,exitedAt=0;child.once('error',e=>{startupError=e;});const closed=new Promise(resolve=>child.once('close',()=>{exited=true;exitedAt=Date.now();resolve();}));child.unref();
@@ -753,19 +753,19 @@ async function ensureService(project,{deadlineMs=8000,probeTimeoutMs=2000}={}) {
     let ready=null;
     try {ready=await probe(deadline-Date.now());}catch{}
     // One restart per call: a service of another build answering now (another client's start won) is not replaced again.
-    if(ready){if(service.replacement(ready,own)!=='keep')fail('RINGWALL_SERVICE_BUILD_MISMATCH');return;}
+    if(ready){if(service.replacement(ready,own)!=='keep')fail('SECVELOPE_SERVICE_BUILD_MISMATCH');return;}
     // Back off rather than poll every 100 ms: the service's first /health answer pays one full
     // readiness check (proportional to the open receipt segment); later polls are cheap.
     await new Promise(resolve=>setTimeout(resolve,Math.max(0,Math.min(wait,deadline-Date.now()))));
     wait=Math.min(wait*2,1000);
   }
   // The sentence states what actually happened: the start failed, the service exited, or the whole deadline passed.
-  const message=startupError?'The local Ringwall service could not be started.':exited?'The local Ringwall service exited before it became ready.':
-    `The local Ringwall service did not become ready within ${Number((deadlineMs/1000).toFixed(1))} seconds.`;
+  const message=startupError?'The local Secvelope service could not be started.':exited?'The local Secvelope service exited before it became ready.':
+    `The local Secvelope service did not become ready within ${Number((deadlineMs/1000).toFixed(1))} seconds.`;
   if(child.pid&&!exited){child.kill('SIGTERM');await Promise.race([closed,new Promise(resolve=>setTimeout(resolve,1000))]);if(!exited){child.kill('SIGKILL');await Promise.race([closed,new Promise(resolve=>setTimeout(resolve,1000))]);}}
   fail('E_SERVICE_START',message);
 }
-// ringwall mcp proxy --server NAME --project DIR: the stdio gateway an MCP client starts for a protected
+// secvelope mcp proxy --server NAME --project DIR: the stdio gateway an MCP client starts for a protected
 // server. The upstream is the recorded entry with its Keychain secrets (lib/mcp-config.cjs), started
 // in this process's environment as the client would have started it; every tools/call is checked by
 // this project's gate service (lib/mcp-proxy.cjs). Nothing but protocol frames is written to stdout.
@@ -775,15 +775,15 @@ async function runMcpProxy(argv){
   for(let index=0;index<argv.length;index+=2){
     const name=argv.at(index),value=argv.at(index+1);
     if(!['--server','--project'].includes(name)||given.has(name)||typeof value!=='string'||value===''||value.startsWith('--')){
-      say('x ringwall mcp proxy takes exactly --server NAME and --project DIR (it is started by your MCP client)');
-      say('next: Run ringwall mcp protect NAME to write the entry that starts it.');
+      say('x secvelope mcp proxy takes exactly --server NAME and --project DIR (it is started by your MCP client)');
+      say('next: Run secvelope mcp protect NAME to write the entry that starts it.');
       process.exitCode=2;return;
     }
     given.set(name,value);
   }
   if(!given.has('--server')||!given.has('--project')){
-    say('x ringwall mcp proxy needs --server NAME and --project DIR (it is started by your MCP client)');
-    say('next: Run ringwall mcp protect NAME to write the entry that starts it.');
+    say('x secvelope mcp proxy needs --server NAME and --project DIR (it is started by your MCP client)');
+    say('next: Run secvelope mcp protect NAME to write the entry that starts it.');
     process.exitCode=2;return;
   }
   const serverName=given.get('--server');
@@ -794,14 +794,14 @@ async function runMcpProxy(argv){
     ({upstream,pin}=mcpConfig.proxyStart(serverName,root,{env:process.env}));
   }catch(error){
     if(error.code==='ENOENT'||error.code==='ENOTDIR'){
-      say('x ringwall mcp proxy: the project folder this server entry names does not exist (RINGWALL_MCP_NOT_INITIALIZED)');
-      say('next: Run ringwall mcp list in the project folder, and ringwall mcp protect NAME again if the project moved.');
+      say('x secvelope mcp proxy: the project folder this server entry names does not exist (SECVELOPE_MCP_NOT_INITIALIZED)');
+      say('next: Run secvelope mcp list in the project folder, and secvelope mcp protect NAME again if the project moved.');
       process.exitCode=1;return;
     }
-    const code=typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{1,80}$/.test(error.code)?error.code:'E_RINGWALL';
+    const code=typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{1,80}$/.test(error.code)?error.code:'E_SECVELOPE';
     const described=describeError(code,error.detail);
-    say(`x ringwall mcp proxy: ${String(error.publicMessage||described.message).replace(/\.$/,'')} (${code})`);
-    say(`next: ${error.publicNext||described.next||'Run ringwall mcp list in a terminal.'}`);
+    say(`x secvelope mcp proxy: ${String(error.publicMessage||described.message).replace(/\.$/,'')} (${code})`);
+    say(`next: ${error.publicNext||described.next||'Run secvelope mcp list in a terminal.'}`);
     process.exitCode=1;return;
   }
   const code=await mcpProxy.runProxy({serverName,projectRoot:root,upstream,ensureService,pin});
@@ -809,10 +809,10 @@ async function runMcpProxy(argv){
   await new Promise(resolve=>{try{process.stdout.write('',resolve);}catch{resolve();}});
   process.exit(code);
 }
-// Answers one synthetic hook call for `ringwall test`, with the same stdin
+// Answers one synthetic hook call for `secvelope test`, with the same stdin
 // shape and env a real hook invocation carries (plus CLAUDE_PROJECT_DIR and
 // cwd). It runs in this CLI's own environment: the env block of the project
-// settings is not applied (ringwall test fails the check when that block sets
+// settings is not applied (secvelope test fails the check when that block sets
 // a node-affecting key).
 // `installedCommand` is non-null only when selftest.cjs has vetted it as
 // byte-identical to what claudeHook.hookCommand writes for this project (see
@@ -844,23 +844,23 @@ function resolveRunOrSession(loaded,id,decisions,gateHistoryError) {
     const all=runsLib.listRuns(loaded.stateDir,{limit:Infinity});
     const matches=all.filter(run=>run.runId.startsWith(id));
     if(matches.length===1)return{kind:'run',runId:matches.at(0).runId};
-    if(matches.length>1)fail('E_RUN_ID_AMBIGUOUS',`More than one kernel run matches ${id}: ${matches.map(m=>m.runId).join(', ')}.`,'Give more of the run id; ringwall runs lists the full ids.');
+    if(matches.length>1)fail('E_RUN_ID_AMBIGUOUS',`More than one kernel run matches ${id}: ${matches.map(m=>m.runId).join(', ')}.`,'Give more of the run id; secvelope runs lists the full ids.');
   }
   if(SESSION_ID_GRAMMAR.test(id)){
     if(decisions.some(record=>record.sessionId===id))return{kind:'session',sessionId:id};
     // A gate-history read failure, not "no such session", is the real cause
     // when decisions could not be read at all: naming the wrong one sends
     // someone chasing a typo that was never the problem.
-    if(gateHistoryError)fail('RECEIPT_UNAVAILABLE',`gate history unavailable (${gateHistoryError}); ${id} could not be checked against it.`,'Run ringwall doctor, then try again.');
-    fail('E_RUN_NOT_FOUND',`No run or gate session matches ${id}.`,'List them with ringwall runs.');
+    if(gateHistoryError)fail('RECEIPT_UNAVAILABLE',`gate history unavailable (${gateHistoryError}); ${id} could not be checked against it.`,'Run secvelope doctor, then try again.');
+    fail('E_RUN_NOT_FOUND',`No run or gate session matches ${id}.`,'List them with secvelope runs.');
   }
-  usage(`${wordName(id)||'That'} is not a run id or session id.`,'ringwall runs show <run id prefix | session id> [--project DIR] [--json]');
+  usage(`${wordName(id)||'That'} is not a run id or session id.`,'secvelope runs show <run id prefix | session id> [--project DIR] [--json]');
 }
 function runJsonView(view) {
   const home=os.homedir();
   let report=view.report;
   // report.kernel.reportPath is a host-local launch artifact under
-  // ~/.ringwall/native/; the JSON view never prints an absolute home path.
+  // ~/.secvelope/native/; the JSON view never prints an absolute home path.
   if(report&&report.kernel&&typeof report.kernel.reportPath==='string'){
     const reportPath=report.kernel.reportPath.startsWith(home)?`~${report.kernel.reportPath.slice(home.length)}`:report.kernel.reportPath;
     report={...report,kernel:{...report.kernel,reportPath}};
@@ -874,11 +874,11 @@ function cwdIs(project){try{return fs.realpathSync(process.cwd())===project;}cat
 // The one-line offline check init prints under the first-block proof: the cut hint names the proof
 // receipt's place in the stream, so it passes while that exact signed record is still there.
 function verifyCommandFor(project,cutFile){
-  if(cwdIs(project))return `ringwall verify --expected-cut ${shellWord(path.relative(project,cutFile))}`;
-  return `ringwall verify --project ${shellWord(project)} --expected-cut ${shellWord(cutFile)}`;
+  if(cwdIs(project))return `secvelope verify --expected-cut ${shellWord(path.relative(project,cutFile))}`;
+  return `secvelope verify --project ${shellWord(project)} --expected-cut ${shellWord(cutFile)}`;
 }
 // One line typed at the terminal (the prompt goes to stderr so --json stdout stays one object).
-// ringwall remove's typed confirmation: null when the terminal closes without an answer (the mcp
+// secvelope remove's typed confirmation: null when the terminal closes without an answer (the mcp
 // verbs use askLine above, which answers '' instead).
 function askTypedLine(prompt){
   return new Promise(resolve=>{
@@ -895,13 +895,13 @@ function removeRefusal(options,code){
 }
 // The receipt history as a tarball: config, policy and the whole store (and reports, which hold cut
 // hints), never the service log, runtime records, locks or remote.json. Extracted into a folder,
-// `ringwall verify --project FOLDER` checks it offline. ringwall verify loads the store as written,
+// `secvelope verify --project FOLDER` checks it offline. secvelope verify loads the store as written,
 // signing key included, so the archive holds that key: it is written OUTSIDE the project (a project
-// folder is routinely committed, and a leaked key forges receipts), to ~/.ringwall/archive (0700),
+// folder is routinely committed, and a leaked key forges receipts), to ~/.secvelope/archive (0700),
 // as <project>-<time>.tar.gz (0600).
 const ARCHIVE_FILES=['config.json','policy.json','policy-accepted.json'];
 function archiveFolder(project,home=os.homedir()){
-  const dir=path.join(home,'.ringwall','archive');
+  const dir=path.join(home,'.secvelope','archive');
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
   const real=fs.realpathSync(dir),info=fs.lstatSync(real);
   const relative=path.relative(project,real);
@@ -913,10 +913,10 @@ function archiveReceipts(project){
   const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+Z$/,'Z');
   const label=path.basename(project).replace(/[^A-Za-z0-9._-]+/g,'-').replace(/^[.-]+/,'')||'project';
   const file=path.join(archiveFolder(project),`${label}-${stamp}.tar.gz`);
-  const members=['.ringwall',...ARCHIVE_FILES.map(name=>`.ringwall/${name}`).filter(rel=>fs.existsSync(path.join(project,rel)))];
+  const members=['.secvelope',...ARCHIVE_FILES.map(name=>`.secvelope/${name}`).filter(rel=>fs.existsSync(path.join(project,rel)))];
   const walk=rel=>{members.push(rel);const full=path.join(project,rel);if(fs.lstatSync(full).isDirectory())for(const name of fs.readdirSync(full).sort())walk(`${rel}/${name}`);};
-  walk('.ringwall/store');
-  if(fs.existsSync(path.join(project,'.ringwall','reports')))walk('.ringwall/reports');
+  walk('.secvelope/store');
+  if(fs.existsSync(path.join(project,'.secvelope','reports')))walk('.secvelope/reports');
   const fd=fs.openSync(file,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
   try{execFileSync('tar',['--no-recursion','-czf','-','-C',project,'-T','-'],{input:members.join('\n')+'\n',stdio:['pipe',fd,'pipe']});fs.fsyncSync(fd);}
   catch{fs.closeSync(fd);fs.rmSync(file,{force:true});fail('E_REMOVE_ARCHIVE');}
@@ -925,7 +925,7 @@ function archiveReceipts(project){
 }
 // The archive is extracted into a private temporary folder and verified there before anything is deleted.
 async function verifyArchive(file){
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ringwall-archive-check-'));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'secvelope-archive-check-'));
   try{
     execFileSync('tar',['-xzf',file,'-C',dir],{stdio:['ignore','ignore','pipe']});
     return await state.verifySegments(await state.loadState(dir,{allowMoved:true}));
@@ -933,37 +933,37 @@ async function verifyArchive(file){
   finally{fs.rmSync(dir,{recursive:true,force:true});}
 }
 function gitTracked(project){
-  try{return execFileSync('git',['-C',project,'ls-files','-z','--','.ringwall'],{stdio:['ignore','pipe','ignore'],encoding:'utf8'}).split('\0').filter(Boolean);}
+  try{return execFileSync('git',['-C',project,'ls-files','-z','--','.secvelope'],{stdio:['ignore','pipe','ignore'],encoding:'utf8'}).split('\0').filter(Boolean);}
   catch{return[];}
 }
-// ringwall remove [--purge]: takes Ringwall off this project in one step. It loosens protection, so
+// secvelope remove [--purge]: takes Secvelope off this project in one step. It loosens protection, so
 // only a person at a terminal runs it (stdin and stdout both a TTY), never an agent's tool call or a
-// script. --purge also deletes .ringwall, after its receipts are archived and the archive verified,
+// script. --purge also deletes .secvelope, after its receipts are archived and the archive verified,
 // and only once the project folder's name is typed.
-// TODO(mcp restore): MCP entries rewritten by `ringwall mcp protect` are not restored here yet.
+// TODO(mcp restore): MCP entries rewritten by `secvelope mcp protect` are not restored here yet.
 async function removeCommand(options){
-  // remove takes Ringwall off the project: only a person at a terminal, outside any coding agent, runs it.
+  // remove takes Secvelope off the project: only a person at a terminal, outside any coding agent, runs it.
   if(await needsHuman(options.purge?'remove --purge':'remove',options))return;
   const project=claudeHook.assertProjectScope(options.project);
-  const stateDir=path.join(project,'.ringwall');
+  const stateDir=path.join(project,'.secvelope');
   const hasState=fs.existsSync(stateDir);
   const name=path.basename(project);
   if(options.purge&&hasState){
-    const typed=await askTypedLine(`ringwall remove --purge deletes .ringwall after archiving its receipts. Type the project folder name (${name}) to continue: `);
+    const typed=await askTypedLine(`secvelope remove --purge deletes .secvelope after archiving its receipts. Type the project folder name (${name}) to continue: `);
     if(typed!==name)return removeRefusal(options,'E_REMOVE_CONFIRM');
   }
   const lines=[],report={project,hooks:null,mcp:[],service:null,deleted:[],receipts:null,archive:null,purged:false,leftBehind:[]};
   const nexts=[];
   const hook=claudeHook.removeHook({project});
   report.hooks=hook.action;
-  lines.push(['ok',hook.action==='removed'?`hooks       removed Ringwall's PreToolUse, SessionStart and Stop entries from ${hook.file}; other settings kept`:`hooks       no Ringwall hook in ${hook.file}`]);
-  // Entries Ringwall did not write (in .claude/settings.json, or the managed settings) are named, never edited.
+  lines.push(['ok',hook.action==='removed'?`hooks       removed Secvelope's PreToolUse, SessionStart and Stop entries from ${hook.file}; other settings kept`:`hooks       no Secvelope hook in ${hook.file}`]);
+  // Entries Secvelope did not write (in .claude/settings.json, or the managed settings) are named, never edited.
   let shared=false;try{shared=claudeHook.inspect(project,{binPath:__filename}).files.includes('.claude/settings.json');}catch{/* the local file was handled above */}
-  if(shared){lines.push(['x','hooks       .claude/settings.json still has Ringwall hook entries (not written by ringwall hook claude)']);nexts.push('remove the Ringwall entries from .claude/settings.json by hand');report.leftBehind.push('.claude/settings.json hook entries');}
+  if(shared){lines.push(['x','hooks       .claude/settings.json still has Secvelope hook entries (not written by secvelope hook claude)']);nexts.push('remove the Secvelope entries from .claude/settings.json by hand');report.leftBehind.push('.claude/settings.json hook entries');}
   const managedView=managedSettings.inspectManaged({project});
-  if(managedView.ringwallHook){lines.push(['!',`managed     ${managedView.file} still holds a Ringwall hook for this project; an admin removes it`]);report.leftBehind.push('managed settings hook entries');}
+  if(managedView.secvelopeHook){lines.push(['!',`managed     ${managedView.file} still holds a Secvelope hook for this project; an admin removes it`]);report.leftBehind.push('managed settings hook entries');}
   // Each MCP server routed through the gateway gets its recorded client entry back (lib/mcp-config.cjs,
-  // the same restore as ringwall mcp unprotect, asking the same questions about secrets).
+  // the same restore as secvelope mcp unprotect, asking the same questions about secrets).
   let mcpKept=false;
   if(hasState){
     const restored=await mcpConfig.restoreAll({project,home:os.homedir(),env:process.env,io:{interactive:true,confirm:question=>askYesNo(question)}});
@@ -972,15 +972,15 @@ async function removeCommand(options){
       lines.push([item.level,`mcp         ${item.text}`]);
       if(item.level==='x'){mcpKept=true;if(item.next)nexts.push(item.next);}
     }
-    if(mcpKept)report.leftBehind.push('.ringwall/mcp records');
+    if(mcpKept)report.leftBehind.push('.secvelope/mcp records');
   }
   let stopped=true;
   if(!hasState)report.service='not-running';
   else{
     try{const result=await service.stopService(project);report.service=result.stale?'stale-cleared':'stopped';lines.push(['ok','service     stopped']);}
     catch(error){
-      if(error.code==='RINGWALL_SERVICE_NOT_RUNNING'){report.service='not-running';lines.push(['ok','service     not running']);}
-      else{stopped=false;report.service='still-running';lines.push(['x',`service     could not be stopped (${refusalCode(error)})`]);nexts.push('run ringwall stop, then ringwall remove again');}
+      if(error.code==='SECVELOPE_SERVICE_NOT_RUNNING'){report.service='not-running';lines.push(['ok','service     not running']);}
+      else{stopped=false;report.service='still-running';lines.push(['x',`service     could not be stopped (${refusalCode(error)})`]);nexts.push('run secvelope stop, then secvelope remove again');}
     }
   }
   // A connected project tells its control plane it was removed (lib/remote.cjs offboard, the helper
@@ -989,12 +989,12 @@ async function removeCommand(options){
   if(hasState){
     let off=null;
     try{off=await remote.offboard(project,'removed',{keychain:keychainOptions()});}
-    catch(error){report.connection={removed:false,error:refusalCode(error)};lines.push(['x',`connection  .ringwall/remote.json could not be removed (${refusalCode(error)})`]);nexts.push('run ringwall disconnect, then ringwall remove again');report.leftBehind.push('.ringwall/remote.json');}
+    catch(error){report.connection={removed:false,error:refusalCode(error)};lines.push(['x',`connection  .secvelope/remote.json could not be removed (${refusalCode(error)})`]);nexts.push('run secvelope disconnect, then secvelope remove again');report.leftBehind.push('.secvelope/remote.json');}
     if(off){
       report.connection={removed:off.removed,credential:off.credential,lifecycle:off.lifecycle};
       if(off.removed){
-        lines.push(['ok','connection  removed .ringwall/remote.json; decisions from this project are no longer uploaded']);
-        if(off.credential==='left'){lines.push(['!','credential  the agent credential could not be deleted from the macOS Keychain; delete the ringwall.remote item in Keychain Access']);report.leftBehind.push('Keychain credential');}
+        lines.push(['ok','connection  removed .secvelope/remote.json; decisions from this project are no longer uploaded']);
+        if(off.credential==='left'){lines.push(['!','credential  the agent credential could not be deleted from the macOS Keychain; delete the secvelope.remote item in Keychain Access']);report.leftBehind.push('Keychain credential');}
         else lines.push(['ok',`credential  ${off.credential==='deleted'?'deleted the agent credential from the macOS Keychain':'no agent credential was left in the macOS Keychain'}`]);
         lines.push(off.lifecycle.state==='committed'?['ok','upload      the "removed" event was committed']
           :['!',`upload      the "removed" event was not recorded (${off.lifecycle.error||'not committed'}); the connection was removed anyway`]);
@@ -1010,51 +1010,51 @@ async function removeCommand(options){
     lines.push(['ok',`journal     ${files.length?`deleted ${files.map(file=>path.basename(file)).join(', ')} (the denial journal and the session tally); the signed receipts are kept`:'no denial journal or session tally to delete'}`]);
   }
   const tracked=hasState?gitTracked(project):[];
-  if(!hasState)lines.push(['ok','receipts    no .ringwall here, so there is no receipt history to keep']);
+  if(!hasState)lines.push(['ok','receipts    no .secvelope here, so there is no receipt history to keep']);
   else{
     let live;
     try{live=await state.verifySegments(await state.loadState(project,{allowMoved:true}));}catch(error){live={valid:false,errorCode:refusalCode(error)};}
-    report.receipts={store:'.ringwall/store',valid:live.valid===true,recordCount:Number.isSafeInteger(live.recordCount)?live.recordCount:null};
-    const hint=`ringwall verify${cwdIs(project)?'':` --project ${shellWord(project)}`}`;
+    report.receipts={store:'.secvelope/store',valid:live.valid===true,recordCount:Number.isSafeInteger(live.recordCount)?live.recordCount:null};
+    const hint=`secvelope verify${cwdIs(project)?'':` --project ${shellWord(project)}`}`;
     if(!options.purge){
-      lines.push(live.valid?['ok',`receipts    kept in .ringwall/store: ${live.recordCount} signed decisions · verify offline: ${hint}`]
-        :['!',`receipts    kept in .ringwall/store, but they did not verify (${live.errorCode||'RINGWALL_RECEIPTS_INVALID'}); keep the folder unchanged as evidence`]);
-      lines.push(['!','left        .ringwall/ (policy, signed receipts, service log); ringwall remove --purge deletes it after archiving the receipts']);
-      report.leftBehind.push('.ringwall');
+      lines.push(live.valid?['ok',`receipts    kept in .secvelope/store: ${live.recordCount} signed decisions · verify offline: ${hint}`]
+        :['!',`receipts    kept in .secvelope/store, but they did not verify (${live.errorCode||'SECVELOPE_RECEIPTS_INVALID'}); keep the folder unchanged as evidence`]);
+      lines.push(['!','left        .secvelope/ (policy, signed receipts, service log); secvelope remove --purge deletes it after archiving the receipts']);
+      report.leftBehind.push('.secvelope');
       if(tracked.length)lines.push(['!',`left        tracked by git: ${tracked.join(', ')}`]);
     }else if(!stopped){
-      lines.push(['x','purge       .ringwall was not deleted: the service is still running']);
-      report.leftBehind.push('.ringwall');
+      lines.push(['x','purge       .secvelope was not deleted: the service is still running']);
+      report.leftBehind.push('.secvelope');
     }else if(mcpKept){
-      lines.push(['x','purge       .ringwall was not deleted: it holds the record of an MCP server that was not restored']);
-      report.leftBehind.push('.ringwall');
+      lines.push(['x','purge       .secvelope was not deleted: it holds the record of an MCP server that was not restored']);
+      report.leftBehind.push('.secvelope');
     }else if(!live.valid){
-      lines.push(['x',`purge       .ringwall was not deleted: its receipts do not verify (${live.errorCode||'RINGWALL_RECEIPTS_INVALID'}), so they are kept unchanged as evidence`]);
-      nexts.push('run ringwall verify to see where the history breaks; move .ringwall aside yourself if you still want it gone');
-      report.leftBehind.push('.ringwall');
+      lines.push(['x',`purge       .secvelope was not deleted: its receipts do not verify (${live.errorCode||'SECVELOPE_RECEIPTS_INVALID'}), so they are kept unchanged as evidence`]);
+      nexts.push('run secvelope verify to see where the history breaks; move .secvelope aside yourself if you still want it gone');
+      report.leftBehind.push('.secvelope');
     }else{
       let archive=null,checked={valid:false};
       try{archive=archiveReceipts(project);checked=await verifyArchive(archive);}catch{/* reported below */}
       if(!archive||!checked.valid||checked.recordCount!==live.recordCount){
         if(archive)fs.rmSync(archive,{force:true});
-        lines.push(['x','purge       .ringwall was not deleted: the receipt archive could not be written or did not verify']);
+        lines.push(['x','purge       .secvelope was not deleted: the receipt archive could not be written or did not verify']);
         nexts.push(describeError('E_REMOVE_ARCHIVE').next);
-        report.leftBehind.push('.ringwall');
+        report.leftBehind.push('.secvelope');
       }else{
         fs.rmSync(stateDir,{recursive:true});
         report.purged=true;
         report.archive={file:archive,recordCount:checked.recordCount,verified:true,holdsSigningKey:true,outsideProject:true};
-        lines.push(['ok',`archive     ${archive}: ${checked.recordCount} signed decisions, verified before .ringwall was deleted`]);
-        lines.push(['ok',`verify      d=$(mktemp -d) && tar -xzf ${shellWord(archive)} -C "$d" && ringwall verify --project "$d"`]);
-        lines.push(['!','archive     it holds the receipt signing key (ringwall verify needs the store as written), so it is kept outside the project, private (0600): never copy it into a repository']);
-        lines.push(['ok','purge       .ringwall deleted']);
+        lines.push(['ok',`archive     ${archive}: ${checked.recordCount} signed decisions, verified before .secvelope was deleted`]);
+        lines.push(['ok',`verify      d=$(mktemp -d) && tar -xzf ${shellWord(archive)} -C "$d" && secvelope verify --project "$d"`]);
+        lines.push(['!','archive     it holds the receipt signing key (secvelope verify needs the store as written), so it is kept outside the project, private (0600): never copy it into a repository']);
+        lines.push(['ok','purge       .secvelope deleted']);
         if(tracked.length)lines.push(['!',`git         ${tracked.join(', ')} ${tracked.length===1?'was':'were'} tracked by git; the deletion shows in git status`]);
       }
     }
   }
   const failed=lines.some(([kind])=>kind==='x');
-  const next=failed?nexts.join('; ')||'fix the line marked x, then run ringwall remove again'
-    :`restart any Claude Code session open in this project (a running session keeps the hook it loaded)${report.purged||!hasState?'':'; ringwall remove --purge also deletes .ringwall'}`;
+  const next=failed?nexts.join('; ')||'fix the line marked x, then run secvelope remove again'
+    :`restart any Claude Code session open in this project (a running session keeps the hook it loaded)${report.purged||!hasState?'':'; secvelope remove --purge also deletes .secvelope'}`;
   if(options.json)output(options,{...report,ok:!failed,next});else console.log(human.removeSummary({lines,next},{color:human.useColor(process.stdout,process.env)}));
   if(failed)process.exitCode=1;
 }
@@ -1064,12 +1064,12 @@ async function observedLiveness(loaded){
   try{const read=await runsLib.readGateDecisions(loaded);return liveDecision({records:read.records,scope:read.scope});}
   catch(error){return liveDecision({error:refusalCode(error)});}
 }
-// ringwall status: the connection as the saved file and the uploader's checkpoint describe it (no network,
+// secvelope status: the connection as the saved file and the uploader's checkpoint describe it (no network,
 // no Keychain read). The row itself is drawn by human.connectionRow.
 async function connectionStatus(loaded){
   // A file that is not private or not JSON is refused as before, without echoing it; a readable file of
-  // another shape (an older ringwall connect wrote it) is reported, not fatal.
-  const file=path.join(loaded.project,'.ringwall','remote.json');
+  // another shape (an older secvelope connect wrote it) is reported, not fatal.
+  const file=path.join(loaded.project,'.secvelope','remote.json');
   if(fs.existsSync(file))privateJson(file);
   let conn;
   try{conn=remote.loadConnectionFile(loaded.project);}catch(error){return {mode:'invalid',error:refusalCode(error)};}
@@ -1116,12 +1116,12 @@ async function main() {
   const evidenceLib=require('../lib/evidence.cjs');
   const sidecarLib=require('../lib/sidecar.cjs');
   const serverSdkLib=require('../lib/server-sdk.cjs');
-  // ringwall check answers one generic tool call inside its own fail-closed boundary, like the gate.
+  // secvelope check answers one generic tool call inside its own fail-closed boundary, like the gate.
   if(process.argv.at(2)==='check'&&!['--help','-h'].includes(process.argv.at(3)))return genericGate.runCheck({argv:process.argv.slice(3),ensureService,env:process.env});
-  // ringwall local runs a trusted local bundle the person names with --bundle (lib/local.cjs); it has
+  // secvelope local runs a trusted local bundle the person names with --bundle (lib/local.cjs); it has
   // its own strict arguments, and help or a usage error never starts anything.
   if(process.argv.at(2)==='local'){await localLib.runLocal({argv:process.argv.slice(3)});return;}
-  // ringwall mcp proxy is what an MCP client starts for a protected server (hidden: protect writes it
+  // secvelope mcp proxy is what an MCP client starts for a protected server (hidden: protect writes it
   // into the client's entry). Its stdout carries MCP protocol frames only; every message is on stderr.
   if(process.argv.at(2)==='mcp'&&process.argv.at(3)==='proxy')return runMcpProxy(process.argv.slice(4));
   const {command,options}=parse(process.argv.slice(2));
@@ -1130,11 +1130,11 @@ async function main() {
     const scope=SCOPES.get(options.topic)||DEFAULT_SCOPE;
     if(options.topic==='run')console.log(RUN_PREVIEW_HELP);
     if(options.topic==='init'){
-      console.log('ringwall init [--bundle agent.json]\n  Stage a reviewed workflow against the existing project grants. No automatic activation.');
+      console.log('secvelope init [--bundle agent.json]\n  Stage a reviewed workflow against the existing project grants. No automatic activation.');
     }
     if(options.topic==='workflow'){console.log(require('../lib/workflow.cjs').HELP);return;}
     if(options.topic==='trust-view'){
-      console.log(require('../lib/trust-view.cjs').HELP+'\nringwall trust-view --workflow [--project DIR] [--expected-cut FILE] [--json]   (separate workflow receipts)');
+      console.log(require('../lib/trust-view.cjs').HELP+'\nsecvelope trust-view --workflow [--project DIR] [--expected-cut FILE] [--json]   (separate workflow receipts)');
       return;
     }
     if(options.topic==='observe')console.log(observeLib.HELP);
@@ -1142,10 +1142,10 @@ async function main() {
     if(options.topic==='local'){console.log(localLib.HELP);return;}
     if(options.topic==='mcp'){console.log(mcpConfig.HELP);return;}
     if(options.topic==='retention'){console.log(retentionLib.HELP);return;}
-    console.log(options.topic==='policy'?DRAFT_HELP+'\nringwall policy check|explain|test|accept [--project DIR] [--owasp] [--json]\nringwall policy export --sentinel [--project DIR] [--agent-id ID] [--environment ENV]... [--out FILE] [--check-corpus] [--json]   (--environment defaults to development, the Sentinel chart default; docs/sentinel-export.md)':`Options for ringwall ${options.topic}: ${scope.map(form).join(', ')}.\nRun ringwall help for every command and what it does.`);return;
+    console.log(options.topic==='policy'?DRAFT_HELP+'\nsecvelope policy check|explain|test|accept [--project DIR] [--owasp] [--json]\nsecvelope policy export --sentinel [--project DIR] [--agent-id ID] [--environment ENV]... [--out FILE] [--check-corpus] [--json]   (--environment defaults to development, the Sentinel chart default; docs/sentinel-export.md)':`Options for secvelope ${options.topic}: ${scope.map(form).join(', ')}.\nRun secvelope help for every command and what it does.`);return;
   }
   if(['help','--help','-h'].includes(command)||options.help) {
-    console.log('Ringwall — policy controls and kernel-confined workloads\n\n  ringwall setup\n  ringwall init [--project DIR] [--bundle agent.json] [--mode audit|enforce] [--template default|claude-code|owasp-baseline] [--no-hooks] [--for-image]   (a new project starts in enforce: policy denies are blocked; --mode audit records them instead, as a trial; an existing project keeps its mode; --for-image stops the service afterwards so .ringwall can be baked into a container image: docs/kubernetes.md)\n  ringwall hook claude [--project DIR] [--remove]\n  ringwall gate --agent claude   (run by the Claude Code hook; reads the hook payload on stdin)\n  ringwall check [--project DIR] [--session ID] [--agent NAME] [--json]   (any agent: one tool call as JSON on stdin; docs/any-agent.md)\n  ringwall enforce [--project DIR] [--json]   (shows the audit-mode tally of the last 7 days, then blocks what the policy denies)\n  ringwall status [--project DIR] [--json]\n  ringwall run [--project DIR] [--events TARGET|--no-events] [--json] -- COMMAND [ARGS...]   (preview: no network; node, npm, python3 and sh only; ringwall help run)\n  ringwall connect --url URL --tenant TENANT --agent ID --token-stdin [--developer LABEL] [--device LABEL] [--project-label LABEL]   (uploads decision metadata to the Sentinel control plane; the credential goes to the macOS Keychain; the local policy still decides)\n  ringwall disconnect   (terminal only; removes the connection and its Keychain credential)\n  ringwall policy chat [--local-model NAME]   (refine a draft in an interactive terminal)\n  ringwall policy draft [SENTENCE] [--local-model NAME]   (review Claude Code file permissions)\n  ringwall policy show|audit|simulate|apply\n  ringwall policy check\n  ringwall policy explain [--owasp]   (the OWASP Top 10 mapping of the policy)\n  ringwall policy test [--owasp]      (checks the mapped claims against the local gate)\n  ringwall policy accept              (after you review .ringwall/policy.json: shows what changed and records it; terminal only)\n  ringwall policy export --sentinel [--agent-id ID] [--environment ENV]... [--out FILE] [--json]   (the accepted policy as a Sentinel policy definition for POST /v1/deploy; read-only; rules Sentinel cannot express are listed and stay local; --check-corpus prints local verdicts to replay against /v1/evaluate; docs/sentinel-export.md)\n  ringwall test [--project DIR] [--skip-kernel] [--json]\n  ringwall runs [--project DIR] [--json]   (kernel runs, and agent sessions in the signed receipts)\n  ringwall runs show ID [--project DIR] [--json]\n  ringwall observe [ID] [--since DURATION|ISO] [--project DIR] [--json]   (every agent call, live: gate decisions and run events; ringwall help observe)\n  ringwall sync [--project DIR] [--json] [--quiet]   (uploads decision metadata to the connected control plane: no arguments, paths or commands)\n  ringwall allow RECEIPT [--exact] [--for DURATION]   (after a denial: shows the narrowest rule that allows that call and adds it once you confirm; terminal only; ringwall help allow)\n  ringwall verify [--expected-cut FILE]\n  ringwall workflow draft [JOB] --local-model NAME   (suggest a state machine and permissions)\n  ringwall workflow plan|show|confirm|audit|simulate|enforce [--project DIR] [--json]   (see ringwall workflow --help)\n  ringwall trust-view --workflow [--expected-cut FILE] [--json]\n  ringwall trust-view [--agent NAME | --session ID] [--expected-cut FILE] [--local-model NAME | --json]\n  ringwall retention status|rotate|prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--archive-sealed] [--dry-run] [--json]   (disk usage, service log rotation, operational artifact pruning and verified receipt archival; ringwall help retention)\n  ringwall relocate [--project DIR]   (after you move or rename the project folder: rebinds its state and hooks)\n  ringwall remove [--project DIR] [--purge]   (terminal only: removes the Claude Code hook, puts MCP entries back, stops the service, ends a connection (the control plane is told it was removed) and deletes the denial journal and session tally; --purge also deletes .ringwall after archiving its receipts)\n  ringwall doctor\n  ringwall serve\n  ringwall stop\n  ringwall local up|status|stop|demo --bundle DIR [--project NAME] [--app-image IMAGE] [--json]   (runs a trusted local bundle on this machine; starting a stack is not protection; ringwall help local)\n  ringwall mcp protect NAME|--all [--yes] [--project DIR]   (routes a stdio MCP server through the Ringwall gateway; its secrets move to the macOS Keychain)\n  ringwall mcp unprotect NAME [--project DIR]   (puts the recorded entry back; terminal only)\n  ringwall mcp trust NAME [--project DIR]   (after the gateway refused a changed server: pins it as it is now; terminal only)\n  ringwall mcp list [--project DIR] [--json]   (protected, direct or remote; scope; secret names in the Keychain; drift)\n  ringwall mcp test NAME [--project DIR] [--json]   (each tool of a server against the policy, and the argument checks; nothing is called)\n  ringwall approve APPROVAL_ID [--project DIR] [--json]   (after approval-required, exit 3: a person approves the pending call and gets a single-use token for ringwall check --approval-token TOKEN; terminal only)\n  ringwall sidecar [--port PORT] [--host HOST] --tenants-dir DIR [--token TOKEN | --token-env NAME] [--allow-unauthenticated] [--store-file FILE]   (multi-tenant HTTP gate for backend agents: POST /v1/tenants/TENANT/evaluate; requires a bearer token from --token, --token-env or RINGWALL_SIDECAR_TOKEN unless --allow-unauthenticated; docs/setup-guides.md)\n  ringwall fleet keygen|sign-policy|verify-policy|enroll|repin|status|uninstall ...   (signed policy baselines for a fleet; ringwall help fleet)\n  ringwall keys rotate [--project DIR] [--json]   (rotates the receipt signing key and keeps the chain continuous; stops the project service so the next check uses the new key)\n  ringwall export --signed [--project DIR] [--out FILE] [--key-dir DIR] [--json]   (signed evidence bundle of the verified receipts, verifiable offline with ringwall-verify-standalone.cjs; --key-dir or RINGWALL_KEY_DIR signs it with an external key)\n  ringwall --version [--json]\n\nCommands requiring a person (policy apply, policy accept, allow, remove, mcp unprotect, mcp trust, hook claude --remove, connect the first time or to another control plane, disconnect, and init --mode audit on an existing project) run only for a person at a terminal, outside any coding agent and outside the terminal panel of VS Code, Cursor or a JetBrains IDE, and ask for a phrase typed on that terminal.\n\nOptions go after the command. --json prints machine-readable output; color is off when NO_COLOR is set or output is not a terminal.\n\nKernel launch fails closed if isolation is unavailable. Mac workloads run inside Linux.');return;
+    console.log('Secvelope — policy controls and kernel-confined workloads\n\n  secvelope setup\n  secvelope init [--project DIR] [--bundle agent.json] [--mode audit|enforce] [--template default|claude-code|owasp-baseline] [--no-hooks] [--for-image]   (a new project starts in enforce: policy denies are blocked; --mode audit records them instead, as a trial; an existing project keeps its mode; --for-image stops the service afterwards so .secvelope can be baked into a container image: docs/kubernetes.md)\n  secvelope hook claude [--project DIR] [--remove]\n  secvelope gate --agent claude   (run by the Claude Code hook; reads the hook payload on stdin)\n  secvelope check [--project DIR] [--session ID] [--agent NAME] [--json]   (any agent: one tool call as JSON on stdin; docs/any-agent.md)\n  secvelope enforce [--project DIR] [--json]   (shows the audit-mode tally of the last 7 days, then blocks what the policy denies)\n  secvelope status [--project DIR] [--json]\n  secvelope run [--project DIR] [--events TARGET|--no-events] [--json] -- COMMAND [ARGS...]   (preview: no network; node, npm, python3 and sh only; secvelope help run)\n  secvelope connect --url URL --tenant TENANT --agent ID --token-stdin [--developer LABEL] [--device LABEL] [--project-label LABEL]   (uploads decision metadata to the Sentinel control plane; the credential goes to the macOS Keychain; the local policy still decides)\n  secvelope disconnect   (terminal only; removes the connection and its Keychain credential)\n  secvelope policy chat [--local-model NAME]   (refine a draft in an interactive terminal)\n  secvelope policy draft [SENTENCE] [--local-model NAME]   (review Claude Code file permissions)\n  secvelope policy show|audit|simulate|apply\n  secvelope policy check\n  secvelope policy explain [--owasp]   (the OWASP Top 10 mapping of the policy)\n  secvelope policy test [--owasp]      (checks the mapped claims against the local gate)\n  secvelope policy accept              (after you review .secvelope/policy.json: shows what changed and records it; terminal only)\n  secvelope policy export --sentinel [--agent-id ID] [--environment ENV]... [--out FILE] [--json]   (the accepted policy as a Sentinel policy definition for POST /v1/deploy; read-only; rules Sentinel cannot express are listed and stay local; --check-corpus prints local verdicts to replay against /v1/evaluate; docs/sentinel-export.md)\n  secvelope test [--project DIR] [--skip-kernel] [--json]\n  secvelope runs [--project DIR] [--json]   (kernel runs, and agent sessions in the signed receipts)\n  secvelope runs show ID [--project DIR] [--json]\n  secvelope observe [ID] [--since DURATION|ISO] [--project DIR] [--json]   (every agent call, live: gate decisions and run events; secvelope help observe)\n  secvelope sync [--project DIR] [--json] [--quiet]   (uploads decision metadata to the connected control plane: no arguments, paths or commands)\n  secvelope allow RECEIPT [--exact] [--for DURATION]   (after a denial: shows the narrowest rule that allows that call and adds it once you confirm; terminal only; secvelope help allow)\n  secvelope verify [--expected-cut FILE]\n  secvelope workflow draft [JOB] --local-model NAME   (suggest a state machine and permissions)\n  secvelope workflow plan|show|confirm|audit|simulate|enforce [--project DIR] [--json]   (see secvelope workflow --help)\n  secvelope trust-view --workflow [--expected-cut FILE] [--json]\n  secvelope trust-view [--agent NAME | --session ID] [--expected-cut FILE] [--local-model NAME | --json]\n  secvelope retention status|rotate|prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--archive-sealed] [--dry-run] [--json]   (disk usage, service log rotation, operational artifact pruning and verified receipt archival; secvelope help retention)\n  secvelope relocate [--project DIR]   (after you move or rename the project folder: rebinds its state and hooks)\n  secvelope remove [--project DIR] [--purge]   (terminal only: removes the Claude Code hook, puts MCP entries back, stops the service, ends a connection (the control plane is told it was removed) and deletes the denial journal and session tally; --purge also deletes .secvelope after archiving its receipts)\n  secvelope doctor\n  secvelope serve\n  secvelope stop\n  secvelope local up|status|stop|demo --bundle DIR [--project NAME] [--app-image IMAGE] [--json]   (runs a trusted local bundle on this machine; starting a stack is not protection; secvelope help local)\n  secvelope mcp protect NAME|--all [--yes] [--project DIR]   (routes a stdio MCP server through the Secvelope gateway; its secrets move to the macOS Keychain)\n  secvelope mcp unprotect NAME [--project DIR]   (puts the recorded entry back; terminal only)\n  secvelope mcp trust NAME [--project DIR]   (after the gateway refused a changed server: pins it as it is now; terminal only)\n  secvelope mcp list [--project DIR] [--json]   (protected, direct or remote; scope; secret names in the Keychain; drift)\n  secvelope mcp test NAME [--project DIR] [--json]   (each tool of a server against the policy, and the argument checks; nothing is called)\n  secvelope approve APPROVAL_ID [--project DIR] [--json]   (after approval-required, exit 3: a person approves the pending call and gets a single-use token for secvelope check --approval-token TOKEN; terminal only)\n  secvelope sidecar [--port PORT] [--host HOST] --tenants-dir DIR [--token TOKEN | --token-env NAME] [--allow-unauthenticated] [--store-file FILE]   (multi-tenant HTTP gate for backend agents: POST /v1/tenants/TENANT/evaluate; requires a bearer token from --token, --token-env or SECVELOPE_SIDECAR_TOKEN unless --allow-unauthenticated; docs/setup-guides.md)\n  secvelope fleet keygen|sign-policy|verify-policy|enroll|repin|status|uninstall ...   (signed policy baselines for a fleet; secvelope help fleet)\n  secvelope keys rotate [--project DIR] [--json]   (rotates the receipt signing key and keeps the chain continuous; stops the project service so the next check uses the new key)\n  secvelope export --signed [--project DIR] [--out FILE] [--key-dir DIR] [--json]   (signed evidence bundle of the verified receipts, verifiable offline with secvelope-verify-standalone.cjs; --key-dir or SECVELOPE_KEY_DIR signs it with an external key)\n  secvelope --version [--json]\n\nCommands requiring a person (policy apply, policy accept, allow, remove, mcp unprotect, mcp trust, hook claude --remove, connect the first time or to another control plane, disconnect, and init --mode audit on an existing project) run only for a person at a terminal, outside any coding agent and outside the terminal panel of VS Code, Cursor or a JetBrains IDE, and ask for a phrase typed on that terminal.\n\nOptions go after the command. --json prints machine-readable output; color is off when NO_COLOR is set or output is not a terminal.\n\nKernel launch fails closed if isolation is unavailable. Mac workloads run inside Linux.');return;
   }
   if(['--version','version'].includes(command)){const report=cliVersion.versionReport();if(options.json)output(options,report);else console.log(cliVersion.versionLine(report));return;}
   // A --project folder that does not exist is named, not reported as a raw ENOENT (setup and doctor take no project).
@@ -1153,7 +1153,7 @@ async function main() {
   if(command==='init') {
     const workflowBundle=options.bundleFile?readWorkflowBundle(options.bundleFile):null;
     const realProject=claudeHook.assertProjectScope(options.project);
-    const existed=fs.existsSync(path.join(realProject,'.ringwall'));
+    const existed=fs.existsSync(path.join(realProject,'.secvelope'));
     if(existed&&options.mode&&WEAKER_MODES.has(options.mode)&&await needsHuman(`init --mode ${options.mode}`,options))return;
     let priorPolicy=null;
     if(existed){try{priorPolicy=(await state.loadState(options.project)).policy;}catch{/* a broken prior state surfaces its own error below */}}
@@ -1165,7 +1165,7 @@ async function main() {
     const modeSource=options.mode?'explicit':existed?'kept':'default';
     // Both mapped templates deny MCP tools the policy does not name. init names the project's
     // already-configured MCP servers but allows none of their tools: a person lists each tool
-    // (mcp__<server>__<tool>) and accepts, or confirms ringwall allow after a denial.
+    // (mcp__<server>__<tool>) and accepts, or confirms secvelope allow after a denial.
     const mcp=(template==='owasp-baseline'||template==='claude-code')&&!existed?mcpAllow.configuredServers(realProject):{servers:[],skipped:0};
     // claude-code names the servers it found (or skipped) only when there are some.
     const mcpShown=template==='owasp-baseline'||mcp.servers.length>0||mcp.skipped>0;
@@ -1183,10 +1183,10 @@ async function main() {
       try {
         initialized.workflow=await require('../lib/workflow-bundle.cjs').stageBundle(options.project,workflowBundle);
       }catch{
-        fail('WORKFLOW_BUNDLE_INVALID','The project could not stage this workflow.','Check the base policy and review any existing workflow with ringwall workflow show.');
+        fail('WORKFLOW_BUNDLE_INVALID','The project could not stage this workflow.','Check the base policy and review any existing workflow with secvelope workflow show.');
       }
       if(!initialized.workflow.ready){
-        const next='Review the required tools and base policy. No grants were added. Run ringwall init --bundle again after review.';
+        const next='Review the required tools and base policy. No grants were added. Run secvelope init --bundle again after review.';
         if(options.json)output(options,{...initialized,next});
         else console.error(['Base policy present. Workflow blocked. Do not start this workflow.',...initialized.workflow.blockers,next].join('\n'));
         process.exitCode=1;
@@ -1213,7 +1213,7 @@ async function main() {
     else {
       try {hooks=await claudeHook.installHook({project:options.project,binPath:__filename});}
       catch(error){
-        const code=typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{1,80}$/.test(error.code)?error.code:'E_RINGWALL';
+        const code=typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{1,80}$/.test(error.code)?error.code:'E_SECVELOPE';
         const described=describeError(code,error.detail);
         console.error(JSON.stringify({error:code,message:error.publicMessage||described.message,next:error.publicNext||described.next}));
         process.exitCode=1;return;
@@ -1223,11 +1223,11 @@ async function main() {
     const warnings=[];
     const wired=hooks&&['installed','updated','unchanged'].includes(hooks.action);
     // --template chooses the policy of a new project only; an existing policy is never replaced by init.
-    if(existed&&options.template&&loaded.policy.version!==state.templateVersion(options.template))warnings.push(`This project already has a policy (${typeof loaded.policy.version==='string'?loaded.policy.version.replace(/[^A-Za-z0-9@._-]/g,''):'unnamed'}); --template ${options.template} applies only when .ringwall is created, so the existing policy was kept.`);
-    if(wired&&loaded.policy.agentId!=='claude-code')warnings.push('This project\'s policy was not written for Claude Code; normal coding calls may be blocked. Review .ringwall/policy.json.');
-    const nextLine=options.noHooks?'ringwall status: any agent calls `ringwall check` before each tool call (docs/any-agent.md)':!detected?'call `ringwall check` before each tool call · docs/any-agent.md':'run claude as usual';
+    if(existed&&options.template&&loaded.policy.version!==state.templateVersion(options.template))warnings.push(`This project already has a policy (${typeof loaded.policy.version==='string'?loaded.policy.version.replace(/[^A-Za-z0-9@._-]/g,''):'unnamed'}); --template ${options.template} applies only when .secvelope is created, so the existing policy was kept.`);
+    if(wired&&loaded.policy.agentId!=='claude-code')warnings.push('This project\'s policy was not written for Claude Code; normal coding calls may be blocked. Review .secvelope/policy.json.');
+    const nextLine=options.noHooks?'secvelope status: any agent calls `secvelope check` before each tool call (docs/any-agent.md)':!detected?'call `secvelope check` before each tool call · docs/any-agent.md':'run claude as usual';
     // Managed settings outrank .claude/settings.local.json: under allowManagedHooksOnly (without the
-    // Ringwall hook in them) or disableAllHooks the hook just written never loads, so init claims no
+    // Secvelope hook in them) or disableAllHooks the hook just written never loads, so init claims no
     // protection, exits 1 and prints what an admin adds (lib/managed-settings.cjs; read-only).
     const managedView=detected?managedSettings.inspectManaged({project:realProject}):null;
     const managedBlocks=Boolean(wired&&managedView&&managedView.blocksProjectHooks);
@@ -1235,15 +1235,15 @@ async function main() {
     // Cursor runs this project's Claude hooks; with the hook wired every Cursor tool call is refused here.
     const cursor=cursorPresence(realProject,gitRoot);
     const cursorShown=Boolean(wired&&cursor.present);
-    const next=managedBlocks?'ask an admin to add the Ringwall hook to the managed settings, then run ringwall init again'
-      :cursorShown?`${nextLine}; Cursor tool calls are blocked here: use Claude Code, or route Cursor's tool calls through the ringwall check wrapper (docs/any-agent.md)`:nextLine;
+    const next=managedBlocks?'ask an admin to add the Secvelope hook to the managed settings, then run secvelope init again'
+      :cursorShown?`${nextLine}; Cursor tool calls are blocked here: use Claude Code, or route Cursor's tool calls through the secvelope check wrapper (docs/any-agent.md)`:nextLine;
     // An existing policy that lacks rules its template's mapping claims is named (status says the same).
     const weaker=existed?hollow.weakerThanTemplate(loaded.policy):[];
     const result={...initialized,modeSource,service:'ready',kernel:'not-launched',template,...(weaker.length?{weakerThanTemplate:weaker}:{}),...(template!=='default'&&mcpShown?{mcp:{servers:mcp.servers,...(mcp.skipped?{skipped:mcp.skipped}:{})}}:{}),hooks,tier1:managedBlocks?'blocked-by-managed-settings':wired?'requested':'not-wired',...(managedSettings.managedMatters(managedView)?{managedSettings:managedView}:{}),...(cursorShown?{cursor}:{}),...(modeChange?{modeChange}:{}),warnings,next};
-    if(initialized.workflow)result.next='Inspect the workflow with ringwall workflow show. Only an integrated host can enforce it.';
+    if(initialized.workflow)result.next='Inspect the workflow with secvelope workflow show. Only an integrated host can enforce it.';
     if(options.json){if(options.forImage)Object.assign(result,await sealForImage(options.project));output(options,result);if(managedBlocks)process.exitCode=1;return;}
     // Until a real Claude Code session's decision is in the receipts the hook is installed, not seen live
-    // (human view only: --json keeps its keys; ringwall status --json carries liveDecision).
+    // (human view only: --json keeps its keys; secvelope status --json carries liveDecision).
     const live=wired&&!managedBlocks?await observedLiveness(loaded):null;
     const managed=managedView?{view:managedView,snippet:managedBlocks?managedSettings.adminSnippet({preToolUse:hooks.command,
       sessionStart:claudeHook.hookCommand({nodePath:claudeHook.hookNodePath(hooks.command),binPath:__filename,project:realProject,event:'session-start'})}):null}:null;
@@ -1261,7 +1261,7 @@ async function main() {
     const agents=detected?['claude']:[];
     const hookNode=wired?claudeHook.hookNodePath(hooks.command):null;
     // The proof decision's own signed receipt, and a cut hint at its place in the stream, so
-    // `ringwall verify --expected-cut FILE` shows offline that this exact receipt is in the history.
+    // `secvelope verify --expected-cut FILE` shows offline that this exact receipt is in the history.
     let receipt=null;
     if(selfTestOutcome&&selfTestOutcome.ok&&typeof selfTest.decisionId==='string'){
       try{
@@ -1279,7 +1279,7 @@ async function main() {
       const wf=initialized.workflow;
       console.log('Workflow '+wf.id+' · v'+wf.version+' · '+wf.stage+' · '+(wf.active?'already active':'inactive'));
     }
-    if(options.forImage)console.log('for image: the service is stopped and .ringwall holds no runtime state; copy the whole project with .ringwall into the image (docs/kubernetes.md)');
+    if(options.forImage)console.log('for image: the service is stopped and .secvelope holds no runtime state; copy the whole project with .secvelope into the image (docs/kubernetes.md)');
     if((selfTestOutcome&&!selfTestOutcome.ok)||managedBlocks)process.exitCode=1;
     return;
   }
@@ -1290,8 +1290,8 @@ async function main() {
     return;
   }
   if(command==='serve') {
-    // After RINGWALL_SERVE_IDLE_MS (default 30 minutes) without a request the service closes itself and
-    // the process exits 0; the next hook call or ringwall check starts a new one.
+    // After SECVELOPE_SERVE_IDLE_MS (default 30 minutes) without a request the service closes itself and
+    // the process exits 0; the next hook call or secvelope check starts a new one.
     const onIdle=error=>{
       if(error)process.exitCode=1;else console.log(JSON.stringify({service:'stopped',reason:'idle'}));
       setTimeout(()=>process.exit(),1000).unref();
@@ -1309,7 +1309,7 @@ async function main() {
   if(command==='status') {const current=await state.status(options.project);let serviceStatus='stopped',health=null;try{health=await service.requestService(options.project,'/health');serviceStatus='ready';}catch{}const loaded=await state.loadState(options.project);const connection=await connectionStatus(loaded);
     const agentHookState=agentHooks(loaded.project);
     // The build of the running service (null when stopped, or when it predates build reporting) and whether
-    // it is this CLI's. Status only reports a mismatch; the next checked call or ringwall init replaces the service.
+    // it is this CLI's. Status only reports a mismatch; the next checked call or secvelope init replaces the service.
     let cliBuild=null;try{cliBuild=buildId();}catch{/* reported as null */}
     const serviceBuild=health&&typeof health.build==='string'?health.build:null;
     const builds={cliBuild,serviceBuild,serviceBuildMatches:health?serviceBuild!==null&&serviceBuild===cliBuild:null};
@@ -1356,7 +1356,7 @@ async function main() {
     return;
   }
   if(command==='policy'&&options.sub==='export'){
-    // Read-only: the accepted policy as a Sentinel policy definition (lib/sentinel-export.cjs); .ringwall is never written.
+    // Read-only: the accepted policy as a Sentinel policy definition (lib/sentinel-export.cjs); .secvelope is never written.
     if(options.checkCorpus){
       const report=await sentinelExport.checkCorpus({project:options.project,agentId:options.exportAgentId});
       if(options.json)output(options,report);else console.log(sentinelExport.corpusText(report));return;
@@ -1371,7 +1371,7 @@ async function main() {
   if(command==='policy'&&options.sub!=='check'){
     const loaded=await state.loadState(options.project);loadPolicy(loaded.policy);
     const bytes=fs.readFileSync(path.join(loaded.stateDir,'policy.json'));
-    if(options.sub==='explain'){const report=standard.explain(loaded.policy,bytes);const weaker=hollow.weakerThanTemplate(loaded.policy);const hold=state.policyChanged(loaded);if(options.json)output(options,{...report,accepted:!hold,acceptRecord:ACCEPT_RECORD,weakerThanTemplate:weaker});else console.log(`${hold?'No matching acceptance record. All routed calls are blocked. Run ringwall policy check.\n':''}${standard.explainText(report)}${weaker.length?`\n${hollow.weakerLine(weaker)}`:''}\n\nrecord   ${ACCEPT_RECORD.message}`);return;}
+    if(options.sub==='explain'){const report=standard.explain(loaded.policy,bytes);const weaker=hollow.weakerThanTemplate(loaded.policy);const hold=state.policyChanged(loaded);if(options.json)output(options,{...report,accepted:!hold,acceptRecord:ACCEPT_RECORD,weakerThanTemplate:weaker});else console.log(`${hold?'No matching acceptance record. All routed calls are blocked. Run secvelope policy check.\n':''}${standard.explainText(report)}${weaker.length?`\n${hollow.weakerLine(weaker)}`:''}\n\nrecord   ${ACCEPT_RECORD.message}`);return;}
     await ensureService(options.project,{probeTimeoutMs:2000});
     const report=await standard.runProbes({project:options.project,root:loaded.project,home:os.homedir(),policy:loaded.policy,bytes});
     const file=standard.writeReport(loaded.stateDir,report);
@@ -1382,10 +1382,10 @@ async function main() {
   if(command==='policy'){
     const loaded=await state.loadState(options.project);loadPolicy(loaded.policy);
     const allowCreate=loaded.policy.dataAccess.allowCreate===true;
-    // The report states what `ringwall run` will actually do: the same compiler,
+    // The report states what `secvelope run` will actually do: the same compiler,
     // the same guards, on the same stored policy — never a paraphrase of writeAllow.
     let creation;
-    if(!allowCreate){creation={enabled:false,writableSubtrees:[],message:'ringwall run: new files cannot be created; only existing allowed files may be written.'};}
+    if(!allowCreate){creation={enabled:false,writableSubtrees:[],message:'secvelope run: new files cannot be created; only existing allowed files may be written.'};}
     else{
       try{
         // Evaluated as `run` would in enforce mode; the mode gate itself is not the question here.
@@ -1395,7 +1395,7 @@ async function main() {
         if(!String(error.code||'').startsWith('KERNEL_'))throw error;
         const described=describeKernelError(error.code,error.detail);
         const why=described?`${described.message} ${described.next}`:`the kernel refused creation with ${error.code}.`;
-        creation={enabled:true,writableSubtrees:[],refusal:{code:error.code,...(error.detail?{detail:error.detail}:{})},message:`allowCreate is set but ringwall run will refuse to start: ${why}`};
+        creation={enabled:true,writableSubtrees:[],refusal:{code:error.code,...(error.detail?{detail:error.detail}:{})},message:`allowCreate is set but secvelope run will refuse to start: ${why}`};
       }
     }
     // Content guardrails are a hook control: the report says the kernel run does not apply them.
@@ -1409,12 +1409,12 @@ async function main() {
     const accepted=!state.policyChanged(loaded);
     const notAccepted=accepted?{}:{warning:{code:'POLICY_NOT_ACCEPTED',
       message:loaded.acceptedDigest?'The policy differs from the accepted version, so the gate denies every call.':'There is no usable acceptance record for this policy. The gate denies every call, including in audit mode.',
-      next:'Review .ringwall/policy.json. Only if you approve it, run ringwall policy accept in a terminal.'}};
+      next:'Review .secvelope/policy.json. Only if you approve it, run secvelope policy accept in a terminal.'}};
     output(options,{valid:true,mode:loaded.policy.mode,accepted,creation,...guardrails,warnings,...notAccepted});
     if(!accepted&&!options.json)console.error(`policy   ${notAccepted.warning.message} ${notAccepted.warning.next}`);
     return;
   }
-  // doctor takes no project: the managed-settings report says whether any Ringwall hook is in them.
+  // doctor takes no project: the managed-settings report says whether any Secvelope hook is in them.
   // A machine without the kernel runtime still hears about managed settings that stop the hook (stderr,
   // before the kernel refusal, which stays the last line).
   if(command==='doctor'){
@@ -1428,12 +1428,12 @@ async function main() {
   if(command==='connect') {
     const loaded=await state.loadState(options.project);
     const missing=[['--url',options.url],['--tenant',options.tenant],['--agent',options.agentId]].filter(entry=>!entry[1]).map(entry=>entry[0]);
-    if(missing.length){const list=missing.length===1?missing[0]:missing.slice(0,-1).join(', ')+' and '+missing.at(-1);usage(`ringwall connect needs ${list}.`,'ringwall connect --url URL --tenant TENANT --agent ID --token-stdin (pipe the agent credential on stdin).');}
+    if(missing.length){const list=missing.length===1?missing[0]:missing.slice(0,-1).join(', ')+' and '+missing.at(-1);usage(`secvelope connect needs ${list}.`,'secvelope connect --url URL --tenant TENANT --agent ID --token-stdin (pipe the agent credential on stdin).');}
     if(options.tokenStdin&&options.tokenEnv)usage('--token-stdin and --token-env both supply the credential; give only one.','Pipe it with --token-stdin, or name a variable with --token-env NAME.');
     for(const [option,value] of [['--developer',options.developer],['--device',options.device],['--project-label',options.projectLabel]]){
       if(value!==undefined&&!remote.LABEL.test(value))usage(`${option} takes a label of 1-32 letters, digits, ., _ or - (the value given is not shown).`,`For example: ${option} ${option==='--developer'?'dev-alex':option==='--device'?'laptop-1':'billing-api'}.`);
     }
-    if(!options.tokenStdin&&options.tokenEnv!==undefined&&!/^[A-Z][A-Z0-9_]{0,63}$/.test(options.tokenEnv))usage('--token-env must name an environment variable: a capital letter, then capitals, digits or _ (the value given is not shown).','For example: --token-env RINGWALL_TOKEN.');
+    if(!options.tokenStdin&&options.tokenEnv!==undefined&&!/^[A-Z][A-Z0-9_]{0,63}$/.test(options.tokenEnv))usage('--token-env must name an environment variable: a capital letter, then capitals, digits or _ (the value given is not shown).','For example: --token-env SECVELOPE_TOKEN.');
     // The credential lives only in the Keychain: without one, nothing is connected.
     if(!remote.keychainSupported(keychainOptions()))fail('REMOTE_KEYCHAIN_UNSUPPORTED');
     // A first connection, or one that replaces the saved connection with another origin, tenant or agent,
@@ -1446,8 +1446,8 @@ async function main() {
     // Settings that do not parse fail at the settings step below, before any network or Keychain use.
     if(target&&(!previous||replacing)){
       const where=target?remote.connectionHost(target):'the given URL';
-      const preamble=replacing&&previous?`ringwall connect replaces the connection to ${remote.connectionHost(previous)} with ${where}: this project's decision metadata would go there instead.`
-        :`ringwall connect sends this project's decision metadata (no arguments, paths or commands) to ${where}.`;
+      const preamble=replacing&&previous?`secvelope connect replaces the connection to ${remote.connectionHost(previous)} with ${where}: this project's decision metadata would go there instead.`
+        :`secvelope connect sends this project's decision metadata (no arguments, paths or commands) to ${where}.`;
       if(await needsHuman('connect',options,preamble))return;
     }
     // Human mode reports each step as it passes, and a failed step as an x line with its next step.
@@ -1456,7 +1456,7 @@ async function main() {
     try{
       let token;
       if(options.tokenStdin){token=readBounded(0,8192).trim();if(!token)fail('E_CREDENTIAL','No agent credential arrived on stdin.');}
-      else {const name=options.tokenEnv||'RINGWALL_TOKEN';token=new Map(Object.entries(process.env)).get(name);if(!token)fail('E_CREDENTIAL',`The environment variable ${name} is empty or not set.`);}
+      else {const name=options.tokenEnv||'SECVELOPE_TOKEN';token=new Map(Object.entries(process.env)).get(name);if(!token)fail('E_CREDENTIAL',`The environment variable ${name} is empty or not set.`);}
       step='settings';
       // Labels: what was given, else what this project used before, else an alias asked on the terminal
       // (defaults: a random dev- alias, and short hashes of the host name and the project folder, never the path).
@@ -1483,14 +1483,14 @@ async function main() {
       step='save';
       const saved=remote.saveConnection(loaded.project,conn,{keychain:keychainOptions()});
       const custody=remote.credentialLocation(loaded.project,saved);
-      say(`ok saved       .ringwall/remote.json (mode 0600, no credential); the agent credential is in the macOS Keychain (${custody.service})`);
+      say(`ok saved       .secvelope/remote.json (mode 0600, no credential); the agent credential is in the macOS Keychain (${custody.service})`);
       if(options.json){output(options,{connected:true,...saved,host:reached.host,replaced:Boolean(previous&&replacing),lifecycle:{eventId:event.eventId,committed:receipt.committed,duplicate:receipt.duplicate},
         uploads:remote.UPLOADS,neverUploaded:remote.NEVER_UPLOADED,credential:{store:'keychain',service:custody.service},policy:'local'});return;}
       say(`ok connected   ${reached.host} · tenant ${saved.tenant} · agent ${saved.agentId}`);
       say(`labels         developer ${saved.developer} · device ${saved.device} · project ${saved.project} (labels are self-reported; change with --developer, --device, --project-label)`);
       remote.UPLOADS.forEach((line,index)=>say(`${index?'               ':'uploads        '}${line}`));
       say(`never          ${remote.NEVER_UPLOADED.join(', ')}`);
-      say('policy         the local .ringwall/policy.json still decides every call; nothing is downloaded');
+      say('policy         the local .secvelope/policy.json still decides every call; nothing is downloaded');
       return;
     }catch(error){
       if(options.json||error.code==='E_USAGE')throw error;
@@ -1507,21 +1507,21 @@ async function main() {
     const result=await remote.offboard(loaded.project,'disconnected',{keychain:keychainOptions()});
     if(options.json){output(options,{mode:'local',removed:result.removed,credential:result.credential,lifecycle:result.lifecycle});return;}
     if(!result.removed){console.log('ok disconnected  this project was not connected; nothing to remove');return;}
-    console.log('ok disconnected  removed .ringwall/remote.json; decisions from this project are no longer uploaded');
-    if(result.credential==='left')console.log('! credential     the agent credential could not be deleted from the macOS Keychain; delete the ringwall.remote item in Keychain Access');
+    console.log('ok disconnected  removed .secvelope/remote.json; decisions from this project are no longer uploaded');
+    if(result.credential==='left')console.log('! credential     the agent credential could not be deleted from the macOS Keychain; delete the secvelope.remote item in Keychain Access');
     else console.log(`ok credential    ${result.credential==='deleted'?'deleted the agent credential from the macOS Keychain':'no agent credential was left in the macOS Keychain'}`);
     if(result.lifecycle.state==='committed')console.log('ok upload        the "disconnected" event was committed');
     else console.log(`! upload         the "disconnected" event was not recorded (${result.lifecycle.error||'not committed'}); the connection was removed anyway`);
     return;
   }
   if(command==='mcp'){
-    const forms='ringwall mcp protect NAME|--all [--yes] | unprotect NAME | trust NAME | list | test NAME [--project DIR] [--json]';
-    if(options.sub==='protect'&&(options.server===undefined)===(options.all!==true))usage('ringwall mcp protect needs one server name or --all, not both.',forms);
+    const forms='secvelope mcp protect NAME|--all [--yes] | unprotect NAME | trust NAME | list | test NAME [--project DIR] [--json]';
+    if(options.sub==='protect'&&(options.server===undefined)===(options.all!==true))usage('secvelope mcp protect needs one server name or --all, not both.',forms);
     if(options.sub==='protect'&&options.yes&&!options.all)usage('--yes goes with --all: protecting one named server does not ask.',forms);
-    if(options.sub==='unprotect'&&(options.server===undefined||options.all||options.yes))usage(options.yes?'ringwall mcp unprotect does not take --yes: it asks a person at the terminal.':'ringwall mcp unprotect needs one server name: ringwall mcp unprotect NAME',forms);
-    if(options.sub==='trust'&&(options.server===undefined||options.all||options.yes))usage(options.yes?'ringwall mcp trust does not take --yes: it asks a person at the terminal.':'ringwall mcp trust needs one server name: ringwall mcp trust NAME',forms);
-    if(options.sub==='list'&&(options.all||options.yes))usage('ringwall mcp list takes no --all or --yes.',forms);
-    if(options.sub==='test'&&(options.server===undefined||options.all||options.yes))usage(options.server===undefined?'ringwall mcp test needs one server name: ringwall mcp test NAME':'ringwall mcp test takes no --all or --yes.',forms);
+    if(options.sub==='unprotect'&&(options.server===undefined||options.all||options.yes))usage(options.yes?'secvelope mcp unprotect does not take --yes: it asks a person at the terminal.':'secvelope mcp unprotect needs one server name: secvelope mcp unprotect NAME',forms);
+    if(options.sub==='trust'&&(options.server===undefined||options.all||options.yes))usage(options.yes?'secvelope mcp trust does not take --yes: it asks a person at the terminal.':'secvelope mcp trust needs one server name: secvelope mcp trust NAME',forms);
+    if(options.sub==='list'&&(options.all||options.yes))usage('secvelope mcp list takes no --all or --yes.',forms);
+    if(options.sub==='test'&&(options.server===undefined||options.all||options.yes))usage(options.server===undefined?'secvelope mcp test needs one server name: secvelope mcp test NAME':'secvelope mcp test takes no --all or --yes.',forms);
     // Questions go to stderr, so stdout stays the result (and stays JSON with --json).
     // unprotect takes a server out of the gateway and trust accepts a changed one: both loosen, so only a
     // person at a terminal, outside any coding agent, runs them (lib/presence.cjs).
@@ -1563,7 +1563,7 @@ async function main() {
     const moved=loaded.recordedProject?{projectMoved:{recorded:loaded.recordedProject,current:loaded.project}}:{};
     output(options,{scope:'tool-decision-receipts',kernelRunReportsVerified:false,...report,...moved});
     // The report stays on stdout (JSON, for scripts and --expected-cut); a person also gets one line.
-    if(!options.json)console.error(report.valid?`ok ${report.recordCount} receipts verified offline with this project's key`:`x the receipts did not verify offline (${report.errorCode||'RINGWALL_RECEIPTS_INVALID'})\nnext: keep .ringwall unchanged as evidence; the report above names the segment that failed`);
+    if(!options.json)console.error(report.valid?`ok ${report.recordCount} receipts verified offline with this project's key`:`x the receipts did not verify offline (${report.errorCode||'SECVELOPE_RECEIPTS_INVALID'})\nnext: keep .secvelope unchanged as evidence; the report above names the segment that failed`);
     if(!report.valid)process.exitCode=1;return;
   }
   if(command==='retention'){
@@ -1577,8 +1577,8 @@ async function main() {
   }
   if(command==='relocate'){output(options,await relocateLib.relocate({project:options.project,binPath:__filename}));return;}
   if(command==='run') {
-    if(!options.rest.length)usage('ringwall run needs a command after --: ringwall run -- COMMAND [ARGS...]','For example: ringwall run -- node script.js. The kernel tier runs node, npm, python3 and sh.');
-    if(options.events!==undefined&&options.noEvents)usage('--events and --no-events cannot be combined; give one.','Events go to .ringwall/runs/<runId>.ndjson by default; --events TARGET redirects them and --no-events turns them off.');
+    if(!options.rest.length)usage('secvelope run needs a command after --: secvelope run -- COMMAND [ARGS...]','For example: secvelope run -- node script.js. The kernel tier runs node, npm, python3 and sh.');
+    if(options.events!==undefined&&options.noEvents)usage('--events and --no-events cannot be combined; give one.','Events go to .secvelope/runs/<runId>.ndjson by default; --events TARGET redirects them and --no-events turns them off.');
     if(!options.json)process.stderr.write(RUN_PREVIEW_NOTICE+'\n');
     // The policy is always the local one: a connection only uploads decisions (it is never a policy source).
     const loaded=await state.loadState(options.project);const policy=loaded.policy,policySource='local';
@@ -1587,7 +1587,7 @@ async function main() {
     // A run refused before launch (the policy is not in enforce mode) is recorded like a kernel refusal.
     // No events target is chosen yet, so this refusal writes no stream.
     if(policy.mode!=='enforce'){
-      try{fail('E_AUDIT_MODE',`The policy is in ${policy.mode} mode; ringwall run launches only in enforce mode.`,'Run ringwall enforce, then run the command again.');}
+      try{fail('E_AUDIT_MODE',`The policy is in ${policy.mode} mode; secvelope run launches only in enforce mode.`,'Run secvelope enforce, then run the command again.');}
       catch(error){recordRefusedRun(directory,{runId,policySource,policySha256:policyDigest(policy)},error);throw error;}
     }
     const commandName=options.rest.at(0),args=options.rest.slice(1);
@@ -1611,7 +1611,7 @@ async function main() {
         onStdout:chunk=>{process.stdout.write(chunk);if(process.stdout.isTTY&&chunk.length)endedLine=String(chunk).endsWith('\n');outDenials.push(chunk);emit('workload.stdout',{text:chunk});},
         onStderr:chunk=>{process.stderr.write(chunk);if(chunk.length)endedLine=String(chunk).endsWith('\n');errDenials.push(chunk);stderrTail=(stderrTail+String(chunk)).slice(-4096);emit('workload.stderr',{text:chunk});}});
     }catch(error){
-      // A refused launch is a run too: it gets a report, so ringwall runs
+      // A refused launch is a run too: it gets a report, so secvelope runs
       // lists it as refused (CODE) instead of an interrupted run.
       if(!endedLine)process.stderr.write('\n');
       enrichKernelRefusal(error,{project:loaded.project,command:commandName,args,stderrTail});
@@ -1628,7 +1628,7 @@ async function main() {
     emit('run.finished',{exitCode:result.exitCode,signal:result.signal,kernel:result.kernel,denials});
     publishPrivate(path.join(directory,`${runId}.json`),report);
     // The report always starts its own line, so a line-by-line reader finds it after unterminated workload text.
-    if(options.json){if(!endedLine)process.stderr.write('\n');console.error(JSON.stringify({ringwall:report}));}
+    if(options.json){if(!endedLine)process.stderr.write('\n');console.error(JSON.stringify({secvelope:report}));}
     else {if(!endedLine)process.stderr.write('\n');console.error(human.runSummary(report,{plan:planned,mode:policy.mode,events:options.events,cwd:process.cwd(),color:human.useColor(process.stderr,process.env)}));}
     process.exitCode=Number.isInteger(result.exitCode)?result.exitCode:1;return;
   }
@@ -1650,7 +1650,7 @@ async function main() {
       gateHistory:async()=>{const read=await runsLib.readGateDecisions(loaded);return{records:read.records,scope:read.scope,segments:runsLib.MAX_SEGMENTS_READ};},
       kernel:{runKernel:kernel.runKernel,compileRules:kernel.compileRules,assertSharedRoot:kernel.assertSharedRoot},
       // The Tier 1 hook *state* (requested/loaded/observed) is read from
-      // .ringwall/agent-hooks.json, the same record ringwall status already
+      // .secvelope/agent-hooks.json, the same record secvelope status already
       // reads (SessionStart's own loadedAt), not inferred from receipt history.
       agentHooks:agentHooks(options.project),
       managedSettings:managedSettings.inspectManaged({project:loaded.project}),
@@ -1696,7 +1696,7 @@ async function main() {
     const loaded=await state.loadState(options.project,{requirePolicy:false});
     const approved=approvalsLib.approvePending(loaded.stateDir,options.approvalId);
     if(options.json)console.log(JSON.stringify(approved,null,2));
-    else console.log(`ok approved ${approved.approvalId} for ${approved.gateTool || 'tool'} (expires ${approved.expiresAt})\napproval token: ${approved.approvalToken}\nre-run check with: ringwall check --approval-token ${approved.approvalToken}`);
+    else console.log(`ok approved ${approved.approvalId} for ${approved.gateTool || 'tool'} (expires ${approved.expiresAt})\napproval token: ${approved.approvalToken}\nre-run check with: secvelope check --approval-token ${approved.approvalToken}`);
     return;
   }
   if(command==='allow'){
@@ -1706,11 +1706,11 @@ async function main() {
   if(command==='observe') {
     const loaded=await state.loadState(options.project);
     const since=observeLib.parseSince(options.since);
-    if(Number.isNaN(since))usage('--since takes a duration such as 30s, 10m, 2h or 1d, or an ISO time such as 2026-09-27T14:00:00Z.','ringwall observe [<run or session id prefix>] [--since DURATION|ISO] [--project DIR] [--json]');
+    if(Number.isNaN(since))usage('--since takes a duration such as 30s, 10m, 2h or 1d, or an ISO time such as 2026-09-27T14:00:00Z.','secvelope observe [<run or session id prefix>] [--since DURATION|ISO] [--project DIR] [--json]');
     process.exitCode=await observeLib.observe({loaded,id:options.observeId,since,json:options.json,env:process.env});
     return;
   }
-  // ringwall sync: decision metadata to the connected control plane (lib/upload.cjs). --quiet prints
+  // secvelope sync: decision metadata to the connected control plane (lib/upload.cjs). --quiet prints
   // nothing (the hook starts it detached); the exit code still says whether events are left pending.
   if(command==='sync') {
     // One transport: the connection connect saved (credential from the Keychain) and remote.postAudit.
@@ -1724,13 +1724,13 @@ async function main() {
   }
   if(command==='fleet') {
     if(options.sub==='keygen'){
-      const outDir=options.outDir||path.join(process.cwd(),'ringwall-fleet-keys');
+      const outDir=options.outDir||path.join(process.cwd(),'secvelope-fleet-keys');
       const pair=fleetLib.writeSigningKeyPair(outDir);
       output(options,{keyId:pair.keyId,privateKeyPath:pair.privateKeyPath,publicKeyPath:pair.publicKeyPath});
       return;
     }
     if(options.sub==='sign-policy'){
-      if(!options.policyFile||!options.keyFile)usage('ringwall fleet sign-policy requires --policy FILE and --key FILE','ringwall fleet sign-policy --policy policy.json --key priv.pem --out bundle.json');
+      if(!options.policyFile||!options.keyFile)usage('secvelope fleet sign-policy requires --policy FILE and --key FILE','secvelope fleet sign-policy --policy policy.json --key priv.pem --out bundle.json');
       const policy=JSON.parse(fs.readFileSync(path.resolve(options.policyFile),'utf8'));
       const privateKeyPem=fs.readFileSync(path.resolve(options.keyFile),'utf8');
       const bundle=fleetLib.signPolicyBundle({policy,privateKeyPem,issuer:options.issuer,baselineId:options.baselineId});
@@ -1739,7 +1739,7 @@ async function main() {
       return;
     }
     if(options.sub==='verify-policy'){
-      if(!options.bundleFile)usage('ringwall fleet verify-policy requires --bundle FILE','ringwall fleet verify-policy --bundle bundle.json [--public-key pub.pem]');
+      if(!options.bundleFile)usage('secvelope fleet verify-policy requires --bundle FILE','secvelope fleet verify-policy --bundle bundle.json [--public-key pub.pem]');
       const bundle=JSON.parse(fs.readFileSync(path.resolve(options.bundleFile),'utf8'));
       const trustedPublicKeyPem=options.publicKey?fs.readFileSync(path.resolve(options.publicKey),'utf8'):null;
       const result=fleetLib.verifyPolicyBundle(bundle,{trustedPublicKeyPem});
@@ -1749,7 +1749,7 @@ async function main() {
     }
     const token=options.tokenEnv?(new Map(Object.entries(process.env)).get(options.tokenEnv)||null):null;
     if(options.sub==='enroll'){
-      if(!options.registry)usage('ringwall fleet enroll requires --registry FILE|URL','ringwall fleet enroll --registry /path/to/registry.json [--project DIR]');
+      if(!options.registry)usage('secvelope fleet enroll requires --registry FILE|URL','secvelope fleet enroll --registry /path/to/registry.json [--project DIR]');
       const res=await fleetLib.enrollAgent({projectRoot:options.project,registry:options.registry,agentId:options.exportAgentId,token});
       output(options,res);return;
     }
@@ -1758,7 +1758,7 @@ async function main() {
       output(options,res);return;
     }
     if(options.sub==='repin'){
-      if(!options.bundleFile)usage('ringwall fleet repin requires --bundle FILE','ringwall fleet repin --bundle bundle.json [--public-key pub.pem] [--registry FILE|URL]');
+      if(!options.bundleFile)usage('secvelope fleet repin requires --bundle FILE','secvelope fleet repin --bundle bundle.json [--public-key pub.pem] [--registry FILE|URL]');
       const bundle=JSON.parse(fs.readFileSync(path.resolve(options.bundleFile),'utf8'));
       const trustedPublicKeyPem=options.publicKey?fs.readFileSync(path.resolve(options.publicKey),'utf8'):null;
       const res=await fleetLib.repinPolicy({projectRoot:options.project,bundle,trustedPublicKeyPem,registry:options.registry||null,agentId:options.exportAgentId,token,onAcceptDigest:()=>state.acceptPolicy(options.project)});
@@ -1773,11 +1773,11 @@ async function main() {
     const loaded=await state.loadState(options.project,{requirePolicy:false});
     const res=await evidenceLib.rotateSigningKeys(loaded);
     // The running project service holds the signing key it opened at start; after a rotation it would
-    // refuse every decision with RECEIPT_KEY_INCOHERENT. Stop it the way ringwall stop does, so the next
-    // ringwall check starts a service on the rotated key.
+    // refuse every decision with RECEIPT_KEY_INCOHERENT. Stop it the way secvelope stop does, so the next
+    // secvelope check starts a service on the rotated key.
     let serviceStopped=false;
     try{await service.stopService(loaded.project);serviceStopped=true;}
-    catch(error){if(error.code!=='RINGWALL_SERVICE_NOT_RUNNING')throw error;}
+    catch(error){if(error.code!=='SECVELOPE_SERVICE_NOT_RUNNING')throw error;}
     output(options,{...res,serviceStopped});return;
   }
   if(command==='export') {
@@ -1788,15 +1788,15 @@ async function main() {
     return;
   }
   if(command==='sidecar') {
-    if(!options.tenantsDir)usage('ringwall sidecar requires --tenants-dir DIR','ringwall sidecar --port 8080 --tenants-dir ./tenants');
-    const envName=options.tokenEnv||'RINGWALL_SIDECAR_TOKEN';
+    if(!options.tenantsDir)usage('secvelope sidecar requires --tenants-dir DIR','secvelope sidecar --port 8080 --tenants-dir ./tenants');
+    const envName=options.tokenEnv||'SECVELOPE_SIDECAR_TOKEN';
     const token=options.token||(new Map(Object.entries(process.env)).get(envName)||null);
-    if(options.tokenEnv&&!token)fail('SIDECAR_TOKEN_REQUIRED',`The environment variable ${options.tokenEnv} named by --token-env is empty or unset.`,'Set it to the bearer token clients must send, or pass the token in RINGWALL_SIDECAR_TOKEN.');
-    if(!token&&!options.allowUnauthenticated)fail('SIDECAR_TOKEN_REQUIRED','ringwall sidecar requires a bearer token: set RINGWALL_SIDECAR_TOKEN, pass --token-env NAME, or pass --token TOKEN.','Set RINGWALL_SIDECAR_TOKEN to a long random secret and send it as Authorization: Bearer <token>. For local development only, --allow-unauthenticated starts the sidecar without a token.');
+    if(options.tokenEnv&&!token)fail('SIDECAR_TOKEN_REQUIRED',`The environment variable ${options.tokenEnv} named by --token-env is empty or unset.`,'Set it to the bearer token clients must send, or pass the token in SECVELOPE_SIDECAR_TOKEN.');
+    if(!token&&!options.allowUnauthenticated)fail('SIDECAR_TOKEN_REQUIRED','secvelope sidecar requires a bearer token: set SECVELOPE_SIDECAR_TOKEN, pass --token-env NAME, or pass --token TOKEN.','Set SECVELOPE_SIDECAR_TOKEN to a long random secret and send it as Authorization: Bearer <token>. For local development only, --allow-unauthenticated starts the sidecar without a token.');
     const store=options.storeFile?serverSdkLib.createFileStore(options.storeFile):serverSdkLib.createMemoryStore();
     let started;
     try{started=await sidecarLib.startSidecar({port:Number.isSafeInteger(options.port)?options.port:8080,host:options.host||'127.0.0.1',tenantsDir:options.tenantsDir,token,allowUnauthenticated:options.allowUnauthenticated===true,store});}
-    catch(error){if(error&&/^SIDECAR_TOKEN_/.test(String(error.code)))fail(error.code,error.message,'Set RINGWALL_SIDECAR_TOKEN to a long random secret.');throw error;}
+    catch(error){if(error&&/^SIDECAR_TOKEN_/.test(String(error.code)))fail(error.code,error.message,'Set SECVELOPE_SIDECAR_TOKEN to a long random secret.');throw error;}
     output(options,{ready:true,url:started.url,port:started.port,host:started.host,tenants:started.manager.listTenants(),storeType:store.type});
     await new Promise(resolve=>{process.once('SIGTERM',()=>started.close().then(resolve));process.once('SIGINT',()=>started.close().then(resolve));});
     return;
@@ -1804,7 +1804,7 @@ async function main() {
   fail('E_UNKNOWN_COMMAND');
 }
 main().catch(error=>{
-  const code=typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{1,80}$/.test(error.code)?error.code:'E_RINGWALL';
+  const code=typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{1,80}$/.test(error.code)?error.code:'E_SECVELOPE';
   // Every refusal: a code for machines, a sentence and a next step for people.
   const described=describeError(code,error.detail);
   // POLICY_INVALID carries the first validation error (field and suggestion) about the person's own policy.

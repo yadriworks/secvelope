@@ -22,7 +22,7 @@
 // (python pty.spawn, script, expect) gets a terminal on stdin, stdout and /dev/tty and can read and type
 // the phrase. Only checks 2 to 4 catch it, and an agent can remove its environment markers and detach
 // from its own process tree (a double fork re-parents it to init). Code that runs as the user can also
-// edit .ringwall directly; see docs/threat-model.md, "Loosening the policy".
+// edit .secvelope directly; see docs/threat-model.md, "Loosening the policy".
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -323,7 +323,7 @@ async function requireHuman({ command, io = {}, env = process.env, platform = pr
     if (command === 'policy apply') terminal.write('Review the policy changes above before confirming this version.\n');
     else if (command === 'workflow confirm') terminal.write('Confirm this version for offline review only. The active workflow stays unchanged.\n');
     else if (command === 'workflow enforce') terminal.write('Activate this version for integrated workflow hosts.\n');
-    else terminal.write(tighten ? `ringwall ${command} only tightens this project's policy.\n` : `! ringwall ${command} loosens this project's policy.\n`);
+    else terminal.write(tighten ? `secvelope ${command} only tightens this project's policy.\n` : `! secvelope ${command} loosens this project's policy.\n`);
     terminal.write(`${chainLine(processChain({ pid: start, platform, readProcess: io.readProcess }))}\n${CLOSE_LINE}\n`);
     if (tighten) {
       terminal.write('accept it? [y/N] ');

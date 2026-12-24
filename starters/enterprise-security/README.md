@@ -11,41 +11,40 @@ offline enforcement on each machine, plus signed receipts you can verify offline
 
 ## Quick start (under 1 minute)
 
-From a clone of Ringwall, in the project to protect:
+From a clone of Secvelope, in the project to protect:
 
 ```sh
-sh /path/to/ringwall/scripts/install.sh --profile enterprise --source /path/to/ringwall
+sh /path/to/secvelope/scripts/install.sh --profile enterprise --source /path/to/secvelope
 export PATH="$HOME/.local/bin:$PATH"
-sh .ringwall-starter/setup-enterprise.sh
+sh .secvelope-starter/setup-enterprise.sh
 ```
 
 Or with the one-line installer:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh | sh -s -- --profile enterprise
+curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile enterprise
 ```
 
-The installer builds the CLI from this repository. Never use `npx ringwall`: that name on npm
-belongs to an unrelated package.
+The installer builds the CLI from this repository. The npm package for the CLI is `@yadriworks/secvelope-cli`.
 
 ## What is in this folder
 
 | File | What it is |
 |---|---|
 | `policy.json` | The `owasp-baseline@rc3` policy: the coding-agent policy plus stricter denies (agent instruction files, publishing and data-sending commands, off-registry installs, private and metadata address fetches). |
-| `setup-enterprise.sh` | Initializes with `--template owasp-baseline --mode enforce`, copies this folder's files to `.ringwall-security/`, runs the evidence command. |
+| `setup-enterprise.sh` | Initializes with `--template owasp-baseline --mode enforce`, copies this folder's files to `.secvelope-security/`, runs the evidence command. |
 | `offline-setup.md` | How to install on a machine without internet access. |
-| `verify-and-export.sh` | `ringwall verify`, the OWASP policy test and `ringwall policy export --sentinel`, written to `ringwall-evidence/` with the verification cut. |
+| `verify-and-export.sh` | `secvelope verify`, the OWASP policy test and `secvelope policy export --sentinel`, written to `secvelope-evidence/` with the verification cut. |
 
 ## Evidence and its limits
 
-- `ringwall verify` detects damage to the receipt chain. It does not detect a rewrite by someone
+- `secvelope verify` detects damage to the receipt chain. It does not detect a rewrite by someone
   who holds this machine's key: keep `cut.json` outside the project and check with
-  `ringwall verify --expected-cut cut.json`.
-- The signing key sits in `.ringwall/store`, readable by the agent's user, so receipts are local
+  `secvelope verify --expected-cut cut.json`.
+- The signing key sits in `.secvelope/store`, readable by the agent's user, so receipts are local
   proof, not independent audit evidence (ENT-2).
 - Scripts the agent writes and then runs are recorded, not contained (ENT-1).
 
 ## License and support
 
-Ringwall is open source under AGPL-3.0 (see [`LICENSE`](../../LICENSE)). Commercial licensing (including proprietary or closed-source integration) and commercial support require YadriWorks Inc. — reach out to `support@yadriworks.ai`.
+Secvelope is open source under AGPL-3.0 (see [`LICENSE`](../../LICENSE)). Commercial licensing (including proprietary or closed-source integration) and commercial support require YadriWorks Inc. — reach out to `support@yadriworks.ai`.

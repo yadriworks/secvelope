@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const { MIN_NODE_VERSION } = require('../packages/cli/lib/version.cjs');
-// ringwall local: real child processes against tiny temporary bundles. Every bundle here is a
+// secvelope local: real child processes against tiny temporary bundles. Every bundle here is a
 // test fixture created in a temporary folder; none is a production asset.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,7 +12,7 @@ const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 const local = require('../packages/cli/lib/local.cjs');
 
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 // A probe that reports what the bundle received, then behaves as BUNDLE_MODE asks.
 const PROBE = `'use strict';
 const fs = require('node:fs');
@@ -28,13 +28,13 @@ if (mode === 'wait') {
 `;
 const MARKER_SOURCE = file => `require('node:fs').writeFileSync(${JSON.stringify(file)}, 'ran');\n`;
 
-function scratch(t, prefix = 'ringwall-local-') {
+function scratch(t, prefix = 'secvelope-local-') {
   const directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   return directory;
 }
 function manifest(overrides = {}) {
-  return JSON.stringify({ schemaVersion: 1, kind: 'ringwall-local-bundle', entrypoint: 'cli.cjs', ...overrides });
+  return JSON.stringify({ schemaVersion: 1, kind: 'secvelope-local-bundle', entrypoint: 'cli.cjs', ...overrides });
 }
 function makeBundle(parent, name = 'bundle', { source = PROBE, manifestText = manifest() } = {}) {
   const dir = path.join(parent, name);
@@ -43,7 +43,7 @@ function makeBundle(parent, name = 'bundle', { source = PROBE, manifestText = ma
   if (source !== null) fs.writeFileSync(path.join(dir, 'cli.cjs'), source, { mode: 0o644 });
   return dir;
 }
-function ringwall(args, { env = {}, cwd, onStdout } = {}) {
+function secvelope(args, { env = {}, cwd, onStdout } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [cli, ...args], { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
@@ -66,9 +66,9 @@ test('help never runs the bundle, and names trusted local execution and crawl vs
   const bundle = makeBundle(root, 'bundle', { source: MARKER_SOURCE(marker) });
   for (const args of [['local', '--help'], ['local', '-h'], ['help', 'local'], ['--help', 'local'],
     ['local', 'up', '--bundle', bundle, '--help'], ['local', 'demo', '--help', '--bundle', bundle]]) {
-    const result = await ringwall(args);
+    const result = await secvelope(args);
     assert.equal(result.code, 0, `${args.join(' ')}: ${result.stderr}`);
-    assert.match(result.stdout, /ringwall local up\|status\|stop\|demo --bundle DIR/);
+    assert.match(result.stdout, /secvelope local up\|status\|stop\|demo --bundle DIR/);
     assert.match(result.stdout, /Trusted local bundles only/);
     assert.match(result.stdout, /never downloads a bundle/);
     assert.match(result.stdout, /Crawl, not protection/);
@@ -77,39 +77,39 @@ test('help never runs the bundle, and names trusted local execution and crawl vs
   assert.equal(fs.existsSync(marker), false, 'help must not start the bundle');
 });
 
-test('the top-level help lists ringwall local beside the existing commands, and unknown commands still fail', async () => {
-  const help = await ringwall(['--help']);
+test('the top-level help lists secvelope local beside the existing commands, and unknown commands still fail', async () => {
+  const help = await secvelope(['--help']);
   assert.equal(help.code, 0);
-  assert.match(help.stdout, /ringwall local up\|status\|stop\|demo --bundle DIR \[--project NAME\] \[--app-image IMAGE\] \[--json\]/);
-  for (const line of ['ringwall init [--project DIR]', 'ringwall run [--project DIR]', 'ringwall observe [ID]', 'ringwall stop', 'ringwall --version [--json]'])
+  assert.match(help.stdout, /secvelope local up\|status\|stop\|demo --bundle DIR \[--project NAME\] \[--app-image IMAGE\] \[--json\]/);
+  for (const line of ['secvelope init [--project DIR]', 'secvelope run [--project DIR]', 'secvelope observe [ID]', 'secvelope stop', 'secvelope --version [--json]'])
     assert.ok(help.stdout.includes(line), `help keeps: ${line}`);
-  const unknown = await ringwall(['locals', 'up']);
+  const unknown = await secvelope(['locals', 'up']);
   assert.equal(unknown.code, 1);
   assert.equal(errorOf(unknown).error, 'E_UNKNOWN_COMMAND');
-  const topic = await ringwall(['help', 'nonsense']);
+  const topic = await secvelope(['help', 'nonsense']);
   assert.equal(topic.code, 1);
   assert.equal(errorOf(topic).error, 'E_USAGE');
-  const misplaced = await ringwall(['--bundle', '/tmp', 'local', 'up']);
+  const misplaced = await secvelope(['--bundle', '/tmp', 'local', 'up']);
   assert.equal(misplaced.code, 1);
-  assert.match(errorOf(misplaced).message, /--bundle must follow the command: ringwall local --bundle DIR/);
-  const runTopic = await ringwall(['help', 'run']);
+  assert.match(errorOf(misplaced).message, /--bundle must follow the command: secvelope local --bundle DIR/);
+  const runTopic = await secvelope(['help', 'run']);
   assert.equal(runTopic.code, 0);
   assert.match(runTopic.stdout, /is a preview/);
 });
 
 test('argv with spaces and shell metacharacters reaches the bundle verbatim, without a shell, in the bundle folder', async t => {
-  const root = scratch(t, process.platform === 'win32' ? 'ringwall local %TEMP% ;&!^-' : 'ringwall local $(touch pwned) `x`; |&-');
+  const root = scratch(t, process.platform === 'win32' ? 'secvelope local %TEMP% ;&!^-' : 'secvelope local $(touch pwned) `x`; |&-');
   const bundle = makeBundle(root, process.platform === 'win32' ? "bun dle $HOME;'q'" : "bun dle $HOME;'q'\"");
   const project = 'demo proj; touch "$PWNED" $(touch pwned2) `touch pwned3` | cat > pwned4 & *';
   const image = 'registry.local/app:1.0 && touch pwned5 || $((1+1)) > /dev/null';
-  const result = await ringwall(['local', 'up', '--bundle', bundle, '--project', project, '--app-image', image, '--json'], { cwd: root, env: { PWNED: path.join(root, 'pwned0') } });
+  const result = await secvelope(['local', 'up', '--bundle', bundle, '--project', project, '--app-image', image, '--json'], { cwd: root, env: { PWNED: path.join(root, 'pwned0') } });
   assert.equal(result.code, 0, result.stderr);
-  assert.equal(result.stderr, '', 'a successful bundle gets no ringwall commentary');
+  assert.equal(result.stderr, '', 'a successful bundle gets no secvelope commentary');
   const seen = probeOf(result);
   assert.deepEqual(seen.argv, ['up', '--project', project, '--app-image', image, '--json']);
   assert.equal(seen.entry, path.join(bundle, 'cli.cjs'));
   assert.equal(seen.cwd, bundle);
-  assert.equal(seen.execPath, process.execPath, 'the bundle runs on the same Node.js as ringwall');
+  assert.equal(seen.execPath, process.execPath, 'the bundle runs on the same Node.js as secvelope');
   for (const name of ['pwned', 'pwned0', 'pwned2', 'pwned3', 'pwned4', 'pwned5'])
     for (const where of [root, bundle, process.cwd()]) assert.equal(fs.existsSync(path.join(where, name)), false, `${name} in ${where}`);
 });
@@ -118,24 +118,24 @@ test('options are passed only when given, so the bundle supplies its own default
   const root = scratch(t);
   makeBundle(root);
   for (const action of local.ACTIONS) {
-    const result = await ringwall(['local', action, '--bundle', 'bundle'], { cwd: root });
+    const result = await secvelope(['local', action, '--bundle', 'bundle'], { cwd: root });
     assert.equal(result.code, 0, result.stderr);
     assert.deepEqual(probeOf(result).argv, [action]);
   }
-  const ordered = await ringwall(['local', 'status', '--json', '--app-image', 'img:1', '--bundle', './bundle'], { cwd: root });
+  const ordered = await secvelope(['local', 'status', '--json', '--app-image', 'img:1', '--bundle', './bundle'], { cwd: root });
   assert.deepEqual(probeOf(ordered).argv, ['status', '--app-image', 'img:1', '--json']);
 });
 
 test('a failing bundle keeps its stdout and stderr, its exit status, and is reported as a failure', async t => {
   const root = scratch(t);
   const bundle = makeBundle(root);
-  const human = await ringwall(['local', 'up', '--bundle', bundle], { env: { BUNDLE_MODE: 'fail' } });
+  const human = await secvelope(['local', 'up', '--bundle', bundle], { env: { BUNDLE_MODE: 'fail' } });
   assert.equal(human.code, 7);
   assert.deepEqual(probeOf(human).argv, ['up']);
   assert.match(human.stderr, /^bundle-stderr: docker is not running\n/);
-  assert.match(human.stderr, /The local bundle's up exited with status 7; ringwall local up did not succeed\./);
+  assert.match(human.stderr, /The local bundle's up exited with status 7; secvelope local up did not succeed\./);
   assert.doesNotMatch(human.stdout + human.stderr, /succeeded|is running|protected/);
-  const json = await ringwall(['local', 'demo', '--bundle', bundle, '--json'], { env: { BUNDLE_MODE: 'fail' } });
+  const json = await secvelope(['local', 'demo', '--bundle', bundle, '--json'], { env: { BUNDLE_MODE: 'fail' } });
   assert.equal(json.code, 7);
   const reported = errorOf(json);
   assert.equal(reported.error, 'LOCAL_BUNDLE_FAILED');
@@ -144,20 +144,20 @@ test('a failing bundle keeps its stdout and stderr, its exit status, and is repo
   assert.equal(reported.signal, null);
 });
 
-test('a bundle ended by a signal ends ringwall with the same signal', { skip: process.platform === 'win32' && 'POSIX signal propagation' }, async t => {
+test('a bundle ended by a signal ends secvelope with the same signal', { skip: process.platform === 'win32' && 'POSIX signal propagation' }, async t => {
   const root = scratch(t);
   const bundle = makeBundle(root);
-  const result = await ringwall(['local', 'stop', '--bundle', bundle], { env: { BUNDLE_MODE: 'self-signal' } });
+  const result = await secvelope(['local', 'stop', '--bundle', bundle], { env: { BUNDLE_MODE: 'self-signal' } });
   assert.equal(result.signal, 'SIGTERM');
   assert.equal(result.code, null);
-  assert.match(result.stderr, /The local bundle's stop was stopped by SIGTERM; ringwall local stop did not succeed\./);
+  assert.match(result.stderr, /The local bundle's stop was stopped by SIGTERM; secvelope local stop did not succeed\./);
 });
 
-test('SIGTERM sent to ringwall reaches the bundle, and ringwall ends as the bundle does', { skip: process.platform === 'win32' && 'POSIX signal propagation' }, async t => {
+test('SIGTERM sent to secvelope reaches the bundle, and secvelope ends as the bundle does', { skip: process.platform === 'win32' && 'POSIX signal propagation' }, async t => {
   const root = scratch(t);
   const bundle = makeBundle(root);
   let sent = false;
-  const result = await ringwall(['local', 'up', '--bundle', bundle], {
+  const result = await secvelope(['local', 'up', '--bundle', bundle], {
     env: { BUNDLE_MODE: 'wait' },
     onStdout: (stdout, child) => { if (!sent && stdout.includes('ready\n')) { sent = true; child.kill('SIGTERM'); } },
   });
@@ -178,9 +178,9 @@ test('invalid manifests and entrypoints that escape the bundle are refused befor
   add('no bundle.json', 'LOCAL_BUNDLE_INVALID', /has no bundle\.json/, dir => { fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, 'cli.cjs'), MARKER_SOURCE(marker)); return dir; });
   add('not JSON', 'LOCAL_BUNDLE_INVALID', /not valid JSON/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: '{schemaVersion:1', source: MARKER_SOURCE(marker) }));
   add('an array', 'LOCAL_BUNDLE_INVALID', /must be a JSON object/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: '[1]', source: MARKER_SOURCE(marker) }));
-  add('schemaVersion 2', 'LOCAL_BUNDLE_INVALID', /schemaVersion 2; this ringwall supports schemaVersion 1/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: manifest({ schemaVersion: 2 }), source: MARKER_SOURCE(marker) }));
+  add('schemaVersion 2', 'LOCAL_BUNDLE_INVALID', /schemaVersion 2; this secvelope supports schemaVersion 1/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: manifest({ schemaVersion: 2 }), source: MARKER_SOURCE(marker) }));
   add('schemaVersion "1"', 'LOCAL_BUNDLE_INVALID', /schemaVersion \(missing or not a number\)/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: manifest({ schemaVersion: '1' }), source: MARKER_SOURCE(marker) }));
-  add('wrong kind', 'LOCAL_BUNDLE_INVALID', /kind must be ringwall-local-bundle/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: manifest({ kind: 'docker-compose' }), source: MARKER_SOURCE(marker) }));
+  add('wrong kind', 'LOCAL_BUNDLE_INVALID', /kind must be secvelope-local-bundle/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: manifest({ kind: 'docker-compose' }), source: MARKER_SOURCE(marker) }));
   add('no entrypoint', 'LOCAL_BUNDLE_INVALID', /must name its entrypoint/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: manifest({ entrypoint: undefined }), source: MARKER_SOURCE(marker) }));
   add('../ escape', 'LOCAL_BUNDLE_INVALID', /plain relative path/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: manifest({ entrypoint: '../outside.cjs' }), source: null }));
   add('nested ../ escape', 'LOCAL_BUNDLE_INVALID', /plain relative path/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: manifest({ entrypoint: 'lib/../../outside.cjs' }), source: null }));
@@ -202,7 +202,7 @@ test('invalid manifests and entrypoints that escape the bundle are refused befor
   if (process.platform !== 'win32') add('world-writable folder', 'LOCAL_BUNDLE_INVALID', /can be changed by any user/, dir => { makeBundle(path.dirname(dir), path.basename(dir), { source: MARKER_SOURCE(marker) }); fs.chmodSync(dir, 0o777); return dir; });
   add('oversized manifest', 'LOCAL_BUNDLE_INVALID', /larger than 65536 bytes/, dir => makeBundle(path.dirname(dir), path.basename(dir), { manifestText: manifest({ padding: 'x'.repeat(70000) }), source: MARKER_SOURCE(marker) }));
   for (const item of cases) {
-    const result = await ringwall(['local', 'up', '--bundle', item.dir, '--json']);
+    const result = await secvelope(['local', 'up', '--bundle', item.dir, '--json']);
     assert.equal(result.code, 1, `${item.label}: ${result.stderr}`);
     assert.equal(result.stdout, '', `${item.label}: nothing ran`);
     const reported = errorOf(result);
@@ -220,7 +220,7 @@ test('strict arguments: every malformed command line is refused before any bundl
   const secret = 'fixture-value-never-printed-0123456789';
   const cases = [
     [['local'], /needs an action/],
-    [['local', 'start', '--bundle', bundle], /start is not a ringwall local action/],
+    [['local', 'start', '--bundle', bundle], /start is not a secvelope local action/],
     [['local', '--bundle', bundle, 'up'], /--bundle must follow the action/],
     [['local', 'up'], /needs --bundle DIR/],
     [['local', 'up', '--project', 'demo'], /needs --bundle DIR/],
@@ -233,15 +233,15 @@ test('strict arguments: every malformed command line is refused before any bundl
     [['local', 'up', '--json=true', '--bundle', bundle], /--json takes no value/],
     [['local', 'up', '--bundle', bundle, '--json', '--json'], /--json is given more than once/],
     [['local', 'up', '--bundle', bundle, '--bundle', bundle], /--bundle is given more than once/],
-    [['local', 'up', '--bundle', bundle, '--url', 'https://example.invalid'], /--url is not an option of ringwall local/],
-    [['local', 'up', '--bundle', bundle, '--', 'node', 'x.js'], /That option is not an option of ringwall local/],
+    [['local', 'up', '--bundle', bundle, '--url', 'https://example.invalid'], /--url is not an option of secvelope local/],
+    [['local', 'up', '--bundle', bundle, '--', 'node', 'x.js'], /That option is not an option of secvelope local/],
     [['local', 'up', '--bundle', bundle, secret], /unexpected value \(not shown/],
     [['local', 'up', '--bundle', bundle, '--project', `a\nb${secret}`], /no control characters \(not shown\)/],
     [['local', 'up', '--bundle', bundle, '--app-image', 'x'.repeat(257)], /at most 256 characters/],
     [['local', '--help', 'up'], /takes nothing after it/],
   ];
   for (const [args, pattern] of cases) {
-    const result = await ringwall(args, { env: { RINGWALL_TOKEN: secret } });
+    const result = await secvelope(args, { env: { SECVELOPE_TOKEN: secret } });
     assert.equal(result.code, 1, `${args.join(' ')}: ${result.stderr}`);
     assert.equal(result.stdout, '');
     const reported = errorOf(result);
@@ -252,11 +252,11 @@ test('strict arguments: every malformed command line is refused before any bundl
   assert.equal(fs.existsSync(marker), false);
 });
 
-test('the environment and credentials are not printed by ringwall, even when the bundle fails', async t => {
+test('the environment and credentials are not printed by secvelope, even when the bundle fails', async t => {
   const root = scratch(t);
   const bundle = makeBundle(root, 'bundle', { source: "process.stdout.write('started\\n'); process.exitCode = 2;\n" });
   const secret = 'fixture-env-value-never-printed';
-  const result = await ringwall(['local', 'up', '--bundle', bundle, '--json'], { env: { RINGWALL_TOKEN: secret, SOME_API_KEY: secret } });
+  const result = await secvelope(['local', 'up', '--bundle', bundle, '--json'], { env: { SECVELOPE_TOKEN: secret, SOME_API_KEY: secret } });
   assert.equal(result.code, 2);
   assert.ok(!(result.stdout + result.stderr).includes(secret));
   assert.ok(!(result.stdout + result.stderr).includes('SOME_API_KEY'));
@@ -285,12 +285,12 @@ test('parseLocal and bundleArgv build the exact argv contract', () => {
 test('bootstrap-code delegates the private setup command and refuses --json before execution', async t => {
   const root = scratch(t);
   const bundle = makeBundle(root);
-  const result = await ringwall(['local', 'bootstrap-code', '--bundle', bundle, '--project', 'local-owner']);
+  const result = await secvelope(['local', 'bootstrap-code', '--bundle', bundle, '--project', 'local-owner']);
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(probeOf(result).argv, ['bootstrap-code', '--project', 'local-owner']);
   const marker = path.join(root, 'secret-command-ran');
   const blockedBundle = makeBundle(root, 'blocked', { source: MARKER_SOURCE(marker) });
-  const blocked = await ringwall(['local', 'bootstrap-code', '--bundle', blockedBundle, '--json']);
+  const blocked = await secvelope(['local', 'bootstrap-code', '--bundle', blockedBundle, '--json']);
   assert.equal(blocked.code, 1);
   assert.equal(blocked.stdout, '');
   assert.match(blocked.stderr, /--json is not supported/);

@@ -20,14 +20,14 @@ test('overlay delimiters fail before runtime and many writable files share one f
 });
 test('no read-write mount holds a denied, withheld or private file, so a second spelling of its name meets a read-only parent',()=>{
   const outside=fs.mkdtempSync(path.join(os.homedir(),'.rw-outside-'));
-  const root=project({'package.json':'{}','src/a.js':'1','src/lib/b.js':'2','.env':'SECRET','ringwall.policy.json':'{}',
+  const root=project({'package.json':'{}','src/a.js':'1','src/lib/b.js':'2','.env':'SECRET','secvelope.policy.json':'{}',
     ...Object.fromEntries(Array.from({length:3},(_,i)=>[`packages/p${i}/.env`,'S'])),...Object.fromEntries(Array.from({length:3},(_,i)=>[`packages/p${i}/index.js`,'1']))});
   try {
     for (let i=0;i<25;i++) { const file=path.join(outside,`o${i}`); fs.writeFileSync(file,'x',{mode:0o600}); fs.linkSync(file,path.join(root,`src/lib/o${i}.txt`)); }
     const compiled=compileRules(root,template());
     const {writeDirectories,writeFiles}=compiled.mounts;
     const inside=(rel,prefix)=>prefix===''||rel===prefix||rel.startsWith(prefix+'/');
-    const guarded=['.env','ringwall.policy.json','.ringwall',...Array.from({length:25},(_,i)=>`src/lib/o${i}.txt`),...Array.from({length:3},(_,i)=>`packages/p${i}/.env`)];
+    const guarded=['.env','secvelope.policy.json','.secvelope',...Array.from({length:25},(_,i)=>`src/lib/o${i}.txt`),...Array.from({length:3},(_,i)=>`packages/p${i}/.env`)];
     for (const rel of guarded) assert.ok(!writeDirectories.some(prefix=>inside(rel,prefix))&&!writeFiles.includes(rel),rel);
     assert.ok(!writeDirectories.includes(''));
     assert.ok(writeFiles.includes('package.json')&&writeFiles.includes('src/lib/b.js')&&writeFiles.includes('packages/p0/index.js'));
@@ -41,9 +41,9 @@ test('the template lists granted folders, masks private state and mounts writes 
     const compiled=compileRules(root,template());
     assert.ok(compiled.rules.includes('l\t/workspace'));
     assert.deepEqual(compiled.mounts.writeDirectories,['src']);
-    assert.deepEqual(compiled.mounts.privateMasks,['.ringwall']);
+    assert.deepEqual(compiled.mounts.privateMasks,['.secvelope']);
     assert.deepEqual(compiled.mounts.masks,[]);
-    assert.ok(compiled.rules.every(rule=>!/\.env$|\.git\/config$|\.ringwall/.test(rule)));
+    assert.ok(compiled.rules.every(rule=>!/\.env$|\.git\/config$|\.secvelope/.test(rule)));
     fs.mkdirSync(path.join(root,'.venv/bin'),{recursive:true});
     fs.symlinkSync('/opt/homebrew/bin/python3.12',path.join(root,'.venv/bin/python'));
     assert.throws(()=>compileRules(root,template()),err=>err.code==='KERNEL_SYMLINK_OUTSIDE_PROJECT'&&err.detail.link==='.venv/bin/python'&&

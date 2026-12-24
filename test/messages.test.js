@@ -12,8 +12,8 @@ const { describeError, MESSAGE_CODES } = require('../packages/cli/lib/messages.c
 const { describeKernelError, KERNEL_MESSAGE_CODES } = require('../packages/cli/lib/kernel-messages.cjs');
 
 const root = path.resolve(__dirname, '..');
-const NOT_REFUSAL_CODES = new Set(['RINGWALL_TOKEN', 'RINGWALL_HOOK_DEADLINE_MS', 'RINGWALL_CHECK_DEADLINE_MS', 'RINGWALL_AGENT', 'RINGWALL_SESSION', 'RINGWALL_SIDECAR_TOKEN', 'RINGWALL_KEY_DIR', 'RINGWALL_APPROVAL_TOKEN', 'RINGWALL_SENTINEL_TOKEN', 'RINGWALL_OTLP_ENDPOINT', 'RINGWALL_OTLP_HEADERS', 'RINGWALL_OTLP_BEARER_TOKEN', 'RINGWALL_OTLP_API_KEY', 'RINGWALL_OTLP_BATCH_SIZE', 'RINGWALL_OTLP_FLUSH_MS', 'RINGWALL_OTLP_MAX_RETRIES']);
-const CLI_PATTERN = /['"`]((?:RINGWALL|REMOTE|RECEIPT|E)_[A-Z0-9_]+)['"`]/g;
+const NOT_REFUSAL_CODES = new Set(['SECVELOPE_TOKEN', 'SECVELOPE_HOOK_DEADLINE_MS', 'SECVELOPE_CHECK_DEADLINE_MS', 'SECVELOPE_AGENT', 'SECVELOPE_SESSION', 'SECVELOPE_SIDECAR_TOKEN', 'SECVELOPE_KEY_DIR', 'SECVELOPE_APPROVAL_TOKEN', 'SECVELOPE_SENTINEL_TOKEN', 'SECVELOPE_OTLP_ENDPOINT', 'SECVELOPE_OTLP_HEADERS', 'SECVELOPE_OTLP_BEARER_TOKEN', 'SECVELOPE_OTLP_API_KEY', 'SECVELOPE_OTLP_BATCH_SIZE', 'SECVELOPE_OTLP_FLUSH_MS', 'SECVELOPE_OTLP_MAX_RETRIES']);
+const CLI_PATTERN = /['"`]((?:SECVELOPE|REMOTE|RECEIPT|E)_[A-Z0-9_]+)['"`]/g;
 const POLICY_PATTERN = /['"`](POLICY_[A-Z0-9_]+)['"`]/g;
 const KERNEL_PATTERN = /['"`](KERNEL_[A-Z0-9_]+)['"`]/g;
 
@@ -22,7 +22,7 @@ function read(...parts) { return fs.readFileSync(path.join(root, ...parts), 'utf
 function scanned() {
   const found = new Set();
   const add = codes => { for (const code of codes) if (!NOT_REFUSAL_CODES.has(code)) found.add(code); };
-  add(codesIn(read('packages/cli/bin/ringwall.cjs'), CLI_PATTERN));
+  add(codesIn(read('packages/cli/bin/secvelope.cjs'), CLI_PATTERN));
   const lib = path.join(root, 'packages/cli/lib');
   for (const name of fs.readdirSync(lib)) {
     if (!name.endsWith('.cjs') || name === 'kernel-messages.cjs' || name === 'messages.cjs') continue;
@@ -41,7 +41,7 @@ function scanned() {
 test('every refusal code the CLI can print has a sentence and a next step', () => {
   const found = scanned();
   assert.ok(found.size >= 124, `expected at least 124 codes, saw ${found.size}`);
-  for (const sentinel of ['REMOTE_AUTH_REJECTED', 'RINGWALL_ORIGIN_DENIED', 'E_EVENTS_TARGET_INVALID', 'E_RINGWALL', 'POLICY_INVALID', 'KERNEL_VM_DISCOVERY_FAILED',
+  for (const sentinel of ['REMOTE_AUTH_REJECTED', 'SECVELOPE_ORIGIN_DENIED', 'E_EVENTS_TARGET_INVALID', 'E_SECVELOPE', 'POLICY_INVALID', 'KERNEL_VM_DISCOVERY_FAILED',
     'RECEIPT_RECOVERY_REQUIRED', 'RECEIPT_LOCK_BUSY', 'RECEIPT_CUT_INVALID', 'RECEIPT_CUT_MISMATCH']) {
     assert.ok(found.has(sentinel), `the scan must see ${sentinel}`);
   }
@@ -57,9 +57,9 @@ test('every refusal code the CLI can print has a sentence and a next step', () =
 });
 
 test('the guard catches a new unmessaged code', () => {
-  const found = codesIn("throw failure('RINGWALL_SOMETHING_NEW');", CLI_PATTERN);
-  assert.ok(found.has('RINGWALL_SOMETHING_NEW'));
-  assert.equal(MESSAGE_CODES.includes('RINGWALL_SOMETHING_NEW'), false);
+  const found = codesIn("throw failure('SECVELOPE_SOMETHING_NEW');", CLI_PATTERN);
+  assert.ok(found.has('SECVELOPE_SOMETHING_NEW'));
+  assert.equal(MESSAGE_CODES.includes('SECVELOPE_SOMETHING_NEW'), false);
 });
 
 test('kernel codes resolve through the same entry point', () => {
@@ -75,10 +75,10 @@ test('an unknown code still gets a sentence and a next step', () => {
   assert.ok(described.next.length > 10);
 });
 
-test('the unexpected .ringwall entry is named', () => {
-  assert.ok(describeError('RINGWALL_STATE_UNKNOWN', { name: '.DS_Store' }).message.includes('".DS_Store"'));
-  assert.equal(describeError('RINGWALL_STATE_UNKNOWN').message, 'The .ringwall directory contains a file Ringwall did not create.');
-  assert.match(describeError('RINGWALL_PROJECT_LAYOUT').next, /Rename that file/);
+test('the unexpected .secvelope entry is named', () => {
+  assert.ok(describeError('SECVELOPE_STATE_UNKNOWN', { name: '.DS_Store' }).message.includes('".DS_Store"'));
+  assert.equal(describeError('SECVELOPE_STATE_UNKNOWN').message, 'The .secvelope directory contains a file Secvelope did not create.');
+  assert.match(describeError('SECVELOPE_PROJECT_LAYOUT').next, /Rename that file/);
 });
 
 test('every content-guardrail reason code has a sentence: a denial says denied, an advisory says recorded without blocking', () => {
@@ -90,7 +90,7 @@ test('every content-guardrail reason code has a sentence: a denial says denied, 
   for (const code of GUARDRAIL_CODES) {
     assert.ok(MESSAGE_CODES.includes(code), code);
     const { message, next } = describeError(code);
-    assert.match(message, advisories.has(code) ? /^Ringwall recorded the call without blocking it: / : /^Ringwall denied the call: /, code);
+    assert.match(message, advisories.has(code) ? /^Secvelope recorded the call without blocking it: / : /^Secvelope denied the call: /, code);
     assert.match(message, /\.$/, code);
     assert.ok(next.length > 10, code);
     assert.doesNotMatch(`${message} ${next}`, /has no description yet/, code);
@@ -100,12 +100,12 @@ test('every content-guardrail reason code has a sentence: a denial says denied, 
 });
 
 // Regression: the one-line installer run from the home folder (a fresh terminal starts there), and
-// ringwall init run in the home folder. ~/.ringwall holds Ringwall's own user-level runtime files,
+// secvelope init run in the home folder. ~/.secvelope holds Secvelope's own user-level runtime files,
 // so the home folder is never set up as a project.
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 const installer = path.join(root, 'scripts/install.sh');
 
-// The installer's demo checks start the project's local `ringwall serve` service, which outlives
+// The installer's demo checks start the project's local `secvelope serve` service, which outlives
 // the installer; stop every service whose install or project lives under the fixture before removing it.
 // Linux lists processes and their argv under /proc; macOS has no /proc, so ps lists them there.
 function listProcesses() {
@@ -129,7 +129,7 @@ function stopServicesUnder(dir) {
   for (const { pid, args } of listProcesses()) {
     const name = String(pid);
     const at = args.indexOf('serve');
-    if (at < 0 || !args.some(a => a.endsWith('ringwall.cjs'))) continue;
+    if (at < 0 || !args.some(a => a.endsWith('secvelope.cjs'))) continue;
     const pi = args.indexOf('--project', at), project = pi >= 0 ? args.at(pi + 1) || '' : '';
     if (args.some(a => a.startsWith(dir + '/')) || project.startsWith(dir + '/')) { try { process.kill(pid, 'SIGTERM'); } catch {} }
   }
@@ -141,32 +141,32 @@ function tmp(t, prefix) {
 }
 function install(cwd, home, prefix, extraPath) {
   const env = { ...process.env, HOME: home, PATH: (extraPath ? extraPath + ':' : '') + process.env.PATH };
-  delete env.RINGWALL_PROJECT;
+  delete env.SECVELOPE_PROJECT;
   return spawnSync(posixSh, [installer, '--source', root, '--profile', 'developer', '--prefix', prefix], { cwd, env, encoding: 'utf8', timeout: 300000 });
 }
 function userRuntimeHome(t) {
-  const home = tmp(t, 'ringwall-home-');
+  const home = tmp(t, 'secvelope-home-');
   fs.chmodSync(home, 0o700);
-  for (const d of ['.ringwall', '.ringwall/native', '.ringwall/kernel-tests']) { fs.mkdirSync(path.join(home, d)); fs.chmodSync(path.join(home, d), 0o700); }
-  fs.writeFileSync(path.join(home, '.ringwall/kernel-vm-owner.json'), '{}\n', { mode: 0o600 });
+  for (const d of ['.secvelope', '.secvelope/native', '.secvelope/kernel-tests']) { fs.mkdirSync(path.join(home, d)); fs.chmodSync(path.join(home, d), 0o700); }
+  fs.writeFileSync(path.join(home, '.secvelope/kernel-vm-owner.json'), '{}\n', { mode: 0o600 });
   return home;
 }
 function listing(dir) { return fs.readdirSync(dir).sort(); }
 
 for (const preexisting of [true, false]) {
-  test('installer run from the home folder ' + (preexisting ? 'with' : 'without') + ' ~/.ringwall sets up no project there and demos a sample project', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
-    const home = preexisting ? userRuntimeHome(t) : tmp(t, 'ringwall-home-');
+  test('installer run from the home folder ' + (preexisting ? 'with' : 'without') + ' ~/.secvelope sets up no project there and demos a sample project', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
+    const home = preexisting ? userRuntimeHome(t) : tmp(t, 'secvelope-home-');
     const before = listing(home);
-    const beforeState = preexisting ? listing(path.join(home, '.ringwall')) : null;
+    const beforeState = preexisting ? listing(path.join(home, '.secvelope')) : null;
     const result = install(home, home, path.join(home, '.local'));
     const out = result.stdout + result.stderr;
     assert.equal(result.status, 0, out);
-    assert.ok(fs.existsSync(path.join(home, '.local/bin/ringwall')), 'CLI installed');
-    assert.ok(fs.existsSync(path.join(home, '.local/share/ringwall/starters')), 'starters copied');
+    assert.ok(fs.existsSync(path.join(home, '.local/bin/secvelope')), 'CLI installed');
+    assert.ok(fs.existsSync(path.join(home, '.local/share/secvelope/starters')), 'starters copied');
     assert.equal(fs.existsSync(path.join(home, '.git')), false, 'no ~/.git');
-    assert.equal(fs.existsSync(path.join(home, '.ringwall-starter')), false, 'no ~/.ringwall-starter');
-    if (preexisting) assert.deepEqual(listing(path.join(home, '.ringwall')), beforeState, '~/.ringwall untouched');
-    else assert.equal(fs.existsSync(path.join(home, '.ringwall')), false, 'no ~/.ringwall created');
+    assert.equal(fs.existsSync(path.join(home, '.secvelope-starter')), false, 'no ~/.secvelope-starter');
+    if (preexisting) assert.deepEqual(listing(path.join(home, '.secvelope')), beforeState, '~/.secvelope untouched');
+    else assert.equal(fs.existsSync(path.join(home, '.secvelope')), false, 'no ~/.secvelope created');
     assert.deepEqual(listing(home).filter(n => n !== '.local' && n !== '.npm'), before, 'nothing else created in the home folder');
     assert.match(out, /is your home directory, not a project folder/);
     assert.match(out, /Demo \(developer profile, sample project\):/);
@@ -175,80 +175,80 @@ for (const preexisting of [true, false]) {
     assert.match(out, /"path":"\.env"\}\s+deny/);
     assert.match(out, /"command":"rm -rf \/"\}\s+deny/);
     assert.match(out, /ok \d+ receipts verified offline/);
-    assert.doesNotMatch(out, /RINGWALL_STATE_/);
-    assert.match(out, /cd into a project folder and run:\s+ringwall init --template claude-code --mode enforce/);
-    assert.doesNotMatch(out, /Ringwall is set up for the/);
+    assert.doesNotMatch(out, /SECVELOPE_STATE_/);
+    assert.match(out, /cd into a project folder and run:\s+secvelope init --template claude-code --mode enforce/);
+    assert.doesNotMatch(out, /Secvelope is set up for the/);
   });
 }
 
 test('installer run in a project folder initializes it and the demo shows allow, deny and verify ok', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
-  const home = tmp(t, 'ringwall-home-');
-  const project = tmp(t, 'ringwall-proj-');
+  const home = tmp(t, 'secvelope-home-');
+  const project = tmp(t, 'secvelope-proj-');
   fs.writeFileSync(path.join(project, 'README.md'), '# app\n');
   const result = install(project, home, path.join(home, '.local'));
   const out = result.stdout + result.stderr;
   assert.equal(result.status, 0, out);
-  assert.ok(fs.existsSync(path.join(project, '.ringwall/policy.json')));
+  assert.ok(fs.existsSync(path.join(project, '.secvelope/policy.json')));
   assert.match(out, /Demo \(developer profile\):/);
   assert.match(out, /"path":"README\.md"\}\s+allow/);
   assert.match(out, /"path":"\.env"\}\s+deny/);
   assert.match(out, /ok \d+ receipts verified offline/);
-  assert.match(out, /Ringwall is set up for the developer profile/);
+  assert.match(out, /Secvelope is set up for the developer profile/);
 });
 
-test('installer in a project whose .ringwall cannot be read reports the state error and exits non-zero', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
-  const home = tmp(t, 'ringwall-home-');
-  const project = tmp(t, 'ringwall-proj-');
-  fs.mkdirSync(path.join(project, '.ringwall'), { mode: 0o700 });
-  fs.writeFileSync(path.join(project, '.ringwall/stray.txt'), 'x', { mode: 0o600 });
+test('installer in a project whose .secvelope cannot be read reports the state error and exits non-zero', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
+  const home = tmp(t, 'secvelope-home-');
+  const project = tmp(t, 'secvelope-proj-');
+  fs.mkdirSync(path.join(project, '.secvelope'), { mode: 0o700 });
+  fs.writeFileSync(path.join(project, '.secvelope/stray.txt'), 'x', { mode: 0o600 });
   const result = install(project, home, path.join(home, '.local'));
   const out = result.stdout + result.stderr;
   assert.notEqual(result.status, 0, out);
-  assert.match(out, /RINGWALL_STATE_UNKNOWN/);
+  assert.match(out, /SECVELOPE_STATE_UNKNOWN/);
   assert.match(out, /stray\.txt/);
-  assert.doesNotMatch(out, /Ringwall is set up for the/);
+  assert.doesNotMatch(out, /Secvelope is set up for the/);
 });
 
-test('installer warns when another ringwall earlier on PATH shadows the installed one', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
-  const home = tmp(t, 'ringwall-home-');
-  const other = tmp(t, 'ringwall-other-');
-  fs.writeFileSync(path.join(other, 'ringwall'), '#!/bin/sh\necho 0.0.0\n', { mode: 0o755 });
-  const project = tmp(t, 'ringwall-proj-');
+test('installer warns when another secvelope earlier on PATH shadows the installed one', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
+  const home = tmp(t, 'secvelope-home-');
+  const other = tmp(t, 'secvelope-other-');
+  fs.writeFileSync(path.join(other, 'secvelope'), '#!/bin/sh\necho 0.0.0\n', { mode: 0o755 });
+  const project = tmp(t, 'secvelope-proj-');
   const result = install(project, home, path.join(home, '.local'), other);
   const out = result.stdout + result.stderr;
   assert.equal(result.status, 0, out);
-  assert.match(out, /Warning: 'ringwall' on your PATH runs .*ringwall-other-.*not the ringwall 0\.3\.0/);
+  assert.match(out, /Warning: 'secvelope' on your PATH runs .*secvelope-other-.*not the secvelope 0\.3\.0/);
 });
 
-test('ringwall init in the home folder gives a clear, actionable error', t => {
+test('secvelope init in the home folder gives a clear, actionable error', t => {
   for (const preexisting of [true, false]) {
-    const home = preexisting ? userRuntimeHome(t) : tmp(t, 'ringwall-home-');
+    const home = preexisting ? userRuntimeHome(t) : tmp(t, 'secvelope-home-');
     const result = spawnSync(process.execPath, [cli, 'init'], { cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8', timeout: 60000 });
     assert.notEqual(result.status, 0);
     const body = JSON.parse(result.stderr);
     assert.equal(body.error, 'E_PROJECT_SCOPE');
     assert.match(body.message, /home folder/);
-    assert.match(body.message, /~\/\.ringwall/);
+    assert.match(body.message, /~\/\.secvelope/);
     assert.match(body.next, /cd into a project folder/);
     assert.doesNotMatch(result.stderr, /could not complete the operation/);
-    if (!preexisting) assert.equal(fs.existsSync(path.join(home, '.ringwall')), false);
-    else assert.deepEqual(listing(path.join(home, '.ringwall')), ['kernel-tests', 'kernel-vm-owner.json', 'native']);
+    if (!preexisting) assert.equal(fs.existsSync(path.join(home, '.secvelope')), false);
+    else assert.deepEqual(listing(path.join(home, '.secvelope')), ['kernel-tests', 'kernel-vm-owner.json', 'native']);
   }
 });
 
 test('a state error naming a user-level runtime entry points to a project folder', () => {
   const { describeError } = require('../packages/cli/lib/messages.cjs');
-  const d = describeError('RINGWALL_STATE_UNKNOWN', { name: 'native' });
+  const d = describeError('SECVELOPE_STATE_UNKNOWN', { name: 'native' });
   assert.match(d.message, /user-level runtime/);
   assert.match(d.next, /cd into a project folder/);
-  const other = describeError('RINGWALL_STATE_UNKNOWN', { name: 'stray.txt' });
-  assert.match(other.next, /Move "stray\.txt" out of \.ringwall/);
+  const other = describeError('SECVELOPE_STATE_UNKNOWN', { name: 'stray.txt' });
+  assert.match(other.next, /Move "stray\.txt" out of \.secvelope/);
 });
 
 test('one-line installation remembers the compatible runtime when a fresh shell defaults to an older Node', {
   skip: process.platform === 'win32' && 'POSIX installer',
 }, t => {
-  const home = tmp(t, 'ringwall-home-');
+  const home = tmp(t, 'secvelope-home-');
   const old = path.join(home, 'old');
   const fallback = path.join(home, "user's runtime");
   fs.mkdirSync(old);
@@ -266,8 +266,8 @@ test('one-line installation remembers the compatible runtime when a fresh shell 
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(spawnSync('node', ['--version'], { env }).status, 91);
-  const probe = spawnSync(path.join(prefix, 'bin/ringwall'), ['workflow', '--help'], { cwd: home, env, encoding: 'utf8' });
+  const probe = spawnSync(path.join(prefix, 'bin/secvelope'), ['workflow', '--help'], { cwd: home, env, encoding: 'utf8' });
   assert.equal(probe.status, 0, probe.stdout + probe.stderr);
-  assert.match(probe.stdout, /ringwall workflow plan/);
-  assert.equal(fs.existsSync(path.join(home, '.ringwall')), false);
+  assert.match(probe.stdout, /secvelope workflow plan/);
+  assert.equal(fs.existsSync(path.join(home, '.secvelope')), false);
 });

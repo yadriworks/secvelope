@@ -882,7 +882,7 @@ if (process.env.AGST_SCENARIO) {
     ['AGST-14', 'an extraction into a folder denied relative to a typed folder, a grant or the project is refused by that rule, as a direct write is'],
     ['AGST-16', 'reader options and find | xargs readers use the profile only as a plain typed read does; reached names keep typed denies, reached links and project aliases get no profile authority, and a node syntax check anywhere in the call stays an interpreter'],
   ]);
-  // Binding these real folders requires an observed UID. Without it Ringwall
+  // Binding these real folders requires an observed UID. Without it Secvelope
   // deliberately leaves the profile unbound, as checked independently below.
   const needsUid = { skip: typeof process.getuid !== 'function' && 'agent-state enrollment requires a POSIX user ID' };
   for (const [name, title] of titles) test(`${name}: ${title}`, needsUid, t => runChild(t, name));

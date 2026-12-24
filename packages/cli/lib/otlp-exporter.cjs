@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// Real OTLP/HTTP JSON log exporter for Ringwall Tier 1 decisions (ENT-4).
-// Off by default; enabled when RINGWALL_OTLP_ENDPOINT or explicit endpoint config is provided.
+// Real OTLP/HTTP JSON log exporter for Secvelope Tier 1 decisions (ENT-4).
+// Off by default; enabled when SECVELOPE_OTLP_ENDPOINT or explicit endpoint config is provided.
 // Supports Bearer / API-key auth headers, batching, retry with exponential backoff, and graceful flush.
 const http = require('node:http');
 const https = require('node:https');
@@ -53,7 +53,7 @@ function resolveOtlpConfig({ env = process.env, config = null } = {}) {
   const envMap = new Map(Object.entries(env || {}));
   const cfg = config && typeof config === 'object' ? config : {};
   const endpoint = (typeof cfg.endpoint === 'string' && cfg.endpoint.trim())
-    || (typeof envMap.get('RINGWALL_OTLP_ENDPOINT') === 'string' && envMap.get('RINGWALL_OTLP_ENDPOINT').trim())
+    || (typeof envMap.get('SECVELOPE_OTLP_ENDPOINT') === 'string' && envMap.get('SECVELOPE_OTLP_ENDPOINT').trim())
     || '';
   if (!endpoint) return { enabled: false };
 
@@ -61,15 +61,15 @@ function resolveOtlpConfig({ env = process.env, config = null } = {}) {
   try { parsedUrl = new URL(endpoint); } catch { return { enabled: false }; }
   if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') return { enabled: false };
 
-  const headers = parseOtlpHeaders(cfg.headers || envMap.get('RINGWALL_OTLP_HEADERS') || '');
+  const headers = parseOtlpHeaders(cfg.headers || envMap.get('SECVELOPE_OTLP_HEADERS') || '');
   const bearer = (typeof cfg.bearerToken === 'string' && cfg.bearerToken.trim())
-    || (typeof envMap.get('RINGWALL_OTLP_BEARER_TOKEN') === 'string' && envMap.get('RINGWALL_OTLP_BEARER_TOKEN').trim())
+    || (typeof envMap.get('SECVELOPE_OTLP_BEARER_TOKEN') === 'string' && envMap.get('SECVELOPE_OTLP_BEARER_TOKEN').trim())
     || '';
   if (bearer && !headers.has('Authorization') && !headers.has('authorization')) {
     headers.set('Authorization', `Bearer ${bearer}`);
   }
   const apiKey = (typeof cfg.apiKey === 'string' && cfg.apiKey.trim())
-    || (typeof envMap.get('RINGWALL_OTLP_API_KEY') === 'string' && envMap.get('RINGWALL_OTLP_API_KEY').trim())
+    || (typeof envMap.get('SECVELOPE_OTLP_API_KEY') === 'string' && envMap.get('SECVELOPE_OTLP_API_KEY').trim())
     || '';
   if (apiKey && !headers.has('X-API-Key') && !headers.has('x-api-key')) {
     headers.set('X-API-Key', apiKey);
@@ -83,12 +83,12 @@ function resolveOtlpConfig({ env = process.env, config = null } = {}) {
     enabled: true,
     endpoint: parsedUrl.toString(),
     headers: Object.fromEntries(headers.entries()),
-    batchSize: Math.max(1, intOr(cfg.batchSize ?? envMap.get('RINGWALL_OTLP_BATCH_SIZE'), DEFAULT_BATCH_SIZE)),
-    flushIntervalMs: Math.max(50, intOr(cfg.flushIntervalMs ?? envMap.get('RINGWALL_OTLP_FLUSH_MS'), DEFAULT_FLUSH_MS)),
-    maxRetries: Math.min(10, intOr(cfg.maxRetries ?? envMap.get('RINGWALL_OTLP_MAX_RETRIES'), DEFAULT_MAX_RETRIES)),
+    batchSize: Math.max(1, intOr(cfg.batchSize ?? envMap.get('SECVELOPE_OTLP_BATCH_SIZE'), DEFAULT_BATCH_SIZE)),
+    flushIntervalMs: Math.max(50, intOr(cfg.flushIntervalMs ?? envMap.get('SECVELOPE_OTLP_FLUSH_MS'), DEFAULT_FLUSH_MS)),
+    maxRetries: Math.min(10, intOr(cfg.maxRetries ?? envMap.get('SECVELOPE_OTLP_MAX_RETRIES'), DEFAULT_MAX_RETRIES)),
     retryBaseMs: Math.max(5, intOr(cfg.retryBaseMs, DEFAULT_RETRY_BASE_MS)),
     timeoutMs: Math.max(200, intOr(cfg.timeoutMs, DEFAULT_TIMEOUT_MS)),
-    serviceName: typeof cfg.serviceName === 'string' && cfg.serviceName.trim() ? cfg.serviceName.trim() : 'ringwall-gate',
+    serviceName: typeof cfg.serviceName === 'string' && cfg.serviceName.trim() ? cfg.serviceName.trim() : 'secvelope-gate',
     serviceVersion: typeof cfg.serviceVersion === 'string' && cfg.serviceVersion.trim() ? cfg.serviceVersion.trim() : '0.3.0',
   };
 }
@@ -116,33 +116,33 @@ function toLogRecord(event) {
   const tsMs = event.timestamp ? Date.parse(event.timestamp) : Date.now();
   const timeUnixNano = String(BigInt(Number.isFinite(tsMs) ? tsMs : Date.now()) * 1000000n);
   const attrs = [
-    otlpAttr('ringwall.decision', decision),
-    otlpAttr('ringwall.tier', 'tier1'),
+    otlpAttr('secvelope.decision', decision),
+    otlpAttr('secvelope.tier', 'tier1'),
   ];
-  if (event.code) attrs.push(otlpAttr('ringwall.code', event.code));
-  if (event.ruleId) attrs.push(otlpAttr('ringwall.rule_id', event.ruleId));
-  if (event.receipt) attrs.push(otlpAttr('ringwall.receipt', event.receipt));
-  if (Array.isArray(event.owasp) && event.owasp.length) attrs.push(otlpAttr('ringwall.owasp', event.owasp));
-  if (event.session) attrs.push(otlpAttr('ringwall.session', event.session));
-  if (event.agent) attrs.push(otlpAttr('ringwall.agent', event.agent));
-  if (event.tool) attrs.push(otlpAttr('ringwall.tool', event.tool));
-  if (event.layer) attrs.push(otlpAttr('ringwall.layer', event.layer));
-  if (event.mode) attrs.push(otlpAttr('ringwall.mode', event.mode));
-  if (event.project) attrs.push(otlpAttr('ringwall.project', event.project));
-  if (event.decisionId) attrs.push(otlpAttr('ringwall.decision_id', event.decisionId));
-  if (event.tenantId) attrs.push(otlpAttr('ringwall.tenant_id', event.tenantId));
+  if (event.code) attrs.push(otlpAttr('secvelope.code', event.code));
+  if (event.ruleId) attrs.push(otlpAttr('secvelope.rule_id', event.ruleId));
+  if (event.receipt) attrs.push(otlpAttr('secvelope.receipt', event.receipt));
+  if (Array.isArray(event.owasp) && event.owasp.length) attrs.push(otlpAttr('secvelope.owasp', event.owasp));
+  if (event.session) attrs.push(otlpAttr('secvelope.session', event.session));
+  if (event.agent) attrs.push(otlpAttr('secvelope.agent', event.agent));
+  if (event.tool) attrs.push(otlpAttr('secvelope.tool', event.tool));
+  if (event.layer) attrs.push(otlpAttr('secvelope.layer', event.layer));
+  if (event.mode) attrs.push(otlpAttr('secvelope.mode', event.mode));
+  if (event.project) attrs.push(otlpAttr('secvelope.project', event.project));
+  if (event.decisionId) attrs.push(otlpAttr('secvelope.decision_id', event.decisionId));
+  if (event.tenantId) attrs.push(otlpAttr('secvelope.tenant_id', event.tenantId));
 
   return {
     timeUnixNano,
     observedTimeUnixNano: String(BigInt(Date.now()) * 1000000n),
     severityNumber: sev.number,
     severityText: sev.text,
-    body: { stringValue: `ringwall.decision.${decision}${event.code ? `:${event.code}` : ''}` },
+    body: { stringValue: `secvelope.decision.${decision}${event.code ? `:${event.code}` : ''}` },
     attributes: attrs,
   };
 }
 
-function buildOtlpPayload(events, { serviceName = 'ringwall-gate', serviceVersion = '0.3.0' } = {}) {
+function buildOtlpPayload(events, { serviceName = 'secvelope-gate', serviceVersion = '0.3.0' } = {}) {
   return {
     resourceLogs: [
       {
@@ -150,13 +150,13 @@ function buildOtlpPayload(events, { serviceName = 'ringwall-gate', serviceVersio
           attributes: [
             otlpAttr('service.name', serviceName),
             otlpAttr('service.version', serviceVersion),
-            otlpAttr('telemetry.sdk.name', 'ringwall-otlp-http'),
+            otlpAttr('telemetry.sdk.name', 'secvelope-otlp-http'),
             otlpAttr('telemetry.sdk.language', 'nodejs'),
           ],
         },
         scopeLogs: [
           {
-            scope: { name: 'ringwall.tier1.decisions', version: serviceVersion },
+            scope: { name: 'secvelope.tier1.decisions', version: serviceVersion },
             logRecords: events.map(toLogRecord),
           },
         ],

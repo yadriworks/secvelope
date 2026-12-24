@@ -3,7 +3,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { loadPolicy } = require('@yadriworks/ringwall-core');
+const { loadPolicy } = require('@yadriworks/secvelope-core');
 const base = () => ({agentId:'parent',mode:'enforce',identity:{role:'reader',environmentScope:['development','test'],authorityLevel:'read-only'},dataAccess:{readAllow:['src/**'],readDeny:['**/.env'],requireExplicitAllow:true},toolActions:{allowed:['Read'],bash:{allow:['cat *'],deny:['rm *']},api:{allow:['GET *'],deny:['DELETE *']},edit:{allowPaths:['src/**'],denyPaths:['secrets/**']}}});
 const resolve = child => loadPolicy({extends:'parent',agentId:'child',...child},{resolveParent:()=>base()});
 test('INHERIT-1: explicit empty is deny-all, omitted inherits, widening is refused', () => {

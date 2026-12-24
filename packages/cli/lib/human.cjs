@@ -10,38 +10,38 @@ const { weakerLine } = require('./hollow-policy.cjs');
 const mcpAllow = require('./mcp-allow.cjs');
 const ESC = String.fromCharCode(27);
 // What each mode blocks, as the gate decides it (packages/core/src/gate/mode.js and
-// self-protection.js; decision classes in decision-class.cjs). Self-protection (Ringwall's own
+// self-protection.js; decision classes in decision-class.cjs). Self-protection (Secvelope's own
 // state and commands, the agent's settings, hooks and MCP config, the keys) blocks in every mode.
 const MODE_TEXT = new Map([
-  ['audit', 'audit: tool calls the policy would deny are recorded, not blocked; changes to Ringwall\'s own controls and some calls Ringwall cannot check are blocked'],
+  ['audit', 'audit: tool calls the policy would deny are recorded, not blocked; changes to Secvelope\'s own controls and some calls Secvelope cannot check are blocked'],
   ['enforce', 'enforce: tool calls that break the policy are blocked'],
   ['frozen', 'frozen: every tool call is denied'],
-  ['shadow', 'shadow: tool calls are evaluated and recorded, not blocked, except changes to Ringwall\'s own controls'],
-  ['dry-run', 'dry-run: tool calls are evaluated, nothing is enforced except changes to Ringwall\'s own controls'],
+  ['shadow', 'shadow: tool calls are evaluated and recorded, not blocked, except changes to Secvelope\'s own controls'],
+  ['dry-run', 'dry-run: tool calls are evaluated, nothing is enforced except changes to Secvelope\'s own controls'],
 ]);
-// ringwall init's template line: the mode's meaning and its opt-out, so a person reading `mode
+// secvelope init's template line: the mode's meaning and its opt-out, so a person reading `mode
 // audit` on their own screen sees plainly what is and is not blocked yet, not just the mode's name.
-// Only the two modes `ringwall init --mode` accepts have an init-specific line.
+// Only the two modes `secvelope init --mode` accepts have an init-specific line.
 const INIT_MODE_TEXT = new Map([
-  ['enforce', 'enforce: denied tool calls are blocked (ringwall init --mode audit records them, does not block)'],
-  ['audit', 'audit: policy denies are recorded, not blocked (ringwall enforce blocks them)'],
+  ['enforce', 'enforce: denied tool calls are blocked (secvelope init --mode audit records them, does not block)'],
+  ['audit', 'audit: policy denies are recorded, not blocked (secvelope enforce blocks them)'],
 ]);
-// ringwall init on an existing audit project without --mode: the mode is kept, never switched.
-const KEPT_AUDIT_LINE = 'note     this project stays in audit (init keeps an existing project\'s mode); new projects now start in enforce; ringwall enforce turns blocking on';
+// secvelope init on an existing audit project without --mode: the mode is kept, never switched.
+const KEPT_AUDIT_LINE = 'note     this project stays in audit (init keeps an existing project\'s mode); new projects now start in enforce; secvelope enforce turns blocking on';
 // The static block rate of the init summary: the 50 should-deny rows of CORPUS-4 under the
 // claude-code template, evaluated in each mode. test/cli/stop-tally.test.js recomputes both numbers
 // from the corpus and fails when the gate changes them.
 const KNOWN_BAD = Object.freeze({ total: 50, audit: 12, enforce: 50 });
 // A plugin's files under ~/.claude/plugins are outside the project, so enforce blocks a change to
 // them (PATH_OUTSIDE_SCOPE); they are not in the hard set, so audit only records it.
-const SELF_CONTROLS = 'Ringwall\'s own controls (its state and commands; the agent\'s settings, hooks and agent folders, but not a plugin\'s files under ~/.claude/plugins, which only enforce blocks; the MCP config; git hooks and config; the keychain)';
+const SELF_CONTROLS = 'Secvelope\'s own controls (its state and commands; the agent\'s settings, hooks and agent folders, but not a plugin\'s files under ~/.claude/plugins, which only enforce blocks; the MCP config; git hooks and config; the keychain)';
 // What audit mode means, one fact per line, by decision class.
 const AUDIT_LINES = [
-  `audit    blocked in every mode: changes to ${SELF_CONTROLS}, and calls Ringwall cannot check that name them`,
-  'audit    recorded, not blocked: calls the policy would deny (would deny in enforce) and most calls Ringwall cannot check (ran unchecked); a call it cannot check may still be blocked',
+  `audit    blocked in every mode: changes to ${SELF_CONTROLS}, and calls Secvelope cannot check that name them`,
+  'audit    recorded, not blocked: calls the policy would deny (would deny in enforce) and most calls Secvelope cannot check (ran unchecked); a call it cannot check may still be blocked',
   'tally    each Claude Code session ends with one line when something was not simply allowed: allowed, would deny in enforce, ran unchecked, blocked',
 ];
-// The block-rate line: what each mode does with Ringwall's own known-bad test set.
+// The block-rate line: what each mode does with Secvelope's own known-bad test set.
 function blockRateLine(mode) {
   if (mode === 'audit') return `block rate  audit blocks ${KNOWN_BAD.audit} of ${KNOWN_BAD.total} known-bad calls; enforce blocks ${KNOWN_BAD.enforce} of ${KNOWN_BAD.total}`;
   if (mode === 'enforce') return `block rate  enforce blocks ${KNOWN_BAD.enforce} of ${KNOWN_BAD.total} known-bad calls`;
@@ -59,7 +59,7 @@ function guardrailsLine(policy, mode) {
   if (!names.length) return 'guardrails on: recording only';
   if (mode === 'enforce') return 'guardrails on: blocking ' + names.join(', ');
   if (mode === 'frozen') return null;
-  return 'guardrails on: recording only (' + names.join(', ') + ' are recorded, not blocked; ringwall enforce blocks them)';
+  return 'guardrails on: recording only (' + names.join(', ') + ' are recorded, not blocked; secvelope enforce blocks them)';
 }
 // The folders outside the project the init grants opened (state.cjs initGrants), named by kind.
 function grantsLine(policy) {
@@ -81,19 +81,19 @@ function grantsLine(policy) {
   });
   const unique = [...new Set(names)];
   const list = unique.length > 1 ? unique.slice(0, -1).join(', ') + ' and ' + unique.at(-1) : unique.at(0);
-  return 'grants   writable outside the project, in every mode: ' + list + ' (see readAllow and writeAllow in .ringwall/policy.json)';
+  return 'grants   writable outside the project, in every mode: ' + list + ' (see readAllow and writeAllow in .secvelope/policy.json)';
 }
-// What ringwall verify can and cannot tell (plan section 1.1): a store damaged in place is caught;
+// What secvelope verify can and cannot tell (plan section 1.1): a store damaged in place is caught;
 // a rewrite signed with this machine's key is caught only against a cut saved earlier.
-const VERIFY_LIMIT_LINE = 'verify   ringwall verify checks every receipt offline; it detects damage to this store, but a rewrite by someone who holds this machine\'s key is caught only against a saved cut (ringwall verify --expected-cut FILE)';
+const VERIFY_LIMIT_LINE = 'verify   secvelope verify checks every receipt offline; it detects damage to this store, but a rewrite by someone who holds this machine\'s key is caught only against a saved cut (secvelope verify --expected-cut FILE)';
 // Under the init receipt's own verify line (which then replaces VERIFY_LIMIT_LINE): the same limit, once.
 const VERIFY_LIMIT_NOTE = '   it detects damage to this store, but a rewrite by someone who holds this machine\'s key is caught only against a saved cut like this one';
 // Status verifies only the latest receipt segment; say so, and point at the full check.
 function receiptsLine(view) {
   const rv = view.receiptVerification;
   if (rv && Number.isSafeInteger(rv.streamRecordCount))
-    return `${rv.streamRecordCount} signed decisions; status checked the latest segment (${rv.verifiedRecordCount}); ringwall verify checks every signature`;
-  return `${view.receiptCount} signed decisions; ringwall verify checks every signature`;
+    return `${rv.streamRecordCount} signed decisions; status checked the latest segment (${rv.verifiedRecordCount}); secvelope verify checks every signature`;
+  return `${view.receiptCount} signed decisions; secvelope verify checks every signature`;
 }
 // NO_COLOR (https://no-color.org): present and non-empty disables color. A stream that is not a terminal never gets color.
 function useColor(stream, env) {
@@ -142,20 +142,20 @@ function runSummary(report, { plan, mode, events, cwd, color }) {
   if (Array.isArray(report.notApplied) && report.notApplied.includes('contentGuardrails')) parts.push('content guardrails not applied in the run (agent hook only)');
   if (kernel.backend === 'colima-container-landlock') parts.push('macOS host processes not confined');
   parts.push('run ' + report.runId, 'events ' + eventsLabel(events, cwd));
-  return paint(color, '1', 'ringwall:') + ' ' + parts.join(' · ');
+  return paint(color, '1', 'secvelope:') + ' ' + parts.join(' · ');
 }
-// The running service's build next to this CLI's (ringwall status); nothing when status was not given builds.
+// The running service's build next to this CLI's (secvelope status); nothing when status was not given builds.
 function serviceBuildText(view) {
   if (view.cliBuild === undefined) return '';
   if (view.serviceBuildMatches === true) return ', build ' + view.serviceBuild + ' (the same as this CLI)';
-  const running = view.serviceBuild === null ? 'unknown (an older Ringwall started it)' : view.serviceBuild;
+  const running = view.serviceBuild === null ? 'unknown (an older Secvelope started it)' : view.serviceBuild;
   if (view.cliBuild === null) return ', build ' + running + '; this CLI could not read its own build';
-  return ', build ' + running + ', not this CLI\'s ' + view.cliBuild + ': the next checked tool call or ringwall init replaces it';
+  return ', build ' + running + ', not this CLI\'s ' + view.cliBuild + ': the next checked tool call or secvelope init replaces it';
 }
-// Cursor loads .claude/settings*.json hooks; Ringwall's Claude hook refuses every Cursor event (exit 2).
-const CURSOR_TEXT = 'Cursor loads this project\'s Claude hooks and Ringwall blocks every Cursor tool call here (not supported yet)';
-const CURSOR_NEXT = 'use Claude Code in this project; to use Cursor here, route its tool calls through the ringwall check wrapper (docs/any-agent.md)';
-const CURSOR_INIT_NEXT = 'Cursor tool calls are blocked here, so to use Cursor, route its tool calls through the ringwall check wrapper (docs/any-agent.md)';
+// Cursor loads .claude/settings*.json hooks; Secvelope's Claude hook refuses every Cursor event (exit 2).
+const CURSOR_TEXT = 'Cursor loads this project\'s Claude hooks and Secvelope blocks every Cursor tool call here (not supported yet)';
+const CURSOR_NEXT = 'use Claude Code in this project; to use Cursor here, route its tool calls through the secvelope check wrapper (docs/any-agent.md)';
+const CURSOR_INIT_NEXT = 'Cursor tool calls are blocked here, so to use Cursor, route its tool calls through the secvelope check wrapper (docs/any-agent.md)';
 // Observed liveness: a hook counts as live only after a receipt from a real Claude Code session (not a
 // self-test) exists. Until then the line says so; a history that could not be read is never "none seen".
 const NO_LIVE = 'hook installed, no live decision seen yet';
@@ -168,7 +168,7 @@ function liveText(live, color) {
 // One line per MCP server: its name, scope and label (lib/mcp-config.cjs serverLabels).
 function mcpRows(servers) {
   return (Array.isArray(servers) ? servers : []).map(item => item.name + (item.scope ? ' (' + item.scope + ' scope)' : '') + ': ' +
-    (item.label || (item.status === 'drift' ? 'drift: not as ringwall mcp protect wrote it' : item.status)));
+    (item.label || (item.status === 'drift' ? 'drift: not as secvelope mcp protect wrote it' : item.status)));
 }
 // A time since `iso` as status shows it: "12s ago", "5m ago", "3h ago", "2d ago"; "never" for null.
 function age(iso, now = Date.now()) {
@@ -184,7 +184,7 @@ function age(iso, now = Date.now()) {
 // project (upload-only: the local policy still decides), or why the saved connection cannot be used.
 function connectionRow(connection, now = Date.now()) {
   if (!connection || connection.mode === 'local') return 'local (not connected)';
-  if (connection.mode === 'invalid') return '.ringwall/remote.json is not a valid connection (' + connection.error + '); run ringwall connect again, or ringwall disconnect';
+  if (connection.mode === 'invalid') return '.secvelope/remote.json is not a valid connection (' + connection.error + '); run secvelope connect again, or secvelope disconnect';
   const upload = connection.upload || {};
   const pending = Number.isSafeInteger(upload.pending) ? upload.pending + ' pending' : 'pending unknown';
   const parked = Number.isSafeInteger(upload.parked) ? 'parked ' + upload.parked : 'parked unknown';
@@ -211,20 +211,20 @@ function statusView(view, { cwd, color }) {
     : view.agentHooks && view.agentHooks.disabledIn
     ? 'not wired: hooks disabled in ' + view.agentHooks.disabledIn + ' ("disableAllHooks": true, so Claude Code runs no hooks; ' + unchecked + ')'
     : view.agentHooks && view.agentHooks.wired
-    ? 'a Ringwall hook is wired in ' + view.agentHooks.files.join(', ') + (view.agentHooks.loadedAt ? '; tier 1 loaded: a Claude Code session started at ' + view.agentHooks.loadedAt
-      : view.agentHooks.loadRecord === 'unreadable' ? '; the load record .ringwall/agent-hooks.json could not be read, so whether a Claude Code session loaded tier 1 is unknown'
+    ? 'a Secvelope hook is wired in ' + view.agentHooks.files.join(', ') + (view.agentHooks.loadedAt ? '; tier 1 loaded: a Claude Code session started at ' + view.agentHooks.loadedAt
+      : view.agentHooks.loadRecord === 'unreadable' ? '; the load record .secvelope/agent-hooks.json could not be read, so whether a Claude Code session loaded tier 1 is unknown'
         : '; not yet observed by status (tier 1 requested until a Claude Code session starts)')
-    : 'no Ringwall hook found in .claude/settings.json or .claude/settings.local.json (' + unchecked + ')';
+    : 'no Secvelope hook found in .claude/settings.json or .claude/settings.local.json (' + unchecked + ')';
   const modeText = MODE_TEXT.get(view.mode) || view.mode;
-  const modeRow = view.mode === 'enforce' ? modeText : modeText + '; ringwall run refuses to launch';
-  const next = blocked ? 'ask an admin to add the Ringwall hook to ' + managedSource(managed) + ' (ringwall init prints the exact entries), then run ringwall status'
-    : !ready ? 'ringwall init (starts the local service; safe to rerun)'
+  const modeRow = view.mode === 'enforce' ? modeText : modeText + '; secvelope run refuses to launch';
+  const next = blocked ? 'ask an admin to add the Secvelope hook to ' + managedSource(managed) + ' (secvelope init prints the exact entries), then run secvelope status'
+    : !ready ? 'secvelope init (starts the local service; safe to rerun)'
     : cursorShown ? CURSOR_NEXT
-    : view.mode === 'enforce' ? 'ringwall run -- COMMAND [ARGS...]'
-      : view.mode === 'audit' ? 'ringwall enforce (audit records policy denies but does not block them)'
-        : 'ringwall enforce (ringwall run launches only in enforce mode)';
+    : view.mode === 'enforce' ? 'secvelope run -- COMMAND [ARGS...]'
+      : view.mode === 'audit' ? 'secvelope enforce (audit records policy denies but does not block them)'
+        : 'secvelope enforce (secvelope run launches only in enforce mode)';
   return [
-    'Ringwall status for ' + shown(view.project, cwd),
+    'Secvelope status for ' + shown(view.project, cwd),
     row('mode', modeRow),
     row('policy', shown(view.policyPath, cwd)),
     ...(view.standardLine ? [row('standard', view.standardLine)] : []),
@@ -236,7 +236,7 @@ function statusView(view, { cwd, color }) {
     ...(wiredHere && view.liveDecision ? [row('live', liveText(view.liveDecision, color))] : []),
     ...(cursorShown ? ['  ' + paint(color, '33', '!') + ' cursor  ' + CURSOR_TEXT] : []),
     ...mcpRows(view.mcp).map(text => row('mcp', text)),
-    row('tier 2', 'kernel: not observed by status — run ringwall doctor'),
+    row('tier 2', 'kernel: not observed by status — run secvelope doctor'),
     // A policy that names a shipped template but lacks rules its mapping claims (hollow-policy.cjs).
     ...(Array.isArray(view.weakerThanTemplate) && view.weakerThanTemplate.length ? [weakerLine(view.weakerThanTemplate)] : []),
     'next: ' + next,
@@ -315,7 +315,7 @@ function templateShape(policy) {
   else if (unknown && typeof unknown === 'object' && unknown.mcp === 'audit') notContainedParts.push('unlisted MCP tools recorded not blocked');
   return { denies: deniesLine || 'nothing beyond the allow list', letsThrough, notContained: notContainedParts.join(', ') };
 }
-// The human ringwall init summary for one project. --json keeps the machine output (the `result`
+// The human secvelope init summary for one project. --json keeps the machine output (the `result`
 // object) unchanged; this is the human view only.
 function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, agents, selfTest, selfTestOutcome, hookNode, color, standardLine, mcpServers, managed, receipt, live, cursor, mcpLabels, mcpLiteral } = {}) {
   const lines = [];
@@ -325,10 +325,10 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
     lines.push('mode     ' + mode + ' · every routed call is blocked pending policy review');
     lines.push(policyHold === 'missing' ? 'policy   No usable acceptance record was found. This alone does not show that the policy was edited.' :
       'policy   The current policy differs from the last accepted file.');
-    lines.push('review   Inspect .ringwall/policy.json and run ringwall policy check.');
+    lines.push('review   Inspect .secvelope/policy.json and run secvelope policy check.');
     for (const text of mcpRows(mcpLabels)) lines.push('mcp      ' + text);
     if (selfTest) lines.push('self-test failed  The gate requires an accepted policy before the hook can be tested.');
-    lines.push('next: only if you approve this policy, run ringwall policy accept in a terminal, then ringwall init again');
+    lines.push('next: only if you approve this policy, run secvelope policy accept in a terminal, then secvelope init again');
     return lines.join('\n');
   }
   lines.push('template ' + result.template + ' · mode ' + (INIT_MODE_TEXT.get(mode) || mode));
@@ -339,7 +339,7 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
   if (mcpServers && mcpServers.skipped) lines.push('mcp      ' + mcpServers.skipped + ' server name(s) in .mcp.json were not named (names must be letters, digits, _ or -)');
   for (const text of mcpRows(mcpLabels)) lines.push('mcp      ' + text);
   // Literal credentials still in .mcp.json: the gateway moves them to the Keychain (at rest).
-  if (Array.isArray(mcpLiteral) && mcpLiteral.length) lines.push(paint(color, '33', '!') + ' mcp literal credentials in .mcp.json -> ringwall mcp protect --all');
+  if (Array.isArray(mcpLiteral) && mcpLiteral.length) lines.push(paint(color, '33', '!') + ' mcp literal credentials in .mcp.json -> secvelope mcp protect --all');
   if (result.modeChange) lines.push('note     mode ' + result.modeChange.from + ' -> ' + result.modeChange.to);
   // init never switches an existing project's mode on its own: an audit project rerun without --mode
   // stays in audit, even though new projects now start in enforce.
@@ -353,17 +353,17 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
   if (guardrails) lines.push(guardrails);
   const grants = grantsLine(policy);
   if (grants) lines.push(grants);
-  lines.push('ok policy    ' + (result.template === 'claude-code' ? 'Claude Code template, ' : '') + '.ringwall/policy.json');
+  lines.push('ok policy    ' + (result.template === 'claude-code' ? 'Claude Code template, ' : '') + '.secvelope/policy.json');
   lines.push('ok keys      receipt signing key ready');
   lines.push('ok gate      loopback, this project');
   const wired = result.hooks && ['installed', 'updated', 'unchanged'].includes(result.hooks.action);
   if (result.hooks && result.hooks.action === 'skipped') lines.push('no claude    not wired (--no-hooks)');
   else if (result.hooks && result.hooks.action === 'not-detected') lines.push('no claude    no Claude Code found (no .claude folder here and no claude on PATH)');
-  // Render the action Ringwall actually took (a rerun prints "unchanged") instead of always claiming a
+  // Render the action Secvelope actually took (a rerun prints "unchanged") instead of always claiming a
   // fresh "installed".
-  else lines.push('ok claude    hooks ' + result.hooks.action + ': PreToolUse + SessionStart + Stop · remove: ringwall hook claude --remove');
+  else lines.push('ok claude    hooks ' + result.hooks.action + ': PreToolUse + SessionStart + Stop · remove: secvelope hook claude --remove');
   // Managed settings outrank the project file the hook was written to: under allowManagedHooksOnly
-  // (without the Ringwall hook in them) or disableAllHooks it never loads, so init claims nothing.
+  // (without the Secvelope hook in them) or disableAllHooks it never loads, so init claims nothing.
   const blocked = Boolean(wiredFor(result) && managed && managed.view && managed.view.blocksProjectHooks);
   if (blocked) {
     const view = managed.view;
@@ -393,7 +393,7 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
       lines.push('ok receipt     ' + receipt.id.slice(0, 16) + ' signed for this decision (the receipt in the sentence above)');
       lines.push('   verify offline: ' + receipt.verifyCommand);
       lines.push(VERIFY_LIMIT_NOTE);
-    } else lines.push(paint(color, '33', '!') + ' receipt      the signed receipt of this decision could not be read back' + (receipt.code ? ' (' + receipt.code + ')' : '') + '; ringwall verify checks the whole history');
+    } else lines.push(paint(color, '33', '!') + ' receipt      the signed receipt of this decision could not be read back' + (receipt.code ? ' (' + receipt.code + ')' : '') + '; secvelope verify checks the whole history');
   };
   if (wired && selfTest) {
     if (!failed && mode === 'enforce') {
@@ -403,7 +403,7 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
       lines.push('  ' + selfTest.sentence);
       receiptLines();
     } else if (!failed && mode === 'audit') {
-      lines.push('would deny  Read .env in ' + selfTest.ms + ' ms (audit: recorded, not blocked; ringwall enforce would block it).');
+      lines.push('would deny  Read .env in ' + selfTest.ms + ' ms (audit: recorded, not blocked; secvelope enforce would block it).');
       receiptLines();
     } else {
       lines.push('self-test failed  ' + (selfTestOutcome ? selfTestOutcome.reason : 'no result') + '.' + (hookNode ? ' The hook runs ' + hookNode + '.' : ''));
@@ -416,13 +416,13 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
   if (wired && !blocked && !failed && live && !live.seen) lines.push(liveText(live, color));
   const cursorShown = Boolean(wired && cursor && cursor.present);
   if (cursorShown) lines.push(paint(color, '33', '!') + ' cursor  ' + CURSOR_TEXT);
-  if (wired && !failed) lines.push('policy   Describe Claude permissions with ringwall policy draft, or an agent job with ringwall workflow draft --help');
-  lines.push('other agents  call `ringwall check` before each tool call · docs/any-agent.md');
-  lines.push('scripts      tier 2 kernel confinement is separate and per command (ringwall run -- COMMAND)');
+  if (wired && !failed) lines.push('policy   Describe Claude permissions with secvelope policy draft, or an agent job with secvelope workflow draft --help');
+  lines.push('other agents  call `secvelope check` before each tool call · docs/any-agent.md');
+  lines.push('scripts      tier 2 kernel confinement is separate and per command (secvelope run -- COMMAND)');
   if (result.template === 'claude-code' || result.template === 'owasp-baseline') {
     const shape = templateShape(policy);
     // In audit only self-protection blocks; the rest of this list is what enforce denies.
-    lines.push('denies        ' + (mode === 'audit' ? 'in every mode: changes to Ringwall\'s own controls; in enforce: ' : '') + shape.denies);
+    lines.push('denies        ' + (mode === 'audit' ? 'in every mode: changes to Secvelope\'s own controls; in enforce: ' : '') + shape.denies);
     lines.push('lets through  ' + shape.letsThrough);
     lines.push('not contained ' + shape.notContained);
   } else {
@@ -430,18 +430,18 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
     lines.push('covers        ' + counts.read + ' read denies, ' + counts.write + ' write denies, ' + counts.command + ' command denies');
   }
   // The no-stable-node fallback warning lives on result.hooks.warnings (claude-hook.cjs's own
-  // hookSummary prints it too); printing only the top-level warnings would let ringwall init pin
+  // hookSummary prints it too); printing only the top-level warnings would let secvelope init pin
   // process.execPath with no warning in its own output.
   for (const warning of (result.hooks && result.hooks.warnings) || []) lines.push('warning  ' + warning);
   for (const warning of result.warnings || []) lines.push('warning  ' + warning);
-  // ringwall init pins the first node 20+ it finds on PATH again, so a working node first on PATH is a real fix.
+  // secvelope init pins the first node 20+ it finds on PATH again, so a working node first on PATH is a real fix.
   const fix = 'fix the hook (' + (hookNode ? 'check that ' + hookNode + ' --version prints v20 or newer, or put a working node first on PATH; ' : '') +
-    'ringwall status checks the gate), then run ringwall init again';
-  const admin = blocked ? 'ask an admin to ' + (managed.view.reason === 'managed-disable-all-hooks' ? 'remove "disableAllHooks" from ' : 'add the entries above to ') + managedSource(managed.view) + ', then run ringwall init again' : null;
+    'secvelope status checks the gate), then run secvelope init again';
+  const admin = blocked ? 'ask an admin to ' + (managed.view.reason === 'managed-disable-all-hooks' ? 'remove "disableAllHooks" from ' : 'add the entries above to ') + managedSource(managed.view) + ', then run secvelope init again' : null;
   lines.push('next: ' + (admin || (failed ? fix : result.workflow ? result.next : cursorShown ? 'claude; ' + CURSOR_INIT_NEXT : wired ? 'claude' : result.next)));
   return lines.join('\n');
 }
-// ringwall policy accept: what changed since the policy was last recorded, one line per setting or rule list.
+// secvelope policy accept: what changed since the policy was last recorded, one line per setting or rule list.
 const REVIEW_ITEMS = 5, REVIEW_LINES = 20;
 // JSON escapes C0 controls; renderSafe makes C1 and bidirectional characters visible too.
 function reviewValue(value) {
@@ -472,7 +472,7 @@ function policyReviewText(review, { cwd = process.cwd() } = {}) {
 function policyAcceptedText(accepted) {
   return `accepted: sha256 ${accepted.sha256.slice(0, 12)} is now the recorded policy; the gate checks calls against it again.`;
 }
-// ringwall enforce: the audit-mode tally of the last days, read before the switch, then the switch.
+// secvelope enforce: the audit-mode tally of the last days, read before the switch, then the switch.
 // One fact per line; a tally that could not be read is a warning and ends with a next line.
 function tallyCounts(tally) {
   return (tally.allowed + (tally.advisory || 0)) + ' allowed · ' + tally.wouldDeny + ' would deny in enforce · ' + (tally.ranUnchecked || 0) + ' ran unchecked · ' + tally.blocked + ' blocked';
@@ -485,10 +485,10 @@ function enforceTallyText(tally) {
 }
 function enforceModeText({ tally, previousMode, mode }) {
   const lines = ['ok mode     ' + (MODE_TEXT.get(mode) || mode) + (previousMode && previousMode !== mode ? ' (was ' + previousMode + ')' : ' (unchanged)')];
-  if (!tally || tally.error) lines.push('next: ringwall verify');
+  if (!tally || tally.error) lines.push('next: secvelope verify');
   return lines.join('\n');
 }
-// ringwall remove: one fact per line, ok / ! / x first, and a next: line last.
+// secvelope remove: one fact per line, ok / ! / x first, and a next: line last.
 function removeSummary(report, { color } = {}) {
   const mark = kind => kind === 'ok' ? paint(color, '32', 'ok') : kind === '!' ? paint(color, '33', '!') : paint(color, '31', 'x');
   const lines = report.lines.map(([kind, text]) => mark(kind) + ' ' + text);

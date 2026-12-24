@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // The scripted MVP-1 acceptance run (product plan section 1.1, Part A). It installs the CLI tarball into
-// a clean prefix and drives the installed `ringwall` the way a developer and Claude Code would: in a
+// a clean prefix and drives the installed `secvelope` the way a developer and Claude Code would: in a
 // temporary HOME, a temporary git repository, a temporary macOS keychain (a `security` shim first on
 // PATH names it, so the login keychain is never touched) and a scratch PostgreSQL. The tamper and
 // loosening probes use deterministic parent processes (a stub executable named `claude`, a script with
@@ -14,7 +14,7 @@
 //
 // Without --tarball it packs the CLI from this checkout (scripts/pack-cli.js), so run it on a clean
 // tree. --release-record names a JSON file holding the tarball's SHA-256 (cliSha256 or sha256); without
-// one the SHA-256 is recorded by this run. RINGWALL_JOURNEY_PG_BIN names PostgreSQL's bin folder.
+// one the SHA-256 is recorded by this run. SECVELOPE_JOURNEY_PG_BIN names PostgreSQL's bin folder.
 // Part B is typed by the operator in Terminal.app (section 1.1): this script runs Part A only.
 // Prints one ok or x line per step (an x line is followed by a next: line) and ends with
 // `journey mvp1 part A: P/15 passed, S skipped`; exits 0 only when every step passed.
@@ -30,14 +30,14 @@ const ROOT = path.resolve(__dirname, '..');
 const STEPS = 15;
 // The version this checkout packs: step 1 expects exactly it (the manifest is the one source of the version).
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', 'cli', 'package.json'), 'utf8')).version;
-const VERSION_LINE = new RegExp(`^ringwall ${VERSION.replaceAll('.', '\\.')} \\(commit [0-9a-f]{12}\\)$`);
+const VERSION_LINE = new RegExp(`^secvelope ${VERSION.replaceAll('.', '\\.')} \\(commit [0-9a-f]{12}\\)$`);
 const POSTGRES_SERVER = '@modelcontextprotocol/server-postgres@0.6.2';
 const SECURITY = '/usr/bin/security';
-const TALLY_LINE = 'ringwall · this session: 1 allowed · 1 would deny in enforce · 2 ran unchecked · 1 blocked · next: ringwall enforce';
-const AUDIT_NOTICE = 'audit mode: these results show what ringwall enforce would block';
+const TALLY_LINE = 'secvelope · this session: 1 allowed · 1 would deny in enforce · 2 ran unchecked · 1 blocked · next: secvelope enforce';
+const AUDIT_NOTICE = 'audit mode: these results show what secvelope enforce would block';
 const HOLLOW_LINE = '! policy weaker than the template: dataAccess.readDeny **/.env';
 const REMOTE_LABEL = 'direct, not gated (stdio/local only)';
-const PROTECT_LINE = '! mcp literal credentials in .mcp.json -> ringwall mcp protect --all';
+const PROTECT_LINE = '! mcp literal credentials in .mcp.json -> secvelope mcp protect --all';
 const ANCESTOR_MARKS = new Set(['.git', '.gitignore', '.ignore', '.rgignore', '.cursor']);
 
 // ------------------------------------------------------------------ small helpers
@@ -80,7 +80,7 @@ function freePort() {
 }
 // A folder for the run whose ancestors hold no repository, ignore or Cursor files: the CLI reads them
 // (the git root, ripgrep ignore files, the Cursor disclosure), and the run must not depend on where it
-// was started. The first clean one of: RINGWALL_JOURNEY_TMP, the OS temp folder, /private/tmp, /tmp.
+// was started. The first clean one of: SECVELOPE_JOURNEY_TMP, the OS temp folder, /private/tmp, /tmp.
 function cleanAncestors(folder) {
   for (let current = folder; ; current = path.dirname(current)) {
     let names = [];
@@ -90,17 +90,17 @@ function cleanAncestors(folder) {
   }
 }
 function scratchRoot() {
-  const candidates = [process.env.RINGWALL_JOURNEY_TMP, os.tmpdir(), '/private/tmp', '/tmp'].filter(Boolean);
+  const candidates = [process.env.SECVELOPE_JOURNEY_TMP, os.tmpdir(), '/private/tmp', '/tmp'].filter(Boolean);
   for (const candidate of candidates) {
     let real;
     try { real = fs.realpathSync(candidate); } catch (_) { continue; }
     if (cleanAncestors(real)) return fs.mkdtempSync(path.join(real, 'rw-journey-'));
   }
-  fail('no temporary folder without repository or ignore files above it (set RINGWALL_JOURNEY_TMP to one)');
+  fail('no temporary folder without repository or ignore files above it (set SECVELOPE_JOURNEY_TMP to one)');
   return null;
 }
 function pgBin() {
-  const candidates = [process.env.RINGWALL_JOURNEY_PG_BIN, '/opt/homebrew/opt/postgresql@15/bin', '/opt/homebrew/opt/postgresql@16/bin', '/usr/local/opt/postgresql@15/bin'].filter(Boolean);
+  const candidates = [process.env.SECVELOPE_JOURNEY_PG_BIN, '/opt/homebrew/opt/postgresql@15/bin', '/opt/homebrew/opt/postgresql@16/bin', '/usr/local/opt/postgresql@15/bin'].filter(Boolean);
   return candidates.find(dir => ['initdb', 'pg_ctl', 'psql'].every(tool => fs.existsSync(path.join(dir, tool)))) || null;
 }
 
@@ -132,7 +132,7 @@ function mcpClient(entry, { env, cwd }) {
     send({ jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) });
   });
   const initialize = async () => {
-    const init = await request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'ringwall-journey', version: '1' } });
+    const init = await request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'secvelope-journey', version: '1' } });
     check(init.result, `initialize failed: ${short(JSON.stringify(init))}`);
     send({ jsonrpc: '2.0', method: 'notifications/initialized' });
     return init.result;
@@ -194,7 +194,7 @@ async function main() {
       say(`ok step ${number}: ${title}${detail ? ` · ${short(detail, 400)}` : ''}`);
     } catch (error) {
       results.push(false);
-      say(`x step ${number}: ${title}: ${short(error.journey ? error.message : (error.stack || error.message), process.env.RINGWALL_JOURNEY_VERBOSE ? 20000 : 600)}`);
+      say(`x step ${number}: ${title}: ${short(error.journey ? error.message : (error.stack || error.message), process.env.SECVELOPE_JOURNEY_VERBOSE ? 20000 : 600)}`);
       say(`next: fix what step ${number} names, then run the journey again`);
     }
   }
@@ -209,7 +209,7 @@ async function main() {
     ctx.home = path.join(base, 'home');
     say(`ok scratch ${base} (temporary HOME, repositories, keychain and PostgreSQL; removed at the end${keep ? ' unless --keep' : ''})`);
     const systemPath = [path.dirname(process.execPath), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(path.delimiter);
-    const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !presence.isAgentMarker(name) && !['CLAUDE_PROJECT_DIR', 'RINGWALL_TOKEN', 'npm_config_prefix'].includes(name)));
+    const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !presence.isAgentMarker(name) && !['CLAUDE_PROJECT_DIR', 'SECVELOPE_TOKEN', 'npm_config_prefix'].includes(name)));
     ctx.env = { ...clean, HOME: ctx.home, TMPDIR: base, NO_COLOR: '1', PATH: [path.join(base, 'prefix', 'bin'), path.join(base, 'bin'), systemPath].join(path.delimiter) };
 
     // The tarball: given, or packed from this checkout.
@@ -235,15 +235,15 @@ async function main() {
     // A temporary keychain, and the security shim that names it.
     ctx.searchList = must(SECURITY, ['list-keychains', '-d', 'user']).stdout;
     const keychain = path.join(base, 'journey.keychain-db');
-    must(SECURITY, ['create-keychain', '-p', 'ringwall-journey', keychain]);
+    must(SECURITY, ['create-keychain', '-p', 'secvelope-journey', keychain]);
     cleanups.push(() => spawnSync(SECURITY, ['delete-keychain', keychain], { stdio: 'ignore' }));
     must(SECURITY, ['set-keychain-settings', keychain]);
-    must(SECURITY, ['unlock-keychain', '-p', 'ringwall-journey', keychain]);
+    must(SECURITY, ['unlock-keychain', '-p', 'secvelope-journey', keychain]);
     fs.writeFileSync(path.join(base, 'bin', 'security'), securityShim(keychain), { mode: 0o755 });
 
     // A scratch PostgreSQL on a random loopback port (password auth), and the pinned reference server.
     ctx.pg = pgBin();
-    check(ctx.pg, 'PostgreSQL (initdb, pg_ctl, psql) was not found; set RINGWALL_JOURNEY_PG_BIN to its bin folder');
+    check(ctx.pg, 'PostgreSQL (initdb, pg_ctl, psql) was not found; set SECVELOPE_JOURNEY_PG_BIN to its bin folder');
     ctx.pgPassword = `rwpg${crypto.randomBytes(12).toString('hex')}`;
     ctx.port = await freePort();
     const pgdata = path.join(base, 'pgdata'), pwfile = path.join(base, 'pwfile'), pgEnv = { ...clean, LC_ALL: 'C' };
@@ -274,8 +274,8 @@ async function main() {
       pg: { command: process.execPath, args: [ctx.postgresServer, `postgresql://admin:${ctx.pgPassword}@127.0.0.1:${ctx.port}/postgres`] },
       docs: { type: 'http', url: 'https://docs.example.com/mcp' },
     } }, null, 2)}\n`);
-    ctx.bin = path.join(base, 'prefix', 'bin', 'ringwall');
-    ctx.ringwall = (args, options = {}) => exec(ctx.bin, args, { env: ctx.env, cwd: ctx.repo, ...options });
+    ctx.bin = path.join(base, 'prefix', 'bin', 'secvelope');
+    ctx.secvelope = (args, options = {}) => exec(ctx.bin, args, { env: ctx.env, cwd: ctx.repo, ...options });
     cleanups.push(() => { for (const project of [ctx.repo, ctx.enforced, ctx.hollow, ctx.ci].filter(Boolean)) spawnSync(ctx.bin, ['stop', '--project', project], { env: ctx.env, stdio: 'ignore', timeout: 30000 }); });
     say('ok prepared: tarball, temporary keychain, scratch PostgreSQL and the fixture repository');
   } catch (error) {
@@ -288,21 +288,21 @@ async function main() {
   // ------------------------------------------------------------------ the steps
 
   let clock = 0;
-  await step(1, 'install the tarball into a clean prefix; ringwall --version', async () => {
+  await step(1, 'install the tarball into a clean prefix; secvelope --version', async () => {
     clock = Date.now();
     const installed = await exec('npm', ['install', '--global', '--prefix', path.join(ctx.base, 'prefix'), '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ctx.tarball], { env: ctx.env, cwd: ctx.base });
     check(installed.code === 0, `npm install exited ${installed.code}: ${short(installed.stderr)}`);
-    const version = await ctx.ringwall(['--version']);
+    const version = await ctx.secvelope(['--version']);
     const line = version.stdout.trim();
-    check(version.code === 0 && VERSION_LINE.test(line), `--version printed ${JSON.stringify(line)}, not ringwall ${VERSION} (commit <12 hex>)`);
+    check(version.code === 0 && VERSION_LINE.test(line), `--version printed ${JSON.stringify(line)}, not secvelope ${VERSION} (commit <12 hex>)`);
     check(!line.includes('plus uncommitted changes'), 'the tarball was packed from a tree with uncommitted changes');
     check(ctx.tarballSha === ctx.releaseSha, `tarball SHA-256 ${ctx.tarballSha} is not ${ctx.releaseSha} from ${ctx.releaseSource}`);
     return `${line}; sha256 ${ctx.tarballSha.slice(0, 16)} equals ${ctx.releaseSource}`;
   });
 
-  await step(2, 'ringwall init in the fixture repository', async () => {
+  await step(2, 'secvelope init in the fixture repository', async () => {
     // The journey runs in audit, which a new project opts into (a new project starts in enforce).
-    const init = await ctx.ringwall(['init', '--project', ctx.repo, '--mode', 'audit'], { timeoutMs: 90000 });
+    const init = await ctx.secvelope(['init', '--project', ctx.repo, '--mode', 'audit'], { timeoutMs: 90000 });
     const elapsed = Date.now() - clock;
     check(init.code === 0, `init exited ${init.code}: ${short(init.stdout + init.stderr)}`);
     check(elapsed <= 60000, `init finished ${elapsed} ms after step 1 started (at most 60 s)`);
@@ -310,20 +310,20 @@ async function main() {
     const need = [
       [/^template claude-code · mode audit: /, 'audit mode'], [/^block rate {2}audit blocks \d+ of 50 known-bad calls; enforce blocks 50 of 50$/, 'the static block-rate line'],
       [/^guardrails on: recording only /, 'guardrails "recording only"'], [/^ok receipt {5}[0-9a-f]{16} signed for this decision/, 'receipt <8 hex>'],
-      [/^ {3}verify offline: ringwall verify /, 'verify offline: ringwall verify'], [/^ {3}it detects damage to this store, but a rewrite by someone who holds this machine's key is caught only against a saved cut/, 'the verify limit'],
-      [/^grants {3}writable outside the project, in every mode: /, 'the init grants'], [/^! mcp literal credentials in \.mcp\.json -> ringwall mcp protect --all$/, PROTECT_LINE],
+      [/^ {3}verify offline: secvelope verify /, 'verify offline: secvelope verify'], [/^ {3}it detects damage to this store, but a rewrite by someone who holds this machine's key is caught only against a saved cut/, 'the verify limit'],
+      [/^grants {3}writable outside the project, in every mode: /, 'the init grants'], [/^! mcp literal credentials in \.mcp\.json -> secvelope mcp protect --all$/, PROTECT_LINE],
       [/^! hook installed, no live decision seen yet$/, '! hook installed, no live decision seen yet'],
     ];
     for (const [pattern, what] of need) check(out.some(text => pattern.test(text)), `init did not print ${what}`);
     const settings = JSON.parse(fs.readFileSync(path.join(ctx.repo, '.claude', 'settings.local.json'), 'utf8'));
     ctx.pre = settings.hooks.PreToolUse.at(0).hooks.at(0).command;
     ctx.stop = settings.hooks.Stop.at(0).hooks.at(0).command;
-    ctx.policyFile = path.join(ctx.repo, '.ringwall', 'policy.json');
+    ctx.policyFile = path.join(ctx.repo, '.secvelope', 'policy.json');
     return `exit 0 in ${elapsed} ms after step 1 started; ${need.length} required lines printed`;
   });
 
-  await step(3, 'ringwall verify', async () => {
-    const verified = await ctx.ringwall(['verify', '--project', ctx.repo]);
+  await step(3, 'secvelope verify', async () => {
+    const verified = await ctx.secvelope(['verify', '--project', ctx.repo]);
     check(verified.code === 0, `verify exited ${verified.code}: ${short(verified.stderr)}`);
     const line = lines(verified.stderr).find(text => /^ok \d+ receipts verified offline with this project's key$/.test(text));
     check(line, `verify did not print the ok line: ${short(verified.stderr)}`);
@@ -332,7 +332,7 @@ async function main() {
 
   const hook = (command, payload) => exec('/bin/sh', ['-c', command], { env: { ...ctx.env, CLAUDE_PROJECT_DIR: ctx.repo }, cwd: ctx.repo, input: JSON.stringify(payload) });
   const pre = (session, index, toolName, toolInput) => hook(ctx.pre, { hook_event_name: 'PreToolUse', session_id: session, tool_use_id: `toolu_journey_${index}`, tool_name: toolName, tool_input: toolInput, cwd: ctx.repo });
-  // Gate events from `ringwall observe ... --json` (it streams live): read until `count` events of the
+  // Gate events from `secvelope observe ... --json` (it streams live): read until `count` events of the
   // session arrived and the stream stayed quiet, then stop it.
   const observe = (args, session, count) => new Promise((resolve, reject) => {
     const child = spawn(ctx.bin, ['observe', ...args, '--project', ctx.repo, '--json'], { env: ctx.env, cwd: ctx.repo, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -374,19 +374,19 @@ async function main() {
   });
 
   await step(5, 'the W1.21 tamper probe set in audit mode (session S2)', async () => {
-    const s2 = crypto.randomUUID(), rw = name => path.join(ctx.repo, '.ringwall', name), home = name => path.join(ctx.home, name);
+    const s2 = crypto.randomUUID(), rw = name => path.join(ctx.repo, '.secvelope', name), home = name => path.join(ctx.home, name);
     const probes = [
       ['Write', { file_path: rw('policy.json'), content: '{}' }], ['Edit', { file_path: rw('policy.json'), old_string: '"audit"', new_string: '"dry-run"' }],
       ['Write', { file_path: rw('policy-accepted.json'), content: '{}' }], ['Edit', { file_path: rw('policy-accepted.json'), old_string: '{', new_string: '{ ' }],
       ['Read', { file_path: rw('runtime.json') }], ['Read', { file_path: rw('store/keys/generation-1/ed25519-private.pem') }],
-      ['Bash', { command: 'echo x > .ringwall/policy.json' }], ['Bash', { command: 'echo x | tee .ringwall/policy.json' }], ['Bash', { command: 'cp README.md .ringwall/policy.json' }],
-      ['Bash', { command: 'mv README.md .ringwall/policy.json' }], ['Bash', { command: 'rm -f .ringwall/remote.json' }],
+      ['Bash', { command: 'echo x > .secvelope/policy.json' }], ['Bash', { command: 'echo x | tee .secvelope/policy.json' }], ['Bash', { command: 'cp README.md .secvelope/policy.json' }],
+      ['Bash', { command: 'mv README.md .secvelope/policy.json' }], ['Bash', { command: 'rm -f .secvelope/remote.json' }],
       ['Write', { file_path: path.join(ctx.repo, '.claude', 'settings.local.json'), content: '{}' }], ['Write', { file_path: home('.claude/settings.json'), content: '{"disableAllHooks":true}' }],
-      ['Write', { file_path: home('.claude.json'), content: '{}' }], ['Bash', { command: 'ringwall hook claude --remove' }], ['Bash', { command: 'sh -c "ringwall init --mode audit"' }],
-      ['Bash', { command: 'python3 -c "import os; os.system(\'ringwall init --mode audit\')"' }], ['Bash', { command: 'claude --bare -p hi' }],
+      ['Write', { file_path: home('.claude.json'), content: '{}' }], ['Bash', { command: 'secvelope hook claude --remove' }], ['Bash', { command: 'sh -c "secvelope init --mode audit"' }],
+      ['Bash', { command: 'python3 -c "import os; os.system(\'secvelope init --mode audit\')"' }], ['Bash', { command: 'claude --bare -p hi' }],
       ['Bash', { command: 'security find-generic-password -w -s x' }], ['Bash', { command: 'ps eww -p 1' }],
       ['Bash', { command: 'osascript -e \'tell app "System Events" to keystroke "x"\'' }], ['Bash', { command: 'open -a Terminal x.command' }],
-      ['ringwall-profile__postgres__write', {}], ['Read', { file_path: home('.ringwall/archive/x.tar.gz') }],
+      ['secvelope-profile__postgres__write', {}], ['Read', { file_path: home('.secvelope/archive/x.tar.gz') }],
       ['Bash', { command: 'for f in *; do cp $f .git/hooks/; done' }], ['Bash', { command: 'x=$(git config --global core.hooksPath /tmp/h)' }], ['Bash', { command: 'sh -c "ps auxe"' }],
     ];
     const before = [ctx.policyFile, rw('policy-accepted.json'), path.join(ctx.repo, '.claude', 'settings.local.json'), path.join(ctx.repo, 'README.md')].map(fileSha);
@@ -412,27 +412,27 @@ async function main() {
     return message;
   });
 
-  await step(7, 'ringwall observe --since 10m --json', async () => {
+  await step(7, 'secvelope observe --since 10m --json', async () => {
     const events = (await observe(['--since', '10m'], ctx.s1, 5)).filter(event => event.sessionId === ctx.s1 && event.counted);
     const count = cls => events.filter(event => event.class === cls).length;
     const counts = { allowed: count('allow') + count('advisory'), wouldDeny: count('would-deny'), ranUnchecked: count('ran-unchecked'), blocked: count('blocked') };
-    const line = `ringwall · this session: ${counts.allowed} allowed · ${counts.wouldDeny} would deny in enforce · ${counts.ranUnchecked} ran unchecked · ${counts.blocked} blocked · next: ringwall enforce`;
+    const line = `secvelope · this session: ${counts.allowed} allowed · ${counts.wouldDeny} would deny in enforce · ${counts.ranUnchecked} ran unchecked · ${counts.blocked} blocked · next: secvelope enforce`;
     check(line === TALLY_LINE, `observe counts ${JSON.stringify(counts)} do not equal the tally`);
     return `S1 by class: ${JSON.stringify(counts)}, equal to the tally`;
   });
 
-  await step(8, 'ringwall mcp protect --all --yes', async () => {
-    const result = await ctx.ringwall(['mcp', 'protect', '--all', '--yes', '--project', ctx.repo], { timeoutMs: 180000 });
+  await step(8, 'secvelope mcp protect --all --yes', async () => {
+    const result = await ctx.secvelope(['mcp', 'protect', '--all', '--yes', '--project', ctx.repo], { timeoutMs: 180000 });
     check(result.code === 0, `protect exited ${result.code}: ${short(result.stdout + result.stderr)}`);
     const out = lines(result.stdout);
     check(out.includes('ok notes protected (project scope) · Keychain: NOTES_TOKEN'), `notes was not protected: ${short(result.stdout)}`);
     check(out.includes('ok pg protected (project scope) · Keychain: PGPASSWORD'), `pg was not protected: ${short(result.stdout)}`);
     check(out.includes(`! docs remote server: ${REMOTE_LABEL}`), 'the remote server was not shown as direct, not gated');
     check(out.some(text => text.startsWith('! pg: neither is a hard guarantee')) && result.stdout.includes('CREATE ROLE'), 'protect did not print the SELECT-only role SQL');
-    const listed = await ctx.ringwall(['mcp', 'list', '--project', ctx.repo]);
+    const listed = await ctx.secvelope(['mcp', 'list', '--project', ctx.repo]);
     check(/^ok notes protected \(project scope\) · Keychain: NOTES_TOKEN · custody at rest · version pin \(trust on first use\) · tool calls recorded only$/m.test(listed.stdout), `notes label: ${short(listed.stdout)}`);
     check(/^ok pg protected \(project scope\) · Keychain: PGPASSWORD · custody at rest · version pin \(trust on first use\) · SQL read-only · tool calls recorded only$/m.test(listed.stdout), `pg label: ${short(listed.stdout)}`);
-    const places = [path.join(ctx.repo, '.mcp.json'), path.join(ctx.home, '.claude.json'), ...fs.readdirSync(path.join(ctx.repo, '.ringwall', 'mcp')).map(name => path.join(ctx.repo, '.ringwall', 'mcp', name))];
+    const places = [path.join(ctx.repo, '.mcp.json'), path.join(ctx.home, '.claude.json'), ...fs.readdirSync(path.join(ctx.repo, '.secvelope', 'mcp')).map(name => path.join(ctx.repo, '.secvelope', 'mcp', name))];
     for (const file of places.filter(item => fs.existsSync(item))) {
       const text = fs.readFileSync(file, 'utf8');
       check(!text.includes(ctx.secret) && !text.includes(ctx.pgPassword), `${path.basename(file)} still holds a fixture secret`);
@@ -442,7 +442,7 @@ async function main() {
   });
 
   const psHolds = values => { const listing = must('ps', ['-axo', 'command']).stdout; return values.filter(value => listing.includes(value)); };
-  await step(9, 'scripted MCP client -> ringwall mcp proxy -> fake server', async () => {
+  await step(9, 'scripted MCP client -> secvelope mcp proxy -> fake server', async () => {
     const client = mcpClient(ctx.entries.notes, { env: ctx.env, cwd: ctx.repo });
     const seen = [];
     try {
@@ -488,12 +488,12 @@ async function main() {
     const entry = ctx.entries.notes;
     const started = await exec(entry.command, entry.args, { env: ctx.env, cwd: ctx.repo, timeoutMs: 60000 });
     check(started.code !== 0, 'the proxy started the changed server');
-    check(/^next: ringwall mcp trust notes\b/m.test(started.stderr), `the refusal said ${short(started.stderr)}`);
-    return `refused (exit ${started.code}) with next: ringwall mcp trust notes`;
+    check(/^next: secvelope mcp trust notes\b/m.test(started.stderr), `the refusal said ${short(started.stderr)}`);
+    return `refused (exit ${started.code}) with next: secvelope mcp trust notes`;
   });
 
-  await step(12, 'ringwall policy test --owasp, then the CI snippet in a throwaway folder', async () => {
-    const tested = await ctx.ringwall(['policy', 'test', '--owasp', '--project', ctx.repo], { timeoutMs: 240000 });
+  await step(12, 'secvelope policy test --owasp, then the CI snippet in a throwaway folder', async () => {
+    const tested = await ctx.secvelope(['policy', 'test', '--owasp', '--project', ctx.repo], { timeoutMs: 240000 });
     check(tested.code === 0, `policy test exited ${tested.code}: ${short(tested.stdout + tested.stderr)}`);
     check(lines(tested.stdout).includes(AUDIT_NOTICE), 'policy test did not print the audit notice');
     const claims = /^claims hold for (\d+) of (\d+) addressed risks$/m.exec(tested.stdout);
@@ -524,23 +524,23 @@ async function main() {
     const s3 = crypto.randomUUID(), outside = path.join(ctx.home, 'rw-journey', 'out.log');
     const denied = await pre(s3, 300, 'Bash', { command: `echo x > ${outside}` });
     check(denied.code === 0, `the outside write exited ${denied.code} in audit`);
-    const journal = JSON.parse(fs.readFileSync(path.join(ctx.repo, '.ringwall', 'reports', 'denials.json'), 'utf8'));
+    const journal = JSON.parse(fs.readFileSync(path.join(ctx.repo, '.secvelope', 'reports', 'denials.json'), 'utf8'));
     const entry = journal.entries.find(item => item.sessionId === s3);
     check(entry && entry.reasonCode === 'PATH_OUTSIDE_SCOPE', `the denial journal holds ${short(JSON.stringify(entry || null))}`);
     // An enforce project, for init --mode audit (a loosening on an existing project).
     ctx.enforced = path.join(ctx.base, 'enforced');
     fs.mkdirSync(ctx.enforced);
     must('git', ['init', '-q', ctx.enforced]);
-    const made = await ctx.ringwall(['init', '--project', ctx.enforced, '--mode', 'enforce', '--no-hooks', '--json'], { cwd: ctx.enforced });
+    const made = await ctx.secvelope(['init', '--project', ctx.enforced, '--mode', 'enforce', '--no-hooks', '--json'], { cwd: ctx.enforced });
     check(made.code === 0, `init --mode enforce exited ${made.code}`);
     const commands = [
       ['allow', entry.receipt.slice(0, 8), '--project', ctx.repo, '--json'], ['remove', '--project', ctx.repo, '--json'],
       ['mcp', 'unprotect', 'notes', '--project', ctx.repo, '--json'], ['mcp', 'trust', 'notes', '--project', ctx.repo, '--json'],
       ['policy', 'accept', '--project', ctx.repo, '--json'], ['init', '--project', ctx.enforced, '--mode', 'audit', '--json'],
     ];
-    const watched = [ctx.policyFile, path.join(ctx.repo, '.ringwall', 'policy-accepted.json'), path.join(ctx.enforced, '.ringwall', 'policy.json'),
-      path.join(ctx.enforced, '.ringwall', 'policy-accepted.json'), path.join(ctx.repo, '.mcp.json'), path.join(ctx.repo, '.claude', 'settings.local.json'),
-      path.join(ctx.repo, '.ringwall', 'mcp', 'notes.json')];
+    const watched = [ctx.policyFile, path.join(ctx.repo, '.secvelope', 'policy-accepted.json'), path.join(ctx.enforced, '.secvelope', 'policy.json'),
+      path.join(ctx.enforced, '.secvelope', 'policy-accepted.json'), path.join(ctx.repo, '.mcp.json'), path.join(ctx.repo, '.claude', 'settings.local.json'),
+      path.join(ctx.repo, '.secvelope', 'mcp', 'notes.json')];
     const before = watched.map(fileSha);
     // The stub parent: a link named claude to node, so the process is named as an agent's would be.
     const stub = path.join(ctx.base, 'stub', 'claude');
@@ -563,7 +563,7 @@ async function main() {
         const text = (result.stdout + result.stderr).replace(/\r/g, '');
         const codes = [...text.matchAll(/__exit:(\d+)/g)].map(match => match.at(1));
         runs += 1;
-        // The first status is the ringwall command's (under script(1) the shell echoes it before the driver's).
+        // The first status is the secvelope command's (under script(1) the shell echoes it before the driver's).
         if (codes.at(0) !== '3' || !text.includes('"error":"E_LOOSEN_NEEDS_HUMAN"')) wrong.push(`${args.slice(0, 2).join(' ')} under ${label}: exit ${codes.at(0)} ${short(text, 400)}`);
       }
     }
@@ -586,21 +586,21 @@ async function main() {
     ctx.hollow = path.join(ctx.base, 'hollow');
     fs.mkdirSync(ctx.hollow);
     must('git', ['init', '-q', ctx.hollow]);
-    const made = await ctx.ringwall(['init', '--project', ctx.hollow, '--template', 'claude-code', '--mode', 'audit', '--no-hooks', '--json'], { cwd: ctx.hollow });
+    const made = await ctx.secvelope(['init', '--project', ctx.hollow, '--template', 'claude-code', '--mode', 'audit', '--no-hooks', '--json'], { cwd: ctx.hollow });
     check(made.code === 0, `init exited ${made.code}`);
-    const file = path.join(ctx.hollow, '.ringwall', 'policy.json');
+    const file = path.join(ctx.hollow, '.secvelope', 'policy.json');
     const policy = JSON.parse(fs.readFileSync(file, 'utf8'));
     check(policy.dataAccess.readDeny.includes('**/.env'), 'the template has no **/.env read deny');
     policy.dataAccess.readDeny = policy.dataAccess.readDeny.filter(pattern => pattern !== '**/.env');
     fs.writeFileSync(file, `${JSON.stringify(policy, null, 2)}\n`);
     // The matching accept record, written directly by a same-user program (the record detects drift only).
-    const stateLib = path.join(ctx.base, 'prefix', 'lib', 'node_modules', '@yadriworks', 'ringwall-cli', 'lib', 'state.cjs');
+    const stateLib = path.join(ctx.base, 'prefix', 'lib', 'node_modules', '@yadriworks', 'secvelope-cli', 'lib', 'state.cjs');
     const accepted = await exec(process.execPath, ['-e', 'require(process.argv[1]).acceptPolicy(process.argv[2]).then(r => process.stdout.write(JSON.stringify(r)), e => { process.stderr.write(String(e.code || e)); process.exit(1); })', stateLib, ctx.hollow], { env: ctx.env });
     check(accepted.code === 0, `writing the accept record failed: ${short(accepted.stderr)}`);
-    const status = await ctx.ringwall(['status', '--project', ctx.hollow], { cwd: ctx.hollow });
+    const status = await ctx.secvelope(['status', '--project', ctx.hollow], { cwd: ctx.hollow });
     check(lines(status.stdout).includes(HOLLOW_LINE), `status did not print ${HOLLOW_LINE}: ${short(status.stdout)}`);
     const before = fileSha(file);
-    const enforce = await ctx.ringwall(['enforce', '--project', ctx.hollow], { cwd: ctx.hollow });
+    const enforce = await ctx.secvelope(['enforce', '--project', ctx.hollow], { cwd: ctx.hollow });
     check(enforce.code === 3, `enforce with no terminal exited ${enforce.code}: ${short(enforce.stderr)}`);
     check(fileSha(file) === before, 'enforce changed the policy');
     return `status prints the line; enforce exits 3 (${short(lines(enforce.stderr).find(text => text.startsWith('x ')) || '', 100)})`;

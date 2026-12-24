@@ -13,11 +13,11 @@ const { makeEmitter } = require('../../packages/cli/lib/events.cjs');
 const runs = require('../../packages/cli/lib/runs.cjs');
 const kernel = require('../../packages/cli/lib/kernel.cjs');
 
-const cli = path.resolve(__dirname, '../../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../../packages/cli/bin/secvelope.cjs');
 
 function command(args, { input = '' } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, RINGWALL_TOKEN: '' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, SECVELOPE_TOKEN: '' }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, 60000);
     child.stdout.on('data', data => { stdout += data; });
@@ -29,12 +29,12 @@ function command(args, { input = '' } = {}) {
   });
 }
 async function project(t, { mode = 'enforce' } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-runs-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-runs-')));
   t.after(async () => { await command(['stop', '--project', root, '--json']).catch(() => {}); fs.rmSync(root, { recursive: true, force: true }); });
   await state.initialize(root, { mode });
   return root;
 }
-function runsDirOf(root) { const dir = path.join(root, '.ringwall', 'runs'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); return dir; }
+function runsDirOf(root) { const dir = path.join(root, '.secvelope', 'runs'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); return dir; }
 const KERNEL_INFO = { abi: 4, restricted: true, qualified: false, backend: 'colima-container-landlock', network: 'container-none' };
 function writeReport(runsDir, runId, fields) {
   const report = { at: new Date().toISOString(), runId, policySource: 'local', policySha256: 'a'.repeat(64), exitCode: null, signal: null, kernel: KERNEL_INFO, ...fields };
@@ -166,10 +166,10 @@ test('runs / runs show: gate sessions come from signed receipts alone, honestly 
   const listed = await command(['runs', '--project', root, '--json']);
   assert.equal(listed.code, 0, listed.stderr);
   const view = JSON.parse(listed.stdout);
-  const synthetic = view.sessions.find(session => session.sessionId === 'ringwall-synthetic-self-test');
+  const synthetic = view.sessions.find(session => session.sessionId === 'secvelope-synthetic-self-test');
   assert.deepEqual([synthetic.decisions, synthetic.blocked, synthetic.selfTest], [3, 2, true]);
 
-  const shown = await command(['runs', 'show', 'ringwall-synthetic-self-test', '--project', root]);
+  const shown = await command(['runs', 'show', 'secvelope-synthetic-self-test', '--project', root]);
   assert.equal(shown.code, 0, shown.stderr);
   assert.match(shown.stdout, /blocked by gate: PATH_READDENY/);
   assert.match(shown.stdout, /R-readDeny-/);
@@ -177,17 +177,17 @@ test('runs / runs show: gate sessions come from signed receipts alone, honestly 
   assert.match(shown.stdout, /BASH_DENY/);
 
   const auditRoot = await project(t, { mode: 'audit' });
-  const auditShown = await command(['runs', 'show', 'ringwall-synthetic-self-test', '--project', auditRoot]);
+  const auditShown = await command(['runs', 'show', 'secvelope-synthetic-self-test', '--project', auditRoot]);
   assert.equal(auditShown.code, 0, auditShown.stderr);
   assert.match(auditShown.stdout, /would be blocked \(audit mode: allowed\)/);
 
   // Changing the policy after the fact must not keep showing a pattern that
   // may no longer describe the rule that fired.
-  const policyFile = path.join(root, '.ringwall', 'policy.json');
+  const policyFile = path.join(root, '.secvelope', 'policy.json');
   const policy = JSON.parse(fs.readFileSync(policyFile, 'utf8'));
   policy.toolActions.bash.deny = policy.toolActions.bash.deny.filter(pattern => pattern !== 'sudo *');
   fs.writeFileSync(policyFile, JSON.stringify(policy));
-  const afterChange = await command(['runs', 'show', 'ringwall-synthetic-self-test', '--project', root]);
+  const afterChange = await command(['runs', 'show', 'secvelope-synthetic-self-test', '--project', root]);
   assert.equal(afterChange.code, 0, afterChange.stderr);
   assert.match(afterChange.stdout, /\(policy has changed since\)/);
 });
@@ -210,7 +210,7 @@ test('runs show <run>: --json replaces the kernel report path\'s home prefix wit
   const runsDir = runsDirOf(root);
   const runId = newRunId();
   const home = os.homedir();
-  const reportPath = path.join(home, '.ringwall', 'native', 'launch-deadbeef', 'report.json');
+  const reportPath = path.join(home, '.secvelope', 'native', 'launch-deadbeef', 'report.json');
   writeReport(runsDir, runId, { exitCode: 0, kernel: { ...KERNEL_INFO, reportPath } });
 
   const result = await command(['runs', 'show', runId.slice(0, 8), '--project', root, '--json']);
@@ -226,9 +226,9 @@ test('runs show <session>: a gate-history read failure is refused by its own cod
   const root = await project(t);
   await command(['stop', '--project', root, '--json']).catch(() => {});
   // Corrupt only the signing keys (readGateDecisions fails), leaving the rest
-  // of .ringwall/store intact so state.loadState itself still succeeds: the
+  // of .secvelope/store intact so state.loadState itself still succeeds: the
   // failure under test is specifically the gate-history read, not a broken project.
-  fs.rmSync(path.join(root, '.ringwall', 'store', 'keys'), { recursive: true, force: true });
+  fs.rmSync(path.join(root, '.secvelope', 'store', 'keys'), { recursive: true, force: true });
   const result = await command(['runs', 'show', 'some-session-name', '--project', root, '--json']);
   assert.equal(result.code, 1);
   const body = JSON.parse(result.stderr);
@@ -241,7 +241,7 @@ test('runs show <session>: a gate-history read failure is refused by its own cod
 test('runs: a symlinked or group/world-readable run file is unreadable, and its bytes never leak', async t => {
   const root = await project(t);
   const runsDir = runsDirOf(root);
-  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-runs-outside-'));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-runs-outside-'));
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
   const secretFile = path.join(outside, 'secret.json');
   fs.writeFileSync(secretFile, JSON.stringify({ marker: 'SYNTHETIC_OUTSIDE_BYTES' }));
@@ -293,7 +293,7 @@ test('runs show: control characters in recorded output never reach the terminal'
 
 test('runs: an empty project prints the getting-started line and exits 0', async t => {
   const root = await project(t);
-  assert.equal(fs.existsSync(path.join(root, '.ringwall', 'runs')), false);
+  assert.equal(fs.existsSync(path.join(root, '.secvelope', 'runs')), false);
   const result = await command(['runs', '--project', root]);
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /No kernel runs yet\. Start one with:/);
@@ -313,7 +313,7 @@ test('runs: summarizeSessions never lets self-test sessions push real sessions p
   const records = [];
   const at = index => new Date(Date.now() - index * 1000).toISOString();
   let index = 0;
-  for (let i = 0; i < 15; i += 1) records.push({ sessionId: `ringwall-self-test-${i}`, occurredAt: at(index += 1), effectiveDecision: 'allow', originalDecision: 'allow' });
+  for (let i = 0; i < 15; i += 1) records.push({ sessionId: `secvelope-self-test-${i}`, occurredAt: at(index += 1), effectiveDecision: 'allow', originalDecision: 'allow' });
   records.push({ sessionId: 'a-real-claude-session', occurredAt: at(index += 1), effectiveDecision: 'allow', originalDecision: 'allow' });
   const sessions = runs.summarizeSessions(records, { limit: 10 });
   const real = sessions.filter(session => !session.selfTest);
@@ -507,11 +507,11 @@ if (words.at(0) === 'run' && words.includes('/build/landlock.c')) {
   fs.writeFileSync(path.join(mountSource('/build'), 'landlock'), 'fake launcher\\n');
   process.exit(0);
 }
-if (words.at(0) === 'run' && words.includes('/run/ringwall/landlock')) {
+if (words.at(0) === 'run' && words.includes('/run/secvelope/landlock')) {
   process.stdout.write("fixture stdout\\nError: EACCES: permission denied, open '/workspace/a.txt'\\ncat: b.txt: Permission denied\\n");
   process.stderr.write("fixture stderr\\nError: EACCES: permission denied, open '/workspace/.env'\\nsh: /workspace/out.log: Read-only file system\\n");
   const [uid, gid] = String(words.at(words.indexOf('--user') + 1)).split(':').map(Number);
-  const report = path.join(mountSource('/run/ringwall'), 'report.json');
+  const report = path.join(mountSource('/run/secvelope'), 'report.json');
   if (process.env.FAKE_MODE === 'ok') fs.writeFileSync(report, JSON.stringify({ restricted: true, abi: 4, uid, gid, qualified: false }));
   if (process.env.FAKE_MODE === 'invalid-report') fs.writeFileSync(report, JSON.stringify({ restricted: false, abi: 4, uid, gid, qualified: false }));
   process.exit(0);
@@ -526,7 +526,7 @@ const FAKE_SKIP = process.platform === 'linux' && (process.getuid() === 0 || pro
 // A project under a private HOME with the fake runtime first on PATH. The test
 // process's own environment is never changed.
 async function fakeRuntimeProject(t, mode) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fake-runtime-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-fake-runtime-')));
   const bin = path.join(dir, 'bin'), home = path.join(dir, 'fakehome'), root = path.join(home, 'proj');
   fs.mkdirSync(bin);
   fs.mkdirSync(home, { mode: 0o700 });
@@ -535,15 +535,15 @@ async function fakeRuntimeProject(t, mode) {
   fs.writeFileSync(fakeJs, FAKE_RUNTIME);
   for (const name of ['docker', 'colima']) fs.writeFileSync(path.join(bin, name), '#!/bin/sh\nexec "$FAKE_NODE" "$FAKE_JS" "$@"\n', { mode: 0o755 });
   const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, HOME: home, FAKE_NODE: process.execPath, FAKE_JS: fakeJs,
-    FAKE_LOG: path.join(dir, 'calls.jsonl'), FAKE_REFS: JSON.stringify(Object.values(kernel.IMAGES).map(image => image.ref)), FAKE_MODE: mode, NO_COLOR: '1', RINGWALL_TOKEN: '' };
-  delete env.RINGWALL_VM_PROFILE;
-  delete env.RINGWALL_CONTAINER_NAMESPACE;
+    FAKE_LOG: path.join(dir, 'calls.jsonl'), FAKE_REFS: JSON.stringify(Object.values(kernel.IMAGES).map(image => image.ref)), FAKE_MODE: mode, NO_COLOR: '1', SECVELOPE_TOKEN: '' };
+  delete env.SECVELOPE_VM_PROFILE;
+  delete env.SECVELOPE_CONTAINER_NAMESPACE;
   t.after(async () => { await command(['stop', '--project', root, '--json']).catch(() => {}); fs.rmSync(dir, { recursive: true, force: true }); });
   await state.initialize(root, { mode: 'enforce' });
-  return { root, env, runsDir: path.join(root, '.ringwall', 'runs') };
+  return { root, env, runsDir: path.join(root, '.secvelope', 'runs') };
 }
 // A CLI child that is never killed by its caller: closed reports whether it exited before the timer.
-function timedCommand(args, { env = { ...process.env, RINGWALL_TOKEN: '' }, timeoutMs = 60000 } = {}) {
+function timedCommand(args, { env = { ...process.env, SECVELOPE_TOKEN: '' }, timeoutMs = 60000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [cli, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '', closed = false;
@@ -608,7 +608,7 @@ test('runs: E3 fake runtime, no launcher report: the stream ends with run.finish
 
 test('runs: E4 fake runtime, invalid launcher report: refused KERNEL_REPORT_INVALID, and unfiltered observe shows it', { skip: FAKE_SKIP, timeout: 120000 }, async t => {
   const { root } = await assertRefusedAfterPlan(t, 'invalid-report', 'KERNEL_REPORT_INVALID');
-  const child = spawn(process.execPath, [cli, 'observe', '--since', '1h', '--project', root], { env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [cli, 'observe', '--since', '1h', '--project', root], { env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '';
   child.stdout.on('data', data => { stdout += data; });
   const closed = new Promise(resolve => child.once('close', code => resolve(code)));
@@ -634,7 +634,7 @@ test('runs: E5 fake runtime, 2 stdout and 2 stderr refusals: report, stream, sum
   assert.equal(finished.type, 'run.finished');
   assert.equal(finished.kernel.restricted, true);
   assert.equal(finished.denials.count, 4);
-  const summary = result.stderr.trim().split('\n').findLast(line => line.startsWith('ringwall: '));
+  const summary = result.stderr.trim().split('\n').findLast(line => line.startsWith('secvelope: '));
   assert.ok(summary && summary.includes('4 file accesses were refused by the sandbox'), result.stderr);
   const listed = await command(['runs', '--project', root, '--json']);
   assert.equal(JSON.parse(listed.stdout).runs.find(run => run.runId === runId).inferredKernelBlocks, 4);
@@ -745,7 +745,7 @@ test('trust-view reports audit exposure without claiming execution or a successf
   assert.equal(report.summary.allowedDespiteDenial, 1);
   assert.equal(report.summary.refused, 0);
   assert.equal(report.coverageVerified, false);
-  const file = path.join(root, '.ringwall', 'policy.json');
+  const file = path.join(root, '.secvelope', 'policy.json');
   fs.appendFileSync(file, ' ');
   const changed = JSON.parse((await command(['trust-view', ...args])).stdout);
   assert.equal(changed.review, 'policy-changed');
@@ -804,7 +804,7 @@ test('trust-view distinguishes required approval from audit permission without e
 
 test('trust-view withholds the entire summary on a damaged project, including when the label does not match', async t => {
   const root = await project(t);
-  const folder = path.join(root, '.ringwall', 'store', 'receipts');
+  const folder = path.join(root, '.secvelope', 'store', 'receipts');
   const file = path.join(folder, fs.readdirSync(folder).filter(name => /^events-.*\.jsonl$/.test(name)).sort().at(-1));
   fs.truncateSync(file, fs.statSync(file).size - 4);
   const args = ['trust-view', '--project', root, '--agent', 'unrelated'];
@@ -842,7 +842,7 @@ test('trust-view only accepts approved phrases and never sends project facts', a
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   const ask = () => chooseWords('test-model', server.address().port);
-  assert.equal((await ask()).question, 'What did Ringwall decide?');
+  assert.equal((await ask()).question, 'What did Secvelope decide?');
   const first = capture;
   assert.doesNotMatch(first, /sessionId|decisionId|projectPath|inputDigest|\.env|README/);
   for (scenario of ['false', 'extra', 'malformed', 'incomplete', 'oversize', 'redirect']) {

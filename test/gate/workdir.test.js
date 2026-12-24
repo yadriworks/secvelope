@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// A grant never provides a git repository or a working directory. ringwall init
+// A grant never provides a git repository or a working directory. secvelope init
 // grants Claude Code's task folder and the OS temp folder (on Linux /tmp, which
 // every user shares), so a cd target or a git -C directory inside a grant but
 // outside the project is refused, while files inside the grants stay readable

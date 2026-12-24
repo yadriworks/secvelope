@@ -83,7 +83,7 @@ function grepIncludeCredit(includes) {
 // grep.fallbackToNoIndex setting makes it search like --no-index, and the
 // folder is walked as that reads it, or, where git moves to a repository it
 // refuses, the folder holding that repository. Under git's standard excludes
-// (state) a .ringwall folder holding the `*` .gitignore `ringwall init`
+// (state) a .secvelope folder holding the `*` .gitignore `secvelope init`
 // writes is skipped; no other ignore rule is credited, since git reads some
 // lines differently from ripgrep (trailing tabs, `foo\/`, `[a-c-e]`).
 function walkSpec(subtree) {
@@ -386,7 +386,7 @@ function gitSearch(directory) {
     current = parent;
   }
 }
-// Whether a folder holds the .gitignore `ringwall init` writes there: `*`,
+// Whether a folder holds the .gitignore `secvelope init` writes there: `*`,
 // under which git skips every entry in the folder. A regular file, by lstat.
 function stateIgnored(folder) {
   const file = path.join(folder, '.gitignore');
@@ -560,7 +560,7 @@ function walk(directory, spec, projectRoot, { maxEntries = MAX_ENTRIES, maxSteps
     if (rel.includes('\ufffd')) return false;
     // Grep's VCS globs (-g '!.git') exclude a file of that name too.
     if ((kind === 'dir' && spec.excludeDirs.includes(name)) || (spec.vcs && VCS_DIRECTORIES.has(name))) return true;
-    if (spec.state && kind === 'dir' && name === '.ringwall' && stateIgnored(path.join(directory, rel))) return true;
+    if (spec.state && kind === 'dir' && name === '.secvelope' && stateIgnored(path.join(directory, rel))) return true;
     if (!parent || parent.voids) return false;
     if (kind === 'dir' && spec.ext !== null && spec.ext.some(extension => name.toLowerCase().endsWith(`.${extension}`))) return false;
     const hidden = spec.hidden && name.charCodeAt(0) === 46 && (spec.hidden === 'all' || kind === 'dir');
@@ -670,8 +670,8 @@ function anchoredDeny({ directory, klass, rules, projectRoot, externalGrants, co
           const fromRoot = isContainedIn(candidate, from) ? path.relative(from, candidate) : '';
           const first = fromRoot.split(path.sep).at(0);
           // Listings expose names only, and content searches never read VCS or
-          // Ringwall state; what is inside them is judged by the walk below.
-          if (first === '.ringwall' || first === '.git') continue;
+          // Secvelope state; what is inside them is judged by the walk below.
+          if (first === '.secvelope' || first === '.git') continue;
         }
         if (existsBelow(directory, path.relative(nfcDirectory, candidate), cache)) return denyResult(rule);
       }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// The generic tool-call shape `ringwall check` reads, and its map onto the tool names the gate
+// The generic tool-call shape `secvelope check` reads, and its map onto the tool names the gate
 // evaluates. The gate understands Claude Code's tool names; every generic kind maps onto one of them
 // so the same policy, the same rules and the same receipts apply to any agent. An unknown kind, an
 // unknown field or a value of the wrong type is refused here, before the gate sees it (fail closed).
@@ -32,40 +32,40 @@ function isObject(value) { return Boolean(value) && typeof value === 'object' &&
 // The kind as shown in a sentence: a known kind, or a bounded, printable echo of an unknown one.
 function shownKind(value) { return typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,31}$/.test(value) ? value : ''; }
 
-// Validates one generic call. Returns { kind, fields } or throws RINGWALL_CHECK_INPUT_INVALID,
-// RINGWALL_CHECK_TOOL_UNKNOWN or RINGWALL_CHECK_INPUT_UNSUPPORTED.
+// Validates one generic call. Returns { kind, fields } or throws SECVELOPE_CHECK_INPUT_INVALID,
+// SECVELOPE_CHECK_TOOL_UNKNOWN or SECVELOPE_CHECK_INPUT_UNSUPPORTED.
 function readCall(value) {
-  if (!isObject(value)) throw failure('RINGWALL_CHECK_INPUT_INVALID');
+  if (!isObject(value)) throw failure('SECVELOPE_CHECK_INPUT_INVALID');
   const entries = new Map(Object.entries(value));
   const kind = entries.get('tool');
-  if (typeof kind !== 'string' || !kind) throw failure('RINGWALL_CHECK_INPUT_INVALID');
+  if (typeof kind !== 'string' || !kind) throw failure('SECVELOPE_CHECK_INPUT_INVALID');
   // Accept Claude Code / MCP qualified tool names (mcp__<server>__<name>) as an alias for the
   // documented { tool: "mcp", server, name, arguments } shape. Ambiguous forms fail closed.
   if (kind.startsWith('mcp__')) {
     const parts = kind.slice(5).split('__');
-    if (parts.length !== 2) throw failure('RINGWALL_CHECK_INPUT_INVALID');
+    if (parts.length !== 2) throw failure('SECVELOPE_CHECK_INPUT_INVALID');
     const [server, name] = parts;
-    if (!MCP_PART.test(server) || !MCP_PART.test(name)) throw failure('RINGWALL_CHECK_INPUT_INVALID');
-    for (const key of entries.keys()) if (key !== 'tool' && key !== 'arguments') throw failure('RINGWALL_CHECK_INPUT_INVALID');
-    if (entries.has('arguments') && !isObject(entries.get('arguments'))) throw failure('RINGWALL_CHECK_INPUT_INVALID');
+    if (!MCP_PART.test(server) || !MCP_PART.test(name)) throw failure('SECVELOPE_CHECK_INPUT_INVALID');
+    for (const key of entries.keys()) if (key !== 'tool' && key !== 'arguments') throw failure('SECVELOPE_CHECK_INPUT_INVALID');
+    if (entries.has('arguments') && !isObject(entries.get('arguments'))) throw failure('SECVELOPE_CHECK_INPUT_INVALID');
     const fields = { tool: 'mcp', server, name };
     if (entries.has('arguments')) fields.arguments = entries.get('arguments');
     return { kind: 'mcp', fields };
   }
-  if (!FIELDS.has(kind)) throw Object.assign(failure('RINGWALL_CHECK_TOOL_UNKNOWN'), { kind: shownKind(kind) });
+  if (!FIELDS.has(kind)) throw Object.assign(failure('SECVELOPE_CHECK_TOOL_UNKNOWN'), { kind: shownKind(kind) });
   const spec = FIELDS.get(kind);
-  for (const key of entries.keys()) if (key !== 'tool' && !spec.required.includes(key) && !spec.optional.includes(key)) throw failure('RINGWALL_CHECK_INPUT_INVALID');
-  for (const key of spec.required) if (typeof entries.get(key) !== 'string' || !entries.get(key)) throw failure('RINGWALL_CHECK_INPUT_INVALID');
+  for (const key of entries.keys()) if (key !== 'tool' && !spec.required.includes(key) && !spec.optional.includes(key)) throw failure('SECVELOPE_CHECK_INPUT_INVALID');
+  for (const key of spec.required) if (typeof entries.get(key) !== 'string' || !entries.get(key)) throw failure('SECVELOPE_CHECK_INPUT_INVALID');
   for (const key of spec.optional) {
     if (!entries.has(key)) continue;
     const field = entries.get(key);
-    if (key === 'arguments' || key === 'headers' ? !isObject(field) : typeof field !== 'string') throw failure('RINGWALL_CHECK_INPUT_INVALID');
+    if (key === 'arguments' || key === 'headers' ? !isObject(field) : typeof field !== 'string') throw failure('SECVELOPE_CHECK_INPUT_INVALID');
   }
   if (kind === 'mcp' && (!MCP_PART.test(entries.get('server')) || !MCP_PART.test(entries.get('name')) || entries.get('server').includes('__') || entries.get('name').includes('__'))) {
-    throw failure('RINGWALL_CHECK_INPUT_INVALID');
+    throw failure('SECVELOPE_CHECK_INPUT_INVALID');
   }
   // The gate checks a fetch as a read of the URL. A method that sends data is not one it can check.
-  if (kind === 'fetch' && entries.has('method') && !FETCH_METHODS.has(entries.get('method').toUpperCase())) throw failure('RINGWALL_CHECK_INPUT_UNSUPPORTED');
+  if (kind === 'fetch' && entries.has('method') && !FETCH_METHODS.has(entries.get('method').toUpperCase())) throw failure('SECVELOPE_CHECK_INPUT_UNSUPPORTED');
   return { kind, fields: Object.fromEntries(entries) };
 }
 
@@ -84,7 +84,7 @@ function toGateTool({ kind, fields }, root, baseDir = root) {
     case 'list': return { toolName: 'Glob', toolInput: { pattern: '*', path: file(fields.path) } };
     case 'fetch': return { toolName: 'WebFetch', toolInput: { url: fields.url, prompt: '', ...(typeof fields.method === 'string' && fields.method.toUpperCase() !== 'GET' ? { method: fields.method.toUpperCase() } : {}), ...(typeof fields.body === 'string' ? { body: fields.body } : {}) } };
     case 'mcp': return { toolName: `mcp__${fields.server}__${fields.name}`, toolInput: isObject(fields.arguments) ? fields.arguments : {} };
-    default: throw failure('RINGWALL_CHECK_TOOL_UNKNOWN');
+    default: throw failure('SECVELOPE_CHECK_TOOL_UNKNOWN');
   }
 }
 

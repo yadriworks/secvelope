@@ -44,7 +44,7 @@ function httpJson(urlStr, { method = 'GET', headers = {}, body = null } = {}) {
 }
 
 test('Item 10: server-sdk createServerGate isolates per-tenant policies with zero process spawn and shared FileStore', async t => {
-  const work = tmpDir(t, 'ringwall-sdk-');
+  const work = tmpDir(t, 'secvelope-sdk-');
   const sharedFile = path.join(work, 'shared-state.json');
   const storeReplica1 = serverSdk.createFileStore(sharedFile);
   const storeReplica2 = serverSdk.createFileStore(sharedFile);
@@ -71,7 +71,7 @@ test('Item 10: server-sdk createServerGate isolates per-tenant policies with zer
 });
 
 test('Item 10: long-lived HTTP sidecar serves multi-tenant /evaluate, /stats, /health, and auth', async t => {
-  const work = tmpDir(t, 'ringwall-sidecar-');
+  const work = tmpDir(t, 'secvelope-sidecar-');
   const tenantsDir = path.join(work, 'tenants');
   fs.mkdirSync(path.join(tenantsDir, 'acme'), { recursive: true });
   fs.mkdirSync(path.join(tenantsDir, 'beta'), { recursive: true });
@@ -116,8 +116,8 @@ test('Item 10: long-lived HTTP sidecar serves multi-tenant /evaluate, /stats, /h
 });
 
 test('Item 10: Sentinel upload works on Linux via file-backed and env credentials', async t => {
-  const project = tmpDir(t, 'ringwall-linux-upload-');
-  fs.mkdirSync(path.join(project, '.ringwall'), { recursive: true, mode: 0o700 });
+  const project = tmpDir(t, 'secvelope-linux-upload-');
+  fs.mkdirSync(path.join(project, '.secvelope'), { recursive: true, mode: 0o700 });
 
   const uploaded = [];
   const sentinel = http.createServer((req, res) => {
@@ -166,7 +166,7 @@ test('Item 10: Sentinel upload works on Linux via file-backed and env credential
 });
 
 test('sidecar and server-sdk decision records name the tenant, not claude-code', async t => {
-  const work = tmpDir(t, 'ringwall-sidecar-agent-');
+  const work = tmpDir(t, 'secvelope-sidecar-agent-');
   const tenantsDir = path.join(work, 'tenants');
   fs.mkdirSync(path.join(tenantsDir, 'acme'), { recursive: true });
   fs.writeFileSync(path.join(tenantsDir, 'acme', 'policy.json'), JSON.stringify(BASE_POLICY));
@@ -179,11 +179,11 @@ test('sidecar and server-sdk decision records name the tenant, not claude-code',
   assert.equal(direct.record.agentId, 'tenant:beta');
 });
 
-const CLI = path.resolve(__dirname, '..', 'packages', 'cli', 'bin', 'ringwall.cjs');
+const CLI = path.resolve(__dirname, '..', 'packages', 'cli', 'bin', 'secvelope.cjs');
 const { spawn, spawnSync } = require('node:child_process');
 
 function tenantsFixture(t) {
-  const work = tmpDir(t, 'ringwall-sidecar-auth-');
+  const work = tmpDir(t, 'secvelope-sidecar-auth-');
   const tenantsDir = path.join(work, 'tenants');
   fs.mkdirSync(path.join(tenantsDir, 'acme'), { recursive: true });
   fs.writeFileSync(path.join(tenantsDir, 'acme', 'policy.json'), JSON.stringify(BASE_POLICY));
@@ -239,15 +239,15 @@ function startCliSidecar(t, args, env) {
   });
 }
 
-test('sidecar CLI: refuses to start without a token, accepts RINGWALL_SIDECAR_TOKEN, --token and --allow-unauthenticated', async t => {
+test('sidecar CLI: refuses to start without a token, accepts SECVELOPE_SIDECAR_TOKEN, --token and --allow-unauthenticated', async t => {
   const { tenantsDir } = tenantsFixture(t);
   const base = { ...process.env };
-  delete base.RINGWALL_SIDECAR_TOKEN;
+  delete base.SECVELOPE_SIDECAR_TOKEN;
   const refused = spawnSync(process.execPath, [CLI, 'sidecar', '--port', '0', '--tenants-dir', tenantsDir, '--json'], { env: base, encoding: 'utf8', timeout: 15000 });
   assert.equal(refused.status, 1, refused.stdout + refused.stderr);
   assert.equal(JSON.parse(refused.stderr.trim().split('\n').at(-1)).error, 'SIDECAR_TOKEN_REQUIRED');
 
-  const withEnv = await startCliSidecar(t, ['--tenants-dir', tenantsDir], { ...base, RINGWALL_SIDECAR_TOKEN: 'cli-env-token' });
+  const withEnv = await startCliSidecar(t, ['--tenants-dir', tenantsDir], { ...base, SECVELOPE_SIDECAR_TOKEN: 'cli-env-token' });
   assert.ok(withEnv.child, JSON.stringify(withEnv));
   const url = JSON.parse(withEnv.stdout.trim().split('\n').at(0)).url;
   assert.equal((await httpJson(`${url}/health`)).status, 401);

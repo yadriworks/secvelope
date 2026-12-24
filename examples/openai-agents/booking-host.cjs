@@ -30,7 +30,7 @@ function ceiling(action) {
 // Sign the host's observations, then rebuild the public rows from verified
 // records. The local key is disposable, not an external customer attestation.
 async function verify(records) {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-booking-'));
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-booking-'));
   try {
     const storeDir = fs.realpathSync.native(temp);
     const streamId = 'booking-' + randomUUID();

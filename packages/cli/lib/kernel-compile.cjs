@@ -5,9 +5,12 @@
 // rules, then the mount plan (kernel-mounts.cjs) and the rule limit.
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadPolicy, glob, selfProtection } = require('@yadriworks/ringwall-core');
+const { loadPolicy, glob, selfProtection } = require('@yadriworks/secvelope-core');
 const { refuse, beneath, collapse, literalPrefix } = require('./kernel-common.cjs');
 const { planMounts } = require('./kernel-mounts.cjs');
+// Never grant access to private state from current or earlier installations.
+const PRIVATE_DIRS = new Set(['.secvelope', '.ringwall']);
+function isPrivateDir(name) { return PRIVATE_DIRS.has(name); }
 function cleanRelative(value) {
   if (typeof value !== 'string' || !value || value.startsWith('/') || /[\x00-\x1f\x7f%\\\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(value) || value.normalize('NFC') !== value ||
       value.split('/').some(part => part === '..' || part === '.')) refuse('KERNEL_POLICY_PATH_UNSUPPORTED');
@@ -38,12 +41,12 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
     refuse('KERNEL_POLICY_CONTROL_UNSUPPORTED');
   // Content guardrails read tool-call input in the hook; the kernel sees file access, never content.
   // A policy with them still runs, and the result names them as not applied inside the run
-  // (hookOnly), so ringwall run and ringwall policy say so instead of dropping them silently.
+  // (hookOnly), so secvelope run and secvelope policy say so instead of dropping them silently.
   const hookOnly = policy.contentGuardrails ? ['contentGuardrails'] : [];
   const readOnly = policy.identity.authorityLevel === 'read-only';
   if (policy.identity.authorityLevel && !['read-only','standard'].includes(policy.identity.authorityLevel))
     refuse('KERNEL_POLICY_CONTROL_UNSUPPORTED');
-  // An absolute <folder>/** allow is an external grant (ringwall init writes them for Claude Code's task
+  // An absolute <folder>/** allow is an external grant (secvelope init writes them for Claude Code's task
   // folder and the OS temp folder). The run mounts only the project, so such a grant gives nothing there:
   // it is dropped, never refused. Every other absolute pattern, and every absolute deny, still refuses.
   const externalGrant = pattern => {
@@ -62,7 +65,7 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
   // project entries are added here. The built-in home entries (~/) lie
   // outside the project mount, so the run cannot reach them anyway.
   const hardWrite = [...(policy.hard && policy.hard.write || []), ...selfProtection.projectEntries('write')];
-  const readDeny = [...new Set([...access.readDeny, '.ringwall/**', '**/.ringwall/**', ...selfProtection.projectEntries('read')])];
+  const readDeny = [...new Set([...access.readDeny, ...[...PRIVATE_DIRS].flatMap(name => [name + '/**', '**/' + name + '/**']), ...selfProtection.projectEntries('read')])];
   const writeAllow = readOnly ? [] : [...access.writeAllow, ...editAllowPaths];
   const writeDeny = [...new Set([...readDeny, ...access.writeDeny, ...hardWrite, ...policy.toolActions.edit.denyPaths])];
   for (const pattern of [...writeAllow,...writeDeny]) cleanRelative(pattern);
@@ -77,12 +80,12 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
     for (const pattern of writeAllow) {
       // '**' (the built-in default policy) lets the gate write anywhere in the
       // project, but it is not a literal subtree, so it grants no creation root:
-      // inside ringwall run new files can be created only under a literal subtree
+      // inside secvelope run new files can be created only under a literal subtree
       // such as drafts/**, and existing allowed files stay writable.
       if (pattern === '**') continue;
       const prefix = literalSubtree(pattern);
-      if (!prefix || prefix.split('/').includes('.ringwall')) refuse('KERNEL_CREATION_PATTERN_UNSUPPORTED');
-      // Ringwall's private state may not be introduced beneath a granted writable tree.
+      if (!prefix || prefix.split('/').some(isPrivateDir)) refuse('KERNEL_CREATION_PATTERN_UNSUPPORTED');
+      // Secvelope's private state may not be introduced beneath a granted writable tree.
       // Inside a creation-granted subtree the kernel cannot deny names: a file
       // the workload creates there is writable, and readable when the subtree
       // is read-granted, whatever it is called. That is the accepted cost of
@@ -116,7 +119,7 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
     const target = process.platform === 'win32' ? raw.replaceAll('\\', '/') : raw;
     const venv = rel.split('/').some(part => /^\.?venv$/.test(part));
     const next = venv
-      ? `A .venv created on macOS cannot run inside the Linux sandbox; create it inside ringwall run (for example ringwall run -- python3 -m venv .venv), or remove ${JSON.stringify(rel)}.`
+      ? `A .venv created on macOS cannot run inside the Linux sandbox; create it inside secvelope run (for example secvelope run -- python3 -m venv .venv), or remove ${JSON.stringify(rel)}.`
       : 'Make the link relative and keep its target inside the project, or replace the link with a copy of what it points to.';
     const outside = reason => refuse('KERNEL_SYMLINK_OUTSIDE_PROJECT', {link: rel, target},
       `The link ${JSON.stringify(rel)} points to ${JSON.stringify(target)}, ${reason}`, next);
@@ -136,7 +139,7 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
       if (++count > 16384) refuse('KERNEL_TREE_LIMIT');
       const rel = relative ? relative + '/' + entry.name : entry.name;
       if (/[\x00-\x1f\x7f,%\\\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(rel) || rel.normalize('NFC') !== rel) refuse('KERNEL_PATH_INVALID');
-      if (entry.name === '.ringwall') {
+      if (isPrivateDir(entry.name)) {
         if (creationRoots.some(prefix => beneath(rel,prefix))) refuse('KERNEL_CREATION_PRIVATE_STATE_CONFLICT');
         privateState.push(rel);
         continue;
@@ -189,7 +192,7 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
   // never file contents), so test runners and importers can discover files.
   // The grant covers every folder beneath; file contents stay per-file grants.
   const listingRoots = collapse(access.readAllow.map(literalPrefix).filter(prefix => prefix !== null && directories.has(prefix) &&
-    !prefix.split('/').includes('.ringwall') && !matches(prefix,readDeny,true)));
+    !prefix.split('/').some(isPrivateDir) && !matches(prefix,readDeny,true)));
   for (const prefix of listingRoots) rules.push(`l\t/workspace${prefix ? '/' + prefix : ''}`);
   const mounts = planMounts({ root, files, directories, privateState, creationRoots, writableFiles, writeAllow, listingRoots });
   if (rules.length > 4096) refuse('KERNEL_GRANT_LIMIT');

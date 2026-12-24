@@ -9,7 +9,7 @@
  * test/redact-error.test.js. Do not re-derive these patterns independently;
  * fix them here and keep the ported tests in sync.
  *
- * Ringwall streams the workload's own stdout/stderr as observability
+ * Secvelope streams the workload's own stdout/stderr as observability
  * events (see lib/events.cjs). That text may contain secrets the workload
  * legitimately read, so it is capped and passed through this redactor
  * before being written to any events sink.

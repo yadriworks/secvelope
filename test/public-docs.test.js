@@ -136,7 +136,7 @@ test('PD-2: no overclaims remain and the curation is disclosed', () => {
 test('PD-3a: the threat model has its structure, and every relative link in the public documents resolves', () => {
   const threat = mustRead(THREAT);
   const wanted = ['# Threat model', '## Adversary and scope', '## Tiers', '### Tier 1: tool-call gate',
-    '### Tier 2: kernel (`ringwall run`, preview)', '### Receipts', '## What is enforced, recorded or not addressed',
+    '### Tier 2: kernel (`secvelope run`, preview)', '### Receipts', '## What is enforced, recorded or not addressed',
     '## Known bypasses', '## What the kernel tier bounds', '## Reporting'];
   const found = headingLines(threat);
   let at = -1;
@@ -154,7 +154,7 @@ test('PD-3a: the threat model has its structure, and every relative link in the 
     else if (items.length) items.at(-1).text += `\n${line}`;
   }
   assert.ok(items.length >= 5, `at least 5 numbered known bypasses (found ${items.length})`);
-  const keywords = [['subprocessPolicy'], ['timeout'], ['policy.json'], ['key'], ['network', 'ringwall run']];
+  const keywords = [['subprocessPolicy'], ['timeout'], ['policy.json'], ['key'], ['network', 'secvelope run']];
   keywords.forEach((words, index) => {
     const item = items.at(index);
     assert.equal(item.number, index + 1, `bypass ${index + 1} is numbered ${index + 1}`);
@@ -184,7 +184,7 @@ test('PD-3a: the threat model has its structure, and every relative link in the 
 });
 
 test('PD-3b: the behaviour the threat model documents holds under both templates', t => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-public-docs-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-public-docs-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, '.env'), 'TOKEN=example\n');
   fs.mkdirSync(path.join(root, 'src'));
@@ -208,9 +208,9 @@ test('PD-3b: the behaviour the threat model documents holds under both templates
       assert.equal(record.effectiveDecision, 'deny', `${name} with subprocessPolicy deny: ${command}`);
       assert.ok(record.reasonCodes.includes('SUBPROCESS_DENY'), `${name} with subprocessPolicy deny: ${command} is SUBPROCESS_DENY`);
     }
-    const policyRead = decide(policy, 'Read', { file_path: '.ringwall/policy.json' });
-    assert.equal(policyRead.effectiveDecision, 'deny', `${name}: Read .ringwall/policy.json`);
-    assert.ok(policyRead.reasonCodes.includes('PATH_READDENY'), `${name}: Read .ringwall/policy.json is PATH_READDENY`);
+    const policyRead = decide(policy, 'Read', { file_path: '.secvelope/policy.json' });
+    assert.equal(policyRead.effectiveDecision, 'deny', `${name}: Read .secvelope/policy.json`);
+    assert.ok(policyRead.reasonCodes.includes('PATH_READDENY'), `${name}: Read .secvelope/policy.json is PATH_READDENY`);
     assert.equal(decide(policy, 'Bash', { command: 'curl -s https://example.com -o out.html' }).effectiveDecision, 'allow', `${name}: a plain curl download`);
   }
 });
@@ -219,7 +219,7 @@ test('PD-4: SECURITY.md gives private reporting, supported versions and the disc
   const security = mustRead('SECURITY.md');
   // The supported line is the version the CLI package carries, so it cannot fall behind a release.
   const [major, minor] = JSON.parse(mustRead('packages/cli/package.json')).version.split('.');
-  for (const needle of ['https://github.com/yadriworks/ringwall/security/advisories/new', 'support@yadriworks.ai', `\`${major}.${minor}.x\``,
+  for (const needle of ['https://github.com/yadriworks/secvelope/security/advisories/new', 'support@yadriworks.ai', `\`${major}.${minor}.x\``,
     '3 business days', '10 business days', '90 days', 'threat-model.md'])
     assert.ok(security.includes(needle), `SECURITY.md contains ${needle}`);
   assert.ok(headings(security).some(heading => /Supported versions/.test(heading)), 'SECURITY.md has a Supported versions heading');
@@ -247,10 +247,10 @@ test('PD-5: every pre-public checklist item has a recorded status', t => {
   assert.equal(rows.get('MIT-derived licence text'), 'Owner decision');
   for (const label of ['README says setup downloads a VM and images', 'Publishing is one reviewed commit', 'Named runtimes listed where readers look first'])
     assert.ok(status.includes(`| ${label} |`), `status row for ${label}`);
-  const kernelTier = section(mustRead('README.md'), '### Kernel tier: `ringwall run` (Preview)');
+  const kernelTier = section(mustRead('README.md'), '### Kernel tier: `secvelope run` (Preview)');
   assert.ok(kernelTier, 'README has the Kernel tier section');
   const paragraphs = kernelTier.split(/\n\s*\n/);
-  assert.ok(paragraphs.some(p => p.includes('ringwall setup') && /download/i.test(p)), 'a Kernel tier paragraph says ringwall setup downloads');
+  assert.ok(paragraphs.some(p => p.includes('secvelope setup') && /download/i.test(p)), 'a Kernel tier paragraph says secvelope setup downloads');
 });
 
 // The entries of a tarball listing that must never ship.
@@ -262,7 +262,7 @@ function forbiddenEntries(paths) {
 test('PD-6: neither the checklist nor its status file ships in an npm tarball', { timeout: 180000 }, t => {
   assert.deepEqual(forbiddenEntries(['package/README.md', 'package/lib/PRE-PUBLIC-CHECKLIST.md']), ['package/lib/PRE-PUBLIC-CHECKLIST.md']);
   assert.deepEqual(forbiddenEntries(['package/docs/Pre-Public-Status.md', 'package/lib/status.md']), ['package/docs/Pre-Public-Status.md']);
-  const fixture = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-public-docs-pack-')));
+  const fixture = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-public-docs-pack-')));
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
   const env = { ...process.env, TMPDIR: fixture, npm_config_registry: 'http://127.0.0.1:9/', npm_config_cache: path.join(fixture, 'cache'),
     npm_config_ignore_scripts: 'true', npm_config_audit: 'false', npm_config_fund: 'false', npm_config_update_notifier: 'false' };
@@ -277,8 +277,8 @@ test('PD-6: neither the checklist nor its status file ships in an npm tarball', 
 
 test('PD-7: the public documents avoid the banned words', () => {
   const banned = /\b(protect|protected|protects|protection|protections|protecting|secure|secured|securely)\b/i;
-  // The one exception is the MVP-1 command's own name, written as code: `ringwall mcp protect ...`.
-  const commandName = /`ringwall mcp protect(?: [^`]*)?`/g;
+  // The one exception is the MVP-1 command's own name, written as code: `secvelope mcp protect ...`.
+  const commandName = /`secvelope mcp protect(?: [^`]*)?`/g;
   for (const rel of EDITED) {
     const text = read(rel);
     if (text === null) continue;
@@ -306,7 +306,7 @@ test('PD-8: retracted and stale kernel claims are gone, and the docs say the age
   }
   for (const rel of ['README.md', 'docs/kernel.md', THREAT, 'docs/standards.md'])
     if (!norm(mustRead(rel)).includes('not kernel-confined')) missing.push(`${rel}: does not say not kernel-confined`);
-  // The standards page and the mapping limits ringwall policy explain prints must not say the kernel tier covers what the agent runs.
+  // The standards page and the mapping limits secvelope policy explain prints must not say the kernel tier covers what the agent runs.
   const covers = ['unless it runs in the kernel tier', 'which is why the kernel tier exists'];
   for (const rel of ['docs/standards.md']) for (const phrase of covers) if (norm(mustRead(rel)).includes(phrase)) missing.push(`${rel}: ${phrase}`);
   const mapping = JSON.parse(mustRead('packages/cli/lib/standards/owasp.json'));
@@ -322,7 +322,7 @@ test('PD-9: docs/kernel.md and the README state each run limit while the code ha
   const lib = path.join(ROOT, 'packages', 'cli', 'lib');
   const kernelSource = fs.readdirSync(lib).filter(name => /^kernel(?:-[a-z]+)*\.cjs$/.test(name)).sort()
     .map(name => fs.readFileSync(path.join(lib, name), 'utf8')).join('\n');
-  const sources = new Map([['K', kernelSource], ['C', mustRead('packages/cli/bin/ringwall.cjs')], ['E', mustRead('packages/cli/lib/events.cjs')]]);
+  const sources = new Map([['K', kernelSource], ['C', mustRead('packages/cli/bin/secvelope.cjs')], ['E', mustRead('packages/cli/lib/events.cjs')]]);
   const rows = [
     ['K', /seccomp=unconfined/, 'docs/kernel.md', /seccomp=unconfined/],
     ['K', />\s*3600\b/, 'docs/kernel.md', /\b3,600 bytes\b/],
@@ -344,7 +344,7 @@ const CITED = new Map([
   ['docs/kernel.md:194-198', 'hostile container runtime'],
   ['README.md:187-188', 'prompt injection'],
   ['README.md:182', 'reading listed secret files'],
-  ['README.md:952-959', 'policy_changed_outside_ringwall'],
+  ['README.md:952-959', 'policy_changed_outside_secvelope'],
   ['docs/kernel.md:15-18', 'landlock filesystem restrictions'],
   ['docs/kernel.md:116-117', 'no external network'],
   ['docs/kernel.md:17-18', 'qualified:false'],
@@ -393,7 +393,7 @@ test('PD-10: every docs/kernel.md and README.md citation in the threat model nam
     const end = lines.findIndex((line, index) => { const m = line.match(/^(#+) /); return index > start && m !== null && m[1].length <= level; });
     return [start, end < 0 ? lines.length : end];
   };
-  const strict = [span('### Tier 2: kernel (`ringwall run`, preview)'), span('## What the kernel tier bounds')];
+  const strict = [span('### Tier 2: kernel (`secvelope run`, preview)'), span('## What the kernel tier bounds')];
   const inStrict = index => strict.some(([start, end]) => index >= start && index < end);
   const fileRe = /^((?:[\w.-]+\/)*[\w.-]+\.(?:md|cjs|js|json|c|py|yml))(?::(\d+)(?:-(\d+))?)?$/;
   const checked = new Set(['docs/kernel.md', 'README.md']);
@@ -457,12 +457,12 @@ test('PD-11: the threat model lists the tier 2 known limits', () => {
 
 test('PD-12: the README summary-line examples are what human.runSummary prints', () => {
   const RUN = '0faad3de767971d9d8ca9e48c6f1fd0b';
-  const base = path.join(os.tmpdir(), 'ringwall-docs-fixture');
+  const base = path.join(os.tmpdir(), 'secvelope-docs-fixture');
   const report = { runId: RUN, policySource: 'local', policySha256: 'a92d0f8b' + '0'.repeat(56), exitCode: 0, signal: null, stopped: null,
     denials: { count: 0, first: null, signal: 'workload-output', complete: false },
     kernel: { abi: 4, restricted: true, qualified: false, creation: 'safe-subtrees', backend: 'colima-container-landlock' } };
   const plan = { rules: ['r\t/workspace/README.md', 'r\t/workspace/docs/agent.cjs', 'r\t/workspace/docs/notes.md', 'c\t/workspace/drafts', 'd\t/workspace/drafts'] };
-  const options = { plan, mode: 'enforce', events: path.join(base, '.ringwall', 'runs', RUN + '.ndjson'), cwd: base, color: false };
+  const options = { plan, mode: 'enforce', events: path.join(base, '.secvelope', 'runs', RUN + '.ndjson'), cwd: base, color: false };
   const readme = mustRead('README.md').split('\n');
   // The first line inside the first fence after the line a test finds.
   const fenced = find => {
@@ -472,11 +472,11 @@ test('PD-12: the README summary-line examples are what human.runSummary prints',
     return open < 0 ? null : readme.at(open + 1);
   };
   const missing = [];
-  const plain = fenced(line => line.includes('Every `ringwall run` ends with one summary line on stderr, for example:'));
+  const plain = fenced(line => line.includes('Every `secvelope run` ends with one summary line on stderr, for example:'));
   const expected = human.runSummary(report, options);
   if (plain !== expected) missing.push(`README summary example:\n  ${plain}\nis not what runSummary prints:\n  ${expected}`);
   const refused = fenced(line => line.startsWith('When the workload hit file accesses the sandbox refused'));
-  const head = 'ringwall: … · ', tail = ' · …';
+  const head = 'secvelope: … · ', tail = ' · …';
   if (refused === null || !refused.startsWith(head) || !refused.endsWith(tail)) missing.push(`README refused-access example is not "${head}…${tail}": ${refused}`);
   else {
     const middle = refused.slice(head.length, refused.length - tail.length);
@@ -499,7 +499,7 @@ test('PD-13: docs/qualification.md states the bar and claims no qualification', 
       if (next > at) at = next; else missing.push(`heading missing or out of order: ${heading}`);
     }
     const status = norm(section(page, '## Status') ?? '');
-    for (const needle of ['no release of ringwall is qualified', 'qualified:false', 'receipt-provenance.md'])
+    for (const needle of ['no release of secvelope is qualified', 'qualified:false', 'receipt-provenance.md'])
       if (!status.includes(needle)) missing.push(`## Status does not say ${needle}`);
     const numbered = text => {
       const items = [];
@@ -533,18 +533,18 @@ test('PD-13: docs/qualification.md states the bar and claims no qualification', 
 test('the README keeps installation, starter profiles, benchmark evidence and the comparison visible', () => {
   const intro = firstScreen(mustRead('README.md'));
   const top = intro.split('\n').slice(0, 20).join('\n');
-  assert.ok(top.includes('curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh | sh -s -- --profile developer'));
-  for (const link of ['https://codespaces.new/yadriworks/ringwall?quickstart=1', 'starters/developer/', 'starters/team/', 'starters/enterprise-security/', 'docs/benchmarks.md', '#how-ringwall-compares']) {
+  assert.ok(top.includes('curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer'));
+  for (const link of ['https://codespaces.new/yadriworks/secvelope?quickstart=1', 'starters/developer/', 'starters/team/', 'starters/enterprise-security/', 'docs/benchmarks.md', '#how-secvelope-compares']) {
     assert.ok(top.includes('(' + link + ')'), link);
   }
-  const comparison = section(intro, '### How Ringwall compares');
+  const comparison = section(intro, '### How Secvelope compares');
   assert.ok(comparison);
-  assert.ok(links(comparison).includes('docs/benchmarks.md#how-ringwall-compares'));
-  assert.ok(intro.includes('docs/ringwall-architecture.svg'));
+  assert.ok(links(comparison).includes('docs/benchmarks.md#how-secvelope-compares'));
+  assert.ok(intro.includes('docs/secvelope-architecture.svg'));
   const report = mustRead('docs/benchmarks.md');
-  const sources = section(report, '## How Ringwall compares');
+  const sources = section(report, '## How Secvelope compares');
   assert.ok(sources);
-  for (const product of ['Ringwall', 'NeMo Guardrails', 'Guardrails AI', 'Lakera', 'Llama Guard', 'Docker', 'gVisor']) {
+  for (const product of ['Secvelope', 'NeMo Guardrails', 'Guardrails AI', 'Lakera', 'Llama Guard', 'Docker', 'gVisor']) {
     for (const table of [comparison, sources]) {
       assert.ok(table.split('\n').some(line => line.startsWith('|') && line.split('|').at(1).includes(product)),
         `missing comparison row for ${product}`);

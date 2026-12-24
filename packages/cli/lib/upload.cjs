@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const privateFs = require('./private-fs.cjs');
-// The decision uploader behind `ringwall sync`: metadata about the project's signed gate decisions
-// (event 'ringwall.decision.v1') is sent to the connected control plane through POST /v1/audit.
+// The decision uploader behind `secvelope sync`: metadata about the project's signed gate decisions
+// (event 'secvelope.decision.v1') is sent to the connected control plane through POST /v1/audit.
 //
 // What leaves the machine is built field by field from the verified decision record (an allow-list
 // mapper, mapDecision below): ids, the tool name, the decision, mode, rule, layer, up to three reason
@@ -12,36 +12,36 @@ const privateFs = require('./private-fs.cjs');
 // The one place a record's inputDigest is read is the proxy and hook pairing in stage (below): the
 // digest is compared in memory, to send one event per MCP call, and is never copied into an event.
 //
-// How a flush runs (one at a time per project: .ringwall/upload/flush.lock):
+// How a flush runs (one at a time per project: .secvelope/upload/flush.lock):
 //   1. stage   read the signed receipts after the checkpoint's read position (receipts.readSegment,
 //              verified rows only), map each new decision to an event and roll the allows up per
 //              (sessionId, toolName); the new events and the new read position are written to
-//              .ringwall/upload/checkpoint.json in one atomic replace, so a rollup's count is frozen
+//              .secvelope/upload/checkpoint.json in one atomic replace, so a rollup's count is frozen
 //              before it is ever sent and a resend is always byte-for-byte the same event.
 //   2. deliver send the pending events in batches; the queue advances only over the contiguous prefix
 //              the server acknowledged (committed, or duplicate: already stored with the same fields).
 //              Events the server refuses for good (retryable:false) are parked in
-//              .ringwall/upload/parked.jsonl and counted, never retried. Everything else is retried
+//              .secvelope/upload/parked.jsonl and counted, never retried. Everything else is retried
 //              with exponential backoff, jitter and Retry-After, within a bounded number of attempts;
 //              what is left stays pending for the next sync. Nothing pending is ever dropped.
-// The hook never waits for any of this: flushDetached starts `ringwall sync --quiet` as a detached
+// The hook never waits for any of this: flushDetached starts `secvelope sync --quiet` as a detached
 // process with its output ignored.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 const state = require('./state.cjs');
 const lockHolder = require('./lock-holder.cjs');
 const decisionClass = require('./decision-class.cjs');
 
-const OWNER = 'ringwall-cli';
+const OWNER = 'secvelope-cli';
 const UPLOAD_DIR = 'upload';
 const CHECKPOINT = 'checkpoint.json';
 const PARKED = 'parked.jsonl';
 const LOCK = 'flush.lock';
-const SHOWN_FILES = Object.freeze({ checkpoint: '.ringwall/upload/checkpoint.json', parked: '.ringwall/upload/parked.jsonl' });
+const SHOWN_FILES = Object.freeze({ checkpoint: '.secvelope/upload/checkpoint.json', parked: '.secvelope/upload/parked.jsonl' });
 const TOOL_INPUT_MAX = 480;
 const BATCH_MIN = 25, BATCH_MAX = 50;
 // At most this many staged, unacknowledged events; staging waits while the queue is full, so an
@@ -55,7 +55,7 @@ const EVENT_RETRY_LIMIT = 20;
 const CHECKPOINT_MAX = 4 * 1024 * 1024;
 const STALE_UNREADABLE_LOCK_MS = 10 * 60 * 1000;
 const DEFAULT_RETRY = Object.freeze({ attempts: 5, baseMs: 500, maxMs: 8000, deadlineMs: 30000 });
-const ROLLUP_TOOL = 'ringwall.session';
+const ROLLUP_TOOL = 'secvelope.session';
 const DECISIONS = new Set(['allow', 'deny', 'would-deny', 'refused', 'policy-change', 'lifecycle', 'rollup']);
 const LIFECYCLE_TYPES = new Set(['connected', 'disconnected', 'removed', 'session-start']);
 const RECORD_DECISIONS = new Set(['allow', 'deny']);
@@ -117,14 +117,14 @@ function compactToolInput(fields) {
   return text;
 }
 
-// Ringwall's own session ids (self-tests). Required here, not at the top: claude-hook.cjs is the one
+// Secvelope's own session ids (self-tests). Required here, not at the top: claude-hook.cjs is the one
 // place that lists them, and a hook that later requires this module must not form a require cycle.
 function isSelfTestSession(sessionId) { return require('./claude-hook.cjs').isSelfTestSession(sessionId); }
 
 // What a verified decision record becomes: an event decision string, 'allow' (rolled up) or null
-// (not uploaded: Ringwall's own self-test probes).
-//   layer 'cli'                   policy-change (a record Ringwall's CLI writes about the project's
-//                                 own state, such as `ringwall relocate` rewriting the policy grants)
+// (not uploaded: Secvelope's own self-test probes).
+//   layer 'cli'                   policy-change (a record Secvelope's CLI writes about the project's
+//                                 own state, such as `secvelope relocate` rewriting the policy grants)
 //   effective deny, mode audit    refused (a hard denial that audit mode does not downgrade)
 //   effective deny, other modes   deny
 //   original deny, effective allow  would-deny (audit records it; the call went ahead)
@@ -158,7 +158,7 @@ function mapDecision(record, receiptHash, decision, context) {
 // the group itself, so the same group always yields the same event.
 function mapRollup(group, context) {
   const { sessionId, toolName, first, last, count, modes, digests } = group;
-  const eventId = `rw-rollup.${sha256(['ringwall.rollup.v1', context.streamId, sessionId, toolName, first, last.decisionId, String(count)].join('\n')).slice(0, 40)}`;
+  const eventId = `rw-rollup.${sha256(['secvelope.rollup.v1', context.streamId, sessionId, toolName, first, last.decisionId, String(count)].join('\n')).slice(0, 40)}`;
   return {
     eventId, agentId: context.agentId, toolName: ROLLUP_TOOL, decision: 'rollup', sessionId, timestamp: last.occurredAt,
     toolInput: compactToolInput({ v: 1, k: 'rollup', od: 'allow', ed: 'allow',
@@ -170,9 +170,9 @@ function mapRollup(group, context) {
 
 // A lifecycle event (connected, disconnected, removed, session-start), for the lanes that send them.
 function lifecycleEvent({ agentId, labels, type, sessionId, at = new Date().toISOString(), eventId }) {
-  if (!LIFECYCLE_TYPES.has(type) || !AGENT_RE.test(agentId || '') || !idOf(sessionId, 128) || !isTimestamp(at)) throw failure('RINGWALL_UPLOAD_EVENT_INVALID');
+  if (!LIFECYCLE_TYPES.has(type) || !AGENT_RE.test(agentId || '') || !idOf(sessionId, 128) || !isTimestamp(at)) throw failure('SECVELOPE_UPLOAD_EVENT_INVALID');
   const id = eventId || `rw-lifecycle.${type}.${sha256([agentId, sessionId, at, type].join('\n')).slice(0, 32)}`;
-  if (!EVENT_ID_RE.test(id)) throw failure('RINGWALL_UPLOAD_EVENT_INVALID');
+  if (!EVENT_ID_RE.test(id)) throw failure('SECVELOPE_UPLOAD_EVENT_INVALID');
   const shown = labels || {};
   return { eventId: id, agentId, toolName: ROLLUP_TOOL, decision: 'lifecycle', sessionId, timestamp: at,
     toolInput: compactToolInput({ v: 1, k: 'lifecycle', dev: labelOf(shown.developer), dvc: labelOf(shown.device), prj: labelOf(shown.project), t: type }) };
@@ -206,26 +206,26 @@ const syncDirectory = privateFs.syncDirectory;
 function uploadDir(stateDir) {
   const dir = path.join(stateDir, UPLOAD_DIR);
   try { fs.mkdirSync(dir, { mode: 0o700 }); syncDirectory(stateDir); } catch (error) { if (error.code !== 'EEXIST') throw error; }
-  if (!privateStat(fs.lstatSync(dir), true)) throw failure('RINGWALL_STATE_UNSAFE');
+  if (!privateStat(fs.lstatSync(dir), true)) throw failure('SECVELOPE_STATE_UNSAFE');
   return dir;
 }
 // The bytes of a private file (owned by you, 0600, one link, not a link), or null when it is absent.
 function readPrivate(file, maximum) {
   let before;
   try { before = fs.lstatSync(file); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
-  if (!privateStat(before, false)) throw failure('RINGWALL_STATE_UNSAFE');
-  if (before.size > maximum) throw failure('RINGWALL_UPLOAD_STATE_INVALID');
+  if (!privateStat(before, false)) throw failure('SECVELOPE_STATE_UNSAFE');
+  if (before.size > maximum) throw failure('SECVELOPE_UPLOAD_STATE_INVALID');
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
   try {
     const opened = fs.fstatSync(fd);
-    if (opened.dev !== before.dev || opened.ino !== before.ino) throw failure('RINGWALL_STATE_UNSAFE');
+    if (opened.dev !== before.dev || opened.ino !== before.ino) throw failure('SECVELOPE_STATE_UNSAFE');
     const buffer = Buffer.alloc(maximum + 1);
     let length = 0;
     for (;;) {
       const count = fs.readSync(fd, buffer, length, buffer.length - length, null);
       if (count === 0) break;
       length += count;
-      if (length > maximum) throw failure('RINGWALL_UPLOAD_STATE_INVALID');
+      if (length > maximum) throw failure('SECVELOPE_UPLOAD_STATE_INVALID');
     }
     return Buffer.from(buffer.subarray(0, length));
   } finally { fs.closeSync(fd); }
@@ -242,7 +242,7 @@ function writePrivateAtomic(file, text) {
 function appendPrivate(file, text) {
   const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW, 0o600);
   try {
-    if (!privateStat(fs.fstatSync(fd), false)) throw failure('RINGWALL_STATE_UNSAFE');
+    if (!privateStat(fs.fstatSync(fd), false)) throw failure('SECVELOPE_STATE_UNSAFE');
     fs.writeFileSync(fd, text);
     fs.fsyncSync(fd);
   } finally { fs.closeSync(fd); }
@@ -263,7 +263,7 @@ function closed(value, keys) {
 }
 function count(value) { return Number.isSafeInteger(value) && value >= 0; }
 function admitCheckpoint(raw) {
-  const invalid = () => failure('RINGWALL_UPLOAD_STATE_INVALID');
+  const invalid = () => failure('SECVELOPE_UPLOAD_STATE_INVALID');
   if (!closed(raw, CHECKPOINT_KEYS) || raw.version !== 1 || raw.owner !== OWNER || !idOf(raw.streamId, 128)) throw invalid();
   const read = raw.read;
   if (!closed(read, ['segment', 'consumed', 'eventId', 'hash']) || !count(read.segment) || !count(read.consumed) ||
@@ -283,7 +283,7 @@ function readCheckpoint(dir) {
   const bytes = readPrivate(path.join(dir, CHECKPOINT), CHECKPOINT_MAX);
   if (bytes === null) return null;
   let raw;
-  try { raw = JSON.parse(bytes.toString('utf8')); } catch (_) { throw failure('RINGWALL_UPLOAD_STATE_INVALID'); }
+  try { raw = JSON.parse(bytes.toString('utf8')); } catch (_) { throw failure('SECVELOPE_UPLOAD_STATE_INVALID'); }
   return admitCheckpoint(raw);
 }
 function writeCheckpoint(dir, checkpoint) {
@@ -342,13 +342,13 @@ async function segmentAt(store, index) {
 
 // ------------------------------------------------------------- proxy and hook pairs
 // An MCP call through a protected server is checked twice: by the Claude Code PreToolUse hook and by the
-// gateway (ringwall mcp proxy), which signs under an mcp- session id. Both receipts carry the same input
+// gateway (secvelope mcp proxy), which signs under an mcp- session id. Both receipts carry the same input
 // digest. Before upload the pair is de-duplicated (plan D-1, the same window as the session tally in
 // lib/decision-class.cjs): a gateway receipt whose digest equals that of a hook receipt signed at most
 // PAIR_WINDOW_MS (5 s) earlier, and not yet paired, is not uploaded. When the gateway decided more
 // strictly (it blocked what the hook let through) its event replaces the hook's if that one is still in
 // this staging pass; when the hook's event was staged by an earlier sync, both are kept, so a stricter
-// decision is never lost. A server profile's deny (ringwall-profile__ tools) is its own event. The
+// decision is never lost. A server profile's deny (secvelope-profile__ tools) is its own event. The
 // digests are compared here, in memory, and dropped with the pass: none is written to the checkpoint
 // or put in an event (mapDecision never reads one).
 const PAIR_WINDOW_MS = decisionClass.PAIR_WINDOW_MS;
@@ -390,7 +390,7 @@ function createPairs() {
 // rows whose events are now staged. Returns { events, rows, more }.
 async function stage(loaded, checkpoint, context) {
   const streamId = loaded.config.streamId;
-  // A new enrollment (ringwall init after the old .ringwall was moved aside) is a new stream: read it
+  // A new enrollment (secvelope init after the old .secvelope was moved aside) is a new stream: read it
   // from its start. Events already staged for the old stream stay pending and are still delivered.
   if (checkpoint.streamId !== streamId) { checkpoint.streamId = streamId; checkpoint.read = startPosition(); }
   const room = PENDING_MAX - checkpoint.pending.length;
@@ -408,12 +408,12 @@ async function stage(loaded, checkpoint, context) {
   scan: for (;;) {
     let segment;
     try { segment = await segmentAt(store, index); }
-    catch (error) { if (error && error.code === 'RECEIPT_INPUT_INVALID' && index === read.segment) throw failure('RINGWALL_UPLOAD_CURSOR_INVALID'); throw error; }
+    catch (error) { if (error && error.code === 'RECEIPT_INPUT_INVALID' && index === read.segment) throw failure('SECVELOPE_UPLOAD_CURSOR_INVALID'); throw error; }
     // The row the checkpoint stopped at must still be exactly where it was: a store that was rolled
     // back or rewritten is not silently re-read from some other point.
     if (index === read.segment && read.consumed > 0) {
       const anchor = segment.rows.at(read.consumed - 1);
-      if (segment.index !== index || !anchor || anchor.eventId !== read.eventId || anchor.hash !== read.hash) throw failure('RINGWALL_UPLOAD_CURSOR_INVALID');
+      if (segment.index !== index || !anchor || anchor.eventId !== read.eventId || anchor.hash !== read.hash) throw failure('SECVELOPE_UPLOAD_CURSOR_INVALID');
       // The newest rows an earlier sync staged: their hook receipts can still pair with a gateway receipt
       // below (their events are already staged, so they are never replaced).
       for (let back = Math.max(0, read.consumed - PAIR_LOOKBACK_ROWS); back < read.consumed; back += 1) {
@@ -581,7 +581,7 @@ async function deliver(dir, checkpoint, options, report) {
 
 function retryOptions(given) {
   const value = new Map(Object.entries({ ...DEFAULT_RETRY, ...(given || {}) }));
-  for (const key of Object.keys(DEFAULT_RETRY)) if (!Number.isFinite(value.get(key)) || value.get(key) < 0) throw failure('RINGWALL_UPLOAD_EVENT_INVALID');
+  for (const key of Object.keys(DEFAULT_RETRY)) if (!Number.isFinite(value.get(key)) || value.get(key) < 0) throw failure('SECVELOPE_UPLOAD_EVENT_INVALID');
   return { attempts: value.get('attempts'), baseMs: value.get('baseMs'), maxMs: value.get('maxMs'), deadlineMs: value.get('deadlineMs') };
 }
 function newReport() {
@@ -593,10 +593,10 @@ function newReport() {
 // retry: { attempts, baseMs, maxMs, deadlineMs }, sleep, random, now } (the last four for tests).
 async function flushNow(projectRoot, options = {}) {
   const { post, connection } = options;
-  if (typeof post !== 'function') throw failure('RINGWALL_UPLOAD_NOT_CONNECTED');
+  if (typeof post !== 'function') throw failure('SECVELOPE_UPLOAD_NOT_CONNECTED');
   if (!connection || typeof connection.agentId !== 'string' || !AGENT_RE.test(connection.agentId)) throw failure('REMOTE_CONNECTION_INVALID');
   const batchSize = options.batchSize === undefined ? BATCH_MAX : options.batchSize;
-  if (!Number.isSafeInteger(batchSize) || batchSize < BATCH_MIN || batchSize > BATCH_MAX) throw failure('RINGWALL_UPLOAD_EVENT_INVALID');
+  if (!Number.isSafeInteger(batchSize) || batchSize < BATCH_MIN || batchSize > BATCH_MAX) throw failure('SECVELOPE_UPLOAD_EVENT_INVALID');
   const settings = { post, batchSize, retry: retryOptions(options.retry), sleep: options.sleep || delay, random: options.random || Math.random, now: options.now || Date.now };
   const loaded = await state.loadState(projectRoot, { requirePolicy: false });
   const dir = uploadDir(loaded.stateDir);
@@ -630,7 +630,7 @@ async function flushNow(projectRoot, options = {}) {
   } finally { lock.release(); }
 }
 
-// What `ringwall status` shows about the upload, read without writing anything or touching the network:
+// What `secvelope status` shows about the upload, read without writing anything or touching the network:
 //   pending       events staged and not yet acknowledged, plus decisions recorded after the uploader's
 //                 read position (not yet staged); unread is null when it could not be counted
 //   lastUploadAt  when a sync last left nothing pending (null: never)
@@ -663,16 +663,16 @@ async function uploadStatus(loaded) {
     lastUploadAt: checkpoint ? checkpoint.lastSuccessAt : null, parked: checkpoint ? checkpoint.counts.parked : 0 };
 }
 
-// What `ringwall sync` reports for a project that has no connection; nothing is read or sent.
+// What `secvelope sync` reports for a project that has no connection; nothing is read or sent.
 function notConnectedReport() { return { ...newReport(), status: 'not-connected', connected: false }; }
 
-// Starts `ringwall sync --quiet` for the project as a detached process with every stdio ignored, and
+// Starts `secvelope sync --quiet` for the project as a detached process with every stdio ignored, and
 // returns at once: true when a sync was started, false when the project is not connected or the
 // process could not be started. Never throws, so a hook can call it and carry on.
-function flushDetached(projectRoot, { execPath = process.execPath, binPath = path.join(__dirname, '..', 'bin', 'ringwall.cjs'), env = process.env } = {}) {
+function flushDetached(projectRoot, { execPath = process.execPath, binPath = path.join(__dirname, '..', 'bin', 'secvelope.cjs'), env = process.env } = {}) {
   try {
     const root = path.resolve(projectRoot);
-    if (!fs.existsSync(path.join(root, '.ringwall', 'remote.json'))) return false;
+    if (!fs.existsSync(path.join(root, '.secvelope', 'remote.json'))) return false;
     const child = spawn(execPath, [binPath, 'sync', '--quiet', '--project', root], { cwd: root, env, detached: true, stdio: 'ignore', windowsHide: true });
     child.on('error', () => {});
     child.unref();
@@ -690,12 +690,12 @@ function mark(kind, color) {
 }
 function plural(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
 const FAILURE_TEXT = new Map([
-  ['REMOTE_UNAVAILABLE', ['the control plane could not be reached or answered with an error', 'Check the network; the next ringwall sync (or the next session) sends them, and nothing is lost.']],
-  ['REMOTE_TIMEOUT', ['the control plane did not answer in time', 'Check the network; the next ringwall sync sends them, and nothing is lost.']],
-  ['REMOTE_RATE_LIMITED', ['the control plane asked Ringwall to slow down', 'Run ringwall sync again later; nothing is lost.']],
-  ['REMOTE_AUTH_REJECTED', ['the control plane rejected the credential', 'Check the agent credential and tenant, then run ringwall connect again; the pending events are kept.']],
-  ['REMOTE_TENANT_KEY_REFUSED', ['the connection holds a tenant key (sok_), which Ringwall never sends from a desktop', 'Run ringwall connect again with an agent-role credential; the pending events are kept.']],
-  ['REMOTE_REDIRECT_REJECTED', ['the control plane answered with a redirect, which Ringwall does not follow', 'Run ringwall connect again with the final address; the pending events are kept.']],
+  ['REMOTE_UNAVAILABLE', ['the control plane could not be reached or answered with an error', 'Check the network; the next secvelope sync (or the next session) sends them, and nothing is lost.']],
+  ['REMOTE_TIMEOUT', ['the control plane did not answer in time', 'Check the network; the next secvelope sync sends them, and nothing is lost.']],
+  ['REMOTE_RATE_LIMITED', ['the control plane asked Secvelope to slow down', 'Run secvelope sync again later; nothing is lost.']],
+  ['REMOTE_AUTH_REJECTED', ['the control plane rejected the credential', 'Check the agent credential and tenant, then run secvelope connect again; the pending events are kept.']],
+  ['REMOTE_TENANT_KEY_REFUSED', ['the connection holds a tenant key (sok_), which Secvelope never sends from a desktop', 'Run secvelope connect again with an agent-role credential; the pending events are kept.']],
+  ['REMOTE_REDIRECT_REJECTED', ['the control plane answered with a redirect, which Secvelope does not follow', 'Run secvelope connect again with the final address; the pending events are kept.']],
   ['REMOTE_UPLOAD_REJECTED', ['the control plane does not accept uploads at /v1/audit', 'Check that the connection points at the control plane itself; the pending events are kept.']],
   ['REMOTE_RESPONSE_INVALID', ['the control plane answered with something other than the expected batch result', 'Check that the connection points at the control plane itself, not a proxy; the pending events are kept.']],
   ['REMOTE_RESPONSE_TOO_LARGE', ['the control plane answered with more than 1 MiB', 'Check that the connection points at the control plane itself; the pending events are kept.']],
@@ -704,11 +704,11 @@ function renderSync(report, { color = false } = {}) {
   const lines = [];
   if (report.status === 'not-connected') {
     lines.push(`${mark('fail', color)} sync: this project is not connected to a control plane; nothing was uploaded`);
-    lines.push('next: ringwall connect --url URL --tenant TENANT --agent ID --token-stdin');
+    lines.push('next: secvelope connect --url URL --tenant TENANT --agent ID --token-stdin');
     return lines.join('\n');
   }
   if (report.status === 'busy') {
-    lines.push(`${mark('warn', color)} sync: another ringwall sync is uploading this project's decisions right now; it sends these too`);
+    lines.push(`${mark('warn', color)} sync: another secvelope sync is uploading this project's decisions right now; it sends these too`);
     return lines.join('\n');
   }
   const sent = report.committed + report.duplicates;
@@ -723,7 +723,7 @@ function renderSync(report, { color = false } = {}) {
   }
   if (report.parkedTotal > 0) {
     lines.push(`${mark('warn', color)} sync: ${plural(report.parkedTotal, 'event')} parked in total${report.parked ? ` (${report.parked} now)` : ''}: the server refused ${report.parkedTotal === 1 ? 'it' : 'them'} for good, so ${report.parkedTotal === 1 ? 'it is' : 'they are'} not retried (${SHOWN_FILES.parked})`);
-    if (report.status !== 'failed') lines.push(`next: read ${SHOWN_FILES.parked} for the server's reason; the decisions themselves stay in the signed local history (ringwall runs).`);
+    if (report.status !== 'failed') lines.push(`next: read ${SHOWN_FILES.parked} for the server's reason; the decisions themselves stay in the signed local history (secvelope runs).`);
   }
   return lines.join('\n');
 }

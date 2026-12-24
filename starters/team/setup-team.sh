@@ -6,44 +6,44 @@
 #
 #   sh setup-team.sh [PROJECT]      (default PROJECT: the current folder)
 #
-# .ringwall/ is local state written by ringwall init, so the shared copy lives in
-# .ringwall-team/policy.json and is committed with the repository. Ringwall does not load it by
+# .secvelope/ is local state written by secvelope init, so the shared copy lives in
+# .secvelope-team/policy.json and is committed with the repository. Secvelope does not load it by
 # itself: each checkout runs its own gate (KNOWN-ISSUES.md, ENT-3).
 set -eu
 project="${1:-$PWD}"
 here=$(cd "$(dirname "$0")" && pwd)
-rw="${RINGWALL_BIN:-ringwall}"
-command -v "$rw" >/dev/null 2>&1 || { echo "setup-team: ringwall is not on PATH" >&2; exit 1; }
+rw="${SECVELOPE_BIN:-secvelope}"
+command -v "$rw" >/dev/null 2>&1 || { echo "setup-team: secvelope is not on PATH" >&2; exit 1; }
 cd "$project"
 
-if [ ! -d .ringwall ]; then
+if [ ! -d .secvelope ]; then
   "$rw" init --project . --template claude-code --mode enforce >/dev/null
-  echo "ok  ringwall init (claude-code template, enforce)"
+  echo "ok  secvelope init (claude-code template, enforce)"
 else
-  echo "ok  .ringwall already present; policy kept"
+  echo "ok  .secvelope already present; policy kept"
 fi
 
-mkdir -p .ringwall-team
-[ -f .ringwall-team/policy.json ] || cp "$here/policy.json" .ringwall-team/policy.json
-cp "$here/collect-action-log.sh" .ringwall-team/collect-action-log.sh
-echo "ok  shared policy for review: .ringwall-team/policy.json"
+mkdir -p .secvelope-team
+[ -f .secvelope-team/policy.json ] || cp "$here/policy.json" .secvelope-team/policy.json
+cp "$here/collect-action-log.sh" .secvelope-team/collect-action-log.sh
+echo "ok  shared policy for review: .secvelope-team/policy.json"
 
-if [ -e .github/workflows/ringwall-policy.yml ]; then
-  echo "ok  .github/workflows/ringwall-policy.yml already present; kept"
+if [ -e .github/workflows/secvelope-policy.yml ]; then
+  echo "ok  .github/workflows/secvelope-policy.yml already present; kept"
 else
   mkdir -p .github/workflows
-  cp "$here/.github/workflows/ringwall-policy.yml" .github/workflows/ringwall-policy.yml
-  echo "ok  manual CI workflow: .github/workflows/ringwall-policy.yml (workflow_dispatch only)"
+  cp "$here/.github/workflows/secvelope-policy.yml" .github/workflows/secvelope-policy.yml
+  echo "ok  manual CI workflow: .github/workflows/secvelope-policy.yml (workflow_dispatch only)"
 fi
 
-if [ ! -e ringwall-container ]; then
-  mkdir -p ringwall-container
-  cp "$here/container/Dockerfile" "$here/container/job.yaml" ringwall-container/
-  echo "ok  container recipe: ringwall-container/Dockerfile and job.yaml (from examples/kubernetes)"
+if [ ! -e secvelope-container ]; then
+  mkdir -p secvelope-container
+  cp "$here/container/Dockerfile" "$here/container/job.yaml" secvelope-container/
+  echo "ok  container recipe: secvelope-container/Dockerfile and job.yaml (from examples/kubernetes)"
 fi
 
-"$rw" policy check --project . >/dev/null && echo "ok  the active policy passes ringwall policy check"
-sh .ringwall-team/collect-action-log.sh .
+"$rw" policy check --project . >/dev/null && echo "ok  the active policy passes secvelope policy check"
+sh .secvelope-team/collect-action-log.sh .
 echo
-echo "Adopt the shared policy in a checkout: copy .ringwall-team/policy.json over .ringwall/policy.json,"
-echo "run ringwall policy check, then ringwall policy accept yourself in a terminal (a person's step)."
+echo "Adopt the shared policy in a checkout: copy .secvelope-team/policy.json over .secvelope/policy.json,"
+echo "run secvelope policy check, then secvelope policy accept yourself in a terminal (a person's step)."

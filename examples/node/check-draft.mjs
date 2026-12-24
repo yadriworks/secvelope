@@ -9,10 +9,10 @@ import path from 'node:path';
 import { startSidecar } from '../../packages/cli/lib/sidecar.cjs';
 import { createDraftGrant, exportCustomers, proposals, saveDraft } from './delegation.mjs';
 
-const schema = 'ringwall.check-draft.v1';
+const schema = 'secvelope.check-draft.v1';
 
 function diskStore() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-drafts-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-drafts-'));
   return {
     persist(row) {
       fs.writeFileSync(path.join(dir, row.decisionId + '.json'), JSON.stringify(row), { flag: 'wx', mode: 0o600 });
@@ -74,7 +74,7 @@ export async function verifyDraftStore(factory) {
     await inspect();
 
     stage = 'starting the local policy service';
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-draft-check-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-draft-check-'));
     const token = randomBytes(32).toString('hex');
     service = await localPolicy(root, token);
     const { manager, port } = service;

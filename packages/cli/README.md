@@ -1,48 +1,48 @@
-# @yadriworks/ringwall-cli
+# @yadriworks/secvelope-cli
 
-The `ringwall` command. Ringwall checks your coding agent's tool calls against a local
-policy before they run. Install it, run `ringwall init` in your project, and keep using
+The `secvelope` command. Secvelope checks your coding agent's tool calls against a local
+policy before they run. Install it, run `secvelope init` in your project, and keep using
 your agent as usual.
 
-This package bundles its exact library, `@yadriworks/ringwall-core`, and needs Node.js 22.14
+This package bundles its exact library, `@yadriworks/secvelope-core`, and needs Node.js 22.14
 or newer.
 
 ## Install
 
-For the developer preview, follow the [source quickstart](https://github.com/yadriworks/ringwall#ringwall).
+For the developer preview, follow the [source quickstart](https://github.com/yadriworks/secvelope#secvelope).
 Use the following command only after the scoped package is published.
 
 ```sh
-npm install --global @yadriworks/ringwall-cli
+npm install --global @yadriworks/secvelope-cli
 ```
 
-## Local bundle: `ringwall local`
+## Local bundle: `secvelope local`
 
 ```sh
-ringwall local up|status|stop|demo --bundle DIR [--project NAME] [--app-image IMAGE] [--json]
+secvelope local up|status|stop|demo --bundle DIR [--project NAME] [--app-image IMAGE] [--json]
 ```
 
-Runs a Ringwall local bundle that is already on your machine. `DIR` holds `bundle.json`
-(`"schemaVersion": 1`, `"kind": "ringwall-local-bundle"`, `"entrypoint": "cli.cjs"`) and that
-entrypoint. Ringwall checks the manifest and that the entrypoint is a regular file inside `DIR`
+Runs a Secvelope local bundle that is already on your machine. `DIR` holds `bundle.json`
+(`"schemaVersion": 1`, `"kind": "secvelope-local-bundle"`, `"entrypoint": "cli.cjs"`) and that
+entrypoint. Secvelope checks the manifest and that the entrypoint is a regular file inside `DIR`
 (no symbolic links, no `..`, not world-writable), then runs it with the same Node.js, in
 `DIR`, without a shell: `node <entrypoint> ACTION [--project NAME] [--app-image IMAGE] [--json]`.
 Options you leave out are not sent, so the bundle's own defaults apply. The exit status, or the
 signal, is the bundle's; a failed bundle is reported as a failure.
 
 - **Trusted local bundles only.** The bundle is code that runs as you, with your environment.
-  Ringwall never downloads a bundle, discovers one in the cloud or falls back to a remote service.
+  Secvelope never downloads a bundle, discovers one in the cloud or falls back to a remote service.
 - **Crawl, not protection.** Starting the local stack or running its demo does not put an agent
-  under Ringwall protection. An app is protected only when its tool calls reach a Ringwall gate
-  (`ringwall init`, `ringwall check`) or its traffic passes an enforcing sidecar, and that
+  under Secvelope protection. An app is protected only when its tool calls reach a Secvelope gate
+  (`secvelope init`, `secvelope check`) or its traffic passes an enforcing sidecar, and that
   enforcement is observed.
-- `ringwall local` is separate from `ringwall run`, which launches one command under kernel
+- `secvelope local` is separate from `secvelope run`, which launches one command under kernel
   file restrictions.
 
 ## Documentation
 
-What Ringwall checks, what it does not, and every command are described in the main
-README: <https://github.com/yadriworks/ringwall#readme>
+What Secvelope checks, what it does not, and every command are described in the main
+README: <https://github.com/yadriworks/secvelope#readme>
 
 ## License
 
@@ -51,7 +51,7 @@ AGPL-3.0-only. A commercial licence is available; see COMMERCIAL-LICENSE.md.
 For the supported local console bundle, retrieve the one-time owner setup code:
 
 ```sh
-ringwall local bootstrap-code --bundle ./ringwall-local
+secvelope local bootstrap-code --bundle ./secvelope-local
 ```
 
 Keep the code private and enter it into the loopback console. It is consumed at

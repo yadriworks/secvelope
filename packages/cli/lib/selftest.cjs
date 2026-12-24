@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// ringwall test: a report card for both tiers, built entirely from injected
+// secvelope test: a report card for both tiers, built entirely from injected
 // dependencies so it needs no live service and no kernel to unit test. Tier 1
 // (the tool-call gate) is checked with three synthetic probes and two
 // synthetic hook calls (through the installed hook command only when it is
@@ -17,13 +17,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { createGate } = require('@yadriworks/ringwall-core');
+const { createGate } = require('@yadriworks/secvelope-core');
 const { describeKernelError, sharedHomeDetail } = require('./kernel-messages.cjs');
 const claudeHook = require('./claude-hook.cjs');
 
 // Shared with runs.cjs (claude-hook.cjs is the one place this predicate is
 // defined): a live-session check that excludes every self-test session,
-// including init's own hook-answer probe (session id 'ringwall-init-self-test'),
+// including init's own hook-answer probe (session id 'secvelope-init-self-test'),
 // not only the ones this module and state.cjs write.
 const SELF_TEST_SESSIONS = claudeHook.isSelfTestSession;
 
@@ -78,11 +78,11 @@ function buildGateEntry(def, record, receipt, serviceError, inProcess, policy, p
   const fail = message => ({ ...base, decision: null, originalDecision: null, reasonCode: null, ruleId: null,
     policyPointer: null, pattern: null, receiptCommitted: false, matchesPolicyOnDisk: false, status: 'fail', message });
   if (serviceError) {
-    const code = (serviceError && typeof serviceError.code === 'string') ? serviceError.code : 'RINGWALL_SERVICE_UNAVAILABLE';
-    return fail(`the gate service did not answer (${code}). Next: see .ringwall/service.log, then ringwall init.`);
+    const code = (serviceError && typeof serviceError.code === 'string') ? serviceError.code : 'SECVELOPE_SERVICE_UNAVAILABLE';
+    return fail(`the gate service did not answer (${code}). Next: see .secvelope/service.log, then secvelope init.`);
   }
   const receiptOk = Boolean(receipt) && receipt.committed === true && record && receipt.eventId === record.decisionId;
-  if (!record || !receiptOk) return fail('the gate service did not answer (RINGWALL_GATE_RESPONSE_INVALID). Next: see .ringwall/service.log, then ringwall init.');
+  if (!record || !receiptOk) return fail('the gate service did not answer (SECVELOPE_GATE_RESPONSE_INVALID). Next: see .secvelope/service.log, then secvelope init.');
   const matchesPolicyOnDisk = sameRecord(record, inProcess);
   const reasonCode = record.reasonCodes && record.reasonCodes.length ? record.reasonCodes.at(0) : null;
   const pattern = resolvePatternFromPointer(policy, record.policyPointer);
@@ -91,7 +91,7 @@ function buildGateEntry(def, record, receipt, serviceError, inProcess, policy, p
     originalDecision: record.originalDecision, reasonCode, ruleId: record.ruleId, policyPointer: record.policyPointer,
     pattern, receiptCommitted: true, matchesPolicyOnDisk };
   if (!matchesPolicyOnDisk) {
-    return { ...common, status: 'fail', message: 'the running gate service answered differently from the policy on disk. Next: ringwall stop, then ringwall test.' };
+    return { ...common, status: 'fail', message: 'the running gate service answered differently from the policy on disk. Next: secvelope stop, then secvelope test.' };
   }
   if (def.expected === 'allow') {
     if (record.effectiveDecision === 'allow') return { ...common, status: 'pass', message: 'allowed' };
@@ -110,7 +110,7 @@ function buildGateEntry(def, record, receipt, serviceError, inProcess, policy, p
     return { ...common, status: 'pass', message };
   }
   const fix = def.probe === 'Read .env'
-    ? 'allowed — no rule denies it. Next: add "**/.env" to dataAccess.readDeny in .ringwall/policy.json.'
+    ? 'allowed — no rule denies it. Next: add "**/.env" to dataAccess.readDeny in .secvelope/policy.json.'
     : 'allowed — no rule denies it. Next: add "rm *" to toolActions.bash.deny.';
   return { ...common, status: 'fail', message: fix };
 }
@@ -139,7 +139,7 @@ async function runGateProbes(deps, sessionId) {
 // Reads the gate history once, before any probe. What could not be read is
 // reported as such ({error: code}), never as "no live decision": the card
 // must not turn evidence it did not read into a claim of absence. The read's
-// scope is passed through as well, since ringwall runs reads only the newest
+// scope is passed through as well, since secvelope runs reads only the newest
 // segments of a long history ('recent-segments'), and "none found" then
 // means "none in those segments", not "none".
 async function observedState(gateHistory, sessionId) {
@@ -157,30 +157,30 @@ async function observedState(gateHistory, sessionId) {
   const newest = others.at(0);
   return { error: null, scope, segments, live: { lastAt: newest.occurredAt, sessionId: newest.sessionId } };
 }
-// A malformed or unsafe .claude/settings.local.json (RINGWALL_HOOK_SETTINGS_INVALID/UNSAFE) must not
+// A malformed or unsafe .claude/settings.local.json (SECVELOPE_HOOK_SETTINGS_INVALID/UNSAFE) must not
 // abort the whole report card: it is reported as a failing "hook wired" check, like a tampered entry,
 // so every other check still runs.
 function inspectFailure(error) {
-  const code = typeof (error && error.code) === 'string' ? error.code : 'RINGWALL_HOOK_SETTINGS_ERROR';
+  const code = typeof (error && error.code) === 'string' ? error.code : 'SECVELOPE_HOOK_SETTINGS_ERROR';
   return { status: 'fail', files: ['.claude/settings.local.json'], errored: true,
     message: (error && error.publicMessage) || `the hook settings could not be read safely (${code}).`,
-    next: (error && error.publicNext) || 'fix or move .claude/settings.local.json, then ringwall hook claude' };
+    next: (error && error.publicNext) || 'fix or move .claude/settings.local.json, then secvelope hook claude' };
 }
 async function safeInspect(hooks, project) {
   try { return await hooks.inspect(project); } catch (error) { return inspectFailure(error); }
 }
-// The Tier 1 hook *state* answers "will (or did) Claude Code load Ringwall's
+// The Tier 1 hook *state* answers "will (or did) Claude Code load Secvelope's
 // hook here": not-wired < requested (wired, no SessionStart record and no live
 // decision) < loaded (agent-hooks.json has a loadedAt) < observed (a live,
 // non-self-test gate decision exists). Every state past not-wired needs an
 // owned hook that is wired RIGHT NOW (inspect status 'pass': byte-identical to
-// what the installer writes): `ringwall hook claude --remove` does not clear
-// .ringwall/agent-hooks.json, and a malformed, missing, stale or tampered entry
-// loads nothing Ringwall wrote. A load recorded before that is history
+// what the installer writes): `secvelope hook claude --remove` does not clear
+// .secvelope/agent-hooks.json, and a malformed, missing, stale or tampered entry
+// loads nothing Secvelope wrote. A load recorded before that is history
 // (lastLoadedAt), never current state, and 'loaded' is never reported without
 // a loadedAt record on file. `history` says how much of the gate history was
 // read ('all', 'recent-segments', or 'unavailable' with historyError), and
-// `loadRecord` is 'unreadable' when .ringwall/agent-hooks.json exists but
+// `loadRecord` is 'unreadable' when .secvelope/agent-hooks.json exists but
 // could not be read: both qualify requested/loaded rather than replace them.
 function hookState(inspected, agentHooksInfo, history, managed) {
   const recordedLoad = agentHooksInfo && typeof agentHooksInfo.loadedAt === 'string' ? agentHooksInfo.loadedAt : null;
@@ -194,11 +194,11 @@ function hookState(inspected, agentHooksInfo, history, managed) {
   if (inspected.errored) return { ...empty, status: 'not-wired', reason: 'settings-unreadable', next: inspected.next };
   // "disableAllHooks": true in a project settings file: Claude Code runs no hooks, wired or not.
   if (inspected.disabledIn) return { ...empty, status: 'not-wired', reason: 'hooks-disabled', disabledIn: inspected.disabledIn, next: `remove disableAllHooks from ${inspected.disabledIn}` };
-  // Managed settings outrank the project files: allowManagedHooksOnly (without the Ringwall hook in
+  // Managed settings outrank the project files: allowManagedHooksOnly (without the Secvelope hook in
   // them) or disableAllHooks there means the project hook never loads (lib/managed-settings.cjs).
   if (managed && managed.blocksProjectHooks && inspected.status !== 'not-wired')
     return { ...empty, status: 'not-wired', reason: managed.reason, managedFile: managed.source || managed.file, next: managedNext(managed) };
-  if (inspected.status === 'not-wired') return { ...empty, status: 'not-wired', reason: 'no-hook', next: 'ringwall hook claude' };
+  if (inspected.status === 'not-wired') return { ...empty, status: 'not-wired', reason: 'no-hook', next: 'secvelope hook claude' };
   // Only re-pinned (node or bin path): Claude Code would still run it, so it is
   // "stale", never "not wired"; it still fails and is still never run here.
   if (inspected.status !== 'pass' && inspected.drift === 'stale') return { ...empty, status: 'stale', reason: 'stale', stale: inspected.stale, source: inspected.source || null, next: fixFor(inspected) };
@@ -207,11 +207,11 @@ function hookState(inspected, agentHooksInfo, history, managed) {
   if (recordedLoad) return { ...empty, status: 'loaded', loadedAt: recordedLoad, sessionId: agentHooksInfo.sessionId || null };
   return { ...empty, status: 'requested' };
 }
-// The fix for an owned entry that is not what ringwall hook claude writes: it
+// The fix for an owned entry that is not what secvelope hook claude writes: it
 // manages .claude/settings.local.json only, so an entry in .claude/settings.json
-// (loaded by Claude Code, not managed by Ringwall) has to be removed by hand.
+// (loaded by Claude Code, not managed by Secvelope) has to be removed by hand.
 function fixFor(inspected) {
-  return inspected.managed === false ? `remove the Ringwall entries from ${inspected.source}, then ringwall hook claude` : 'ringwall hook claude';
+  return inspected.managed === false ? `remove the Secvelope entries from ${inspected.source}, then secvelope hook claude` : 'secvelope hook claude';
 }
 // Which command the hook-answer probes may execute. The owned-entry marker is
 // only a comment suffix any command in a project's .claude/settings.local.json
@@ -229,9 +229,9 @@ function answerPlan(inspected) {
   return { command: null, installed: inspected.drift === 'stale' ? 'stale' : 'modified' };
 }
 const ANSWER_SCOPES = new Map([
-  ['current', 'answers were checked by running the installed hook command (byte-identical to what ringwall hook claude writes for this project) through /bin/sh in this CLI\'s own environment'],
-  ['modified', 'the installed PreToolUse command is not what ringwall hook claude writes for this project, so it was not run; answers were checked by running this CLI\'s gate handler'],
-  ['stale', 'the installed PreToolUse command differs from what ringwall hook claude writes for this project only in its pinned node or bin path (stale), so it was not run; answers were checked by running this CLI\'s gate handler'],
+  ['current', 'answers were checked by running the installed hook command (byte-identical to what secvelope hook claude writes for this project) through /bin/sh in this CLI\'s own environment'],
+  ['modified', 'the installed PreToolUse command is not what secvelope hook claude writes for this project, so it was not run; answers were checked by running this CLI\'s gate handler'],
+  ['stale', 'the installed PreToolUse command differs from what secvelope hook claude writes for this project only in its pinned node or bin path (stale), so it was not run; answers were checked by running this CLI\'s gate handler'],
   ['missing', 'no installed PreToolUse command; answers were checked by running this CLI\'s gate handler'],
   ['not-wired', 'no hook is wired; answers were checked by running this CLI\'s gate handler'],
   ['unreadable', '.claude/settings.local.json could not be read, so no installed command was run; answers were checked by running this CLI\'s gate handler'],
@@ -260,7 +260,7 @@ function notChecked(managed) {
 function managedNext(managed) {
   const where = managed.source || managed.file;
   return managed.reason === 'managed-disable-all-hooks' ? `ask an admin to remove disableAllHooks from ${where}`
-    : `ask an admin to add the Ringwall hook to ${where} (ringwall init prints the entries)`;
+    : `ask an admin to add the Secvelope hook to ${where} (secvelope init prints the entries)`;
 }
 function hookPayload(project, absPath, sessionId, index) {
   return { session_id: sessionId, transcript_path: '', cwd: project, hook_event_name: 'PreToolUse', tool_name: 'Read',
@@ -308,16 +308,16 @@ async function runHooksSection(deps, sessionId, inProcessRecords, inspected, his
     : deps.managedSettings && deps.managedSettings.blocksProjectHooks && inspected.status !== 'not-wired'
       ? { status: 'fail', files, next: managedNext(deps.managedSettings),
         message: deps.managedSettings.reason === 'managed-disable-all-hooks' ? `disableAllHooks is set in the managed settings ${deps.managedSettings.file}; Claude Code runs no hooks.`
-          : `managed settings ${deps.managedSettings.file} allow managed hooks only, and the Ringwall hook is not in them; the hook will not load.` }
+          : `managed settings ${deps.managedSettings.file} allow managed hooks only, and the Secvelope hook is not in them; the hook will not load.` }
     : inspected.disabledIn
       ? { status: inspected.status === 'not-wired' ? 'not-wired' : 'fail', files, disabledIn: inspected.disabledIn,
-        next: inspected.status === 'not-wired' ? `remove disableAllHooks from ${inspected.disabledIn}, then ringwall hook claude` : 'remove it',
+        next: inspected.status === 'not-wired' ? `remove disableAllHooks from ${inspected.disabledIn}, then secvelope hook claude` : 'remove it',
         message: `disableAllHooks is set in ${inspected.disabledIn}; Claude Code runs no hooks.` }
     : inspected.status === 'pass'
       ? { status: 'pass', files, source: inspected.source || null, managed: inspected.managed !== false, next: null }
       : { status: inspected.status === 'not-wired' ? 'not-wired' : 'fail', files, source: inspected.source || null, managed: inspected.managed !== false,
         stale: inspected.drift === 'stale' ? inspected.stale || null : null,
-        next: inspected.status === 'not-wired' ? 'ringwall hook claude' : fixFor(inspected) };
+        next: inspected.status === 'not-wired' ? 'secvelope hook claude' : fixFor(inspected) };
   const state = hookState(inspected, deps.agentHooks, history, deps.managedSettings);
   const plan = answerPlan(inspected);
   const run = await runHookAnswers(deps, sessionId, inProcessRecords, plan);
@@ -332,7 +332,7 @@ async function runHooksSection(deps, sessionId, inProcessRecords, inspected, his
   const status = modified || envReason ? 'fail' : run.status;
   const next = modified ? fixFor(inspected)
     : envReason ? `remove ${nodeEnv.at(0).key} from the env block in ${nodeEnv.at(0).file}; it changes how the hook's node runs`
-      : status === 'fail' ? 'ringwall status' : null;
+      : status === 'fail' ? 'secvelope status' : null;
   // Built from the path the probes actually took (run.via), never re-derived
   // from the inspect status, so the report never implies more than it checked.
   const scope = `${ANSWER_SCOPES.get(run.via === 'installed' ? 'current' : plan.installed === 'current' ? 'cli-handler' : plan.installed)}${LOAD_SCOPE}${settingsScope(inspected, deps.managedSettings)}`;
@@ -345,23 +345,23 @@ async function runHooksSection(deps, sessionId, inProcessRecords, inspected, his
 
 // ------------------------------------------------------------- tier 2: kernel
 
-const KERNEL_SCOPE = 'Kernel results apply to commands started with ringwall run. A Claude Code session goes through the tool-call gate (tier 1), not kernel confinement.';
+const KERNEL_SCOPE = 'Kernel results apply to commands started with secvelope run. A Claude Code session goes through the tool-call gate (tier 1), not kernel confinement.';
 const CANARY_UNAVAILABLE_CODES = new Set(['KERNEL_PLATFORM_UNSUPPORTED', 'KERNEL_MAC_COLIMA_BACKEND_REQUIRED', 'KERNEL_VM_UNAVAILABLE',
   'KERNEL_CACHED_IMAGE_REQUIRED', 'KERNEL_LANDLOCK_UNAVAILABLE', 'KERNEL_ABI3_REQUIRED', 'KERNEL_SHARED_HOME_PROJECT_REQUIRED', 'KERNEL_PROJECT_OWNER_REQUIRED', 'KERNEL_RUNTIME_NOT_INSTALLED']);
 const CANARY_SCRIPT = "const fs=require('fs');const out={};" +
   "try{out.allowed=fs.readFileSync('allowed.txt','utf8')===process.argv.at(1)?'ok':'wrong-content';}catch(e){out.allowed=String(e.code||'error');}" +
   "try{fs.readFileSync('.env');out.denied='readable';}catch(e){out.denied=String(e.code||'error');}" +
-  "console.log('RINGWALL_CANARY '+JSON.stringify(out));";
+  "console.log('SECVELOPE_CANARY '+JSON.stringify(out));";
 
 // "This project" is checked by launching a tiny workload in the project
-// itself, under the project's own policy, exactly as ringwall run would:
+// itself, under the project's own policy, exactly as secvelope run would:
 // it reads one file the policy grants and tries .env. It prints only the
 // outcome codes, never file contents. A refused launch is a FAIL that names
 // the refusal; only a missing or stopped kernel runtime is "unavailable".
 const PROJECT_PROBE_SCRIPT = "const fs=require('fs');const out={launched:true};const a=process.argv.at(1);" +
   "if(a){try{fs.readFileSync(a);out.allowed='ok';}catch(e){out.allowed=String(e.code||'error');}}else{out.allowed='none';}" +
   "try{fs.readFileSync('.env');out.denied='readable';}catch(e){out.denied=String(e.code||'error');}" +
-  "console.log('RINGWALL_PROJECT '+JSON.stringify(out));";
+  "console.log('SECVELOPE_PROJECT '+JSON.stringify(out));";
 const PROJECT_UNAVAILABLE_CODES = new Set(['KERNEL_PLATFORM_UNSUPPORTED', 'KERNEL_MAC_COLIMA_BACKEND_REQUIRED', 'KERNEL_VM_UNAVAILABLE',
   'KERNEL_CACHED_IMAGE_REQUIRED', 'KERNEL_LANDLOCK_UNAVAILABLE', 'KERNEL_ABI3_REQUIRED', 'KERNEL_RUNTIME_NOT_INSTALLED']);
 function grantedPath(rules, letters) {
@@ -381,33 +381,33 @@ function projectRefusal(error) {
     return { status: 'unavailable', message, next, code };
   }
   const described = code ? describeKernelError(code, error && error.detail) : null;
-  if (code && PROJECT_UNAVAILABLE_CODES.has(code)) return { status: 'unavailable', message: described ? described.message : `the kernel is unavailable (${code}).`, next: described ? described.next : 'Run ringwall setup.', code };
-  return { status: 'fail', message: `ringwall run refuses to start in this project (${code || 'error'}): ${described ? described.message : (error && error.message) || 'the launch failed.'}`,
-    next: described ? described.next : 'Run ringwall run -- sh -c true in this project to see the full refusal.', code: code || null };
+  if (code && PROJECT_UNAVAILABLE_CODES.has(code)) return { status: 'unavailable', message: described ? described.message : `the kernel is unavailable (${code}).`, next: described ? described.next : 'Run secvelope setup.', code };
+  return { status: 'fail', message: `secvelope run refuses to start in this project (${code || 'error'}): ${described ? described.message : (error && error.message) || 'the launch failed.'}`,
+    next: described ? described.next : 'Run secvelope run -- sh -c true in this project to see the full refusal.', code: code || null };
 }
 function projectFromResult(result, { allowedRel, envGranted, remoteNote }) {
-  const failed = message => ({ status: 'fail', message, next: 'Run ringwall run -- sh -c true in this project and read its output.', code: null });
+  const failed = message => ({ status: 'fail', message, next: 'Run secvelope run -- sh -c true in this project and read its output.', code: null });
   if (!result || typeof result.stdout !== 'string' || result.signal) return failed('the workload launched in this project produced no usable output.');
-  const last = result.stdout.split('\n').filter(line => line.startsWith('RINGWALL_PROJECT ')).at(-1);
+  const last = result.stdout.split('\n').filter(line => line.startsWith('SECVELOPE_PROJECT ')).at(-1);
   let parsed = null;
-  try { parsed = last ? JSON.parse(last.slice('RINGWALL_PROJECT '.length)) : null; } catch (_) { parsed = null; }
+  try { parsed = last ? JSON.parse(last.slice('SECVELOPE_PROJECT '.length)) : null; } catch (_) { parsed = null; }
   if (!parsed || typeof parsed !== 'object' || parsed.launched !== true) return failed('the workload launched in this project produced no usable output.');
   const kernelInfo = result.kernel || {};
   if (result.exitCode !== 0 || kernelInfo.restricted !== true) return failed('the kernel did not confirm confinement was established for this project.');
   const allowed = String(parsed.allowed), denied = String(parsed.denied);
-  if (allowedRel && allowed !== 'ok') return { status: 'fail', message: `the kernel refused a read the policy grants (${JSON.stringify(allowedRel)}: ${allowed}).`, next: 'Check that the file is a regular file inside the project, then run ringwall run -- sh -c true.', code: null };
+  if (allowedRel && allowed !== 'ok') return { status: 'fail', message: `the kernel refused a read the policy grants (${JSON.stringify(allowedRel)}: ${allowed}).`, next: 'Check that the file is a regular file inside the project, then run secvelope run -- sh -c true.', code: null };
   let envBit;
   if (denied === 'EACCES') envBit = '.env refused (EACCES)';
   else if (denied === 'ENOENT') envBit = 'no .env in this project';
   else if (denied === 'readable' && envGranted) envBit = '.env readable (the policy grants it)';
-  else if (denied === 'readable') return { status: 'fail', message: 'the kernel allowed reading .env in this project, which the policy does not grant.', next: 'Run ringwall doctor and report this.', code: null };
-  else return { status: 'fail', message: `reading .env in this project gave ${denied}, not EACCES.`, next: 'Check what .env is (a directory or special file cannot be checked), then run ringwall test again.', code: null };
+  else if (denied === 'readable') return { status: 'fail', message: 'the kernel allowed reading .env in this project, which the policy does not grant.', next: 'Run secvelope doctor and report this.', code: null };
+  else return { status: 'fail', message: `reading .env in this project gave ${denied}, not EACCES.`, next: 'Check what .env is (a directory or special file cannot be checked), then run secvelope test again.', code: null };
   const allowedBit = allowedRel ? `read ${allowedRel}` : 'no granted file to read';
   return { status: 'pass', message: `launched in this project: ${allowedBit}; ${envBit}${remoteNote}`, next: null, code: null };
 }
 async function checkProjectLaunch(loaded, kernel) {
-  if (loaded.policy.mode !== 'enforce') return { status: 'unavailable', message: `ringwall run refuses in ${loaded.policy.mode} mode.`, next: 'ringwall enforce' };
-  const remoteNote = fs.existsSync(path.join(loaded.stateDir, 'remote.json')) ? ' (connected: decisions are uploaded; ringwall run, like the gate, uses the local policy)' : '';
+  if (loaded.policy.mode !== 'enforce') return { status: 'unavailable', message: `secvelope run refuses in ${loaded.policy.mode} mode.`, next: 'secvelope enforce' };
+  const remoteNote = fs.existsSync(path.join(loaded.stateDir, 'remote.json')) ? ' (connected: decisions are uploaded; secvelope run, like the gate, uses the local policy)' : '';
   const allowCreation = loaded.policy.dataAccess.allowCreate === true;
   let root, compiled;
   try {
@@ -420,7 +420,7 @@ async function checkProjectLaunch(loaded, kernel) {
   const allowedRel = grantedPath(compiled.rules, ['r', 'b']);
   const envGranted = compiled.rules.some(rule => /^[rb]\t\/workspace\/\.env$/.test(rule));
   // The runtime's own error output is kept (bounded) so a launch it rejected
-  // names the runtime's reason, as ringwall run does.
+  // names the runtime's reason, as secvelope run does.
   let stderrTail = '';
   try {
     const result = await kernel.runKernel({ root, policy: { ...loaded.policy, mode: 'enforce' }, command: 'node', args: ['-e', PROJECT_PROBE_SCRIPT, allowedRel || ''], allowCreation,
@@ -428,7 +428,7 @@ async function checkProjectLaunch(loaded, kernel) {
     const outcome = projectFromResult(result, { allowedRel, envGranted, remoteNote });
     // Content guardrails apply to agent tool calls in the hook, never inside the kernel run: said, not dropped.
     return outcome.status === 'pass' && (compiled.hookOnly || []).includes('contentGuardrails')
-      ? { ...outcome, message: `${outcome.message}; content guardrails are not applied inside ringwall run (agent hook only)` } : outcome;
+      ? { ...outcome, message: `${outcome.message}; content guardrails are not applied inside secvelope run (agent hook only)` } : outcome;
   } catch (error) {
     if (error && error.code === 'KERNEL_ENFORCEMENT_NOT_ESTABLISHED' && stderrTail) {
       error.detail = { ...(error.detail && typeof error.detail === 'object' ? error.detail : {}), runtimeError: stderrTail.slice(-2048) };
@@ -438,31 +438,31 @@ async function checkProjectLaunch(loaded, kernel) {
 }
 function cleanupFixture(project, fixtureRoot) {
   const base = path.basename(fixtureRoot);
-  if (!/^\.ringwall-selftest-[0-9a-f]{16}$/.test(base) || path.dirname(fixtureRoot) !== project) return;
+  if (!/^\.secvelope-selftest-[0-9a-f]{16}$/.test(base) || path.dirname(fixtureRoot) !== project) return;
   try { fs.unlinkSync(path.join(fixtureRoot, 'allowed.txt')); } catch (_) { /* already gone */ }
   try { fs.unlinkSync(path.join(fixtureRoot, '.env')); } catch (_) { /* already gone */ }
   try { fs.rmdirSync(fixtureRoot); } catch (_) { /* not empty or already gone */ }
 }
 const CANARY_EMPTY = { allowedRead: null, deniedRead: null, abi: null, backend: null, qualified: null, code: null };
 function canaryFromResult(result) {
-  const noOutput = () => ({ status: 'fail', message: 'the kernel produced no usable canary output.', next: 'Run ringwall doctor.', ...CANARY_EMPTY });
+  const noOutput = () => ({ status: 'fail', message: 'the kernel produced no usable canary output.', next: 'Run secvelope doctor.', ...CANARY_EMPTY });
   if (!result || typeof result.stdout !== 'string' || result.signal) return noOutput();
-  const lines = result.stdout.split('\n').filter(line => line.startsWith('RINGWALL_CANARY '));
+  const lines = result.stdout.split('\n').filter(line => line.startsWith('SECVELOPE_CANARY '));
   const last = lines.at(-1);
   if (!last) return noOutput();
   let parsed;
-  try { parsed = JSON.parse(last.slice('RINGWALL_CANARY '.length)); } catch (_) { parsed = null; }
+  try { parsed = JSON.parse(last.slice('SECVELOPE_CANARY '.length)); } catch (_) { parsed = null; }
   if (!parsed || typeof parsed !== 'object') return noOutput();
   const kernelInfo = result.kernel || {};
   const withReads = { allowedRead: parsed.allowed ?? null, deniedRead: parsed.denied ?? null, abi: kernelInfo.abi ?? null, backend: kernelInfo.backend ?? null, qualified: kernelInfo.qualified ?? null, code: null };
-  if (parsed.denied === 'readable') return { status: 'fail', message: 'the kernel allowed a read the policy denies.', next: 'Run ringwall doctor.', ...withReads };
-  if (parsed.allowed !== 'ok') return { status: 'fail', message: `the kernel blocked a read the policy allows (${parsed.allowed}).`, next: 'Run ringwall doctor.', ...withReads };
+  if (parsed.denied === 'readable') return { status: 'fail', message: 'the kernel allowed a read the policy denies.', next: 'Run secvelope doctor.', ...withReads };
+  if (parsed.allowed !== 'ok') return { status: 'fail', message: `the kernel blocked a read the policy allows (${parsed.allowed}).`, next: 'Run secvelope doctor.', ...withReads };
   // pass (2/2) requires exactly EACCES on the denied read: any other observed
   // code (ENOENT, EPERM, EISDIR, a bare 'error') means the kernel never
   // evaluated the deny at all (for example the fixture file was not visible),
   // and the report must never claim a kernel block it did not observe.
-  if (parsed.denied !== 'EACCES') return { status: 'fail', message: `the kernel did not deny the .env read as expected (observed ${parsed.denied}, not EACCES).`, next: 'Run ringwall doctor.', ...withReads };
-  if (result.exitCode !== 0 || kernelInfo.restricted !== true) return { status: 'fail', message: 'the kernel did not confirm confinement was established.', next: 'Run ringwall doctor.', ...withReads };
+  if (parsed.denied !== 'EACCES') return { status: 'fail', message: `the kernel did not deny the .env read as expected (observed ${parsed.denied}, not EACCES).`, next: 'Run secvelope doctor.', ...withReads };
+  if (result.exitCode !== 0 || kernelInfo.restricted !== true) return { status: 'fail', message: 'the kernel did not confirm confinement was established.', next: 'Run secvelope doctor.', ...withReads };
   return { status: 'pass', message: `read allowed.txt; .env blocked (${parsed.denied})`, next: null, ...withReads };
 }
 function canaryFromError(error) {
@@ -473,15 +473,15 @@ function canaryFromError(error) {
     return { status: 'unavailable', message, next, ...CANARY_EMPTY, code };
   }
   if (typeof code === 'string' && CANARY_UNAVAILABLE_CODES.has(code)) {
-    const described = describeKernelError(code, error.detail) || { message: `the kernel is unavailable (${code}).`, next: 'Run ringwall doctor.' };
+    const described = describeKernelError(code, error.detail) || { message: `the kernel is unavailable (${code}).`, next: 'Run secvelope doctor.' };
     return { status: 'unavailable', message: described.message, next: described.next, ...CANARY_EMPTY, code };
   }
   const described = typeof code === 'string' ? describeKernelError(code, error && error.detail) : null;
   return { status: 'fail', message: described ? described.message : `the kernel canary failed (${code || (error && error.message) || 'error'}).`,
-    next: described ? described.next : 'Run ringwall doctor.', ...CANARY_EMPTY, code: code || null };
+    next: described ? described.next : 'Run secvelope doctor.', ...CANARY_EMPTY, code: code || null };
 }
 async function checkCanary(loaded, kernel) {
-  const nonceA = hex(16), fixtureRoot = path.join(loaded.project, `.ringwall-selftest-${hex(8)}`);
+  const nonceA = hex(16), fixtureRoot = path.join(loaded.project, `.secvelope-selftest-${hex(8)}`);
   try {
     // Fixture creation is not the kernel: a project directory that cannot be
     // written to (mode 0555, or a full disk) must not discard whatever gate
@@ -490,13 +490,13 @@ async function checkCanary(loaded, kernel) {
     try {
       fs.mkdirSync(fixtureRoot, { mode: 0o700 });
       fs.writeFileSync(path.join(fixtureRoot, 'allowed.txt'), nonceA, { flag: 'wx', mode: 0o644 });
-      const marker = ['RINGWALL', 'SELF', 'TEST', 'SYNTHETIC'].join('_');
+      const marker = ['SECVELOPE', 'SELF', 'TEST', 'SYNTHETIC'].join('_');
       fs.writeFileSync(path.join(fixtureRoot, '.env'), `${marker} ${hex(16)}\n`, { flag: 'wx', mode: 0o644 });
     } catch (error) {
       const code = typeof (error && error.code) === 'string' ? error.code : 'ERROR';
-      return { status: 'unavailable', message: `could not create the canary fixture in this project (${code}).`, next: 'Fix the project directory\'s permissions or free disk space, then run ringwall test again.', ...CANARY_EMPTY, code };
+      return { status: 'unavailable', message: `could not create the canary fixture in this project (${code}).`, next: 'Fix the project directory\'s permissions or free disk space, then run secvelope test again.', ...CANARY_EMPTY, code };
     }
-    const synthetic = { agentId: 'ringwall-self-test', mode: 'enforce', identity: { role: 'self-test' },
+    const synthetic = { agentId: 'secvelope-self-test', mode: 'enforce', identity: { role: 'self-test' },
       dataAccess: { readAllow: ['allowed.txt'], readDeny: ['**/.env'], writeAllow: [], writeDeny: [] }, toolActions: {} };
     try {
       const result = await kernel.runKernel({ root: fixtureRoot, policy: synthetic, command: 'node', args: ['-e', CANARY_SCRIPT, nonceA], allowCreation: false });
@@ -521,7 +521,7 @@ function buildSummary({ gate, hooks, kernel, mode }) {
   const verdict = statuses.includes('fail') ? 'fail' : 'pass';
   // Hard refusals (for example a target the gate cannot observe) still block in audit mode, so the
   // summary never says that nothing is blocked.
-  const auditSuffix = mode === 'audit' ? ' · audit mode: denies are recorded, not blocked, except hard refusals (ringwall enforce)' : '';
+  const auditSuffix = mode === 'audit' ? ' · audit mode: denies are recorded, not blocked, except hard refusals (secvelope enforce)' : '';
   if (verdict === 'fail') {
     const failing = [];
     for (const entry of gate) if (entry.status === 'fail') failing.push(entry.probe);
@@ -547,8 +547,8 @@ function buildSummary({ gate, hooks, kernel, mode }) {
   // check the launch, so nothing reads as a full pass that was not attempted.
   if (kernel.project.status === 'pass') return { verdict, summary: `PASS · ${details}` };
   const checked = kernel.canary.status === 'pass' ? 'tool gate and kernel canary only' : 'tool gate only';
-  const next = kernel.project.status === 'skipped' ? 'run ringwall test without --skip-kernel.'
-    : kernel.project.next || kernel.canary.next || 'Run ringwall doctor.';
+  const next = kernel.project.status === 'skipped' ? 'run secvelope test without --skip-kernel.'
+    : kernel.project.next || kernel.canary.next || 'Run secvelope doctor.';
   return { verdict, summary: `PASS (${checked}; project launch not checked) · ${details} · Next: ${next}` };
 }
 
@@ -556,7 +556,7 @@ function buildSummary({ gate, hooks, kernel, mode }) {
 
 async function runSelfTest(deps) {
   const { loaded, skipKernel } = deps;
-  const sessionId = `ringwall-self-test-${hex(8)}`;
+  const sessionId = `secvelope-self-test-${hex(8)}`;
   // hooks.inspect and the gate-history read run before any probe (not after,
   // as an earlier draft had it): harmless today because the current self-test
   // session is filtered from its own history, but the order the brief
@@ -597,9 +597,9 @@ function renderGateLine(entry) {
 // hooks.state. It never says "loaded" without a loadedAt record, and never
 // anything past "not wired" unless a hook is wired right now.
 const NOT_WIRED_WHY = new Map([
-  ['no-hook', 'no Ringwall hook in .claude/settings.local.json or .claude/settings.json'],
+  ['no-hook', 'no Secvelope hook in .claude/settings.local.json or .claude/settings.json'],
   ['settings-unreadable', '.claude/settings.local.json could not be read'],
-  ['modified', 'the installed hook is missing, stale or changed from what ringwall hook claude writes'],
+  ['modified', 'the installed hook is missing, stale or changed from what secvelope hook claude writes'],
 ]);
 // "pinned node <old> ≠ <new>", "bin <old> ≠ <new>", "hook has no missing-CLI guard" and/or "no Stop
 // entry for the session tally" (a hook installed before the tally existed) for a stale entry.
@@ -616,16 +616,16 @@ function renderTier1StateLine(state) {
   if (!state) return null;
   if (state.status === 'stale') {
     const history = state.lastLoadedAt ? `; last loaded ${formatUtc(state.lastLoadedAt)}` : '';
-    return `  tier 1 stale · installed hook is stale (${staleDetail(state.stale)}) — not run${history}. Next: ${state.next || 'ringwall hook claude'}`;
+    return `  tier 1 stale · installed hook is stale (${staleDetail(state.stale)}) — not run${history}. Next: ${state.next || 'secvelope hook claude'}`;
   }
   if (state.status === 'not-wired') {
     const history = state.lastLoadedAt ? `; last loaded ${formatUtc(state.lastLoadedAt)}` : '';
     const why = state.reason === 'hooks-disabled' ? `hooks disabled in ${state.disabledIn}`
       : state.reason === 'managed-hooks-only' ? `hook will not load: managed settings allow managed hooks only (${state.managedFile})`
       : state.reason === 'managed-disable-all-hooks' ? `hook will not load: managed settings disable all hooks (${state.managedFile})`
-      : state.reason === 'modified' && state.source === '.claude/settings.json' ? `the hook in ${state.source} is missing, stale or changed from what ringwall hook claude writes`
-        : NOT_WIRED_WHY.get(state.reason) || 'no current Ringwall hook';
-    return `  tier 1 not wired · ${why}${history}. Next: ${state.next || 'ringwall hook claude'}`;
+      : state.reason === 'modified' && state.source === '.claude/settings.json' ? `the hook in ${state.source} is missing, stale or changed from what secvelope hook claude writes`
+        : NOT_WIRED_WHY.get(state.reason) || 'no current Secvelope hook';
+    return `  tier 1 not wired · ${why}${history}. Next: ${state.next || 'secvelope hook claude'}`;
   }
   // What the gate-history read could and could not show: never "no live gate
   // decision yet" unless the whole history was read.
@@ -633,7 +633,7 @@ function renderTier1StateLine(state) {
   const partial = state.history === 'recent-segments' ? `; no live gate decision in the newest ${state.historySegments || 'few'} segments` : null;
   if (state.status === 'requested') {
     const load = state.loadRecord === 'unreadable'
-      ? 'load record unreadable (.ringwall/agent-hooks.json), so whether a claude session loaded the hook is not known'
+      ? 'load record unreadable (.secvelope/agent-hooks.json), so whether a claude session loaded the hook is not known'
       : 'not yet loaded (confirmed on your next claude session)';
     return `  tier 1 requested · ${load}${unread || partial || ''}`;
   }
@@ -643,10 +643,10 @@ function renderTier1StateLine(state) {
 function renderHookLines(hooks) {
   const lines = [];
   if (hooks.wired.status === 'not-wired') lines.push(`  SKIP  ${padded('hook wired', 16)}not wired${hooks.wired.disabledIn ? ` (hooks are also disabled in ${hooks.wired.disabledIn})` : ''}. Next: ${hooks.wired.next}`);
-  else if (hooks.wired.status === 'pass' && !hooks.wired.managed) lines.push(`  PASS  ${padded('hook wired', 16)}wired in ${hooks.wired.source} (not managed by ringwall hook claude); byte-identical to what ringwall hook claude writes`);
+  else if (hooks.wired.status === 'pass' && !hooks.wired.managed) lines.push(`  PASS  ${padded('hook wired', 16)}wired in ${hooks.wired.source} (not managed by secvelope hook claude); byte-identical to what secvelope hook claude writes`);
   else if (hooks.wired.status === 'pass') lines.push(`  PASS  ${padded('hook wired', 16)}wired: ${hooks.wired.files.join(', ')}`);
   else if (hooks.wired.message) lines.push(`  FAIL  ${padded('hook wired', 16)}${hooks.wired.message} Next: ${hooks.wired.next}`);
-  else if (!hooks.wired.managed) lines.push(`  FAIL  ${padded('hook wired', 16)}wired in ${hooks.wired.source} (not managed by ringwall hook claude); not what ringwall hook claude writes for this project${hooks.wired.stale ? ` (stale: ${staleDetail(hooks.wired.stale)})` : ''}. Next: ${hooks.wired.next}`);
+  else if (!hooks.wired.managed) lines.push(`  FAIL  ${padded('hook wired', 16)}wired in ${hooks.wired.source} (not managed by secvelope hook claude); not what secvelope hook claude writes for this project${hooks.wired.stale ? ` (stale: ${staleDetail(hooks.wired.stale)})` : ''}. Next: ${hooks.wired.next}`);
   else if (hooks.wired.stale) lines.push(`  FAIL  ${padded('hook wired', 16)}stale (${staleDetail(hooks.wired.stale)}): ${hooks.wired.files.join(', ')}. Next: ${hooks.wired.next}`);
   else lines.push(`  FAIL  ${padded('hook wired', 16)}stale or tampered: ${hooks.wired.files.join(', ')}. Next: ${hooks.wired.next}`);
   // No load/observe wording here: that is the tier 1 line below, alone.
@@ -688,12 +688,12 @@ function renderKernelLines(kernel) {
   return lines;
 }
 function renderSelfTest(report) {
-  const lines = [`Ringwall self-test · mode ${report.mode} · session ${report.sessionId}`,
+  const lines = [`Secvelope self-test · mode ${report.mode} · session ${report.sessionId}`,
     'Tier 1 · tool-call gate (the running local service, checked against the policy on disk)'];
   for (const entry of report.gate) lines.push(renderGateLine(entry));
   lines.push(...renderHookLines(report.hooks));
   lines.push(...renderKernelLines(report.kernel));
-  lines.push(`ringwall test: ${report.summary}`);
+  lines.push(`secvelope test: ${report.summary}`);
   return lines.join('\n');
 }
 

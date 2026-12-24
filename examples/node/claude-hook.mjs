@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
-// Exercise Ringwall's Claude Code entry point with two synthetic PreToolUse
+// Exercise Secvelope's Claude Code entry point with two synthetic PreToolUse
 // payloads. Neither a Claude session nor a real project is opened.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -10,8 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const cli = fileURLToPath(new URL('../../packages/cli/bin/ringwall.cjs', import.meta.url));
-const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-hook-demo-')));
+const cli = fileURLToPath(new URL('../../packages/cli/bin/secvelope.cjs', import.meta.url));
+const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-hook-demo-')));
 const session = randomUUID();
 const project = path.join(base, 'project');
 const home = path.join(base, 'home');

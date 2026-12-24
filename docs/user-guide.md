@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 
-# Ringwall and Sentinel user guide
+# Secvelope and Sentinel user guide
 
-Ringwall checks an agent's proposed tool calls against an accepted project policy
+Secvelope checks an agent's proposed tool calls against an accepted project policy
 and records signed decisions. Sentinel provides control-plane APIs, policy
 distribution and team activity for configured deployments. A tool executor must
 honor the decision before acting. Connecting to Sentinel does not replace the

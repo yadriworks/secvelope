@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const core = require('@yadriworks/ringwall-core');
+const core = require('@yadriworks/secvelope-core');
 const { checkGraph, collectSpecifiers } = require('../../scripts/check-require-graph');
 
 test('GATE-PACKAGE-1: public surface now has exactly eight implemented APIs, with the prior exports retained', () => {
@@ -31,10 +31,10 @@ test('GATE-PACKAGE-2: packed installation includes src/gate, retains license, an
     item.path.startsWith('src/policy/') || item.path.startsWith('src/gate/')||item.path.startsWith('src/receipts/')||item.path.startsWith('src/store/')));
   fs.writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', private: true }));
   runNpm(['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', path.join(packFolder, packed.filename)], { cwd: installed, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  const destination = path.join(installed, 'node_modules/@yadriworks/ringwall-core');
+  const destination = path.join(installed, 'node_modules/@yadriworks/secvelope-core');
   const metadata = JSON.parse(fs.readFileSync(path.join(destination, 'package.json'), 'utf8'));
   for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies', 'scripts', 'bin']) assert.equal(Object.hasOwn(metadata, field), false);
-  const script = "const c=require('@yadriworks/ringwall-core');const gate=c.createGate({policy:{agentId:'x',identity:{role:'r'},dataAccess:{readAllow:['**/*']},toolActions:{}},root:process.cwd()});" +
+  const script = "const c=require('@yadriworks/secvelope-core');const gate=c.createGate({policy:{agentId:'x',identity:{role:'r'},dataAccess:{readAllow:['**/*']},toolActions:{}},root:process.cwd()});" +
     "const out=gate.evaluate({decisionId:'d',sessionId:'s',toolName:'Read',toolInput:{file_path:'package.json'},occurredAt:new Date().toISOString()});" +
     "if(out.record.effectiveDecision!=='allow')process.exit(2);process.stdout.write('gate-packed-ok');";
   assert.equal(execFileSync(process.execPath, ['-e', script], { cwd: installed, env, encoding: 'utf8' }), 'gate-packed-ok');

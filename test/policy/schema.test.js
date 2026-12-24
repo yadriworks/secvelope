@@ -7,8 +7,8 @@ const Ajv = require('ajv');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { validatePolicy, loadPolicy, glob } = require('@yadriworks/ringwall-core');
-const schema = require('@yadriworks/ringwall-core/schema.json');
+const { validatePolicy, loadPolicy, glob } = require('@yadriworks/secvelope-core');
+const schema = require('@yadriworks/secvelope-core/schema.json');
 const editor = new Ajv().compile(schema);
 const base = () => ({agentId:'fixture',identity:{role:'reader'},dataAccess:{},toolActions:{}});
 function parity(policy, expected) { assert.equal(validatePolicy(policy).valid,expected,JSON.stringify(policy).slice(0,100));assert.equal(editor(policy),expected,JSON.stringify(editor.errors)); }
@@ -105,9 +105,9 @@ test('SCHEMA-6: exported editor customization cannot change runtime admission', 
   // Each order gets a fresh module cache: poisoning before the core import is
   // distinct from modifying a schema object after validation has initialized.
   for(const first of [true,false]) {
-    const script="const assert=require('node:assert/strict');"+(first?"const core=require('@yadriworks/ringwall-core');":"")+
-      "const editor=require('@yadriworks/ringwall-core/schema.json'); editor.properties.unrecognizedControl={type:'boolean'}; editor.properties.identity.required=[];"+
-      (first?"":"const core=require('@yadriworks/ringwall-core');")+
+    const script="const assert=require('node:assert/strict');"+(first?"const core=require('@yadriworks/secvelope-core');":"")+
+      "const editor=require('@yadriworks/secvelope-core/schema.json'); editor.properties.unrecognizedControl={type:'boolean'}; editor.properties.identity.required=[];"+
+      (first?"":"const core=require('@yadriworks/secvelope-core');")+
       "const policy={agentId:'fixture',identity:{role:'reader'},dataAccess:{},toolActions:{},unrecognizedControl:true}; assert.equal(core.validatePolicy(policy).valid,false); assert.throws(()=>core.loadPolicy(policy),{code:'POLICY_INVALID'}); assert.equal(core.validatePolicy({agentId:'fixture',identity:{},dataAccess:{},toolActions:{}}).valid,false);";
     execFileSync(process.execPath,['-e',script],{cwd:process.cwd(),timeout:3000});
   }

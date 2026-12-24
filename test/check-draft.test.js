@@ -23,7 +23,7 @@ test('draft checker runs on disk from another directory and removes its temporar
   assert.equal(trial.status, 0, trial.stderr);
   assert.doesNotMatch(trial.stdout, /case-17|decisionId|authorization|Bearer|Your order|[a-f0-9]{8}-[a-f0-9]{4}/);
   const report = JSON.parse(trial.stdout);
-  assert.equal(report.schema, 'ringwall.check-draft.v1');
+  assert.equal(report.schema, 'secvelope.check-draft.v1');
   assert.equal(report.passed, true);
   assert.deepEqual(report.attempts.map(row => [row.policy, row.result]), [
     ['allow', 'UNSUPPORTED_CLAIM'], ['deny', 'POLICY_REFUSED'], ['allow', 'DRAFT_SAVED'],

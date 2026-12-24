@@ -38,7 +38,7 @@ function hmacSha256(secret, data) {
 // Hash-chain key id: 'k' + HMAC(secret, label)[0:16 hex]. The label is chosen by
 // the key-generation manifest version, so a store keeps the id it was created
 // with. Version 1 is the legacy label of version-1 key generations, kept
-// byte-exact; version 2 is the Ringwall label every new generation uses.
+// byte-exact; version 2 is the Secvelope label every new generation uses.
 const KEY_ID_LABELS = new Map([
   [1, Buffer.from('736f652d686173682d636861696e2d6b65792d6964', 'hex')], // version-1 manifests: legacy label, byte-exact
   [2, Buffer.from('ringwall-hash-chain-key-id', 'utf8')],

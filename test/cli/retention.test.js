@@ -9,21 +9,21 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const state = require('../../packages/cli/lib/state.cjs');
 
-const cli = path.resolve(__dirname, '../../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../../packages/cli/bin/secvelope.cjs');
 
-function ringwall(args, { cwd } = {}) {
+function secvelope(args, { cwd } = {}) {
   return spawnSync(process.execPath, [cli, ...args], {
     encoding: 'utf8',
     cwd,
     input: '',
-    env: { ...process.env, RINGWALL_TOKEN: '' },
+    env: { ...process.env, SECVELOPE_TOKEN: '' },
   });
 }
 
 function makeProject(t) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-retention-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-retention-')));
   t.after(() => {
-    ringwall(['stop', '--project', dir]);
+    secvelope(['stop', '--project', dir]);
     fs.rmSync(dir, { recursive: true, force: true });
   });
   return dir;
@@ -34,13 +34,13 @@ function setOldMtime(filePath, daysAgo) {
   fs.utimesSync(filePath, past, past);
 }
 
-test('ringwall retention status, rotate, prune and verified archive preserve receipt chain integrity', async t => {
+test('secvelope retention status, rotate, prune and verified archive preserve receipt chain integrity', async t => {
   const project = makeProject(t);
-  const archiveDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-retention-arch-')));
+  const archiveDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-retention-arch-')));
   t.after(() => fs.rmSync(archiveDir, { recursive: true, force: true }));
 
   await state.initialize(project, { mode: 'enforce', template: 'claude-code' });
-  const stateDir = path.join(project, '.ringwall');
+  const stateDir = path.join(project, '.secvelope');
 
   // Seed service.log, old & recent cut hints, and old & recent run records.
   const serviceLog = path.join(stateDir, 'service.log');
@@ -63,7 +63,7 @@ test('ringwall retention status, rotate, prune and verified archive preserve rec
   setOldMtime(oldRun, 120);
 
   // 1. status --json
-  const statusRes = ringwall(['retention', 'status', '--project', project, '--json']);
+  const statusRes = secvelope(['retention', 'status', '--project', project, '--json']);
   assert.equal(statusRes.status, 0, statusRes.stderr);
   const statusData = JSON.parse(statusRes.stdout);
   assert.equal(statusData.action, 'status');
@@ -73,7 +73,7 @@ test('ringwall retention status, rotate, prune and verified archive preserve rec
   assert.equal(statusData.runs.fileCount, 2);
 
   // 2. rotate --max-log-mb 0 --json
-  const rotateRes = ringwall(['retention', 'rotate', '--project', project, '--max-log-mb', '0', '--max-log-files', '3', '--json']);
+  const rotateRes = secvelope(['retention', 'rotate', '--project', project, '--max-log-mb', '0', '--max-log-files', '3', '--json']);
   assert.equal(rotateRes.status, 0, rotateRes.stderr);
   const rotateData = JSON.parse(rotateRes.stdout);
   assert.equal(rotateData.rotated, true);
@@ -86,7 +86,7 @@ test('ringwall retention status, rotate, prune and verified archive preserve rec
   setOldMtime(rotatedAbs, 120);
 
   // 3. prune --dry-run does not delete anything
-  const dryRes = ringwall(['retention', 'prune', '--project', project, '--max-age-days', '30', '--dry-run', '--json']);
+  const dryRes = secvelope(['retention', 'prune', '--project', project, '--max-age-days', '30', '--dry-run', '--json']);
   assert.equal(dryRes.status, 0, dryRes.stderr);
   const dryData = JSON.parse(dryRes.stdout);
   assert.equal(dryData.dryRun, true);
@@ -95,7 +95,7 @@ test('ringwall retention status, rotate, prune and verified archive preserve rec
   assert.ok(fs.existsSync(oldCut) && fs.existsSync(oldRun) && fs.existsSync(rotatedAbs));
 
   // 4. real prune + --archive-sealed
-  const pruneRes = ringwall(['retention', 'prune', '--project', project, '--max-age-days', '30', '--archive-sealed', '--archive-dir', archiveDir, '--json']);
+  const pruneRes = secvelope(['retention', 'prune', '--project', project, '--max-age-days', '30', '--archive-sealed', '--archive-dir', archiveDir, '--json']);
   assert.equal(pruneRes.status, 0, pruneRes.stderr);
   const pruneData = JSON.parse(pruneRes.stdout);
   assert.equal(pruneData.dryRun, false);
@@ -112,24 +112,24 @@ test('ringwall retention status, rotate, prune and verified archive preserve rec
   assert.equal(fs.existsSync(newCut), true, 'newest cut hint kept');
   assert.equal(fs.existsSync(newRun), true, 'recent run record kept');
 
-  // 5. ringwall verify still passes cleanly after rotation, pruning, and archival
-  const verifyRes = ringwall(['verify', '--project', project, '--json']);
+  // 5. secvelope verify still passes cleanly after rotation, pruning, and archival
+  const verifyRes = secvelope(['verify', '--project', project, '--json']);
   assert.equal(verifyRes.status, 0, verifyRes.stderr);
   const verifyData = JSON.parse(verifyRes.stdout);
   assert.equal(verifyData.valid, true);
 });
 
-test('ringwall retention refuses invalid arguments and rejects archive-dir inside project', async t => {
+test('secvelope retention refuses invalid arguments and rejects archive-dir inside project', async t => {
   const project = makeProject(t);
   await state.initialize(project, { mode: 'enforce', template: 'claude-code' });
 
-  const badSub = ringwall(['retention', 'nope', '--project', project]);
+  const badSub = secvelope(['retention', 'nope', '--project', project]);
   assert.notEqual(badSub.status, 0);
 
-  const badDays = ringwall(['retention', 'prune', '--project', project, '--max-age-days', 'abc']);
+  const badDays = secvelope(['retention', 'prune', '--project', project, '--max-age-days', 'abc']);
   assert.notEqual(badDays.status, 0);
 
-  const insideArchive = ringwall(['retention', 'prune', '--project', project, '--archive-sealed', '--archive-dir', path.join(project, 'backup'), '--json']);
+  const insideArchive = secvelope(['retention', 'prune', '--project', project, '--archive-sealed', '--archive-dir', path.join(project, 'backup'), '--json']);
   assert.notEqual(insideArchive.status, 0);
   assert.match(insideArchive.stderr, /E_RETENTION_ARCHIVE/);
 });

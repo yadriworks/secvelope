@@ -3,7 +3,7 @@
 'use strict';
 const { assertPrivatePath } = require('./private-path');
 // The decision uploader (packages/cli/lib/upload.cjs) and its transport (remote.uploader: the same
-// POST /v1/audit exchange ringwall connect uses), against
+// POST /v1/audit exchange secvelope connect uses), against
 // a fixture control plane that implements the POST /v1/audit batch contract: per-event receipts
 // {eventId, committed, duplicate}, per-event errors {index, eventId, error, retryable}, and the same
 // eventId with different fields refused as a non-retryable conflict.
@@ -21,7 +21,7 @@ const upload = require('../packages/cli/lib/upload.cjs');
 const remote = require('../packages/cli/lib/remote.cjs');
 const { fakeKeychain } = require('./helpers/connect-fixture.cjs');
 
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 const TOKEN = 'agent-credential-for-tests';
 const TENANT = 'tenant-1';
 const AGENT = 'desk-agent-1';
@@ -42,7 +42,7 @@ function canary() { return `cnry${base32(20)}`; }
 function hex(bytes = 32) { return crypto.randomBytes(bytes).toString('hex'); }
 
 async function project(t, { mode = 'enforce' } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-upload-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-upload-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   await state.initialize(root, { mode });
   return root;
@@ -142,16 +142,16 @@ async function freePort() {
 function connectionFor(port, extra = {}) {
   return remote.connection({ url: `http://127.0.0.1:${port}`, tenant: TENANT, agentId: AGENT, token: TOKEN, allowLoopbackHttp: true, timeoutMs: 2000, ...extra });
 }
-// What ringwall sync hands the uploader: the agent id and labels, and remote.uploader as the transport.
+// What secvelope sync hands the uploader: the agent id and labels, and remote.uploader as the transport.
 function uploadOptions(conn) {
   return { connection: { agentId: conn.agentId, labels: { developer: conn.developer, device: conn.device, project: conn.project } }, post: remote.uploader(conn) };
 }
 function flush(root, port, options = {}) {
   return upload.flushNow(root, { ...uploadOptions(connectionFor(port)), retry: FAST, sleep: noSleep, ...options });
 }
-function checkpointOf(root) { return JSON.parse(fs.readFileSync(path.join(root, '.ringwall', 'upload', 'checkpoint.json'), 'utf8')); }
+function checkpointOf(root) { return JSON.parse(fs.readFileSync(path.join(root, '.secvelope', 'upload', 'checkpoint.json'), 'utf8')); }
 function parkedOf(root) {
-  const file = path.join(root, '.ringwall', 'upload', 'parked.jsonl');
+  const file = path.join(root, '.secvelope', 'upload', 'parked.jsonl');
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
 }
 function command(args, { env = {} } = {}) {
@@ -165,7 +165,7 @@ function command(args, { env = {} } = {}) {
     child.once('close', code => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
   });
 }
-// The connection ringwall connect saves: remote.json without the credential, the credential in the
+// The connection secvelope connect saves: remote.json without the credential, the credential in the
 // (fake) Keychain whose security tool `keychainEnv` puts first on PATH.
 function writeRemote(root, port, keychainEnv) {
   const conn = connectionFor(port, { developer: 'dev-upload', device: 'device-upload', project: 'project-upload' });
@@ -221,7 +221,7 @@ test('toolInput stays within 480 bytes for the largest records, rollups and life
   { agentId: AGENT, labels, streamId: 's' });
   assert.ok(Buffer.byteLength(rollup.toolInput) <= 480);
   assert.equal(JSON.parse(rollup.toolInput).n, Number.MAX_SAFE_INTEGER);
-  assert.equal(rollup.toolName, 'ringwall.session');
+  assert.equal(rollup.toolName, 'secvelope.session');
   const lifecycle = upload.lifecycleEvent({ agentId: AGENT, labels, type: 'session-start', sessionId: long(128) });
   assert.ok(Buffer.byteLength(lifecycle.toolInput) <= 480);
   assert.deepEqual(JSON.parse(lifecycle.toolInput), { v: 1, k: 'lifecycle', dev: labels.developer, dvc: labels.device, prj: labels.project, t: 'session-start' });
@@ -232,9 +232,9 @@ test('decisions classify per the contract: deny, would-deny, refused, policy-cha
     [{ originalDecision: 'deny', effectiveDecision: 'deny', mode: 'enforce' }, 'deny'],
     [{ originalDecision: 'deny', effectiveDecision: 'allow', mode: 'audit' }, 'would-deny'],
     [{ originalDecision: 'deny', effectiveDecision: 'deny', mode: 'audit' }, 'refused'],
-    [{ layer: 'cli', toolName: 'RingwallRelocate', sessionId: 'ringwall-relocate' }, 'policy-change'],
+    [{ layer: 'cli', toolName: 'SecvelopeRelocate', sessionId: 'secvelope-relocate' }, 'policy-change'],
     [{}, 'allow'],
-    [{ sessionId: 'ringwall-synthetic-self-test', originalDecision: 'deny', effectiveDecision: 'deny' }, null],
+    [{ sessionId: 'secvelope-synthetic-self-test', originalDecision: 'deny', effectiveDecision: 'deny' }, null],
   ];
   for (const [fields, expected] of kinds) assert.equal(upload.classify(decision(fields)), expected, JSON.stringify(fields));
   const labels = upload.resolveLabels({}, '/a/project', 'some-host');
@@ -321,20 +321,20 @@ test('offline: 20 decisions staged while the server is down all arrive exactly o
   assert.equal(fixture.store.size, 20);
   for (const [id, commits] of fixture.commits) assert.equal(commits, 1, `${id} committed once`);
   assert.ok(fixture.events().every(event => event.decision === 'deny' && event.agentId === AGENT));
-  // The init self-test probes are Ringwall's own and are not uploaded.
-  assert.equal(fixture.events().some(event => event.sessionId === 'ringwall-synthetic-self-test'), false);
+  // The init self-test probes are Secvelope's own and are not uploaded.
+  assert.equal(fixture.events().some(event => event.sessionId === 'secvelope-synthetic-self-test'), false);
   // Nothing new: no request at all.
   const again = await flush(root, port);
   assert.deepEqual([again.status, again.requests, again.staged], ['ok', 0, 0]);
   // A lost checkpoint re-sends the same events byte for byte: all duplicates, nothing stored twice.
-  fs.rmSync(path.join(root, '.ringwall', 'upload', 'checkpoint.json'));
+  fs.rmSync(path.join(root, '.secvelope', 'upload', 'checkpoint.json'));
   const replay = await flush(root, port);
   assert.deepEqual([replay.status, replay.duplicates, replay.committed], ['ok', 20, 0]);
   assert.equal(fixture.store.size, 20);
   // The upload directory is part of the project's private state: every state check still accepts it.
   await state.loadState(root);
-  assertPrivatePath(path.join(root, '.ringwall', 'upload'), 0o700);
-  assertPrivatePath(path.join(root, '.ringwall', 'upload', 'checkpoint.json'), 0o600);
+  assertPrivatePath(path.join(root, '.secvelope', 'upload'), 0o700);
+  assertPrivatePath(path.join(root, '.secvelope', 'upload', 'checkpoint.json'), 0o600);
 });
 
 test('the queue advances only over the contiguous acknowledged prefix', async t => {
@@ -394,7 +394,7 @@ test('a retryable:false refusal is parked and counted, never looped; a refused b
   const text = upload.renderSync(report);
   assert.match(text, /^ok sync: 27 events uploaded/);
   assert.match(text, /\n! sync: 3 events parked in total \(3 now\).*parked\.jsonl/);
-  assert.match(text, /\nnext: read \.ringwall\/upload\/parked\.jsonl/);
+  assert.match(text, /\nnext: read \.secvelope\/upload\/parked\.jsonl/);
   // Later syncs never resend a parked event, and the counter stays visible.
   await commit(root, denies(2));
   const later = await flush(root, port);
@@ -442,7 +442,7 @@ test('allows roll up per (sessionId, toolName) with exact counts across syncs', 
   const rollups = () => fixture.events().filter(event => event.decision === 'rollup');
   const counts = events => events.map(event => [event.sessionId, JSON.parse(event.toolInput).n]).sort();
   assert.deepEqual(counts(rollups()), [['session-a', 3], ['session-a', 9], ['session-b', 5]]);
-  assert.ok(rollups().every(event => event.toolName === 'ringwall.session' && event.agentId === AGENT));
+  assert.ok(rollups().every(event => event.toolName === 'secvelope.session' && event.agentId === AGENT));
   for (const event of rollups()) {
     const body = JSON.parse(event.toolInput);
     assert.deepEqual([body.v, body.k, body.od, body.ed, body.m], [1, 'rollup', 'allow', 'allow', 'enforce']);
@@ -495,17 +495,17 @@ test('one flush at a time: a held lock makes another flush report busy without s
   await upload.flushNow(root, options);
   assert.equal(posts, 1);
   await commit(root, denies(1));
-  const lock = upload.acquireLock(path.join(root, '.ringwall', 'upload'));
+  const lock = upload.acquireLock(path.join(root, '.secvelope', 'upload'));
   assert.ok(lock);
   const busy = await upload.flushNow(root, options);
   assert.equal(busy.status, 'busy');
   assert.equal(posts, 1);
-  assert.match(upload.renderSync(busy), /^! sync: another ringwall sync/);
+  assert.match(upload.renderSync(busy), /^! sync: another secvelope sync/);
   lock.release();
   const done = await upload.flushNow(root, options);
   assert.deepEqual([done.status, done.committed], ['ok', 1]);
   // A lock left by a process that is gone is reclaimed.
-  fs.writeFileSync(path.join(root, '.ringwall', 'upload', 'flush.lock'), JSON.stringify({ owner: 'ringwall-cli', pid: 2147483646 }), { mode: 0o600 });
+  fs.writeFileSync(path.join(root, '.secvelope', 'upload', 'flush.lock'), JSON.stringify({ owner: 'secvelope-cli', pid: 2147483646 }), { mode: 0o600 });
   await commit(root, denies(1));
   const reclaimed = await upload.flushNow(root, options);
   assert.deepEqual([reclaimed.status, reclaimed.committed], ['ok', 1]);
@@ -538,14 +538,14 @@ test('transport: auth failures are fatal and keep events; a tenant key is never 
 
 // ---------------------------------------------------------------------- CLI
 
-test('ringwall sync: not connected, uploaded, --json and --quiet; flushDetached starts a background sync', darwin, async t => {
+test('secvelope sync: not connected, uploaded, --json and --quiet; flushDetached starts a background sync', darwin, async t => {
   const kc = fakeKeychain(t);
   const root = await project(t);
   await commit(root, denies(3));
   const offline = await command(['sync', '--project', root]);
   assert.equal(offline.code, 1);
   assert.match(offline.stdout, /^x sync: this project is not connected/);
-  assert.match(offline.stdout, /\nnext: ringwall connect /);
+  assert.match(offline.stdout, /\nnext: secvelope connect /);
   assert.equal(offline.stdout.includes('\u001b['), false, 'NO_COLOR: no escape codes');
   assert.equal(upload.flushDetached(root), false, 'nothing to start without a connection');
   const fixture = controlPlane();
@@ -555,7 +555,7 @@ test('ringwall sync: not connected, uploaded, --json and --quiet; flushDetached 
   const json = await command(['sync', '--project', root, '--json'], { env: kc.env });
   assert.equal(json.code, 0, json.stderr);
   const report = JSON.parse(json.stdout);
-  assert.deepEqual([report.status, report.committed, report.pending, report.files.parked], ['ok', 3, 0, '.ringwall/upload/parked.jsonl']);
+  assert.deepEqual([report.status, report.committed, report.pending, report.files.parked], ['ok', 3, 0, '.secvelope/upload/parked.jsonl']);
   await commit(root, denies(1));
   const quiet = await command(['sync', '--project', root, '--quiet'], { env: kc.env });
   assert.deepEqual([quiet.code, quiet.stdout, quiet.stderr], [0, '', '']);
@@ -567,5 +567,5 @@ test('ringwall sync: not connected, uploaded, --json and --quiet; flushDetached 
   for (let wait = 0; wait < 200 && fixture.store.size < 6; wait += 1) await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(fixture.store.size, 6, 'the detached sync uploaded the new decisions');
   // Let the detached process release its lock before the project is removed.
-  for (let wait = 0; wait < 100 && fs.existsSync(path.join(root, '.ringwall', 'upload', 'flush.lock')); wait += 1) await new Promise(resolve => setTimeout(resolve, 50));
+  for (let wait = 0; wait < 100 && fs.existsSync(path.join(root, '.secvelope', 'upload', 'flush.lock')); wait += 1) await new Promise(resolve => setTimeout(resolve, 50));
 });

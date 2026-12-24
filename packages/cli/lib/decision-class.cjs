@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // The class of one signed gate decision, and the per-session counts built from those classes.
-// One place for both, so the Stop line, `ringwall observe`, `ringwall check`, `ringwall policy
+// One place for both, so the Stop line, `secvelope observe`, `secvelope check`, `secvelope policy
 // test` and the service's tally.json all say the same thing about the same receipt.
 //
 // A class is read from the effective decision first, then from the original decision and the
@@ -21,7 +21,7 @@ const CLASSES = Object.freeze(['allow', 'advisory', 'would-deny', 'ran-unchecked
 
 // Advisory codes: core records them as a deny and allows the call in enforce too (mode.js,
 // `advisory`). SUBPROCESS_AUDIT and UNKNOWN_TOOL_AUDIT come from evaluate.js; the content
-// guardrail advisories from guardrails.js (decideGuardrails). `ringwall policy test` counts the
+// guardrail advisories from guardrails.js (decideGuardrails). `secvelope policy test` counts the
 // same list as allowed (standard.cjs reads it from here).
 const ADVISORY_CODES = Object.freeze(['SUBPROCESS_AUDIT', 'UNKNOWN_TOOL_AUDIT', 'GUARDRAIL_PII_LOCAL', 'GUARDRAIL_PII_AUDIT',
   'GUARDRAIL_INJECTION_AUDIT', 'GUARDRAIL_CONTENT_UNSAFE_AUDIT', 'GUARDRAIL_UNSCANNED']);
@@ -29,7 +29,7 @@ const ADVISORY_CODES = Object.freeze(['SUBPROCESS_AUDIT', 'UNKNOWN_TOOL_AUDIT', 
 // observation refusals (core self-protection.js UNCHECKED_CODES and BASH_PARSE_*), the content
 // check that failed or could not read all of its input, a policy layer that could not run, a
 // granted folder that changed under the gate, an input the gate could not admit, and
-// TAMPER_UNCHECKED (a refused command naming Ringwall's own controls; it always blocks).
+// TAMPER_UNCHECKED (a refused command naming Secvelope's own controls; it always blocks).
 const REFUSAL_CODES = Object.freeze(['BASH_INDIRECTION', 'BASH_UNSUPPORTED_SYNTAX', 'BASH_HEREDOC', 'BASH_DESTINATION_SUBTREE_UNPROVEN',
   'GATE_TARGET_UNRESOLVED', 'GATE_TARGET_CHANGED', 'GATE_EXTERNAL_SCOPE_UNSUPPORTED', 'GATE_LIMIT_EXCEEDED', 'GATE_GRANT_CHANGED',
   'GATE_INPUT_INVALID', 'PATH_INDEX_LIMIT', 'GUARDRAIL_UNAVAILABLE', 'GUARDRAIL_LIMIT_EXCEEDED', 'LAYER_UNAVAILABLE', 'TAMPER_UNCHECKED']);
@@ -63,7 +63,7 @@ function classify(record) {
   return 'would-deny';
 }
 // What enforce mode decides for the same call: every refusal and every rule deny, an advisory
-// allowed (`ringwall policy test` judges an audit project by this).
+// allowed (`secvelope policy test` judges an audit project by this).
 function enforceDecision(record) {
   if (!record || record.originalDecision !== 'deny') return 'allow';
   return isAdvisory(firstCode(record)) ? 'allow' : 'deny';
@@ -71,14 +71,14 @@ function enforceDecision(record) {
 
 // ------------------------------------------------------------------ counting
 
-// Session ids Ringwall writes itself (self-tests, init's probe, relocation, policy test probes)
-// start with ringwall-; none is an agent's tool call.
-function isOwnSession(sessionId) { return typeof sessionId === 'string' && sessionId.startsWith('ringwall-'); }
+// Session ids Secvelope writes itself (self-tests, init's probe, relocation, policy test probes)
+// start with secvelope-; none is an agent's tool call.
+function isOwnSession(sessionId) { return typeof sessionId === 'string' && sessionId.startsWith('secvelope-'); }
 // The MCP gateway signs under session ids starting with mcp- (it cannot know the client's id).
 const MCP_SESSION_PREFIX = 'mcp-';
 function isMcpSession(sessionId) { return typeof sessionId === 'string' && sessionId.startsWith(MCP_SESSION_PREFIX); }
 // A server profile's deny (the read-only Postgres profile) is recorded as this synthetic tool.
-const PROFILE_TOOL_PREFIX = 'ringwall-profile__';
+const PROFILE_TOOL_PREFIX = 'secvelope-profile__';
 // Plan D-1: one decision per MCP call. A gateway receipt counts only when it is a profile deny,
 // or when no hook receipt with the same input digest was signed within PAIR_WINDOW_MS. A matched
 // gateway receipt replaces the hook's class when it is stricter; a profile deny right after a
@@ -118,7 +118,7 @@ function validCounts(value) {
 }
 
 // An incremental counter. add(record) takes decision records in commit order and returns
-// { class, counted, session } for that record: counted is false for Ringwall's own sessions and
+// { class, counted, session } for that record: counted is false for Secvelope's own sessions and
 // for a gateway receipt folded into a hook receipt (session is then the hook's session).
 // snapshot() is the tally.json body; a snapshot passed to createCounter continues it.
 function createCounter(saved = null, { sessionLimit = SESSION_LIMIT } = {}) {
@@ -207,9 +207,9 @@ const RECORDING_MODES = new Set(['audit', 'shadow', 'dry-run']);
 function tallyLine(counts, mode) {
   const allowed = counts.allowed + counts.advisory;
   const recording = RECORDING_MODES.has(mode);
-  if (!recording && counts.wouldDeny + counts.ranUnchecked === 0) return `ringwall · this session: ${allowed} allowed · ${counts.blocked} blocked`;
-  return `ringwall · this session: ${allowed} allowed · ${counts.wouldDeny} would deny in enforce · ${counts.ranUnchecked} ran unchecked · ${counts.blocked} blocked` +
-    (recording ? ' · next: ringwall enforce' : '');
+  if (!recording && counts.wouldDeny + counts.ranUnchecked === 0) return `secvelope · this session: ${allowed} allowed · ${counts.blocked} blocked`;
+  return `secvelope · this session: ${allowed} allowed · ${counts.wouldDeny} would deny in enforce · ${counts.ranUnchecked} ran unchecked · ${counts.blocked} blocked` +
+    (recording ? ' · next: secvelope enforce' : '');
 }
 // The key of what a Stop line showed, so the same numbers are not shown twice.
 function shownKey(counts) { return [counts.allowed + counts.advisory, counts.wouldDeny, counts.ranUnchecked, counts.blocked].join(','); }

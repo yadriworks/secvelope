@@ -15,7 +15,7 @@ const spec = read('appointments');
 const tools = spec.catalogue.map(item=>item.function.action);
 const [request,confirm] = tools;
 async function setup(t, grants = tools) {
-  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'ringwall workflow ')));
+  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'secvelope workflow ')));
   t.after(()=>fs.rmSync(project,{recursive:true,force:true}));
   await state.initialize(project,{mode:'enforce',allowedTools:grants});
   const manage = (op, data, consent) => workflow.manage(project,op,data,consent);
@@ -114,13 +114,13 @@ test('a reviewed project rejects self-confirmation, commits once and verifies sc
   assert.equal((await workflow.trust(project,report.cut)).verified,true);
   const changed = {...report.cut, tip:{...report.cut.tip, hash:'0'.repeat(64)}};
   assert.equal((await workflow.trust(project,changed)).verified,false);
-  fs.appendFileSync(path.join(project,'.ringwall','policy.json'),'\n');
+  fs.appendFileSync(path.join(project,'.secvelope','policy.json'),'\n');
   await assert.rejects(execute('execute','agent',first));
   assert.equal((await workflow.trust(project)).verified,false);
 });
 test('unavailable history stops the writer before mutating state',async t=>{
   const {project,execute} = await live(t);
-  const dir = path.join(project,'.ringwall','workflows','history');
+  const dir = path.join(project,'.secvelope','workflows','history');
   const keys = path.join(dir,'keys');
   const parked = path.join(dir,'keys-test');
   fs.renameSync(keys,parked);
@@ -133,7 +133,7 @@ test('unavailable history stops the writer before mutating state',async t=>{
 });
 test('restoring an earlier signed history prevents progress even when database acknowledgements survive',async t=>{
   const {project,execute} = await live(t);
-  const dir = path.join(project,'.ringwall','workflows','history');
+  const dir = path.join(project,'.secvelope','workflows','history');
   const saved = path.join(project,'before');
   fs.cpSync(dir,saved,{recursive:true});
   if (process.platform !== 'win32') {
@@ -166,7 +166,7 @@ test('an incomplete trace and a conditional approval cannot turn missing argumen
 test('a missing acknowledgement after signing holds dispatch and prevents subsequent progress',async t=>{
   const { project,execute } = await live(t);
   const { DatabaseSync } = require('node:sqlite');
-  const db = new DatabaseSync(path.join(project,'.ringwall','workflows','state.sqlite'));
+  const db = new DatabaseSync(path.join(project,'.secvelope','workflows','state.sqlite'));
   try {
     db.exec("CREATE TRIGGER skip_ack BEFORE INSERT ON workflow_signed BEGIN SELECT RAISE(IGNORE); END");
   } finally { db.close(); }
@@ -181,7 +181,7 @@ test('a missing acknowledgement after signing holds dispatch and prevents subseq
 });
 test('restoring the application database alone cannot replay a previously signed transition',async t=>{
   const { project,execute } = await live(t);
-  const db = path.join(project,'.ringwall','workflows','state.sqlite');
+  const db = path.join(project,'.secvelope','workflows','state.sqlite');
   const backup = path.join(project,'before.db');
   fs.copyFileSync(db,backup);
   assert.equal((await execute('execute','agent',first)).state,'pending');

@@ -4,10 +4,10 @@
 // MVP-2 integration (W2.15): the pieces that tie the gate to the uploader.
 //   - proxy and hook pairs: an MCP call checked by both the PreToolUse hook and the gateway is uploaded
 //     once (same input digest within 5 s), and the digest itself never reaches the wire;
-//   - the service's upload trigger: a detached `ringwall sync` at most once every 60 s, only when
+//   - the service's upload trigger: a detached `secvelope sync` at most once every 60 s, only when
 //     connected with events pending, never from the /evaluate path;
 //   - the Stop hook starts a detached sync for a connected project, as SessionStart does;
-//   - `ringwall remove` sends the "removed" lifecycle event through remote.offboard.
+//   - `secvelope remove` sends the "removed" lifecycle event through remote.offboard.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -21,7 +21,7 @@ const state = require('../packages/cli/lib/state.cjs');
 const upload = require('../packages/cli/lib/upload.cjs');
 const remote = require('../packages/cli/lib/remote.cjs');
 const service = require('../packages/cli/lib/service.cjs');
-const { fakeKeychain, ringwall, connectionFile } = require('./helpers/connect-fixture.cjs');
+const { fakeKeychain, secvelope, connectionFile } = require('./helpers/connect-fixture.cjs');
 
 const TOKEN = 'integration-agent-credential';
 const TENANT = 'tenant-1';
@@ -33,7 +33,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 function hex(bytes = 32) { return crypto.randomBytes(bytes).toString('hex'); }
 
 async function project(t, { mode = 'enforce' } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-mvp2-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-mvp2-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   await state.initialize(root, { mode });
   return root;
@@ -134,7 +134,7 @@ test('pairs: a stricter gateway decision replaces the hook\'s event in the same 
   const plane = await controlPlane(t);
   const hook = decision();
   const blocked = decision({ deny: true, sessionId: 'mcp-gw-3', inputDigest: hook.inputDigest, at: 500 });
-  const profile = decision({ deny: true, sessionId: 'mcp-gw-3', toolName: 'ringwall-profile__postgres__write', inputDigest: hook.inputDigest, at: 600 });
+  const profile = decision({ deny: true, sessionId: 'mcp-gw-3', toolName: 'secvelope-profile__postgres__write', inputDigest: hook.inputDigest, at: 600 });
   await commit(root, [hook, blocked, profile]);
   const report = await flush(root, plane);
   assert.equal(report.paired, 1);
@@ -165,7 +165,7 @@ test('pairs: a pair split across two syncs is still found; a stricter gateway de
 
 test('trigger: starts only when connected with events pending, at most once per 60 s, and rereads only after new receipts', async () => {
   let clock = 1000000, connected = false, pending = 0, recorded = 0, reads = 0, starts = 0;
-  const trigger = service.createSyncTrigger({ project: '/nowhere', stateDir: '/nowhere/.ringwall' }, {
+  const trigger = service.createSyncTrigger({ project: '/nowhere', stateDir: '/nowhere/.secvelope' }, {
     now: () => clock, connected: () => connected, recorded: () => recorded,
     pending: async () => { reads += 1; return pending; }, start: () => { starts += 1; return true; } });
   assert.equal(service.SYNC_INTERVAL_MS, 60000);
@@ -231,7 +231,7 @@ test('service: with its own defaults, a connected project with pending events ge
   const root = await project(t);
   const plane = await controlPlane(t);
   const kc = fakeKeychain(t);
-  const connected = await ringwall(connectArgs(root, plane), { input: TOKEN, env: kc.env, human: true });
+  const connected = await secvelope(connectArgs(root, plane), { input: TOKEN, env: kc.env, human: true });
   assert.equal(connected.code, 0, connected.stderr);
   await commit(root, [decision({ deny: true, sessionId: 'trigger-session' }), decision({ deny: true, sessionId: 'trigger-session' }), decision({ deny: true, sessionId: 'trigger-session' })]);
   // The detached sync inherits this process's environment: the fake Keychain's security tool first on PATH.
@@ -246,7 +246,7 @@ test('service: with its own defaults, a connected project with pending events ge
     if (saved.FAKE_SECURITY_DIR === undefined) delete process.env.FAKE_SECURITY_DIR; else process.env.FAKE_SECURITY_DIR = saved.FAKE_SECURITY_DIR;
   }
   assert.equal(plane.events().filter(event => event.sessionId === 'trigger-session').length, 3, 'the service started a sync that uploaded the pending decisions');
-  for (let wait = 0; wait < 100 && fs.existsSync(path.join(root, '.ringwall', 'upload', 'flush.lock')); wait += 1) await pause(50);
+  for (let wait = 0; wait < 100 && fs.existsSync(path.join(root, '.secvelope', 'upload', 'flush.lock')); wait += 1) await pause(50);
 });
 
 // ------------------------------------------------------------ Stop hook and remove
@@ -255,42 +255,42 @@ test('the Stop hook starts a detached sync for a connected project and does not 
   const root = await project(t);
   const plane = await controlPlane(t);
   const kc = fakeKeychain(t);
-  t.after(() => ringwall(['stop', '--project', root, '--json'], { env: kc.env }).catch(() => {}));
-  const connected = await ringwall(connectArgs(root, plane), { input: TOKEN, env: kc.env, human: true });
+  t.after(() => secvelope(['stop', '--project', root, '--json'], { env: kc.env }).catch(() => {}));
+  const connected = await secvelope(connectArgs(root, plane), { input: TOKEN, env: kc.env, human: true });
   assert.equal(connected.code, 0, connected.stderr);
   await commit(root, [decision({ deny: true, sessionId: 'stop-session' }), decision({ deny: true, sessionId: 'stop-session' })]);
   const before = plane.store.size;
-  const stop = await ringwall(['gate', '--agent', 'claude', '--project', root, '--event', 'stop'],
+  const stop = await secvelope(['gate', '--agent', 'claude', '--project', root, '--event', 'stop'],
     { input: JSON.stringify({ session_id: 'stop-session', hook_event_name: 'Stop' }), env: kc.env });
   assert.equal(stop.code, 0, stop.stderr);
   for (let wait = 0; wait < 200 && plane.store.size < before + 2; wait += 1) await pause(50);
   assert.equal(plane.store.size, before + 2, 'the detached sync uploaded the two decisions');
-  for (let wait = 0; wait < 100 && fs.existsSync(path.join(root, '.ringwall', 'upload', 'flush.lock')); wait += 1) await pause(50);
+  for (let wait = 0; wait < 100 && fs.existsSync(path.join(root, '.secvelope', 'upload', 'flush.lock')); wait += 1) await pause(50);
 });
 
-test('ringwall remove sends the "removed" event and ends the connection; an unconnected remove says nothing about one', { ...darwin, timeout: 120000 }, async t => {
+test('secvelope remove sends the "removed" event and ends the connection; an unconnected remove says nothing about one', { ...darwin, timeout: 120000 }, async t => {
   const root = await project(t);
   const plane = await controlPlane(t);
   const kc = fakeKeychain(t);
-  const connected = await ringwall(connectArgs(root, plane), { input: TOKEN, env: kc.env, human: true });
+  const connected = await secvelope(connectArgs(root, plane), { input: TOKEN, env: kc.env, human: true });
   assert.equal(connected.code, 0, connected.stderr);
   assert.equal(Object.keys(kc.items()).length, 1);
-  const removed = await ringwall(['remove', '--project', root], { env: kc.env, human: true });
+  const removed = await secvelope(['remove', '--project', root], { env: kc.env, human: true });
   assert.equal(removed.code, 0, `${removed.stdout}${removed.stderr}`);
-  assert.match(removed.stdout, /^ok connection {2}removed \.ringwall\/remote\.json; decisions from this project are no longer uploaded$/m);
+  assert.match(removed.stdout, /^ok connection {2}removed \.secvelope\/remote\.json; decisions from this project are no longer uploaded$/m);
   assert.match(removed.stdout, /^ok credential {2}deleted the agent credential from the macOS Keychain$/m);
   assert.match(removed.stdout, /^ok upload {6}the "removed" event was committed$/m);
   const lifecycle = plane.events().filter(event => event.decision === 'lifecycle').map(event => event.body.t);
   assert.deepEqual(lifecycle, ['connected', 'removed']);
   const event = plane.events().find(item => item.body.t === 'removed');
   assert.equal(event.agentId, AGENT);
-  assert.equal(event.toolName, 'ringwall.session');
+  assert.equal(event.toolName, 'secvelope.session');
   assert.equal(fs.existsSync(connectionFile(root)), false);
   assert.deepEqual(kc.items(), {});
   // The same command on a project that is not connected: no connection line, nothing sent.
   const other = await project(t);
   const sent = plane.bodies.length;
-  const plain = await ringwall(['remove', '--project', other, '--json'], { env: kc.env, human: true });
+  const plain = await secvelope(['remove', '--project', other, '--json'], { env: kc.env, human: true });
   assert.equal(plain.code, 0, plain.stderr);
   const report = JSON.parse(plain.stdout);
   assert.deepEqual(report.connection, { removed: false, credential: 'absent', lifecycle: { state: 'not-connected' } });

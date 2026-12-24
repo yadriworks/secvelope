@@ -22,9 +22,9 @@ const { liveDecision, cursorPresence } = require('../packages/cli/lib/agent-hook
 const managedFixture = require('./helpers/managed-fixture.cjs');
 
 const root = path.resolve(__dirname, '..');
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 const NO_LIVE = '! hook installed, no live decision seen yet';
-const CURSOR_LINE = '! cursor  Cursor loads this project\'s Claude hooks and Ringwall blocks every Cursor tool call here (not supported yet)';
+const CURSOR_LINE = '! cursor  Cursor loads this project\'s Claude hooks and Secvelope blocks every Cursor tool call here (not supported yet)';
 
 // cleanup false: the caller removes the folder itself (after stopping its service: node runs after
 // hooks in the order they were added, and a removed folder leaves its service running).
@@ -35,7 +35,7 @@ function tempDir(t, prefix, { cleanup = true } = {}) {
 }
 function spawnRun(args, { env = {}, input = '', timeoutMs = 90000 } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, { env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1', PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, args, { env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1', PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, timeoutMs);
     child.stdout.on('data', data => { stdout += data; });
@@ -48,7 +48,7 @@ function spawnRun(args, { env = {}, input = '', timeoutMs = 90000 } = {}) {
 }
 // A project with a .claude folder (so init wires the hook) and empty fixture managed channels.
 function fixture(t, { gitRoot = false } = {}) {
-  const top = tempDir(t, 'ringwall-channels-', { cleanup: false });
+  const top = tempDir(t, 'secvelope-channels-', { cleanup: false });
   let project = top;
   if (gitRoot) {
     execFileSync('git', ['init', '-q', top], { stdio: 'ignore' });
@@ -56,7 +56,7 @@ function fixture(t, { gitRoot = false } = {}) {
     fs.mkdirSync(project);
   }
   fs.mkdirSync(path.join(project, '.claude'));
-  const sources = managedFixture.fixtureSources(tempDir(t, 'ringwall-managed-fixture-'));
+  const sources = managedFixture.fixtureSources(tempDir(t, 'secvelope-managed-fixture-'));
   const env = managedFixture.preloadEnv(sources);
   const run = (args, options = {}) => spawnRun([...managedFixture.preloadArgs(), cli, ...args], { ...options, env: { ...env, ...(options.env || {}) } });
   t.after(async () => { await spawnRun([cli, 'stop', '--project', project]).catch(() => {}); fs.rmSync(top, { recursive: true, force: true }); });
@@ -79,7 +79,7 @@ function profileWithHook(command) {
 }
 
 test('managed channels: each one is read or "not checked", and server-managed settings are not checked', t => {
-  const dir = tempDir(t, 'ringwall-managed-unit-');
+  const dir = tempDir(t, 'secvelope-managed-unit-');
   const sources = managedFixture.fixtureSources(dir);
   const profile = path.join(dir, 'profile.plist');
   const project = '/work/demo';
@@ -96,7 +96,7 @@ test('managed channels: each one is read or "not checked", and server-managed se
   // No environment variable moves a location: the module never reads the environment.
   const text = fs.readFileSync(path.join(root, 'packages/cli/lib/managed-settings.cjs'), 'utf8');
   assert.doesNotMatch(text, /process\.env|\benv\b/);
-  assert.equal(managedSettings.managedDir({ platform: 'darwin', env: { RINGWALL_MANAGED_SETTINGS_DIR: dir } }), '/Library/Application Support/ClaudeCode');
+  assert.equal(managedSettings.managedDir({ platform: 'darwin', env: { SECVELOPE_MANAGED_SETTINGS_DIR: dir } }), '/Library/Application Support/ClaudeCode');
   // Injected sources replace the system ones whole: a channel left out is not read.
   view = managedSettings.inspectManaged({ sources: { dir: sources.dir } });
   assert.deepEqual(view.channels.map(entry => [entry.id, entry.status]), [['file', 'read'], ['drop-in', 'read'], ['profile', 'not-checked'], ['server', 'not-checked']]);
@@ -109,22 +109,22 @@ test('managed channels: each one is read or "not checked", and server-managed se
   assert.equal(view.source, 'configuration profile com.anthropic.claudecode');
   assert.equal(managedSettings.managedLine(view), 'x hook will not load: managed settings allow managed hooks only (configuration profile com.anthropic.claudecode)');
 
-  // The Ringwall hook for this project inside the profile loads; one for another project does not count.
-  const command = `node bin gate --agent claude --project '${project}' || exit 2 # ringwall-managed:v1`;
+  // The Secvelope hook for this project inside the profile loads; one for another project does not count.
+  const command = `node bin gate --agent claude --project '${project}' || exit 2 # secvelope-managed:v1`;
   fs.writeFileSync(profile, profileWithHook(command));
   view = managedSettings.inspectManaged({ sources, project });
-  assert.equal(view.ringwallHook, true);
+  assert.equal(view.secvelopeHook, true);
   assert.equal(view.blocksProjectHooks, false);
-  assert.match(managedSettings.managedLine(view), /^ok managed settings allow managed hooks only, and the Ringwall hook is in them/);
+  assert.match(managedSettings.managedLine(view), /^ok managed settings allow managed hooks only, and the Secvelope hook is in them/);
   assert.equal(managedSettings.inspectManaged({ sources, project: '/work/other' }).blocksProjectHooks, true);
 
-  // Managed hooks only in the profile, the Ringwall hook only in the file: not known to combine.
+  // Managed hooks only in the profile, the Secvelope hook only in the file: not known to combine.
   fs.writeFileSync(profile, PROFILE_HOOKS_ONLY);
-  fs.writeFileSync(path.join(sources.dir, 'managed-settings.json'), JSON.stringify(JSON.parse(managedSettings.adminSnippet({ preToolUse: command, sessionStart: 'x # ringwall-managed:v1' }))));
+  fs.writeFileSync(path.join(sources.dir, 'managed-settings.json'), JSON.stringify(JSON.parse(managedSettings.adminSnippet({ preToolUse: command, sessionStart: 'x # secvelope-managed:v1' }))));
   view = managedSettings.inspectManaged({ sources, project });
   assert.equal(view.reason, 'managed-hooks-other-channel');
   assert.equal(view.blocksProjectHooks, false);
-  assert.match(managedSettings.managedLine(view), /^! managed settings allow managed hooks only \(configuration profile com\.anthropic\.claudecode\) and the Ringwall hook is in another channel/);
+  assert.match(managedSettings.managedLine(view), /^! managed settings allow managed hooks only \(configuration profile com\.anthropic\.claudecode\) and the Secvelope hook is in another channel/);
   fs.rmSync(path.join(sources.dir, 'managed-settings.json'));
 
   // A profile that sets disableAllHooks with YES, or that cannot be parsed, is never read as "nothing set".
@@ -164,7 +164,7 @@ test('a configuration-profile fixture with allowManagedHooksOnly makes init exit
   assert.match(result.stdout, /^x hook will not load: managed settings allow managed hooks only$/m);
   assert.match(result.stdout, /^ {2}an admin adds these entries to the "hooks" of configuration profile com\.anthropic\.claudecode:$/m);
   assert.doesNotMatch(result.stdout, /first block|tier 1 requested|no live decision/);
-  assert.equal(lastLine(result.stdout), 'next: ask an admin to add the entries above to configuration profile com.anthropic.claudecode, then run ringwall init again');
+  assert.equal(lastLine(result.stdout), 'next: ask an admin to add the entries above to configuration profile com.anthropic.claudecode, then run secvelope init again');
 
   const json = JSON.parse((await fx.run(['init', '--project', fx.project, '--json'])).stdout);
   assert.equal(json.tier1, 'blocked-by-managed-settings');
@@ -197,8 +197,8 @@ test('a fresh init shows the liveness line until one hook decision from a real C
   assert.deepEqual(body.liveDecision, { seen: false, lastAt: null, sessionId: null, scope: 'all', error: null });
 
   // Decisions that are not a real Claude Code session's do not count: a self-test session, a
-  // `ringwall check` call, or a hook payload without a session id.
-  assert.equal((await gateCall(fx, readPayload(fx, 'ringwall-self-test-0001'))).code, 0);
+  // `secvelope check` call, or a hook payload without a session id.
+  assert.equal((await gateCall(fx, readPayload(fx, 'secvelope-self-test-0001'))).code, 0);
   assert.equal((await gateCall(fx, readPayload(fx, undefined))).code, 0);
   assert.equal((await spawnRun([cli, 'check', '--project', fx.project], { input: JSON.stringify({ tool: 'read', path: 'README.md' }) })).code, 0);
   status = await fx.run(['status', '--project', fx.project]);
@@ -222,11 +222,11 @@ test('a fresh init shows the liveness line until one hook decision from a real C
 test('liveDecision: only a UUID session counts, and an unread history is unknown, never "none"', () => {
   const uuid = crypto.randomUUID();
   assert.deepEqual(liveDecision({ records: [
-    { sessionId: 'ringwall-init-self-test', occurredAt: '2026-10-12T10:00:03.000Z' },
+    { sessionId: 'secvelope-init-self-test', occurredAt: '2026-10-12T10:00:03.000Z' },
     { sessionId: uuid, occurredAt: '2026-10-12T10:00:01.000Z' },
     { sessionId: 'agent-0123456789ab', occurredAt: '2026-10-12T10:00:02.000Z' },
   ], scope: 'all' }), { seen: true, lastAt: '2026-10-12T10:00:01.000Z', sessionId: uuid, scope: 'all', error: null });
-  assert.deepEqual(liveDecision({ records: [{ sessionId: 'ringwall-relocate', occurredAt: 'x' }], scope: 'recent-segments' }), { seen: false, lastAt: null, sessionId: null, scope: 'recent-segments', error: null });
+  assert.deepEqual(liveDecision({ records: [{ sessionId: 'secvelope-relocate', occurredAt: 'x' }], scope: 'recent-segments' }), { seen: false, lastAt: null, sessionId: null, scope: 'recent-segments', error: null });
   assert.equal(liveDecision({ error: 'RECEIPT_SEGMENT_INVALID' }).error, 'RECEIPT_SEGMENT_INVALID');
   assert.equal(liveDecision(null).error, 'RECEIPT_UNAVAILABLE');
 });
@@ -244,14 +244,14 @@ test('Cursor: the disclosure appears only with .cursor/ in the project or its gi
   const init = await fx.run(['init', '--project', fx.project]);
   assert.equal(init.code, 0, init.stdout + init.stderr);
   assert.ok(init.stdout.split('\n').includes(CURSOR_LINE), init.stdout);
-  assert.equal(lastLine(init.stdout), 'next: claude; Cursor tool calls are blocked here, so to use Cursor, route its tool calls through the ringwall check wrapper (docs/any-agent.md)');
+  assert.equal(lastLine(init.stdout), 'next: claude; Cursor tool calls are blocked here, so to use Cursor, route its tool calls through the secvelope check wrapper (docs/any-agent.md)');
   const json = JSON.parse((await fx.run(['init', '--project', fx.project, '--json'])).stdout);
   assert.deepEqual(json.cursor, { present: true, dirs: [path.join(fx.top, '.cursor')] });
-  assert.match(json.next, /use Claude Code, or route Cursor's tool calls through the ringwall check wrapper \(docs\/any-agent\.md\)$/);
+  assert.match(json.next, /use Claude Code, or route Cursor's tool calls through the secvelope check wrapper \(docs\/any-agent\.md\)$/);
 
   const status = await fx.run(['status', '--project', fx.project]);
   assert.ok(status.stdout.split('\n').includes(`  ${CURSOR_LINE}`), status.stdout);
-  assert.equal(lastLine(status.stdout), 'next: use Claude Code in this project; to use Cursor here, route its tool calls through the ringwall check wrapper (docs/any-agent.md)');
+  assert.equal(lastLine(status.stdout), 'next: use Claude Code in this project; to use Cursor here, route its tool calls through the secvelope check wrapper (docs/any-agent.md)');
   assert.equal(JSON.parse((await fx.run(['status', '--project', fx.project, '--json'])).stdout).cursor.present, true);
 
   // Cursor's own preToolUse payload still exits 2 with Cursor's deny JSON.
@@ -260,7 +260,7 @@ test('Cursor: the disclosure appears only with .cursor/ in the project or its gi
   const deny = JSON.parse(cursorCall.stdout);
   assert.deepEqual(Object.keys(deny).sort(), ['agent_message', 'permission', 'user_message']);
   assert.equal(deny.permission, 'deny');
-  assert.match(deny.agent_message, /RINGWALL_HOOK_EVENT_UNSUPPORTED/);
+  assert.match(deny.agent_message, /SECVELOPE_HOOK_EVENT_UNSUPPORTED/);
 
   // Without .cursor/ the line and the Cursor next step are gone.
   fs.rmSync(path.join(fx.top, '.cursor'), { recursive: true });
@@ -271,14 +271,14 @@ test('Cursor: the disclosure appears only with .cursor/ in the project or its gi
   assert.equal(lastLine(rerun.stdout), 'next: claude');
 });
 
-test('Cursor: no line when the Claude hook is not wired, since Cursor then has nothing of Ringwall\'s to run', async t => {
+test('Cursor: no line when the Claude hook is not wired, since Cursor then has nothing of Secvelope\'s to run', async t => {
   const fx = fixture(t);
   fs.mkdirSync(path.join(fx.project, '.cursor'));
   const init = await fx.run(['init', '--project', fx.project, '--no-hooks']);
   assert.equal(init.code, 0, init.stdout + init.stderr);
   assert.doesNotMatch(init.stdout, /! cursor|no live decision/);
-  assert.doesNotMatch(init.stdout, /ringwall hook claude/);
-  assert.match(lastLine(init.stdout), /^next: ringwall status/);
+  assert.doesNotMatch(init.stdout, /secvelope hook claude/);
+  assert.match(lastLine(init.stdout), /^next: secvelope status/);
 });
 
 test('docs/any-agent.md states the Cursor behaviour and its route', () => {

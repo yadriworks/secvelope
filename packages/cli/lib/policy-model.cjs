@@ -43,7 +43,7 @@ function readOnlyRequest(text) {
 }
 const PROJECT = /\b(?:project|repo|repository|codebase|code base)\b/i;
 const SECRETS = /\b(?:secrets?|credentials?|private keys?)\b/i;
-const SENSITIVE = /(?:^|\/)(?:\.env(?:\..*)?|\.envrc|\.ssh|\.aws|\.azure|\.kube|\.ringwall|\.npmrc|\.netrc|\.git-credentials|(?:secrets?|credentials?)(?:\.[^/]+)?|id_(?:rsa|dsa|ed25519|ecdsa)[^/]*|[^/]+\.(?:pem|key|p8|p12|pfx|kdbx|keystore))(?:\/|$)/i;
+const SENSITIVE = /(?:^|\/)(?:\.env(?:\..*)?|\.envrc|\.ssh|\.aws|\.azure|\.kube|\.secvelope|\.npmrc|\.netrc|\.git-credentials|(?:secrets?|credentials?)(?:\.[^/]+)?|id_(?:rsa|dsa|ed25519|ecdsa)[^/]*|[^/]+\.(?:pem|key|p8|p12|pfx|kdbx|keystore))(?:\/|$)/i;
 
 function literal(word) {
   if (word.length > 240 || word.includes('..') || word.replace(/\/$/, '').split('/').some(part =>

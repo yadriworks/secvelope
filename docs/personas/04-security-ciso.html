@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Security engineers &amp;amp; CISOs in regulated industries · Ringwall + Sentinel · YadriWorks</title><style>
+<title>Security engineers &amp;amp; CISOs in regulated industries · Secvelope + Sentinel · YadriWorks</title><style>
 :root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--acc:#0d9488;--acc2:#0f766e;--navy:#0b1f3a;--amber:#b45309;--amberbg:#fef3c7}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
@@ -61,48 +61,48 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
  .idx{font-size:8.6px}.idx .groups{gap:7px}.idx .strip{gap:7px;margin-top:7px}.idx .qs{margin-top:7px}
 }
 </style></head><body><div class="wrap">
-<div class="top"><span class="brand">YADRI<b>WORKS</b> · Ringwall + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
+<div class="top"><span class="brand">YADRI<b>WORKS</b> · Secvelope + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
 <header class="hero"><div class="kicker">Persona 04 of 10</div><h1>Security engineers &amp; CISOs in regulated industries</h1><p>Turn “we let engineers use AI agents” into a control you can show: a deny list you approved, and signed evidence of every decision.</p></header>
 <div class="grid">
 <div class="col">
 <section class="card"><h2>Who you are</h2><p>Security engineering, AppSec and CISOs at fintech, health and insurance companies whose developers now run coding and ops agents.</p><p><b>The pain:</b> Agents act with developer credentials; you can't prove what policy applied or what was blocked, and banning agents is a losing fight.</p></section>
-<section class="card"><h2>Why Ringwall / Sentinel, not Microsoft AGT</h2><ul><li>Every decision becomes a signed, hash-chained receipt tied to the <i>accepted</i> policy digest; <code>ringwall verify</code> detects damage or gaps.</li>
-<li>Audit-first rollout: <code>--mode audit</code>, then <code>ringwall enforce</code> shows the 7-day tally before it blocks, so there are no surprise outages.</li>
-<li>Sentinel adds the central view and SOC 2 / OSCAL / STIX exports; Ringwall uploads <i>metadata only</i> (no arguments, paths or commands).</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> you need a vendor with a large existing security org behind it, or Azure-native integration.</p></section>
-<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Ringwall OSS</h3><ul><li>Pilot on any team, with full local evidence</li>
-<li>Local gate, policy templates, signed receipts, <code>ringwall verify</code></li>
+<section class="card"><h2>Why Secvelope / Sentinel, not Microsoft AGT</h2><ul><li>Every decision becomes a signed, hash-chained receipt tied to the <i>accepted</i> policy digest; <code>secvelope verify</code> detects damage or gaps.</li>
+<li>Audit-first rollout: <code>--mode audit</code>, then <code>secvelope enforce</code> shows the 7-day tally before it blocks, so there are no surprise outages.</li>
+<li>Sentinel adds the central view and SOC 2 / OSCAL / STIX exports; Secvelope uploads <i>metadata only</i> (no arguments, paths or commands).</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> you need a vendor with a large existing security org behind it, or Azure-native integration.</p></section>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Secvelope OSS</h3><ul><li>Pilot on any team, with full local evidence</li>
+<li>Local gate, policy templates, signed receipts, <code>secvelope verify</code></li>
 <li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Sentinel: dashboard, RBAC, compliance exports, central evaluate</li>
 <li>Enterprise support and security review pack</li></ul></div></div></section>
 <section class="card acc"><h2>Open-source accelerator</h2>
-<div class="name">ringwall-siem-export</div><p style="margin:2px 0 5px">Turns <code>ringwall observe --json</code> NDJSON into Splunk HEC, Elastic ECS and Microsoft Sentinel (Log Analytics) events, with a verify-before-ship step.</p>
-<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/siem-export/</code> in yadriworks/ringwall (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
+<div class="name">secvelope-siem-export</div><p style="margin:2px 0 5px">Turns <code>secvelope observe --json</code> NDJSON into Splunk HEC, Elastic ECS and Microsoft Sentinel (Log Analytics) events, with a verify-before-ship step.</p>
+<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/siem-export/</code> in yadriworks/secvelope (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
 <pre>accelerators/siem-export/
-  bin/ringwall-siem.mjs  mappers/{splunk,ecs,azure-la}.mjs
+  bin/secvelope-siem.mjs  mappers/{splunk,ecs,azure-la}.mjs
   dashboards/{splunk.xml,kibana.ndjson}  test/  LICENSE (Apache-2.0)</pre>
 <p class="kv" style="margin-top:5px"><b>Drives paid:</b> Once decisions land in the SIEM, the ask becomes fleet-wide coverage and attested reports, which is Sentinel.</p>
 <p class="kv"><b>Good first issues:</b></p><ul class="kv"><li>ECS field mapping table</li>
 <li>Batching + retry for HEC</li>
 <li>Sample Splunk dashboard</li></ul></section>
 </div>
-<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/ringwall</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
-cd ~                         <span class="c"># the checkout lands in ~/ringwall</span>
+<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/secvelope</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
+cd ~                         <span class="c"># the checkout lands in ~/secvelope</span>
 gh auth login                <span class="c"># once; or use an SSH key (below)</span>
-gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
-<span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
+gh repo clone yadriworks/secvelope &amp;&amp; cd secvelope
+<span class="c"># SSH alternative: git clone git@github.com:yadriworks/secvelope.git &amp;&amp; cd secvelope</span>
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
-ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
-<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span></pre></li>
-<li><b>Pilot one team in audit mode</b>, in that team's repo: <code>ringwall init --mode audit --template owasp-baseline</code></li>
-<li><b>Review the mapping:</b> <code>ringwall policy explain --owasp</code> (a mapping, not a certification).</li>
-<li><b>Go enforce:</b> <code>ringwall enforce</code> (shows what would have been blocked, then blocks).</li>
-<li><b>Collect evidence locally:</b><pre>ringwall verify
-ringwall observe --json --since 7d &gt; decisions.ndjson  <span class="c"># replays, then streams; Ctrl-C</span></pre></li>
-<li><b>Connect to Sentinel</b> (macOS Keychain today; Linux <span class="soon">coming</span>):<pre>ringwall connect --url $SENTINEL --tenant acme --agent claude-code --token-stdin
-ringwall sync</pre></li>
+  ./dist/yadriworks-secvelope-cli-0.3.0.tgz
+secvelope --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/secvelope  or  npm i -g @yadriworks/secvelope-cli</span></pre></li>
+<li><b>Pilot one team in audit mode</b>, in that team's repo: <code>secvelope init --mode audit --template owasp-baseline</code></li>
+<li><b>Review the mapping:</b> <code>secvelope policy explain --owasp</code> (a mapping, not a certification).</li>
+<li><b>Go enforce:</b> <code>secvelope enforce</code> (shows what would have been blocked, then blocks).</li>
+<li><b>Collect evidence locally:</b><pre>secvelope verify
+secvelope observe --json --since 7d &gt; decisions.ndjson  <span class="c"># replays, then streams; Ctrl-C</span></pre></li>
+<li><b>Connect to Sentinel</b> (macOS Keychain today; Linux <span class="soon">coming</span>):<pre>secvelope connect --url $SENTINEL --tenant acme --agent claude-code --token-stdin
+secvelope sync</pre></li>
 <li><b>Pull reports from Sentinel:</b> <code>GET /v1/compliance/soc2</code>, <code>/v1/compliance/oscal?agentId=…</code>, <code>/v1/compliance/stix?agentId=…</code>, <code>/v1/compliance/audit-log</code>.</li>
 <li>Know the limits: a cooperative gate, not a sandbox; receipts are forgeable by same-user code. Receipt export, standalone verifier &amp; key rotation <span class="soon">coming</span> · SIEM export <span class="soon">coming</span> · SSO/SCIM <span class="soon">coming</span>.</li></ol></section>
 </div>
-<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/ringwall · Contact: YadriWorks</span></footer>
+<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/secvelope · Contact: YadriWorks</span></footer>
 </div></body></html>

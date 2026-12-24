@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// `ringwall policy export --sentinel`: the project's ACCEPTED policy as a Sentinel policy definition,
+// `secvelope policy export --sentinel`: the project's ACCEPTED policy as a Sentinel policy definition,
 // so the policy a person accepted at a terminal can be deployed to the Sentinel control plane
 // (POST /v1/deploy, with the deployBody of the --json report as the body) and enforced there as well.
 //
-// Read-only: nothing under .ringwall is written. The export refuses a policy file that is not the one
-// the ringwall CLI last wrote or a person accepted (the same check the gate makes), and it never puts
+// Read-only: nothing under .secvelope is written. The export refuses a policy file that is not the one
+// the secvelope CLI last wrote or a person accepted (the same check the gate makes), and it never puts
 // into the definition a rule Sentinel cannot express: what has no Sentinel equivalent is listed under
-// `dropped` and stays enforced locally by `ringwall check`. Sentinel refuses a deploy without its
+// `dropped` and stays enforced locally by `secvelope check`. Sentinel refuses a deploy without its
 // mandatory deny patterns, so the export adds the missing ones and lists them under `added`.
 //
 // The definition carries only fields a deploy is known to accept (schemaVersion, version, agentId, mode, identity,
 // dataAccess.readAllow/readDeny/writeAllow/writeDeny, toolActions.allowed/denied/bash.allow/deny):
-// the provenance (the Ringwall policy digest) is in the --json report, never in the definition itself.
+// the provenance (the Secvelope policy digest) is in the --json report, never in the definition itself.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { createGate } = require('@yadriworks/ringwall-core');
+const { createGate } = require('@yadriworks/secvelope-core');
 const state = require('./state.cjs');
 const service = require('./service.cjs');
 const { policyDigest } = require('./policy-digest.cjs');
@@ -33,11 +33,11 @@ const DEFAULT_ENVIRONMENTS = Object.freeze(['development']);
 const MANDATORY_READ_DENY = Object.freeze(['**/.env*', '**/credentials*', '**/secrets*']);
 const MANDATORY_BASH_DENY = Object.freeze(['rm -rf *', 'sudo *']);
 // `standard` subtracts only privilege escalation in Sentinel: the limits come from dataAccess and
-// toolActions, as they do in Ringwall. `read-only` would deny Bash and Write outright.
+// toolActions, as they do in Secvelope. `read-only` would deny Bash and Write outright.
 const AUTHORITY_LEVEL = 'standard';
 // Sentinel's deploy API takes the definition under this JSON key; it is built at runtime.
 const BODY_KEY = ['s', 'o', 'e'].join('');
-const LOCAL_ONLY = 'Ringwall-only rules stay enforced locally by ringwall check.';
+const LOCAL_ONLY = 'Secvelope-only rules stay enforced locally by secvelope check.';
 
 function failure(code, message, next) {
   const error = new Error(message || code); error.code = code;
@@ -106,7 +106,7 @@ function allowEntry(pattern, project) {
 }
 function plural(count, word, many = `${word}s`) { return `${count} ${count === 1 ? word : many}`; }
 
-// The policy without the rules `ringwall allow --for` added for a limited time: Sentinel has no expiry,
+// The policy without the rules `secvelope allow --for` added for a limited time: Sentinel has no expiry,
 // so exporting one would keep it in force there after it lapsed here. Undoing only tightens.
 function withoutTimedGrants(policy, grants) {
   if (!grants.length) return policy;
@@ -119,7 +119,7 @@ function toDefinition(policy, { agentId, environments = DEFAULT_ENVIRONMENTS, gr
   const added = [], dropped = [], mapped = [];
   const drop = (field, reason, extra = {}) => dropped.push({ field, reason, ...extra });
   const source = withoutTimedGrants(policy, grants);
-  if (grants.length) drop('time-limited rules (ringwall allow --for)', 'Sentinel has no expiry for a rule, so these are not exported; they apply locally until they expire', { count: grants.length });
+  if (grants.length) drop('time-limited rules (secvelope allow --for)', 'Sentinel has no expiry for a rule, so these are not exported; they apply locally until they expire', { count: grants.length });
   const data = source.dataAccess || {}, tools = source.toolActions || {}, bash = tools.bash || {}, hard = source.hard || {};
 
   // Allow lists: an entry for a folder of this machine is left out; a whole-project pattern becomes the
@@ -137,7 +137,7 @@ function toDefinition(policy, { agentId, environments = DEFAULT_ENVIRONMENTS, gr
     return unique(kept);
   };
   const lists = { readAllow: portable('readAllow', data.readAllow), writeAllow: portable('writeAllow', data.writeAllow) };
-  // Denies are copied, with the rules Ringwall never lets a policy loosen (hard) and the Edit-only
+  // Denies are copied, with the rules Secvelope never lets a policy loosen (hard) and the Edit-only
   // denies merged in: each is a deny, so merging it makes Sentinel no looser than the local gate.
   lists.readDeny = unique([...strings(data.readDeny), ...strings(hard.read)]);
   lists.writeDeny = unique([...strings(data.writeDeny), ...strings(hard.write), ...strings(tools.edit && tools.edit.denyPaths)]);
@@ -168,11 +168,11 @@ function toDefinition(policy, { agentId, environments = DEFAULT_ENVIRONMENTS, gr
   if (tools.edit && strings(tools.edit.allowPaths).length) drop('toolActions.edit.allowPaths', 'not exported: Sentinel\'s deploy schema does not define this field; Edit is decided by dataAccess.writeAllow there');
   if (tools.api && (strings(tools.api.allow).length || strings(tools.api.deny).length)) drop('toolActions.api', 'not exported: Sentinel\'s deploy schema does not define this field; web fetches are not limited by URL by this export');
   if (source.unknownTools !== undefined) drop('unknownTools', 'Sentinel has no equivalent setting for a tool no list names');
-  if (source.subprocessPolicy !== undefined) drop('subprocessPolicy', 'Sentinel has no equivalent setting for commands Ringwall cannot fully check');
+  if (source.subprocessPolicy !== undefined) drop('subprocessPolicy', 'Sentinel has no equivalent setting for commands Secvelope cannot fully check');
   if (source.contentGuardrails !== undefined) drop('contentGuardrails', 'Sentinel\'s content guardrails are a different model (its own detectors and settings); they are not mapped automatically. Configure them on the Sentinel side if you want them there');
   const identity = source.identity || {};
   for (const [field, value] of [['authorityLevel', identity.authorityLevel], ['environmentScope', identity.environmentScope], ['allowedPersonas', identity.allowedPersonas], ['dataClassification', identity.dataClassification]]) {
-    if (value !== undefined && !(field === 'authorityLevel' && value === AUTHORITY_LEVEL)) drop(`identity.${field}`, field === 'authorityLevel' ? `replaced by ${AUTHORITY_LEVEL}: the limits come from dataAccess and toolActions, as in Ringwall`
+    if (value !== undefined && !(field === 'authorityLevel' && value === AUTHORITY_LEVEL)) drop(`identity.${field}`, field === 'authorityLevel' ? `replaced by ${AUTHORITY_LEVEL}: the limits come from dataAccess and toolActions, as in Secvelope`
       : field === 'environmentScope' ? 'replaced by --environment (default development): it must contain the environment the Sentinel server runs with'
         : field === 'allowedPersonas' ? 'replaced by the exported agentId, which Sentinel requires in allowedPersonas' : 'not exported');
   }
@@ -193,14 +193,14 @@ function toDefinition(policy, { agentId, environments = DEFAULT_ENVIRONMENTS, gr
 
 function checkAgentId(value) {
   if (typeof value !== 'string' || !SENTINEL_AGENT_ID.test(value)) {
-    throw failure('RINGWALL_EXPORT_AGENT_ID_INVALID', 'The agentId is not one Sentinel accepts: 2 to 64 letters, digits and hyphens, starting and ending with a letter or digit.', 'Give one with --agent-id ID, for example --agent-id claude-code.');
+    throw failure('SECVELOPE_EXPORT_AGENT_ID_INVALID', 'The agentId is not one Sentinel accepts: 2 to 64 letters, digits and hyphens, starting and ending with a letter or digit.', 'Give one with --agent-id ID, for example --agent-id claude-code.');
   }
   return value;
 }
 function checkEnvironments(values) {
   const list = values && values.length ? values : DEFAULT_ENVIRONMENTS;
   for (const value of list) {
-    if (typeof value !== 'string' || !ENVIRONMENT.test(value)) throw failure('RINGWALL_EXPORT_ENVIRONMENT_INVALID', 'An --environment value must be 1 to 63 letters, digits, dots, underscores or hyphens.', 'Use the environment the Sentinel server runs with: development when it sets none, local on the local stack.');
+    if (typeof value !== 'string' || !ENVIRONMENT.test(value)) throw failure('SECVELOPE_EXPORT_ENVIRONMENT_INVALID', 'An --environment value must be 1 to 63 letters, digits, dots, underscores or hyphens.', 'Use the environment the Sentinel server runs with: development when it sets none, local on the local stack.');
   }
   return unique(list);
 }
@@ -210,15 +210,15 @@ function checkEnvironments(values) {
 async function exportSentinel({ project, agentId, environments } = {}) {
   const loaded = await state.loadState(project);
   if (state.policyChanged(loaded)) {
-    throw failure('RINGWALL_EXPORT_POLICY_NOT_ACCEPTED', 'The policy file .ringwall/policy.json is not the one the ringwall CLI last wrote or a person accepted, so it is not exported (the local gate denies every call until it is accepted).',
-      'Review .ringwall/policy.json, then run ringwall policy accept in a terminal, and export again.');
+    throw failure('SECVELOPE_EXPORT_POLICY_NOT_ACCEPTED', 'The policy file .secvelope/policy.json is not the one the secvelope CLI last wrote or a person accepted, so it is not exported (the local gate denies every call until it is accepted).',
+      'Review .secvelope/policy.json, then run secvelope policy accept in a terminal, and export again.');
   }
   const id = checkAgentId(agentId !== undefined ? agentId : loaded.policy.agentId);
   const scope = checkEnvironments(environments);
   const grants = service.readGrants(loaded.stateDir);
   const result = toDefinition(loaded.policy, { agentId: id, environments: scope, grants, project: loaded.project });
   const sourceDigest = policyDigest(loaded.policy);
-  const provenance = { source: 'ringwall', policyDigest: sourceDigest, policyFileSha256: loaded.policyDigest,
+  const provenance = { source: 'secvelope', policyDigest: sourceDigest, policyFileSha256: loaded.policyDigest,
     policyVersion: typeof loaded.policy.version === 'string' ? loaded.policy.version : null, note: 'policyDigest is the digest every local decision receipt records' };
   return { ...result, sourceDigest, provenance, deployBody: Object.fromEntries([[BODY_KEY, result.definition]]) };
 }
@@ -229,13 +229,13 @@ function writeOut(file, text) {
   let existing = null;
   try { existing = fs.lstatSync(target); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   if (existing && !existing.isFile()) {
-    throw failure('RINGWALL_EXPORT_OUT_UNSAFE', existing.isSymbolicLink() ? 'The --out file is a symbolic link; it is not followed or overwritten.' : 'The --out path is not a regular file.', 'Give --out a new file name or a regular file you own.');
+    throw failure('SECVELOPE_EXPORT_OUT_UNSAFE', existing.isSymbolicLink() ? 'The --out file is a symbolic link; it is not followed or overwritten.' : 'The --out path is not a regular file.', 'Give --out a new file name or a regular file you own.');
   }
   let fd;
   try { fd = fs.openSync(target, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW, 0o600); }
   catch (error) {
-    if (error.code === 'ELOOP') throw failure('RINGWALL_EXPORT_OUT_UNSAFE', 'The --out file is a symbolic link; it is not followed or overwritten.', 'Give --out a new file name or a regular file you own.');
-    throw failure('RINGWALL_EXPORT_OUT_UNWRITABLE', 'The --out file could not be written.', 'Check the folder exists and is writable.');
+    if (error.code === 'ELOOP') throw failure('SECVELOPE_EXPORT_OUT_UNSAFE', 'The --out file is a symbolic link; it is not followed or overwritten.', 'Give --out a new file name or a regular file you own.');
+    throw failure('SECVELOPE_EXPORT_OUT_UNWRITABLE', 'The --out file could not be written.', 'Check the folder exists and is writable.');
   }
   try { fs.fchmodSync(fd, 0o600); fs.writeFileSync(fd, text); } finally { fs.closeSync(fd); }
   return target;
@@ -245,7 +245,7 @@ function writeOut(file, text) {
 function summaryText(report, { out = null } = {}) {
   const definition = report.definition, lines = [];
   lines.push(`Sentinel policy definition for agent ${definition.agentId} (mode ${definition.mode}, authority ${definition.identity.authorityLevel}, environments ${definition.identity.environmentScope.join(', ')})`);
-  lines.push(`source   the accepted .ringwall/policy.json, digest ${report.sourceDigest}`);
+  lines.push(`source   the accepted .secvelope/policy.json, digest ${report.sourceDigest}`);
   lines.push('mapped   ' + [`readAllow ${definition.dataAccess.readAllow.length}`, `readDeny ${definition.dataAccess.readDeny.length}`, `writeAllow ${definition.dataAccess.writeAllow.length}`, `writeDeny ${definition.dataAccess.writeDeny.length}`,
     `tools allowed ${definition.toolActions.allowed.length}`, `denied ${definition.toolActions.denied.length}`, `bash allow ${definition.toolActions.bash.allow.length}`, `bash deny ${definition.toolActions.bash.deny.length}`].join(', '));
   for (const entry of report.mapped.filter(item => item.note)) lines.push(`         ${entry.field}: ${entry.note}`);
@@ -265,7 +265,7 @@ function summaryText(report, { out = null } = {}) {
   }
   lines.push(`server   --environment must match the Sentinel server's environment: development when it sets none (default chart), local on the local stack; otherwise Sentinel denies with "Agent not authorized for environment". In mode audit Sentinel only records, it does not block.`);
   lines.push(out ? `wrote    ${out} (0600)` : 'output   the definition is on stdout');
-  lines.push('deploy   POST $SENTINEL/v1/deploy with the deployBody object that ringwall policy export --sentinel --json prints; docs/sentinel-export.md');
+  lines.push('deploy   POST $SENTINEL/v1/deploy with the deployBody object that secvelope policy export --sentinel --json prints; docs/sentinel-export.md');
   return lines.join('\n');
 }
 
@@ -282,10 +282,10 @@ const CORPUS = Object.freeze([
 ]);
 async function checkCorpus({ project, agentId } = {}) {
   const loaded = await state.loadState(project);
-  if (state.policyChanged(loaded)) throw failure('RINGWALL_EXPORT_POLICY_NOT_ACCEPTED', 'The policy file .ringwall/policy.json is not the one the ringwall CLI last wrote or a person accepted, so it is not checked.', 'Review .ringwall/policy.json, then run ringwall policy accept in a terminal, and run this again.');
+  if (state.policyChanged(loaded)) throw failure('SECVELOPE_EXPORT_POLICY_NOT_ACCEPTED', 'The policy file .secvelope/policy.json is not the one the secvelope CLI last wrote or a person accepted, so it is not checked.', 'Review .secvelope/policy.json, then run secvelope policy accept in a terminal, and run this again.');
   const id = checkAgentId(agentId !== undefined ? agentId : loaded.policy.agentId);
   const gate = createGate({ policy: loaded.policy, root: loaded.project });
-  const sessionId = `ringwall-export-corpus-${crypto.randomBytes(6).toString('hex')}`;
+  const sessionId = `secvelope-export-corpus-${crypto.randomBytes(6).toString('hex')}`;
   const calls = CORPUS.map(entry => {
     const local = entry.localPath ? { ...entry.input, file_path: path.join(loaded.project, ...entry.input.file_path.split('/')) } : entry.input;
     let decision, effective, reason;
@@ -305,7 +305,7 @@ function corpusText(report) {
     lines.push(`  ${call.name.padEnd(18)} ${verdict}${call.local.reason ? `  ${call.local.reason}` : ''}`);
     lines.push(`  ${''.padEnd(18)} ${JSON.stringify(call.evaluateBody)}`);
   }
-  lines.push('Verdicts can differ where the definition dropped a rule or added a Sentinel mandatory deny (ringwall policy export --sentinel lists both).');
+  lines.push('Verdicts can differ where the definition dropped a rule or added a Sentinel mandatory deny (secvelope policy export --sentinel lists both).');
   return lines.join('\n');
 }
 

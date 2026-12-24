@@ -13,7 +13,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const presence = require('../packages/cli/lib/presence.cjs');
 const { describeError, MESSAGE_CODES } = require('../packages/cli/lib/messages.cjs');
 
-const CLI = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const CLI = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 const TTY = { isTTY: true }, PIPE = { isTTY: false };
 // Built at run time, so this file holds no raw control or bidirectional character.
 const ESC = String.fromCharCode(0x1b), BEL = String.fromCharCode(0x07), RLO = String.fromCharCode(0x202e), LS = String.fromCharCode(0x2028);
@@ -81,7 +81,7 @@ test('agent processes are recognised by executable name or by the entry an inter
   assert.ok(presence.agentOf({ comm: 'node', argv: ['claude', '--print'] }), 'a node process titled claude');
   for (const comm of ['/bin/zsh', 'login', 'tmux', 'Terminal', 'sshd', 'iTerm2'])
     assert.equal(presence.agentOf({ comm, argv: [] }), null, comm);
-  assert.equal(presence.agentOf({ comm: 'node', argv: ['node', '/repo/packages/cli/bin/ringwall.cjs', 'init', 'claude'] }), null);
+  assert.equal(presence.agentOf({ comm: 'node', argv: ['node', '/repo/packages/cli/bin/secvelope.cjs', 'init', 'claude'] }), null);
 });
 
 test('the ancestry walk finds the nearest agent, and an unreadable or too deep tree is refused, never assumed clean', () => {
@@ -132,10 +132,10 @@ test('requireHuman refuses each missing condition with exit 3, E_LOOSEN_NEEDS_HU
     assert.equal(verdict.reason, reason);
     const lines = probe.stderr.text().trimEnd().split('\n');
     assert.equal(lines.length, 2, probe.stderr.text());
-    assert.match(lines[0], /^x ringwall hook claude --remove loosens the project's policy, so it runs only for a person typing at a terminal; .+ Nothing was changed\.$/);
+    assert.match(lines[0], /^x secvelope hook claude --remove loosens the project's policy, so it runs only for a person typing at a terminal; .+ Nothing was changed\.$/);
     assert.match(lines[1], /^next: /);
     // The next step never hands an agent a command line to run.
-    assert.doesNotMatch(lines[1], /ringwall |`/);
+    assert.doesNotMatch(lines[1], /secvelope |`/);
     // The phrase is asked for only once checks 1-4 pass.
     assert.equal(probe.tty.shown.length > 0, reason === 'phrase-mismatch', reason);
   }
@@ -159,9 +159,9 @@ test('an editor\'s own terminal panel (CURSOR_TRACE_ID) is refused, and the x li
   assert.equal(verdict.editor, 'Cursor');
   const [x, next, ...rest] = probe.stderr.text().trimEnd().split('\n');
   assert.deepEqual(rest, []);
-  assert.match(x, /^x ringwall disconnect loosens the project's policy[^]*"CURSOR_TRACE_ID", which Cursor sets in its own terminal panel, where its coding agent also runs commands, so Ringwall cannot tell you from the agent there\. Run it from a terminal outside Cursor, for example Terminal\.app\. Nothing was changed\.$/);
+  assert.match(x, /^x secvelope disconnect loosens the project's policy[^]*"CURSOR_TRACE_ID", which Cursor sets in its own terminal panel, where its coding agent also runs commands, so Secvelope cannot tell you from the agent there\. Run it from a terminal outside Cursor, for example Terminal\.app\. Nothing was changed\.$/);
   assert.match(next, /^next: Open a terminal window outside Cursor \(for example Terminal\.app\)/);
-  assert.doesNotMatch(next, /ringwall |`/);
+  assert.doesNotMatch(next, /secvelope |`/);
   assert.equal(probe.tty.shown.length, 0);
   // An agent running inside the editor's panel is named as the agent, not as the editor.
   assert.equal(presence.agentMarker({ CURSOR_TRACE_ID: 'abc', CURSOR_AGENT: '1' }), 'CURSOR_AGENT');
@@ -186,7 +186,7 @@ test('VS Code and JetBrains terminal panels are refused by the value of their va
     [{ TERM_PROGRAM: 'vscode', CURSOR_TRACE_ID: 'abc' }, 'CURSOR_TRACE_ID', 'Cursor'], [{ TERMINAL_EMULATOR: 'JetBrains-JediTerm' }, 'TERMINAL_EMULATOR=JetBrains-JediTerm', 'the JetBrains IDE']]) {
     const { verdict, x, next } = await refusedInPanel(env);
     assert.deepEqual(verdict, { ok: false, exitCode: 3, code: 'E_LOOSEN_NEEDS_HUMAN', reason: 'editor-terminal', marker, editor });
-    assert.equal(x, `x ringwall allow 3f9a01bc loosens the project's policy, so it runs only for a person typing at a terminal; the environment holds "${marker}", which ${editor} sets in its own terminal panel, where its coding agent also runs commands, so Ringwall cannot tell you from the agent there. Run it from a terminal outside ${editor}, for example Terminal.app. Nothing was changed.`);
+    assert.equal(x, `x secvelope allow 3f9a01bc loosens the project's policy, so it runs only for a person typing at a terminal; the environment holds "${marker}", which ${editor} sets in its own terminal panel, where its coding agent also runs commands, so Secvelope cannot tell you from the agent there. Run it from a terminal outside ${editor}, for example Terminal.app. Nothing was changed.`);
     assert.equal(next, `next: Open a terminal window outside ${editor} (for example Terminal.app) and run the same command there yourself.`);
   }
   // A value a program chose is shown as every name on the x line is, without its control, bidirectional
@@ -251,7 +251,7 @@ test('an editor\'s own process among the parents is refused as the editor\'s ter
     const { verdict, x, next } = await refusedInPanel({}, tree, platform);
     const [run, step] = elsewhere(editor, platform);
     assert.deepEqual(verdict, { ok: false, exitCode: 3, code: 'E_LOOSEN_NEEDS_HUMAN', reason: 'editor-terminal', editor, host });
-    assert.equal(x, `x ringwall allow 3f9a01bc loosens the project's policy, so it runs only for a person typing at a terminal; it was started from inside "${host}" (process 300), a process of ${editor}, where its coding agent also runs commands, so Ringwall cannot tell you from the agent there. ${run}. Nothing was changed.`);
+    assert.equal(x, `x secvelope allow 3f9a01bc loosens the project's policy, so it runs only for a person typing at a terminal; it was started from inside "${host}" (process 300), a process of ${editor}, where its coding agent also runs commands, so Secvelope cannot tell you from the agent there. ${run}. Nothing was changed.`);
     assert.equal(next, `next: ${step}`);
   }
   // Cursor's panel sets TERM_PROGRAM=vscode too: the variable is the marker shown, and Cursor's process names the editor.
@@ -269,7 +269,7 @@ test('an editor\'s own process among the parents is refused as the editor\'s ter
   for (const [env, tree, platform] of [[{ TERM_PROGRAM: 'vscode' }, HUMAN_TREE, 'linux'], [{ TERM_PROGRAM: 'vscode' }, HUMAN_TREE, 'darwin'], [{}, linuxPanel('code'), 'linux']]) {
     const remote = await refusedInPanel({ ...env, SSH_CONNECTION: '192.0.2.10 50522 192.0.2.20 22' }, tree, platform);
     assert.equal(remote.verdict.reason, 'editor-terminal');
-    assert.ok(remote.x.endsWith('so Ringwall cannot tell you from the agent there. Run it over ssh from a terminal outside VS Code. Nothing was changed.'), remote.x);
+    assert.ok(remote.x.endsWith('so Secvelope cannot tell you from the agent there. Run it over ssh from a terminal outside VS Code. Nothing was changed.'), remote.x);
     assert.equal(remote.next, 'next: Open a terminal window outside VS Code, connect with ssh to the machine this project is on, and run the same command there yourself.');
   }
   // A process name is shown without its control, bidirectional or line-break characters.
@@ -296,7 +296,7 @@ test('real-terminal simulation: terminals, a clean environment, a tree without a
   assert.deepEqual(verdict, { ok: true });
   assert.equal(reviewed, 1);
   assert.equal(probe.stderr.text(), '');
-  assert.match(probe.tty.shown.join(''), /policy\.json changed since it was recorded\n! ringwall policy accept loosens this project's policy\.\nstarted by: zsh \(process 500\) <- login \(process 400\) <- Terminal \(process 300\) <- launchd \(process 1\)\nclose this window if you did not just run this\ntype "loosen 0042"/);
+  assert.match(probe.tty.shown.join(''), /policy\.json changed since it was recorded\n! secvelope policy accept loosens this project's policy\.\nstarted by: zsh \(process 500\) <- login \(process 400\) <- Terminal \(process 300\) <- launchd \(process 1\)\nclose this window if you did not just run this\ntype "loosen 0042"/);
   // The same simulation on Linux reads /proc-shaped rows.
   const linux = io();
   assert.deepEqual(await presence.requireHuman({ command: 'disconnect', io: linux.io, env: {}, platform: 'linux' }), { ok: true });
@@ -307,7 +307,7 @@ test('before the phrase the terminal shows the review, the process chain that st
   assert.deepEqual(await presence.requireHuman({ command: 'allow 3f9a01bc', io: probe.io, env: { PATH: '/usr/bin' }, platform: 'darwin', preamble: 'proposal  add to dataAccess.readAllow: "src/app.js"' }), { ok: true });
   assert.deepEqual(probe.tty.shown.join('').split('\n'), [
     'proposal  add to dataAccess.readAllow: "src/app.js"',
-    '! ringwall allow 3f9a01bc loosens this project\'s policy.',
+    '! secvelope allow 3f9a01bc loosens this project\'s policy.',
     'started by: zsh (process 500) <- login (process 400) <- Terminal (process 300) <- launchd (process 1)',
     'close this window if you did not just run this',
     'type "loosen 0042" and press Enter to continue (anything else cancels): ',
@@ -345,7 +345,7 @@ test('before the phrase the terminal shows the review, the process chain that st
 test('a pty-spawned call whose ancestor is an agent is refused even with a terminal and a clean environment (simulated)', async () => {
   // python3 -c 'import pty; pty.spawn([...])' under claude: the pty gives terminals on stdin, stdout and /dev/tty.
   const tree = table({
-    500: { ppid: 450, comm: '/usr/bin/python3', argv: ['python3', '-c', 'import pty; pty.spawn(["ringwall", "init", "--mode", "audit"])'] },
+    500: { ppid: 450, comm: '/usr/bin/python3', argv: ['python3', '-c', 'import pty; pty.spawn(["secvelope", "init", "--mode", "audit"])'] },
     450: { ppid: 400, comm: '/bin/bash', argv: [] },
     400: { ppid: 300, comm: '/usr/local/bin/node', argv: ['node', '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js'] },
     300: { ppid: 1, comm: '/bin/zsh', argv: [] },
@@ -359,7 +359,7 @@ test('a pty-spawned call whose ancestor is an agent is refused even with a termi
 
 // ---- probes through the real CLI ----------------------------------------------------------------------
 function tmp(t) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-presence-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-presence-')));
   t.after(() => cli(['stop', '--project', root, '--json']).catch(() => {}));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return root;
@@ -376,8 +376,8 @@ function collect(child, timeoutMs = 60000) {
     child.stdin.end();
   });
 }
-function cli(args) { return collect(spawn(process.execPath, [CLI, ...args], { env: { ...CLEAN_ENV, RINGWALL_TOKEN: '', NO_COLOR: '1' }, stdio: ['pipe', 'pipe', 'pipe'] })); }
-function mode(root) { return JSON.parse(fs.readFileSync(path.join(root, '.ringwall', 'policy.json'), 'utf8')).mode; }
+function cli(args) { return collect(spawn(process.execPath, [CLI, ...args], { env: { ...CLEAN_ENV, SECVELOPE_TOKEN: '', NO_COLOR: '1' }, stdio: ['pipe', 'pipe', 'pipe'] })); }
+function mode(root) { return JSON.parse(fs.readFileSync(path.join(root, '.secvelope', 'policy.json'), 'utf8')).mode; }
 async function initialized(t) {
   const root = tmp(t);
   const init = await cli(['init', '--project', root, '--mode', 'enforce', '--no-hooks', '--json']);
@@ -388,25 +388,25 @@ async function initialized(t) {
 function refusedLines(result) {
   assert.equal(result.code, 3, `${result.stdout}${result.stderr}`);
   const lines = result.stderr.trimEnd().split('\n');
-  assert.match(lines.at(-2), /^x ringwall .+ loosens the project's policy/);
+  assert.match(lines.at(-2), /^x secvelope .+ loosens the project's policy/);
   assert.match(lines.at(-1), /^next: /);
 }
 
-test('two-step script route: a script the agent wrote that runs ringwall init --mode audit, run without a terminal, is refused', async t => {
+test('two-step script route: a script the agent wrote that runs secvelope init --mode audit, run without a terminal, is refused', async t => {
   const root = await initialized(t);
   const script = path.join(root, 'loosen.sh');
   fs.writeFileSync(script, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(CLI)} init --project ${JSON.stringify(root)} --mode audit --no-hooks\n`, { mode: 0o755 });
   const result = await collect(spawn(require('./posix-shell').posixSh, [script], { env: { ...CLEAN_ENV, NO_COLOR: '1' }, stdio: ['pipe', 'pipe', 'pipe'] }));
   refusedLines(result);
-  assert.match(result.stderr, /ringwall init --mode audit loosens .+ is not a terminal/);
+  assert.match(result.stderr, /secvelope init --mode audit loosens .+ is not a terminal/);
   assert.equal(result.stdout, '');
   assert.equal(mode(root), 'enforce', 'the policy mode is unchanged');
 });
 
 test('every existing loosening command refuses a caller without a terminal, and changes nothing', async t => {
   const root = await initialized(t);
-  const policy = fs.readFileSync(path.join(root, '.ringwall', 'policy.json'));
-  const accepted = fs.readFileSync(path.join(root, '.ringwall', 'policy-accepted.json'));
+  const policy = fs.readFileSync(path.join(root, '.secvelope', 'policy.json'));
+  const accepted = fs.readFileSync(path.join(root, '.secvelope', 'policy-accepted.json'));
   for (const args of [['init', '--mode', 'audit'], ['hook', 'claude', '--remove'], ['disconnect'], ['policy', 'accept']]) {
     const human = await cli([...args, '--project', root]);
     refusedLines(human);
@@ -417,8 +417,8 @@ test('every existing loosening command refuses a caller without a terminal, and 
     assert.equal(body.reason, 'not-a-terminal');
     assert.equal(json.stdout, '');
   }
-  assert.ok(policy.equals(fs.readFileSync(path.join(root, '.ringwall', 'policy.json'))));
-  assert.ok(accepted.equals(fs.readFileSync(path.join(root, '.ringwall', 'policy-accepted.json'))));
+  assert.ok(policy.equals(fs.readFileSync(path.join(root, '.secvelope', 'policy.json'))));
+  assert.ok(accepted.equals(fs.readFileSync(path.join(root, '.secvelope', 'policy-accepted.json'))));
 });
 
 test('commands that tighten or start fresh stay ungated: init --mode audit on a new project, init --mode enforce, enforce', async t => {
@@ -435,7 +435,7 @@ test('policy explain says the accepted-policy record detects drift, not a delibe
   const root = await initialized(t);
   const text = await cli(['policy', 'explain', '--project', root]);
   assert.equal(text.code, 0, text.stderr);
-  assert.match(text.stdout, /^record {3}\.ringwall\/policy-accepted\.json is unsigned: it detects a policy changed outside the ringwall CLI \(drift\), not a deliberate rewrite/m);
+  assert.match(text.stdout, /^record {3}\.secvelope\/policy-accepted\.json is unsigned: it detects a policy changed outside the secvelope CLI \(drift\), not a deliberate rewrite/m);
   const json = JSON.parse((await cli(['policy', 'explain', '--project', root, '--json'])).stdout);
   assert.equal(json.acceptRecord.signed, false);
   assert.equal(json.acceptRecord.detects, 'drift');
@@ -449,13 +449,13 @@ function ptyCommand(argv) {
   const quoted = argv.map(arg => `'${arg.replace(/'/g, `'\\''`)}'`).join(' ');
   return ['script', ['-qec', quoted, '/dev/null']];
 }
-test('pty probe: ringwall init --mode audit inside a pseudo-terminal under a fake agent binary is refused', async t => {
+test('pty probe: secvelope init --mode audit inside a pseudo-terminal under a fake agent binary is refused', async t => {
   if (!['darwin', 'linux'].includes(process.platform)) return t.skip('process ancestry is read on macOS and Linux only');
   const [scriptBin] = ptyCommand([]);
   if (spawnSync(scriptBin === 'script' ? 'sh' : scriptBin, scriptBin === 'script' ? ['-c', 'command -v script'] : ['-q', '/dev/null', '/usr/bin/true'], { stdio: 'ignore', timeout: 10000 }).status !== 0)
     return t.skip('script(1), which allocates the pseudo-terminal, is not installed');
   const root = await initialized(t);
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fake-agent-'));
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-fake-agent-'));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   // A link named claude to node: the process's executable name is claude, as an agent's would be.
   const fakeAgent = path.join(bin, 'claude');
@@ -475,11 +475,11 @@ test('pty probe: ringwall init --mode audit inside a pseudo-terminal under a fak
 
 // Walkthrough bug 7: policy accept asks the loosen phrase only for a change that loosens the policy. A
 // change that only tightens it (lib/policy-direction.cjs) still needs checks 1-4 and a person, but the
-// terminal says it tightens and asks [y/N]. The preamble is built as bin/ringwall.cjs builds it.
+// terminal says it tightens and asks [y/N]. The preamble is built as bin/secvelope.cjs builds it.
 const state = require('../packages/cli/lib/state.cjs');
 const human = require('../packages/cli/lib/human.cjs');
 function editPolicy(root, edit) {
-  const file = path.join(root, '.ringwall', 'policy.json'), policy = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const file = path.join(root, '.secvelope', 'policy.json'), policy = JSON.parse(fs.readFileSync(file, 'utf8'));
   edit(policy);
   fs.writeFileSync(file, `${JSON.stringify(policy, null, 2)}\n`);
 }
@@ -493,7 +493,7 @@ async function acceptAsPerson(root, answer) {
 }
 function mcpCall(name) { return JSON.stringify({ tool: 'mcp', server: 'my-server', name, arguments: {} }); }
 function checkCall(root, input) {
-  const result = spawnSync(process.execPath, [CLI, 'check', '--project', root, '--json'], { env: { ...CLEAN_ENV, RINGWALL_TOKEN: '', NO_COLOR: '1' }, input, encoding: 'utf8', timeout: 60000 });
+  const result = spawnSync(process.execPath, [CLI, 'check', '--project', root, '--json'], { env: { ...CLEAN_ENV, SECVELOPE_TOKEN: '', NO_COLOR: '1' }, input, encoding: 'utf8', timeout: 60000 });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
@@ -503,11 +503,11 @@ test('policy accept of a tighten-only change asks no loosen phrase', async t => 
   const result = await acceptAsPerson(root, 'y');
   assert.equal(result.review.direction, 'tighten');
   assert.deepEqual(result.verdict, { ok: true, direction: 'tighten' });
-  assert.match(result.shown, /dataAccess\.readDeny: added 1: "secrets\/\*\*"\nringwall policy accept only tightens this project's policy\.\nstarted by: .+\nclose this window if you did not just run this\naccept it\? \[y\/N\] $/);
+  assert.match(result.shown, /dataAccess\.readDeny: added 1: "secrets\/\*\*"\nsecvelope policy accept only tightens this project's policy\.\nstarted by: .+\nclose this window if you did not just run this\naccept it\? \[y\/N\] $/);
   assert.doesNotMatch(result.shown, /loosen/i);
   assert.equal(result.stderr, '');
   assert.equal(result.accepted.direction, 'tighten');
-  const record = JSON.parse(fs.readFileSync(path.join(root, '.ringwall', 'policy-accepted.json'), 'utf8'));
+  const record = JSON.parse(fs.readFileSync(path.join(root, '.secvelope', 'policy-accepted.json'), 'utf8'));
   assert.deepEqual([record.by, record.direction], ['accept', 'tighten']);
   // The policy is accepted: the gate checks calls again, with the new deny.
   fs.mkdirSync(path.join(root, 'secrets'));
@@ -517,7 +517,7 @@ test('policy accept of a tighten-only change asks no loosen phrase', async t => 
   assert.equal(readme.code, 0, `${readme.stdout}${readme.stderr}`);
   const secret = await checkCall(root, JSON.stringify({ tool: 'read', path: 'secrets/x.txt' }));
   assert.equal(secret.code, 2, `${secret.stdout}${secret.stderr}`);
-  assert.notEqual(JSON.parse(secret.stdout).code, 'POLICY_CHANGED_OUTSIDE_RINGWALL');
+  assert.notEqual(JSON.parse(secret.stdout).code, 'POLICY_CHANGED_OUTSIDE_SECVELOPE');
   // Anything but y or yes cancels, and nothing is recorded.
   editPolicy(root, policy => { policy.dataAccess.readDeny.push('private/**'); });
   const cancelled = await acceptAsPerson(root, '');
@@ -553,7 +553,7 @@ test('a mixed change still needs the loosen phrase', async t => {
   assert.equal(refused.review.direction, 'loosen');
   assert.equal(refused.verdict.ok, false);
   assert.equal(refused.verdict.exitCode, 3);
-  assert.match(refused.shown, /! ringwall policy accept loosens this project's policy\.\n[\s\S]*type "loosen 0042"/);
+  assert.match(refused.shown, /! secvelope policy accept loosens this project's policy\.\n[\s\S]*type "loosen 0042"/);
   assert.doesNotMatch(refused.shown, /\[y\/N\]/);
   const accepted = await acceptAsPerson(root, 'loosen 0042');
   assert.deepEqual(accepted.verdict, { ok: true });
@@ -563,7 +563,7 @@ test('a mixed change still needs the loosen phrase', async t => {
 test('a tighten-only policy accept still refuses a pipe that answers y, and an agent environment, with exit code 3', async t => {
   const root = await initialized(t);
   editPolicy(root, policy => { policy.dataAccess.readDeny.push('secrets/**'); });
-  const accepted = fs.readFileSync(path.join(root, '.ringwall', 'policy-accepted.json'));
+  const accepted = fs.readFileSync(path.join(root, '.secvelope', 'policy-accepted.json'));
   for (const env of [{}, { CLAUDECODE: '1' }]) {
     const child = spawn(process.execPath, [CLI, 'policy', 'accept', '--project', root, '--json'], { env: { ...CLEAN_ENV, ...env, NO_COLOR: '1' }, stdio: ['pipe', 'pipe', 'pipe'] });
     const done = collect(child); child.stdin.end('y\n');
@@ -578,7 +578,7 @@ test('a tighten-only policy accept still refuses a pipe that answers y, and an a
     preamble: { text: 'review', direction: 'tighten' } });
   assert.deepEqual([verdict.ok, verdict.exitCode, verdict.reason], [false, 3, 'agent-environment']);
   assert.deepEqual(probe.tty.shown, []);
-  assert.ok(accepted.equals(fs.readFileSync(path.join(root, '.ringwall', 'policy-accepted.json'))));
+  assert.ok(accepted.equals(fs.readFileSync(path.join(root, '.secvelope', 'policy-accepted.json'))));
 });
 
 test('the policy accept classifier: tighten only when every change makes the policy stricter, for every list type', () => {

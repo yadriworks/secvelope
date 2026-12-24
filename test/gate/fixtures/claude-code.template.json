@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0",
   "version": "claude-code@1-draft",
-  "description": "Ringwall base template for any repository. The agent reads and edits the project; secret files, guard-rail files, destructive commands, uploads and credential/environment dumps are denied. Enforce mode blocks denied actions; run ringwall init --audit to record only.",
+  "description": "Secvelope base template for any repository. The agent reads and edits the project; secret files, guard-rail files, destructive commands, uploads and credential/environment dumps are denied. Enforce mode blocks denied actions; run secvelope init --audit to record only.",
   "agentId": "claude-code",
   "mode": "enforce",
   "identity": {
@@ -75,14 +75,14 @@
       "**/*.auto.tfvars",
       "**/.git/config",
       "**/proc/*/environ",
-      ".ringwall/**",
-      "**/.ringwall/**"
+      ".secvelope/**",
+      "**/.secvelope/**"
     ],
     "writeAllow": [
       "**"
     ],
     "writeDeny": [
-      "ringwall.policy.json",
+      "secvelope.policy.json",
       "**/.claude/settings*.json",
       "**/.claude/helpers/**",
       "**/.claude/hooks/**",
@@ -158,9 +158,9 @@
         "git config*",
         "git -c *",
         "git --config-env*",
-        "ringwall *",
-        "*/ringwall *",
-        "*@yadriworks/ringwall*",
+        "secvelope *",
+        "*/secvelope *",
+        "*@yadriworks/secvelope*",
         "claude* --settings*",
         "claude* --setting-sources*",
         "claude* --bare*",

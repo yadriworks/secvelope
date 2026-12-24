@@ -1,6 +1,6 @@
 # Local decision receipts
 
-`@yadriworks/ringwall-core` exposes the frozen `receipts` namespace:
+`@yadriworks/secvelope-core` exposes the frozen `receipts` namespace:
 `createChain`, `createWriter`, `keys`, `verifyReceipts`, `verifyBundle`,
 `exportBundle`, `exportSegment`, `verifySegmentBundle`, `diagnoseStore`,
 `createStoreCheck`, `explain`, `readSegment`, and `processIdentity`. Runtime
@@ -13,7 +13,7 @@ enroll a stream. An example host can compose the policy gate and receipt writer:
 ```js
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 
 const root = path.resolve('private-receipt-store');
 fs.mkdirSync(root, { mode: 0o700 }); // Explicit first-time host bootstrap.
@@ -63,7 +63,7 @@ own open-segment reverification is cached in memory, keyed by the last seal
 and the open segment's file sizes and SHA-256: a repeat call is cheap once
 nothing has changed on disk, and any change — legitimate growth or tamper —
 is always a full, fail-closed reverify. A one-shot caller (a fresh
-`createStoreCheck(authority)`, or `ringwall status`/`verify`) gets no
+`createStoreCheck(authority)`, or `secvelope status`/`verify`) gets no
 cross-call benefit from this, exactly as before.
 
 # Keys and durable state
@@ -141,10 +141,10 @@ commit verifies the signature and linkage of every seal once and keeps the
 identifier lists in memory, so replay lookup covers the whole stream; later
 commits verify only new seals, the last two seals and the complete open segment.
 Sealed segments' receipts are checked in full by `exportSegment` and by
-`ringwall verify`. `writer.check()` and `createStoreCheck(authority)()` run that
+`secvelope verify`. `writer.check()` and `createStoreCheck(authority)()` run that
 seal check without committing; the service uses it at start and on `/health`
 and `/status`, so readiness cannot outrun a commit. A seal changed after the
-service started is caught when the service restarts or by `ringwall verify`.
+service started is caught when the service restarts or by `secvelope verify`.
 A live writer also refuses a head whose stream total is lower than what it has
 acknowledged.
 
@@ -154,7 +154,7 @@ recovery, like a torn receipt line. There is no recovery command. Manual step:
 a last seal that fails to parse (zero-length or torn by a crash inside its
 write) with no following segment directory is crash residue, never referenced
 by a receipt; move it aside (do not delete evidence) and restart. Any other
-seal fault is tamper or damage: keep the store and run `ringwall verify`, which
+seal fault is tamper or damage: keep the store and run `secvelope verify`, which
 names the failing segment or seal. Rolling is forward-only: a release without
 segment support refuses a store that has a `segments` entry.
 
@@ -226,7 +226,7 @@ summary; it applies to the latest segment only, requires an exact match to
 that segment's own tip and total, and sets `externalCutVerified` and
 `completeness: "trusted-cut"`, or fails as `cut`. This single-bundle equality
 is intentional: one bundle cannot know whether the stream later grew.
-`ringwall verify --expected-cut FILE` is the CLI's own, richer walk over every
+`secvelope verify --expected-cut FILE` is the CLI's own, richer walk over every
 segment: it locates the stream position the cut names and passes as long as
 that position still holds the same record, whether or not the stream has
 since grown past it (see [the CLI section](#trust-boundary) and the top-level
@@ -249,7 +249,7 @@ grows with the stream. No constant-time or sub5ms claim is made.
 
 At most 65,535 segments can be sealed, after which a roll fails with
 `RECEIPT_LIMIT_EXCEEDED`. A writer keeps every sealed decision identifier
-(about 100 bytes per receipt) in memory, `ringwall verify` keeps a set of all
+(about 100 bytes per receipt) in memory, `secvelope verify` keeps a set of all
 identifiers, and a fresh writer's first commit reads every seal, so memory and
 start-up time grow with the stream well before the ceiling.
 
@@ -259,7 +259,7 @@ Someone with the signing key can forge signatures. An owner of both storage
 and key material can replace history. Removing the newest segment or segments,
 with or without their seals, or the whole `segments/` directory, is a tail
 truncation that only an external trusted cut can reveal: record the `cut` that
-`ringwall verify` prints and pass it back with `--expected-cut`, or give
+`secvelope verify` prints and pass it back with `--expected-cut`, or give
 `expectedCut` to `verifySegmentBundle` for one bundle's own tip. The CLI's
 `--expected-cut` tolerates the stream legitimately growing past the recorded
 cut (`cutRelation: "extends"`); it still fails, naming the diverging segment,

@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Who are you? · Ringwall + Sentinel · YadriWorks</title><style>
+<title>Who are you? · Secvelope + Sentinel · YadriWorks</title><style>
 :root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--acc:#0d9488;--acc2:#0f766e;--navy:#0b1f3a;--amber:#b45309;--amberbg:#fef3c7}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
@@ -61,29 +61,29 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
  .idx{font-size:8.6px}.idx .groups{gap:7px}.idx .strip{gap:7px;margin-top:7px}.idx .qs{margin-top:7px}
 }
 </style></head><body class="idx"><div class="wrap">
-<div class="top"><span class="brand">YADRI<b>WORKS</b> · Ringwall + Sentinel</span><a class="back" href="../../README.md">Repo README &rarr;</a></div>
+<div class="top"><span class="brand">YADRI<b>WORKS</b> · Secvelope + Sentinel</span><a class="back" href="../../README.md">Repo README &rarr;</a></div>
 <header class="hero"><div class="kicker">Pre-tool-call policy for AI agents</div><h1>Who are you?</h1>
-<p><b>Ringwall</b> is an open-source gate that checks every agent tool call against a policy you accepted before it runs, tells the agent why when it says no, and signs a receipt for every decision. <b>Sentinel</b> is the commercial control plane for teams: central decisions, dashboards, compliance exports, air-gapped installs. Pick your role to see how you'd use it, step by step.</p></header>
+<p><b>Secvelope</b> is an open-source gate that checks every agent tool call against a policy you accepted before it runs, tells the agent why when it says no, and signs a receipt for every decision. <b>Sentinel</b> is the commercial control plane for teams: central decisions, dashboards, compliance exports, air-gapped installs. Pick your role to see how you'd use it, step by step.</p></header>
 <div class="groups"><section class="card group"><h2>I build agents</h2><a class="pc" href="01-solo-dev.html"><b>Solo devs &amp; indie hackers running coding agents</b><span>Let Claude Code work unattended without it reading your <code>.env</code>, running <code>rm -rf</code>, or pushing secrets, and see exactly what it tried.</span></a><a class="pc" href="02-platform-eng.html"><b>Staff / platform engineers shipping agents at startups</b><span>One pre-tool-call gate for every agent your team ships, with Node, Python and the OpenAI Agents SDK, and the same policy file in dev and CI.</span></a><a class="pc" href="03-mcp-builder.html"><b>MCP server &amp; tool builders</b><span>Make your MCP server safe to install: secrets out of config files, version pinning, and per-tool policy your users can audit.</span></a><a class="pc" href="09-framework-vendor.html"><b>Agent framework &amp; platform vendors</b><span>Give your users pre-tool-call policy with signed receipts without building it, and embed it under a commercial license.</span></a></section><section class="card group"><h2>I run security or governance for agents</h2><a class="pc" href="04-security-ciso.html"><b>Security engineers &amp; CISOs in regulated industries</b><span>Turn “we let engineers use AI agents” into a control you can show: a deny list you approved, and signed evidence of every decision.</span></a><a class="pc" href="10-compliance-grc.html"><b>Compliance &amp; GRC leads</b><span>Map agent controls to the frameworks you're audited on, with evidence that is generated, not screenshotted.</span></a><a class="pc" href="05-defense-airgapped.html"><b>Defense, government &amp; critical infrastructure (air-gapped)</b><span>Agent guardrails that run with zero outbound network: carried in on media, installed offline, and evidence that never leaves the enclave.</span></a></section><section class="card group"><h2>I run agents in production</h2><a class="pc" href="06-devops-k8s.html"><b>DevOps / SRE running agents in Kubernetes</b><span>Run agents as hardened Jobs with the policy baked into the image and receipts that outlive the pod, then add central policy with Sentinel.</span></a><a class="pc" href="07-aws-gcp.html"><b>AWS- and GCP-first companies</b><span>Agent governance that is not a pull toward Azure: the same gate on EKS, GKE, ECS or Cloud Run, and a control plane you deploy into your own account.</span></a></section><section class="card group"><h2>I build for clients</h2><a class="pc" href="08-agency.html"><b>AI consultancies &amp; agencies</b><span>Ship every client agent with a reviewed policy pack and hand over signed proof of what it was allowed to do.</span></a></section></div>
 <section class="card qs"><h2>Quick start (Claude Code project)</h2>
-<p class="kv"><b>Private preview:</b> <code>yadriworks/ringwall</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications).</p>
+<p class="kv"><b>Private preview:</b> <code>yadriworks/secvelope</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications).</p>
 <pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
-cd ~                         <span class="c"># the checkout lands in ~/ringwall</span>
+cd ~                         <span class="c"># the checkout lands in ~/secvelope</span>
 gh auth login                <span class="c"># once; or use an SSH key (below)</span>
-gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
-<span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
+gh repo clone yadriworks/secvelope &amp;&amp; cd secvelope
+<span class="c"># SSH alternative: git clone git@github.com:yadriworks/secvelope.git &amp;&amp; cd secvelope</span>
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
-ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
-<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span>
-cd ~/code/your-project &amp;&amp; ringwall init     <span class="c"># enforce; add --mode audit to only record</span>
-echo '{"tool":"read","path":".env"}' | ringwall check   <span class="c"># exit 2: denied, with a receipt (audit: exit 0, "would deny")</span></pre>
+  ./dist/yadriworks-secvelope-cli-0.3.0.tgz
+secvelope --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/secvelope  or  npm i -g @yadriworks/secvelope-cli</span>
+cd ~/code/your-project &amp;&amp; secvelope init     <span class="c"># enforce; add --mode audit to only record</span>
+echo '{"tool":"read","path":".env"}' | secvelope check   <span class="c"># exit 2: denied, with a receipt (audit: exit 0, "would deny")</span></pre>
 <p class="kv" style="margin-top:6px">Full guide: <a href="../../README.md#install-and-start">README → Install and start</a> · <a href="../any-agent.md">Any agent</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a> (read before production)</p></section>
 <div class="strip">
-<section class="card"><h2>Free: Ringwall OSS</h2><ul><li>Local gate, templates, OWASP mapping</li><li>Signed receipts + <code>ringwall verify</code></li><li>Node / Python / shell / OpenAI Agents examples, MCP gateway</li><li>AGPL-3.0 engine; adapters &amp; packs Apache-2.0 (planned)</li></ul></section>
+<section class="card"><h2>Free: Secvelope OSS</h2><ul><li>Local gate, templates, OWASP mapping</li><li>Signed receipts + <code>secvelope verify</code></li><li>Node / Python / shell / OpenAI Agents examples, MCP gateway</li><li>AGPL-3.0 engine; adapters &amp; packs Apache-2.0 (planned)</li></ul></section>
 <section class="card"><h2>Paid: Sentinel</h2><ul><li>Central <code>/v1/evaluate</code> + <code>/v1/deploy</code></li><li>Dashboard, RBAC, SOC 2 / OSCAL / STIX exports</li><li>Helm, AWS/GCP deploy, air-gap bundle</li></ul></section>
-<section class="card"><h2>Paid: commercial license</h2><ul><li>Embed/OEM Ringwall without AGPL source-disclosure duties</li><li>Enterprise support</li><li>Contact: YadriWorks</li></ul></section>
+<section class="card"><h2>Paid: commercial license</h2><ul><li>Embed/OEM Secvelope without AGPL source-disclosure duties</li><li>Enterprise support</li><li>Contact: YadriWorks</li></ul></section>
 </div>
-<footer><span>Proposed open-source accelerators (not built yet) are listed on each persona page.</span><span><span class="soon">coming</span> = not built yet · https://github.com/yadriworks/ringwall</span></footer>
+<footer><span>Proposed open-source accelerators (not built yet) are listed on each persona page.</span><span><span class="soon">coming</span> = not built yet · https://github.com/yadriworks/secvelope</span></footer>
 </div></body></html>

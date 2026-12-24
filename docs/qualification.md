@@ -5,7 +5,7 @@
 
 ## Status
 
-No release of Ringwall is qualified. Every kernel run report carries
+No release of Secvelope is qualified. Every kernel run report carries
 `qualified:false`: the launcher writes it and the CLI refuses any other value
 (see [docs/kernel.md](kernel.md)). There is no candidate, no qualification
 statement and no release key that signs one, so no criterion below is met.
@@ -28,13 +28,13 @@ only the criteria are here.
    compiler image. A local build with another digest is never qualified.
 3. **Platform matrix.** The live boundary suite and a session smoke test pass on
    the candidate for every backend the statement lists, on real kernels or
-   virtual machines. A fake runtime does not count. A backend Ringwall does not
+   virtual machines. A fake runtime does not count. A backend Secvelope does not
    support cannot be listed.
 4. **Boundary suite.** Every case in the families below passes with zero skips
    on every listed backend.
 5. **Positive controls.** The self-test canary, a scripted fake-agent session
    and a real Claude Code session complete without refusal on three reference
-   repositories: Ringwall itself, a Node repository with at least 30,000 files
+   repositories: Secvelope itself, a Node repository with at least 30,000 files
    under `node_modules`, and a Python repository with an in-project virtual
    environment.
 6. **Runtime conditions.** At launch each of these holds, or the run reports
@@ -44,7 +44,7 @@ only the criteria are here.
    statement; the Landlock ABI is at or above the floor; no caveat outside the
    statement's list applies; container cleanup is proven.
 7. **Evidence.** The run is recorded in the signed receipt chain and
-   `ringwall verify` passes. The report states the denial-log status:
+   `secvelope verify` passes. The report states the denial-log status:
    complete, incomplete or unavailable. A qualified report never implies a
    complete denial log.
 8. **Documentation consistency.** For the candidate, `docs/kernel.md`, the
@@ -83,7 +83,7 @@ only the criteria are here.
 10. The container runtime's socket
 11. Credential exposure in the environment, in files or in `/proc`
 12. Hook tampering
-13. `.ringwall` tampering
+13. `.secvelope` tampering
 14. Persistence in the agent's home across sessions
 15. Resource exhaustion
 16. Loss of the gate socket, which must fail closed

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// `ringwall check`: the agent-neutral gate. Any agent loop pipes exactly one tool call, in the generic
-// shape agent-map.cjs documents, to `ringwall check` before it runs the call. The call is evaluated by
+// `secvelope check`: the agent-neutral gate. Any agent loop pipes exactly one tool call, in the generic
+// shape agent-map.cjs documents, to `secvelope check` before it runs the call. The call is evaluated by
 // this project's local gate service exactly as the Claude Code hook's calls are (same policy, same
 // signed receipts). Exit 0 means allow; exit 2 means deny, with one sentence on stderr. Every failure
 // (malformed input, an unknown tool kind, a gate that cannot start, the deadline) is a deny: exit 2.
@@ -26,11 +26,11 @@ const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const AGENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 const SENTENCE_LIMIT = 600;
 const SEARCH_KINDS = new Set(['search', 'list']);
-// A service of another build (RINGWALL_SERVICE_BUILD_MISMATCH: requestService asks no decision of it)
+// A service of another build (SECVELOPE_SERVICE_BUILD_MISMATCH: requestService asks no decision of it)
 // is handled like a stopped one: ensureService replaces it, once, and the call is asked again.
-const SERVICE_DOWN = new Set(['RINGWALL_SERVICE_NOT_RUNNING', 'RINGWALL_SERVICE_UNAVAILABLE', 'RINGWALL_SERVICE_STOPPING', 'RINGWALL_SERVICE_BUILD_MISMATCH']);
+const SERVICE_DOWN = new Set(['SECVELOPE_SERVICE_NOT_RUNNING', 'SECVELOPE_SERVICE_UNAVAILABLE', 'SECVELOPE_SERVICE_STOPPING', 'SECVELOPE_SERVICE_BUILD_MISMATCH']);
 // Why ensureService left no service of this build: the reason the call is blocked, kept as it is.
-const BUILD_REFUSALS = new Set(['RINGWALL_SERVICE_BUILD_BUSY', 'RINGWALL_SERVICE_BUILD_MISMATCH', 'RINGWALL_BUILD_UNREADABLE']);
+const BUILD_REFUSALS = new Set(['SECVELOPE_SERVICE_BUILD_BUSY', 'SECVELOPE_SERVICE_BUILD_MISMATCH', 'SECVELOPE_BUILD_UNREADABLE']);
 
 const failure = claudeHook.failure;
 
@@ -57,30 +57,30 @@ function subject(kind, target) { return `${kind || 'this call'}${target ? ` ${ta
 
 // Failures of the check itself: the call was blocked because it could not be checked.
 const CHECK_PHRASES = new Map([
-  ['RINGWALL_CHECK_INPUT_INVALID', () => 'the input was not one JSON tool call in the documented shape (docs/any-agent.md)'],
-  ['RINGWALL_CHECK_INPUT_TOO_LARGE', () => `the call is over the limit of ${STRING_LIMIT_UNITS} characters per value and 256 KB per call`],
-  ['RINGWALL_CHECK_INPUT_UNSUPPORTED', () => 'that HTTP method is not supported by ringwall check'],
-  ['RINGWALL_CHECK_ARGS_INVALID', () => 'the options are not ones ringwall check accepts (--project DIR, --session ID, --agent NAME, --json)'],
-  ['RINGWALL_CHECK_PROJECT_MISSING', () => 'this project has no Ringwall state; run ringwall init in it'],
-  ['RINGWALL_PROJECT_MOVED', claudeHook.movedPhrase],
-  ['RINGWALL_CHECK_CWD_OUTSIDE', () => 'the command would run outside this project'],
-  ['RINGWALL_GATE_UNAVAILABLE', detail => `the local gate is not running and did not start within ${detail.seconds} seconds, so the call could not be checked`],
-  ['RINGWALL_CHECK_DEADLINE', detail => `the check did not finish within ${detail.seconds} seconds`],
-  ['RINGWALL_GATE_RESPONSE_INVALID', () => 'the gate answered with something Ringwall does not accept'],
-  ['RINGWALL_SERVICE_BUILD_BUSY', () => `the local gate was started less than ${service.REPLACE_MIN_AGE_MS / 1000} seconds ago by a different Ringwall build, so it was not replaced and the call was not checked`],
-  ['RINGWALL_SERVICE_BUILD_MISMATCH', () => 'the local gate runs a different Ringwall build and was not replaced by one of this build, so the call was not checked'],
-  ['RINGWALL_BUILD_UNREADABLE', () => 'Ringwall could not read its own installed files to tell which build it is (an install or upgrade may be in progress)'],
+  ['SECVELOPE_CHECK_INPUT_INVALID', () => 'the input was not one JSON tool call in the documented shape (docs/any-agent.md)'],
+  ['SECVELOPE_CHECK_INPUT_TOO_LARGE', () => `the call is over the limit of ${STRING_LIMIT_UNITS} characters per value and 256 KB per call`],
+  ['SECVELOPE_CHECK_INPUT_UNSUPPORTED', () => 'that HTTP method is not supported by secvelope check'],
+  ['SECVELOPE_CHECK_ARGS_INVALID', () => 'the options are not ones secvelope check accepts (--project DIR, --session ID, --agent NAME, --json)'],
+  ['SECVELOPE_CHECK_PROJECT_MISSING', () => 'this project has no Secvelope state; run secvelope init in it'],
+  ['SECVELOPE_PROJECT_MOVED', claudeHook.movedPhrase],
+  ['SECVELOPE_CHECK_CWD_OUTSIDE', () => 'the command would run outside this project'],
+  ['SECVELOPE_GATE_UNAVAILABLE', detail => `the local gate is not running and did not start within ${detail.seconds} seconds, so the call could not be checked`],
+  ['SECVELOPE_CHECK_DEADLINE', detail => `the check did not finish within ${detail.seconds} seconds`],
+  ['SECVELOPE_GATE_RESPONSE_INVALID', () => 'the gate answered with something Secvelope does not accept'],
+  ['SECVELOPE_SERVICE_BUILD_BUSY', () => `the local gate was started less than ${service.REPLACE_MIN_AGE_MS / 1000} seconds ago by a different Secvelope build, so it was not replaced and the call was not checked`],
+  ['SECVELOPE_SERVICE_BUILD_MISMATCH', () => 'the local gate runs a different Secvelope build and was not replaced by one of this build, so the call was not checked'],
+  ['SECVELOPE_BUILD_UNREADABLE', () => 'Secvelope could not read its own installed files to tell which build it is (an install or upgrade may be in progress)'],
 ]);
-const CHECK_CODES = Array.from(CHECK_PHRASES.keys()).concat(['RINGWALL_CHECK_TOOL_UNKNOWN']);
+const CHECK_CODES = Array.from(CHECK_PHRASES.keys()).concat(['SECVELOPE_CHECK_TOOL_UNKNOWN']);
 function blockedSentence(code, { kind, target, detail }) {
-  if (code === 'RINGWALL_CHECK_TOOL_UNKNOWN') {
-    return fit(shown => `ringwall denied ${subject(shown, '')}: this tool kind is not one ringwall check knows (${agentMap.KINDS.join(', ')}) (${code}). This is final; tell the user.`, (detail && detail.kind) || 'this call');
+  if (code === 'SECVELOPE_CHECK_TOOL_UNKNOWN') {
+    return fit(shown => `secvelope denied ${subject(shown, '')}: this tool kind is not one secvelope check knows (${agentMap.KINDS.join(', ')}) (${code}). This is final; tell the user.`, (detail && detail.kind) || 'this call');
   }
   const phrase = CHECK_PHRASES.has(code) ? CHECK_PHRASES.get(code)(detail || {}) : `the gate could not record a decision (${code}), and calls stay blocked until it can`;
-  const advice = ['RINGWALL_CHECK_INPUT_INVALID', 'RINGWALL_CHECK_INPUT_TOO_LARGE', 'RINGWALL_CHECK_INPUT_UNSUPPORTED', 'RINGWALL_CHECK_ARGS_INVALID'].includes(code) ? ' Tell the user.' :
-    code === 'RINGWALL_SERVICE_BUILD_BUSY' ? ' Retry it in a few seconds; if this keeps happening, tell the user to run ringwall status.' :
-      code === 'RINGWALL_PROJECT_MOVED' ? ' Tell the user to run ringwall relocate in the project folder.' : ' Tell the user to run ringwall status.';
-  return fit(shown => `ringwall blocked ${subject(kind, shown)}: ${phrase} (${code}).${advice}`, target || '');
+  const advice = ['SECVELOPE_CHECK_INPUT_INVALID', 'SECVELOPE_CHECK_INPUT_TOO_LARGE', 'SECVELOPE_CHECK_INPUT_UNSUPPORTED', 'SECVELOPE_CHECK_ARGS_INVALID'].includes(code) ? ' Tell the user.' :
+    code === 'SECVELOPE_SERVICE_BUILD_BUSY' ? ' Retry it in a few seconds; if this keeps happening, tell the user to run secvelope status.' :
+      code === 'SECVELOPE_PROJECT_MOVED' ? ' Tell the user to run secvelope relocate in the project folder.' : ' Tell the user to run secvelope status.';
+  return fit(shown => `secvelope blocked ${subject(kind, shown)}: ${phrase} (${code}).${advice}`, target || '');
 }
 
 // A decision of the gate, as one agent-neutral sentence. A policy deny is final; a parser refusal
@@ -90,17 +90,17 @@ function decisionSentence({ kind, target, record, receipt, policy }) {
   const rule = record.ruleId && record.ruleId !== code ? `, rule ${record.ruleId}` : '';
   const id = receipt && typeof receipt.hash === 'string' ? `, receipt ${receipt.hash.slice(0, 8)}` : '';
   if (claudeHook.isRefusal(code)) {
-    const reason = claudeHook.REFUSAL_REASONS.get(code) || 'the command uses syntax Ringwall cannot check';
-    return fit(shown => `ringwall couldn't check ${subject(kind, shown)}: ${reason} (${code}${id}). Tell the user, or use a simpler form.`, target);
+    const reason = claudeHook.REFUSAL_REASONS.get(code) || 'the command uses syntax Secvelope cannot check';
+    return fit(shown => `secvelope couldn't check ${subject(kind, shown)}: ${reason} (${code}${id}). Tell the user, or use a simpler form.`, target);
   }
   if (SEARCH_KINDS.has(kind) && code === 'PATH_READDENY') {
-    return fit(shown => `ringwall couldn't check ${subject(kind, shown)}: a secret pattern could match inside it (${code}${rule}${id}). Tell the user, or read specific files instead.`, target);
+    return fit(shown => `secvelope couldn't check ${subject(kind, shown)}: a secret pattern could match inside it (${code}${rule}${id}). Tell the user, or read specific files instead.`, target);
   }
   if (claudeHook.NAME_STEPS.has(record.ruleId)) {
-    return fit(shown => `ringwall denied ${subject(kind, shown)}: ${claudeHook.PLAIN_REASONS.get(record.ruleId)} (${code}${rule}${id}). ${claudeHook.NAME_STEPS.get(record.ruleId)}`, target);
+    return fit(shown => `secvelope denied ${subject(kind, shown)}: ${claudeHook.PLAIN_REASONS.get(record.ruleId)} (${code}${rule}${id}). ${claudeHook.NAME_STEPS.get(record.ruleId)}`, target);
   }
   const pattern = claudeHook.resolvePattern(policy, record.policyPointer);
-  return fit(shown => `ringwall denied ${subject(kind, shown)}: ${claudeHook.policyReason(code, pattern)} (${code}${rule}${id}). This is final; tell the user.`, target);
+  return fit(shown => `secvelope denied ${subject(kind, shown)}: ${claudeHook.policyReason(code, pattern)} (${code}${rule}${id}). This is final; tell the user.`, target);
 }
 
 // ------------------------------------------------------------------ input
@@ -116,15 +116,15 @@ function parseCheckArgs(argv, env, cwd) {
     const name = argv.at(index);
     if (name === '--json' && !seen.has(name)) { seen.set(name, true); continue; }
     const value = argv.at(index + 1);
-    if (!['--project', '--session', '--agent', '--approval-token'].includes(name) || seen.has(name) || typeof value !== 'string' || !value || value.startsWith('--')) throw failure('RINGWALL_CHECK_ARGS_INVALID');
+    if (!['--project', '--session', '--agent', '--approval-token'].includes(name) || seen.has(name) || typeof value !== 'string' || !value || value.startsWith('--')) throw failure('SECVELOPE_CHECK_ARGS_INVALID');
     seen.set(name, value); index += 1;
   }
-  const agent = seen.get('--agent') || env.get('RINGWALL_AGENT') || 'agent';
-  const session = seen.get('--session') || env.get('RINGWALL_SESSION') || null;
-  if (!AGENT_PATTERN.test(agent) || (session !== null && !ID_PATTERN.test(session))) throw failure('RINGWALL_CHECK_ARGS_INVALID');
+  const agent = seen.get('--agent') || env.get('SECVELOPE_AGENT') || 'agent';
+  const session = seen.get('--session') || env.get('SECVELOPE_SESSION') || null;
+  if (!AGENT_PATTERN.test(agent) || (session !== null && !ID_PATTERN.test(session))) throw failure('SECVELOPE_CHECK_ARGS_INVALID');
   const projectExplicit = seen.has('--project');
   const project = projectExplicit ? path.resolve(cwd, seen.get('--project')) : state.discoverProjectRoot(cwd);
-  const approvalToken = seen.get('--approval-token') || env.get('RINGWALL_APPROVAL_TOKEN') || null;
+  const approvalToken = seen.get('--approval-token') || env.get('SECVELOPE_APPROVAL_TOKEN') || null;
   return { project, projectExplicit, agent, session, approvalToken, json: seen.has('--json') };
 }
 // The default session: one stable id per agent label and project, so every call of that agent in this
@@ -135,18 +135,18 @@ function defaultSession(agent, project) {
 async function readStdin(input) {
   const chunks = []; let length = 0;
   const timer = { id: null };
-  const expired = new Promise((_, reject) => { timer.id = setTimeout(() => reject(failure('RINGWALL_CHECK_INPUT_INVALID')), STDIN_DEADLINE_MS); });
+  const expired = new Promise((_, reject) => { timer.id = setTimeout(() => reject(failure('SECVELOPE_CHECK_INPUT_INVALID')), STDIN_DEADLINE_MS); });
   const reading = (async () => {
     for await (const chunk of input) {
       length += chunk.length;
-      if (length > STDIN_LIMIT) throw failure('RINGWALL_CHECK_INPUT_TOO_LARGE');
+      if (length > STDIN_LIMIT) throw failure('SECVELOPE_CHECK_INPUT_TOO_LARGE');
       chunks.push(chunk);
     }
   })();
   try { await Promise.race([reading, expired]); } finally { clearTimeout(timer.id); }
   // Bytes that are not UTF-8 would decode to U+FFFD, a different string from the one the agent acts on.
   // A byte order mark is refused too, as JSON text may not start with one.
-  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks))); } catch { throw failure('RINGWALL_CHECK_INPUT_INVALID'); }
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks))); } catch { throw failure('SECVELOPE_CHECK_INPUT_INVALID'); }
 }
 function longestString(value, depth = 0) {
   if (typeof value === 'string') return value.length;
@@ -167,12 +167,12 @@ function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 async function loadStateRetrying(project, attempts = 3, delayMs = 150) {
   for (let attempt = 1; ; attempt += 1) {
     try { return await state.loadState(project); }
-    catch (error) { if (error.code !== 'RINGWALL_STATE_UNKNOWN' || attempt >= attempts) throw error; await sleep(delayMs); }
+    catch (error) { if (error.code !== 'SECVELOPE_STATE_UNKNOWN' || attempt >= attempts) throw error; await sleep(delayMs); }
   }
 }
 async function evaluateOnce(project, call, remaining, approvalToken) {
   const timeoutMs = Math.floor(Math.max(100, Math.min(5000, remaining() - 500)));
-  const headers = approvalToken ? { 'x-ringwall-approval-token': approvalToken } : undefined;
+  const headers = approvalToken ? { 'x-secvelope-approval-token': approvalToken } : undefined;
   return service.requestService(project, '/evaluate', { method: 'POST', body: call, headers, timeoutMs });
 }
 async function gateDecision({ project, call, ensureService, remaining, approvalToken }) {
@@ -181,16 +181,16 @@ async function gateDecision({ project, call, ensureService, remaining, approvalT
   catch (error) {
     if (SERVICE_DOWN.has(error.code)) {
       try { await ensureService(project, { deadlineMs: Math.max(1000, remaining() - 1000), probeTimeoutMs: 2000 }); }
-      catch (error) { throw BUILD_REFUSALS.has(error.code) ? error : failure('RINGWALL_GATE_UNAVAILABLE'); }
+      catch (error) { throw BUILD_REFUSALS.has(error.code) ? error : failure('SECVELOPE_GATE_UNAVAILABLE'); }
       answer = await evaluateOnce(project, call, remaining, approvalToken);
-    } else if (error.code === 'RINGWALL_STATE_UNKNOWN') {
+    } else if (error.code === 'SECVELOPE_STATE_UNKNOWN') {
       await sleep(150);
       answer = await evaluateOnce(project, call, remaining, approvalToken);
     } else throw error;
   }
   const { record, receipt } = answer || {};
   if (!record || !receipt || record.decisionId !== call.decisionId || record.sessionId !== call.sessionId || record.toolName !== call.toolName ||
-      receipt.committed !== true || receipt.eventId !== call.decisionId || !['allow', 'deny', 'approval-required'].includes(record.effectiveDecision)) throw failure('RINGWALL_GATE_RESPONSE_INVALID');
+      receipt.committed !== true || receipt.eventId !== call.decisionId || !['allow', 'deny', 'approval-required'].includes(record.effectiveDecision)) throw failure('SECVELOPE_GATE_RESPONSE_INVALID');
   return answer;
 }
 
@@ -198,7 +198,7 @@ async function gateDecision({ project, call, ensureService, remaining, approvalT
 
 async function runCheck({ argv, ensureService, env = process.env, stdin = process.stdin, home = os.homedir(), cwd = process.cwd() }) {
   const envMap = new Map(Object.entries(env || {}));
-  const deadline = deadlineFrom(envMap.get('RINGWALL_CHECK_DEADLINE_MS'));
+  const deadline = deadlineFrom(envMap.get('SECVELOPE_CHECK_DEADLINE_MS'));
   const started = Date.now(), remaining = () => deadline - (Date.now() - started);
   const json = argv.includes('--json');
   let context = { kind: '', gateTool: null, target: '', session: null };
@@ -207,20 +207,20 @@ async function runCheck({ argv, ensureService, env = process.env, stdin = proces
     finish(2, json ? `${JSON.stringify(body)}\n` : '', `${sentence}\n`);
   };
   const guard = error => {
-    const code = error && typeof error.code === 'string' && /^(RINGWALL_|RECEIPT_|GATE_|POLICY_)[A-Z0-9_]+$/.test(error.code) ? error.code : 'RINGWALL_GATE_UNAVAILABLE';
+    const code = error && typeof error.code === 'string' && /^(SECVELOPE_|RECEIPT_|GATE_|POLICY_)[A-Z0-9_]+$/.test(error.code) ? error.code : 'SECVELOPE_GATE_UNAVAILABLE';
     // An error's own detail (the recorded folder of a moved project) goes first: seconds and kind keep their values.
     const own = error && error.detail && typeof error.detail === 'object' && !Array.isArray(error.detail) ? error.detail : {};
     emitDeny(code, blockedSentence(code, { ...context, detail: { ...own, seconds: Math.round(deadline / 1000), kind: error && error.kind } }));
   };
   process.on('uncaughtException', guard); process.on('unhandledRejection', guard);
-  setTimeout(() => guard(failure('RINGWALL_CHECK_DEADLINE')), deadline);
+  setTimeout(() => guard(failure('SECVELOPE_CHECK_DEADLINE')), deadline);
   try {
     const args = parseCheckArgs(argv, envMap, cwd);
     const call = agentMap.readCall(await readStdin(stdin));
     context.kind = call.kind;
     let loaded;
     try { loaded = await loadStateRetrying(args.project); }
-    catch (error) { throw ['RINGWALL_STATE_INCOMPLETE', 'ENOENT', 'ENOTDIR', 'RINGWALL_PROJECT_INVALID'].includes(error.code) ? failure('RINGWALL_CHECK_PROJECT_MISSING') : error; }
+    catch (error) { throw ['SECVELOPE_STATE_INCOMPLETE', 'ENOENT', 'ENOTDIR', 'SECVELOPE_PROJECT_INVALID'].includes(error.code) ? failure('SECVELOPE_CHECK_PROJECT_MISSING') : error; }
     const project = loaded.project;
     let baseDir = project;
     if (!args.projectExplicit) {
@@ -233,7 +233,7 @@ async function runCheck({ argv, ensureService, env = process.env, stdin = proces
     const gate = agentMap.toGateTool(call, project, baseDir);
     context = { ...context, gateTool: gate.toolName, target: shownTarget(call.kind, call.fields, gate, project, home), session: args.session || defaultSession(args.agent, project) };
     const gateCall = { decisionId: `rw-${crypto.randomUUID()}`, sessionId: context.session, toolName: gate.toolName, toolInput: gate.toolInput, occurredAt: new Date().toISOString() };
-    if (Buffer.byteLength(JSON.stringify(gateCall)) > CALL_LIMIT_BYTES || longestString(gate.toolInput) > STRING_LIMIT_UNITS) throw failure('RINGWALL_CHECK_INPUT_TOO_LARGE');
+    if (Buffer.byteLength(JSON.stringify(gateCall)) > CALL_LIMIT_BYTES || longestString(gate.toolInput) > STRING_LIMIT_UNITS) throw failure('SECVELOPE_CHECK_INPUT_TOO_LARGE');
     // As with the Claude Code hook, a shell cwd is never authority for a path: outside the project it
     // is refused; moved inside the project it cannot be checked (relative paths resolve at the root).
     if (call.kind === 'shell' && typeof call.fields.cwd === 'string') {
@@ -242,12 +242,12 @@ async function runCheck({ argv, ensureService, env = process.env, stdin = proces
       const given = call.fields.cwd;
       // Win32 collapses parent components before following links. A Bash
       // process can interpret them differently, so refuse an ambiguous cwd.
-      if (process.platform === 'win32' && given.split(/[\\/]/).includes('..')) throw failure('RINGWALL_CHECK_CWD_OUTSIDE');
+      if (process.platform === 'win32' && given.split(/[\\/]/).includes('..')) throw failure('SECVELOPE_CHECK_CWD_OUTSIDE');
       try { real = fs.realpathSync.native(path.isAbsolute(given) ? given : `${project}${path.sep}${given}`); } catch { real = null; }
       const inside = real ? path.relative(project, real) : null;
-      if (inside === null || inside.startsWith('..') || path.isAbsolute(inside)) throw failure('RINGWALL_CHECK_CWD_OUTSIDE');
+      if (inside === null || inside.startsWith('..') || path.isAbsolute(inside)) throw failure('SECVELOPE_CHECK_CWD_OUTSIDE');
       if (inside !== '') {
-        return emitDeny('RINGWALL_CHECK_CWD_MOVED', fit(shown => `ringwall couldn't check this command because its working directory is ${shown}, not the project root (RINGWALL_CHECK_CWD_MOVED). Tell the user, or run it from the project root.`, inside));
+        return emitDeny('SECVELOPE_CHECK_CWD_MOVED', fit(shown => `secvelope couldn't check this command because its working directory is ${shown}, not the project root (SECVELOPE_CHECK_CWD_MOVED). Tell the user, or run it from the project root.`, inside));
       }
     }
     const answer = await gateDecision({ project, call: gateCall, ensureService, remaining, approvalToken: args.approvalToken });
@@ -266,9 +266,9 @@ async function runCheck({ argv, ensureService, env = process.env, stdin = proces
       if (wouldDeny) { try { policy = (await state.loadState(project)).policy; } catch { /* the sentence omits the pattern */ } }
       // A content-guardrail advisory (personal data kept on this machine, a family set to audit, an
       // input not fully read) is said once on stderr, so a recorded finding is never silent.
-      const guardNote = cls === 'advisory' && code && code.startsWith('GUARDRAIL_') ? `ringwall recorded ${subject(call.kind, context.target)} (${code}): ${describeError(code).message}` : '';
-      const note = cls === 'would-deny' ? `ringwall ${record.mode || 'audit'}: would deny ${subject(call.kind, context.target)} (${code || 'POLICY_DENY'}); recorded, not blocked.`
-        : cls === 'ran-unchecked' ? `ringwall ${record.mode || 'audit'}: couldn't check ${subject(call.kind, context.target)} (${code || 'GATE_UNCHECKED'}); it ran unchecked and was recorded.` : guardNote;
+      const guardNote = cls === 'advisory' && code && code.startsWith('GUARDRAIL_') ? `secvelope recorded ${subject(call.kind, context.target)} (${code}): ${describeError(code).message}` : '';
+      const note = cls === 'would-deny' ? `secvelope ${record.mode || 'audit'}: would deny ${subject(call.kind, context.target)} (${code || 'POLICY_DENY'}); recorded, not blocked.`
+        : cls === 'ran-unchecked' ? `secvelope ${record.mode || 'audit'}: couldn't check ${subject(call.kind, context.target)} (${code || 'GATE_UNCHECKED'}); it ran unchecked and was recorded.` : guardNote;
       return finish(0, json ? `${JSON.stringify({ decision: 'allow', ...fields, reason: wouldDeny ? sentence() : null, wouldDeny })}\n` : '', note ? `${note}\n` : '');
     }
     if (record.effectiveDecision === 'approval-required') {
@@ -276,7 +276,7 @@ async function runCheck({ argv, ensureService, env = process.env, stdin = proces
       const expiresAt = answer.approval ? answer.approval.expiresAt : null;
       const why = typeof answer.reason === 'string' && answer.reason ? answer.reason : 'Human approval required by policy.';
       const shortReceipt = typeof receipt.hash === 'string' ? receipt.hash.slice(0, 8) : '';
-      const line = `ringwall requires human approval for ${subject(call.kind, context.target)}: ${why} (APPROVAL_REQUIRED${approvalId ? `, approval ${approvalId}` : ''}${shortReceipt ? `, receipt ${shortReceipt}` : ''}).${approvalId ? ` Approve with: ringwall approve ${approvalId}` : ''}`;
+      const line = `secvelope requires human approval for ${subject(call.kind, context.target)}: ${why} (APPROVAL_REQUIRED${approvalId ? `, approval ${approvalId}` : ''}${shortReceipt ? `, receipt ${shortReceipt}` : ''}).${approvalId ? ` Approve with: secvelope approve ${approvalId}` : ''}`;
       return finish(3, json ? `${JSON.stringify({ decision: 'approval-required', approvalId, expiresAt, ...fields, reason: line })}\n` : '', `${line}\n`);
     }
     try { policy = (await state.loadState(project)).policy; } catch { /* the sentence omits the pattern */ }

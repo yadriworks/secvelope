@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // A lock-free, read-only view of one segment of a receipt store, for live
-// viewers (`ringwall observe`) that read while the gate keeps writing. It
+// viewers (`secvelope observe`) that read while the gate keeps writing. It
 // takes no writer lock and creates, writes, renames and fsyncs nothing: it
 // reads the stream state, the key generations, the seals and the day files
 // directly and verifies them with the same checks the writer's own head load

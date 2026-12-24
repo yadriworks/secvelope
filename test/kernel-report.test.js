@@ -13,7 +13,7 @@ const { fixture, policy } = require('./kernel-fixtures.js');
 const info = { uid: 1000, gid: 1000 };
 test('REPORT-1: the confinement report is read, bounded and checked as today', t => {
   const { readReport } = require('../packages/cli/lib/kernel-report.cjs');
-  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-report-'));
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-report-'));
   t.after(() => fs.rmSync(state, { recursive: true, force: true }));
   const report = path.join(state, 'report.json');
   assert.throws(() => readReport({ state, result: { exitCode: 1 }, info }),
@@ -50,7 +50,7 @@ test('REPORT-3: the run result keeps every kernel field, value and caveat in ord
   const { runResult } = require('../packages/cli/lib/kernel-report.cjs');
   const root = fixture();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const compiled = { ...compileRules(root, policy()), mounts: { writeDirectories: ['src'], writeFiles: ['package.json'], masks: [], privateMasks: ['.ringwall'], droppedMasks: 0 },
+  const compiled = { ...compileRules(root, policy()), mounts: { writeDirectories: ['src'], writeFiles: ['package.json'], masks: [], privateMasks: ['.secvelope'], droppedMasks: 0 },
     listingRoots: [''], symlinks: 0, withheld: [], entriesExamined: 7 };
   const plan = 'x\t/usr\n';
   const input = { result: { exitCode: 0, signal: null, stdout: '', stderr: '' }, report: { restricted: true, abi: 4, uid: 1000, gid: 1000, qualified: false, rules: 3 },

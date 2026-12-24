@@ -97,13 +97,13 @@ if (at > 0 && args.at(at - 1) === 'image') {
 process.exit(1);`;
 
 function withFakeRuntime(t, digest, entry) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-pins-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-pins-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, 'bin'), home = path.join(dir, 'home'), log = path.join(dir, 'calls.jsonl');
   fs.mkdirSync(bin); fs.mkdirSync(home, { mode: 0o700 }); fs.writeFileSync(path.join(dir, 'fake.js'), FAKE);
   for (const name of ['docker', 'colima']) fs.writeFileSync(path.join(bin, name), '#!/bin/sh\nexec "$FAKE_NODE" "$FAKE_JS" "$@"\n', { mode: 0o755 });
   const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, HOME: home, FAKE_LOG: log, FAKE_NODE: process.execPath, FAKE_JS: path.join(dir, 'fake.js'), FAKE_DIGEST: digest };
-  delete env.RINGWALL_VM_PROFILE; delete env.RINGWALL_CONTAINER_NAMESPACE;
+  delete env.SECVELOPE_VM_PROFILE; delete env.SECVELOPE_CONTAINER_NAMESPACE;
   const driver = `require(${JSON.stringify(path.join(ROOT, 'packages/cli/lib/kernel.cjs'))}).${entry}().then(() => process.stdout.write('RESOLVED'), error => process.stdout.write(String(error.code)));`;
   const result = spawnSync(process.execPath, ['-e', driver], { env, encoding: 'utf8', timeout: 60000 });
   const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
@@ -113,9 +113,9 @@ function withFakeRuntime(t, digest, entry) {
 const setupWithFakeRuntime = (t, digest) => withFakeRuntime(t, digest, 'setupKernel');
 // What each runtime is asked to inspect for a pinned ref: Docker resolves the full reference, nerdctl the bare digest.
 const inspectKey = ref => process.platform === 'darwin' ? ref.slice(ref.indexOf('@') + 1) : ref;
-const skip = ['darwin', 'linux'].includes(process.platform) ? false : 'ringwall setup runs on macOS and Linux only';
+const skip = ['darwin', 'linux'].includes(process.platform) ? false : 'secvelope setup runs on macOS and Linux only';
 
-test('ringwall setup pulls and inspects each image only by its pinned digest', { skip }, t => {
+test('secvelope setup pulls and inspects each image only by its pinned digest', { skip }, t => {
   const run = setupWithFakeRuntime(t, 'pinned');
   assert.match(run.outcome, /^KERNEL_[A-Z0-9_]+$/, run.detail);
   assert.deepEqual(run.pulled, REFS);
@@ -123,7 +123,7 @@ test('ringwall setup pulls and inspects each image only by its pinned digest', {
   for (const key of run.inspected) assert.ok(REFS.map(inspectKey).includes(key), key);
 });
 
-test('ringwall setup finds every image it pulled by digest, the way the real runtime resolves it', { skip }, t => {
+test('secvelope setup finds every image it pulled by digest, the way the real runtime resolves it', { skip }, t => {
   const run = setupWithFakeRuntime(t, 'pinned');
   assert.notEqual(run.outcome, 'KERNEL_CACHED_IMAGE_REQUIRED', 'setup must be able to find the image it just pulled');
   assert.notEqual(run.outcome, 'KERNEL_IMAGE_SETUP_FAILED', run.detail);
@@ -136,10 +136,10 @@ test('a run refuses when the pinned image is absent, and names setup as the next
   assert.equal(run.outcome, 'KERNEL_CACHED_IMAGE_REQUIRED', run.detail);
   assert.deepEqual(run.ran, [], 'nothing runs without the pinned image');
   const { describeKernelError } = require('../packages/cli/lib/kernel-messages.cjs');
-  assert.match(JSON.stringify(describeKernelError('KERNEL_CACHED_IMAGE_REQUIRED')), /ringwall setup/);
+  assert.match(JSON.stringify(describeKernelError('KERNEL_CACHED_IMAGE_REQUIRED')), /secvelope setup/);
 });
 
-test('ringwall setup refuses an image that does not carry the pinned digest, before anything runs', { skip }, t => {
+test('secvelope setup refuses an image that does not carry the pinned digest, before anything runs', { skip }, t => {
   const run = setupWithFakeRuntime(t, 'other');
   assert.equal(run.outcome, 'KERNEL_IMAGE_ID_INVALID', run.detail);
   assert.deepEqual(run.pulled, REFS.slice(0, 1));

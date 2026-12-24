@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
-const core = require('@yadriworks/ringwall-core');
+const core = require('@yadriworks/secvelope-core');
 
 function tmpRoot(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-compat-'));

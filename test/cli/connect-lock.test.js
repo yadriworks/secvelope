@@ -5,7 +5,7 @@
 // a person at a terminal (lib/presence.cjs requireHuman). Under a stub agent parent (a process whose
 // executable is named claude) each exits 3 with E_LOOSEN_NEEDS_HUMAN and changes nothing. With the presence
 // provider injected (test/helpers/human-present.cjs), disconnect unlinks the connection, deletes the
-// Keychain item and sends the "disconnected" lifecycle event to a loopback API stand-in; ringwall remove's
+// Keychain item and sends the "disconnected" lifecycle event to a loopback API stand-in; secvelope remove's
 // path (remote.offboard with 'removed') sends "removed" the same way.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -15,11 +15,11 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { once } = require('node:events');
 const { createInterface } = require('node:readline');
-const { CLI, tmp, fakeKeychain, ringwall, project, connectionFile } = require('../helpers/connect-fixture.cjs');
+const { CLI, tmp, fakeKeychain, secvelope, project, connectionFile } = require('../helpers/connect-fixture.cjs');
 const remote = require('../../packages/cli/lib/remote.cjs');
 
 const TOKEN = 'lock-agent-credential-0101';
-const darwin = { skip: process.platform !== 'darwin' && 'ringwall connect keeps the credential in the macOS Keychain; this suite runs on macOS only' };
+const darwin = { skip: process.platform !== 'darwin' && 'secvelope connect keeps the credential in the macOS Keychain; this suite runs on macOS only' };
 
 // A loopback stand-in for the control plane: /v1/health and POST /v1/audit, committing every event.
 async function api(t) {
@@ -53,7 +53,7 @@ function connectArgs(root, server, agent = 'dev-a') {
 // CLI and relays its exit code and output. Where script(1) is available the CLI gets a real
 // pseudo-terminal, so the terminal check passes and the refusal comes from the agent in its ancestry.
 function underAgent(t, args, env) {
-  const bin = tmp(t, 'ringwall-stub-agent-');
+  const bin = tmp(t, 'secvelope-stub-agent-');
   const agent = path.join(bin, 'claude');
   fs.symlinkSync(process.execPath, agent);
   const argv = [process.execPath, CLI, ...args, '--json'];
@@ -98,7 +98,7 @@ test('connect project fixture stops its live service before removing the project
     assert.equal(JSON.parse(line).service, 'ready', stderr);
     assert.ok(Number.isInteger(child.pid) && child.pid > 0);
     assert.doesNotThrow(() => process.kill(child.pid, 0), 'the service is alive before fixture cleanup');
-    assert.equal(fs.existsSync(path.join(root, '.ringwall', 'runtime.json')), true);
+    assert.equal(fs.existsSync(path.join(root, '.secvelope', 'runtime.json')), true);
   });
   // The nested test has finished all of its actual t.after hooks.
   assert.equal(fs.existsSync(root), false, 'the fixture removes its project after stopping');
@@ -123,13 +123,13 @@ test('W2.13: first connect, replacing connect and disconnect are refused under a
   assert.equal(server.events.length, 0);
 
   // The same refusal without a terminal: exit 3 and the JSON refusal on stderr.
-  const piped = await ringwall([...connectArgs(root, server), '--json'], { input: TOKEN, env: kc.env });
+  const piped = await secvelope([...connectArgs(root, server), '--json'], { input: TOKEN, env: kc.env });
   assert.equal(piped.code, 3, piped.stderr);
   assert.equal(JSON.parse(piped.stderr).error, 'E_LOOSEN_NEEDS_HUMAN');
   assert.equal(fs.existsSync(connectionFile(root)), false);
 
   // A person connects (presence injected).
-  const first = await ringwall(connectArgs(root, server), { input: TOKEN, env: kc.env, human: true });
+  const first = await secvelope(connectArgs(root, server), { input: TOKEN, env: kc.env, human: true });
   assert.equal(first.code, 0, `${first.stdout}${first.stderr}`);
   assert.match(first.stdout, /^ok connected /m);
   const saved = fs.readFileSync(connectionFile(root));
@@ -137,14 +137,14 @@ test('W2.13: first connect, replacing connect and disconnect are refused under a
   assert.equal(server.lifecycle('connected').length, 1);
 
   // A reconnect to the same control plane, tenant and agent (a new credential) is not a loosening: no prompt.
-  const same = await ringwall(connectArgs(root, server), { input: `${TOKEN}-rotated`, env: kc.env });
+  const same = await secvelope(connectArgs(root, server), { input: `${TOKEN}-rotated`, env: kc.env });
   assert.equal(same.code, 0, `${same.stdout}${same.stderr}`);
   assert.equal(Object.values(kc.items()).at(0), `${TOKEN}-rotated`);
   const rotated = fs.readFileSync(connectionFile(root));
 
   // Replacing the connection (another agent id here) is refused under the stub agent and changes nothing.
   assertRefused(underAgent(t, connectArgs(root, server, 'dev-b'), kc.env), 'replacing connect');
-  const replacingPiped = await ringwall([...connectArgs(root, server, 'dev-b'), '--json'], { input: TOKEN, env: kc.env });
+  const replacingPiped = await secvelope([...connectArgs(root, server, 'dev-b'), '--json'], { input: TOKEN, env: kc.env });
   assert.equal(replacingPiped.code, 3, replacingPiped.stderr);
   assert.ok(fs.readFileSync(connectionFile(root)).equals(rotated));
   assert.equal(Object.keys(kc.items()).length, 1);
@@ -162,20 +162,20 @@ test('W2.13: with the presence provider injected, a replacing connect moves the 
   const server = await api(t);
   const kc = fakeKeychain(t);
   const root = await project(t);
-  assert.equal((await ringwall(connectArgs(root, server), { input: TOKEN, env: kc.env, human: true })).code, 0);
-  const replaced = await ringwall([...connectArgs(root, server, 'dev-b'), '--json'], { input: `${TOKEN}-b`, env: kc.env, human: true });
+  assert.equal((await secvelope(connectArgs(root, server), { input: TOKEN, env: kc.env, human: true })).code, 0);
+  const replaced = await secvelope([...connectArgs(root, server, 'dev-b'), '--json'], { input: `${TOKEN}-b`, env: kc.env, human: true });
   assert.equal(replaced.code, 0, replaced.stderr);
   // The presence stand-in prints the review a terminal would show to stdout first; the JSON is the last line.
   const [review, answer] = [replaced.stdout.split('\n').at(0), JSON.parse(replaced.stdout.trim().split('\n').at(-1))];
-  assert.match(review, /^ringwall connect replaces the connection to 127\.0\.0\.1:\d+ with 127\.0\.0\.1:\d+/);
+  assert.match(review, /^secvelope connect replaces the connection to 127\.0\.0\.1:\d+ with 127\.0\.0\.1:\d+/);
   assert.equal(answer.replaced, true);
   assert.equal(answer.agentId, 'dev-b');
   // The replaced connection's Keychain item is gone; only the new one is left.
   assert.deepEqual(Object.values(kc.items()), [`${TOKEN}-b`]);
 
-  const disconnected = await ringwall(['disconnect', '--project', root], { env: kc.env, human: true });
+  const disconnected = await secvelope(['disconnect', '--project', root], { env: kc.env, human: true });
   assert.equal(disconnected.code, 0, `${disconnected.stdout}${disconnected.stderr}`);
-  assert.match(disconnected.stdout, /^ok disconnected {2}removed \.ringwall\/remote\.json/m);
+  assert.match(disconnected.stdout, /^ok disconnected {2}removed \.secvelope\/remote\.json/m);
   assert.match(disconnected.stdout, /^ok credential {4}deleted the agent credential from the macOS Keychain$/m);
   assert.match(disconnected.stdout, /^ok upload {8}the "disconnected" event was committed$/m);
   assert.equal(fs.existsSync(connectionFile(root)), false);
@@ -184,21 +184,21 @@ test('W2.13: with the presence provider injected, a replacing connect moves the 
   assert.ok(event, JSON.stringify(server.events));
   assert.equal(event.agentId, 'dev-b');
   assert.equal(event.decision, 'lifecycle');
-  assert.equal(event.toolName, 'ringwall.session');
+  assert.equal(event.toolName, 'secvelope.session');
   assert.equal(event.apiKey, `${TOKEN}-b`);
   for (const call of kc.calls()) assert.ok(call.argv.every(arg => !arg.includes(TOKEN)), 'the credential never reaches a command line');
 
   // Disconnecting again is a no-op that still answers ok.
-  const again = await ringwall(['disconnect', '--project', root, '--json'], { env: kc.env, human: true });
+  const again = await secvelope(['disconnect', '--project', root, '--json'], { env: kc.env, human: true });
   assert.equal(again.code, 0, again.stderr);
   assert.deepEqual(JSON.parse(again.stdout), { mode: 'local', removed: false, credential: 'absent', lifecycle: { state: 'not-connected' } });
 });
 
-test('ringwall remove path: offboard with "removed" sends the event, then removes the file and the credential', { ...darwin, timeout: 120000 }, async t => {
+test('secvelope remove path: offboard with "removed" sends the event, then removes the file and the credential', { ...darwin, timeout: 120000 }, async t => {
   const server = await api(t);
   const kc = fakeKeychain(t);
   const root = await project(t);
-  assert.equal((await ringwall(connectArgs(root, server), { input: TOKEN, env: kc.env, human: true })).code, 0);
+  assert.equal((await secvelope(connectArgs(root, server), { input: TOKEN, env: kc.env, human: true })).code, 0);
   const keychainOptions = { env: { ...process.env, ...kc.env }, platform: 'darwin' };
   const result = await remote.offboard(root, 'removed', { keychain: keychainOptions });
   assert.equal(result.removed, true);
@@ -215,18 +215,18 @@ test('a remote.json pointed at another origin names no Keychain item, so the cre
   const other = await api(t);
   const kc = fakeKeychain(t);
   const root = await project(t);
-  assert.equal((await ringwall(connectArgs(root, server), { input: TOKEN, env: kc.env, human: true })).code, 0);
+  assert.equal((await secvelope(connectArgs(root, server), { input: TOKEN, env: kc.env, human: true })).code, 0);
   const file = connectionFile(root);
   const edited = { ...JSON.parse(fs.readFileSync(file, 'utf8')), url: other.url };
   fs.writeFileSync(file, `${JSON.stringify(edited)}\n`, { mode: 0o600 });
-  const synced = await ringwall(['sync', '--project', root, '--json'], { env: kc.env });
+  const synced = await secvelope(['sync', '--project', root, '--json'], { env: kc.env });
   assert.notEqual(synced.code, 0);
   assert.equal(JSON.parse(synced.stderr).error, 'REMOTE_CREDENTIAL_MISSING');
   assert.equal(other.events.length, 0);
   // A version-1 file that carried the credential itself is refused, never read for its token.
   fs.writeFileSync(file, `${JSON.stringify({ ...edited, v: 1, url: server.url, token: TOKEN, credential: undefined })}\n`, { mode: 0o600 });
-  const legacy = await ringwall(['sync', '--project', root, '--json'], { env: kc.env });
+  const legacy = await secvelope(['sync', '--project', root, '--json'], { env: kc.env });
   assert.equal(JSON.parse(legacy.stderr).error, 'REMOTE_CONNECTION_FILE_INVALID');
-  const status = await ringwall(['status', '--project', root], { env: kc.env });
-  assert.match(status.stdout, /^ {2}connection {2}\.ringwall\/remote\.json is not a valid connection \(REMOTE_CONNECTION_FILE_INVALID\)/m);
+  const status = await secvelope(['status', '--project', root], { env: kc.env });
+  assert.match(status.stdout, /^ {2}connection {2}\.secvelope\/remote\.json is not a valid connection \(REMOTE_CONNECTION_FILE_INVALID\)/m);
 });

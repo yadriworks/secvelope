@@ -3,15 +3,15 @@
 # One agent run as a Kubernetes Job, from the image examples/kubernetes/Dockerfile builds
 # (docs/kubernetes.md). Non-root, no capabilities, read-only root filesystem.
 #
-# The gate writes under the project's .ringwall (runtime.json, service.log, the receipt store),
-# so /work is a writable volume: an init container copies the baked project (with its .ringwall)
+# The gate writes under the project's .secvelope (runtime.json, service.log, the receipt store),
+# so /work is a writable volume: an init container copies the baked project (with its .secvelope)
 # from the image onto it, keeping owners and modes. The evidence volume is a claim, so the
-# receipts outlive the pod: the agent copies .ringwall there when it ends, and you fetch it later
+# receipts outlive the pod: the agent copies .secvelope there when it ends, and you fetch it later
 # (docs/kubernetes.md, "Getting the evidence out").
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: ringwall-evidence
+  name: secvelope-evidence
 spec:
   accessModes: ["ReadWriteOnce"]
   resources:
@@ -21,7 +21,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: agent-ringwall
+  name: agent-secvelope
 spec:
   backoffLimit: 0
   template:
@@ -37,7 +37,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: seed-project
-          image: agent-ringwall:latest
+          image: agent-secvelope:latest
           imagePullPolicy: IfNotPresent
           # The image's /work/app, owners and modes kept, onto the writable volume.
           command: ["sh", "-c", "cp -a /work/app /seed/"]
@@ -50,20 +50,20 @@ spec:
             - { name: work, mountPath: /seed }
       containers:
         - name: agent
-          image: agent-ringwall:latest
+          image: agent-secvelope:latest
           imagePullPolicy: IfNotPresent
           # Replace the smoke calls with your agent. At the end the service is stopped and the whole
-          # .ringwall (policy, acceptance record, public keys and the signed receipts) is copied to
+          # .secvelope (policy, acceptance record, public keys and the signed receipts) is copied to
           # the evidence volume, under this pod's name.
           command:
             - sh
             - -c
             - |
-              echo '{"tool":"read","path":"README.md"}' | ringwall check --project /work/app --json
-              echo '{"tool":"read","path":".env"}' | ringwall check --project /work/app --json
-              ringwall stop --project /work/app --json
-              ringwall verify --project /work/app --json
-              mkdir -p "/evidence/$HOSTNAME" && cp -a /work/app/.ringwall "/evidence/$HOSTNAME/"
+              echo '{"tool":"read","path":"README.md"}' | secvelope check --project /work/app --json
+              echo '{"tool":"read","path":".env"}' | secvelope check --project /work/app --json
+              secvelope stop --project /work/app --json
+              secvelope verify --project /work/app --json
+              mkdir -p "/evidence/$HOSTNAME" && cp -a /work/app/.secvelope "/evidence/$HOSTNAME/"
           securityContext: *locked
           env:
             - { name: HOME, value: /tmp }
@@ -76,4 +76,4 @@ spec:
         - { name: tmp, emptyDir: {} }
         - name: evidence
           persistentVolumeClaim:
-            claimName: ringwall-evidence
+            claimName: secvelope-evidence

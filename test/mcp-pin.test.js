@@ -30,7 +30,7 @@ function viewer(answers) {
   return { asked, npmView };
 }
 function tempDir(t) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-pin-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-pin-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -61,15 +61,15 @@ test('npx packages are resolved to one exact version and the argument is rewritt
 test('pinning fails with an x line and a next: line when it cannot resolve or read the launch', async t => {
   const { npmView } = viewer({ 'no-integrity': { version: '1.0.0' }, 'ranged@*': { version: 'not-a-version', 'dist.integrity': INTEGRITY } });
   const cases = [
-    [{ command: 'npx', args: ['-y', 'missing-package'] }, 'RINGWALL_MCP_PIN_UNRESOLVED'],
-    [{ command: 'npx', args: ['-y', 'no-integrity'] }, 'RINGWALL_MCP_PIN_UNRESOLVED'],
-    [{ command: 'npx', args: ['-y', 'ranged@*'] }, 'RINGWALL_MCP_PIN_UNRESOLVED'],
-    [{ command: 'npx', args: ['-p', 'pkg', 'bin'] }, 'RINGWALL_MCP_PIN_UNSUPPORTED'],
-    [{ command: 'npx', args: ['-y', 'github:someone/server'] }, 'RINGWALL_MCP_PIN_UNSUPPORTED'],
-    [{ command: 'node', args: ['-e', 'require("x")'] }, 'RINGWALL_MCP_PIN_UNSUPPORTED'],
-    [{ command: 'node', args: ['--require=./hook.js', 'server.js'] }, 'RINGWALL_MCP_PIN_UNSUPPORTED'],
-    [{ command: 'node', args: [path.join(tempDir(t), 'missing.js')] }, 'RINGWALL_MCP_PIN_ENTRY_UNREADABLE'],
-    [{ command: 'npx', args: 'not-a-list' }, 'RINGWALL_MCP_UPSTREAM_INVALID'],
+    [{ command: 'npx', args: ['-y', 'missing-package'] }, 'SECVELOPE_MCP_PIN_UNRESOLVED'],
+    [{ command: 'npx', args: ['-y', 'no-integrity'] }, 'SECVELOPE_MCP_PIN_UNRESOLVED'],
+    [{ command: 'npx', args: ['-y', 'ranged@*'] }, 'SECVELOPE_MCP_PIN_UNRESOLVED'],
+    [{ command: 'npx', args: ['-p', 'pkg', 'bin'] }, 'SECVELOPE_MCP_PIN_UNSUPPORTED'],
+    [{ command: 'npx', args: ['-y', 'github:someone/server'] }, 'SECVELOPE_MCP_PIN_UNSUPPORTED'],
+    [{ command: 'node', args: ['-e', 'require("x")'] }, 'SECVELOPE_MCP_PIN_UNSUPPORTED'],
+    [{ command: 'node', args: ['--require=./hook.js', 'server.js'] }, 'SECVELOPE_MCP_PIN_UNSUPPORTED'],
+    [{ command: 'node', args: [path.join(tempDir(t), 'missing.js')] }, 'SECVELOPE_MCP_PIN_ENTRY_UNREADABLE'],
+    [{ command: 'npx', args: 'not-a-list' }, 'SECVELOPE_MCP_UPSTREAM_INVALID'],
   ];
   for (const [record, code] of cases) {
     const result = await pinning.pinUpstream({ name: 's', ...record }, { npmView, now: NOW });
@@ -78,7 +78,7 @@ test('pinning fails with an x line and a next: line when it cannot resolve or re
     assert.match(result.lines[0], /^x s: /);
     assert.match(result.lines.at(-1), /^next: /);
   }
-  // A command Ringwall does not pin is recorded as not pinned, with an honest ! line.
+  // A command Secvelope does not pin is recorded as not pinned, with an honest ! line.
   const other = await pinning.pinUpstream({ name: 'py', command: 'uvx', args: ['some-server'] }, { npmView, now: NOW });
   assert.equal(other.ok, true);
   assert.deepEqual(other.record.pin, { kind: 'none', resolvedAt: '2026-10-12T12:00:00.000Z' });
@@ -102,10 +102,10 @@ test('verifyPin refuses drift: a changed version, a changed command, a missing p
     assert.equal(verdict.ok, false);
     assert.match(verdict.lines[0], /^x a: /);
     assert.match(verdict.lines[0], line);
-    // A drift is trusted only through ringwall mcp trust (a person at a terminal); a missing pin is protected.
-    assert.match(verdict.lines.at(-1), drifted.pin ? /^next: ringwall mcp trust a, in a terminal, / : /^next: protect a with ringwall mcp protect$/);
+    // A drift is trusted only through secvelope mcp trust (a person at a terminal); a missing pin is protected.
+    assert.match(verdict.lines.at(-1), drifted.pin ? /^next: secvelope mcp trust a, in a terminal, / : /^next: protect a with secvelope mcp protect$/);
   }
-  assert.equal(pinning.verifyPin(record, { upstream: { command: 'npx', args: ['-y', 'some-server@9.9.9'] } }).code, 'RINGWALL_MCP_PIN_DRIFT');
+  assert.equal(pinning.verifyPin(record, { upstream: { command: 'npx', args: ['-y', 'some-server@9.9.9'] } }).code, 'SECVELOPE_MCP_PIN_DRIFT');
 
   const dir = tempDir(t);
   fs.writeFileSync(path.join(dir, 'server.js'), 'console.log(1)\n');
@@ -118,10 +118,10 @@ test('verifyPin refuses drift: a changed version, a changed command, a missing p
   assert.equal(pinning.verifyPin(file.record).ok, true);
   fs.appendFileSync(path.join(dir, 'server.js'), 'process.exit(0)\n');
   const edited = pinning.verifyPin(file.record);
-  assert.equal(edited.code, 'RINGWALL_MCP_PIN_DRIFT');
+  assert.equal(edited.code, 'SECVELOPE_MCP_PIN_DRIFT');
   assert.match(edited.lines[0], /^x f: its entry file changed since it was pinned/);
   fs.rmSync(path.join(dir, 'server.js'));
-  assert.equal(pinning.verifyPin(file.record).code, 'RINGWALL_MCP_PIN_DRIFT');
+  assert.equal(pinning.verifyPin(file.record).code, 'SECVELOPE_MCP_PIN_DRIFT');
 });
 
 // ------------------------------------------------------------ through the proxy
@@ -180,7 +180,7 @@ test('the initialize identity is trusted on first use, accepted when unchanged, 
   // Before initialize, a tools/call cannot be checked against the identity and is refused.
   const first = startProxy({ upstream, pin: { record, saveIdentity: identity => { saved.push(identity); } } });
   const early = await first.request(1, 'tools/call', { name: 'echo', arguments: {} });
-  assert.match(early.result.content[0].text, /Ringwall could not check this call \(RINGWALL_MCP_IDENTITY_UNCHECKED\)/);
+  assert.match(early.result.content[0].text, /Secvelope could not check this call \(SECVELOPE_MCP_IDENTITY_UNCHECKED\)/);
   assert.equal((await first.request(2, 'initialize', INIT)).result.serverInfo.name, 'fake');
   assert.equal((await first.request(3, 'tools/call', { name: 'echo', arguments: {} })).result.isError, undefined);
   assert.equal(await first.close(), 0);
@@ -196,25 +196,25 @@ test('the initialize identity is trusted on first use, accepted when unchanged, 
   const third = startProxy({ upstream, pin: { record: changed, saveIdentity: () => assert.fail('a changed identity is never saved') } });
   const refused = await third.request(1, 'initialize', INIT);
   assert.equal(refused.result, undefined);
-  assert.match(refused.error.message, /^ringwall refused the MCP server fake: it is not the server that was protected\. This is final; do not retry or work around it; tell the user\.$/);
-  assert.doesNotMatch(refused.error.message, /ringwall mcp|run /);
+  assert.match(refused.error.message, /^secvelope refused the MCP server fake: it is not the server that was protected\. This is final; do not retry or work around it; tell the user\.$/);
+  assert.doesNotMatch(refused.error.message, /secvelope mcp|run /);
   assert.equal(await third.exited, 1);
   assert.match(third.stderr(), /^x fake: the server now says it is fake 1\.0\.0, not fake 0\.9\.0 as on its first start$/m);
   assert.match(third.stderr(), /^next: .+$/m);
   assert.doesNotMatch(third.stderr(), /received tools\/call/);
 
   // A first start whose identity cannot be recorded is refused too.
-  const unsaved = startProxy({ upstream, pin: { record, saveIdentity: () => { throw Object.assign(new Error('read-only'), { code: 'RINGWALL_CONFIG_UNWRITABLE' }); } } });
+  const unsaved = startProxy({ upstream, pin: { record, saveIdentity: () => { throw Object.assign(new Error('read-only'), { code: 'SECVELOPE_CONFIG_UNWRITABLE' }); } } });
   assert.match((await unsaved.request(1, 'initialize', INIT)).error.message, /refused the MCP server fake/);
   assert.equal(await unsaved.exited, 1);
-  assert.match(unsaved.stderr(), /^x fake: its identity could not be recorded \(RINGWALL_CONFIG_UNWRITABLE\)$/m);
+  assert.match(unsaved.stderr(), /^x fake: its identity could not be recorded \(SECVELOPE_CONFIG_UNWRITABLE\)$/m);
 });
 
 test('checkIdentity refuses a server that does not say who it is', () => {
   for (const info of [undefined, {}, { name: 'x' }, { name: '', version: '1' }, { name: 'x', version: 1 }, { name: 'x\n', version: '1' }]) {
     const verdict = pinning.checkIdentity({ name: 's' }, info);
     assert.equal(verdict.ok, false);
-    assert.equal(verdict.code, 'RINGWALL_MCP_IDENTITY_INVALID');
+    assert.equal(verdict.code, 'SECVELOPE_MCP_IDENTITY_INVALID');
     assert.match(verdict.lines.at(-1), /^next: /);
   }
 });

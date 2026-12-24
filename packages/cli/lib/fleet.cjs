@@ -3,7 +3,7 @@
 'use strict';
 // Enterprise Fleet Management (ENT-3):
 // - Signed team policy baselines (Ed25519 sign & verify)
-// - Headless policy acceptance (ringwall init --accept-policy <bundle>)
+// - Headless policy acceptance (secvelope init --accept-policy <bundle>)
 // - Local file or HTTP enrollment registry (enroll, status, repin, uninstall)
 const fs = require('node:fs');
 const os = require('node:os');
@@ -11,10 +11,10 @@ const path = require('node:path');
 const http = require('node:http');
 const https = require('node:https');
 const crypto = require('node:crypto');
-const { validatePolicy } = require('@yadriworks/ringwall-core');
+const { validatePolicy } = require('@yadriworks/secvelope-core');
 const { policyDigest } = require('./policy-digest.cjs');
 
-const BUNDLE_SCHEMA = 'ringwall.policy-bundle.v1';
+const BUNDLE_SCHEMA = 'secvelope.policy-bundle.v1';
 const BASELINE_FILE = 'fleet-baseline.json';
 
 function failure(code, message) {
@@ -144,14 +144,14 @@ function verifyPolicyBundle(bundle, { trustedPublicKeyPem = null } = {}) {
 }
 
 function writeBaselinePin(projectRoot, bundle, verified) {
-  const stateDir = path.join(projectRoot, '.ringwall');
+  const stateDir = path.join(projectRoot, '.secvelope');
   fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   const policyPath = path.join(stateDir, 'policy.json');
   const policyText = JSON.stringify(bundle.policy, null, 2) + '\n';
   fs.writeFileSync(policyPath, policyText, { mode: 0o600 });
   const digest = policyDigest(bundle.policy);
   const pin = {
-    schema: 'ringwall.fleet-baseline-pin.v1',
+    schema: 'secvelope.fleet-baseline-pin.v1',
     baselineId: verified.baselineId,
     keyId: verified.keyId,
     issuer: verified.issuer,
@@ -166,7 +166,7 @@ function writeBaselinePin(projectRoot, bundle, verified) {
 }
 
 function readBaselinePin(projectRoot) {
-  const file = path.join(projectRoot, '.ringwall', BASELINE_FILE);
+  const file = path.join(projectRoot, '.secvelope', BASELINE_FILE);
   if (!fs.existsSync(file)) return null;
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 }
@@ -212,9 +212,9 @@ function isHttpRegistry(target) {
 }
 
 function readFileRegistry(registryPath) {
-  if (!fs.existsSync(registryPath)) return { schema: 'ringwall.fleet-registry.v1', agents: {} };
+  if (!fs.existsSync(registryPath)) return { schema: 'secvelope.fleet-registry.v1', agents: {} };
   const parsed = JSON.parse(fs.readFileSync(registryPath, 'utf8'));
-  return { schema: 'ringwall.fleet-registry.v1', agents: parsed && parsed.agents && typeof parsed.agents === 'object' ? parsed.agents : {} };
+  return { schema: 'secvelope.fleet-registry.v1', agents: parsed && parsed.agents && typeof parsed.agents === 'object' ? parsed.agents : {} };
 }
 
 function writeFileRegistry(registryPath, data) {
@@ -226,7 +226,7 @@ function writeFileRegistry(registryPath, data) {
 
 async function enrollAgent({ projectRoot, registry, agentId = null, token = null, now = new Date().toISOString() }) {
   const pin = readBaselinePin(projectRoot);
-  const policyPath = path.join(projectRoot, '.ringwall', 'policy.json');
+  const policyPath = path.join(projectRoot, '.secvelope', 'policy.json');
   let policySha256 = pin ? pin.policySha256 : null;
   if (!policySha256 && fs.existsSync(policyPath)) {
     policySha256 = sha256Hex(canonicalStringify(JSON.parse(fs.readFileSync(policyPath, 'utf8'))));
@@ -258,7 +258,7 @@ async function enrollAgent({ projectRoot, registry, agentId = null, token = null
 
 async function fleetStatus({ projectRoot, registry = null, agentId = null, token = null }) {
   const pin = readBaselinePin(projectRoot);
-  const policyPath = path.join(projectRoot, '.ringwall', 'policy.json');
+  const policyPath = path.join(projectRoot, '.secvelope', 'policy.json');
   let currentPolicySha256 = null;
   if (fs.existsSync(policyPath)) {
     currentPolicySha256 = sha256Hex(canonicalStringify(JSON.parse(fs.readFileSync(policyPath, 'utf8'))));
@@ -314,7 +314,7 @@ async function repinPolicy({ projectRoot, bundle, trustedPublicKeyPem = null, re
 }
 
 async function fleetUninstall({ projectRoot, registry = null, agentId = null, token = null, purgeReceipts = false }) {
-  const stateDir = path.join(projectRoot, '.ringwall');
+  const stateDir = path.join(projectRoot, '.secvelope');
   const removedFiles = [];
   for (const name of [BASELINE_FILE, 'policy.json', 'config.json']) {
     const file = path.join(stateDir, name);

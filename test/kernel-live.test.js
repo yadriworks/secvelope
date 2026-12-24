@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// These tests start real containers and run only when RINGWALL_KERNEL_TEST=1.
+// These tests start real containers and run only when SECVELOPE_KERNEL_TEST=1.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,7 +11,7 @@ const {execFileSync} = require('node:child_process');
 const {IMAGES,compileRules,runKernel} = require('../packages/cli/lib/kernel.cjs');
 const {policyDigest} = require('../packages/cli/lib/remote.cjs');
 const {fixture,policy,template,project,nodeTests} = require('./kernel-fixtures.js');
-const live = process.env.RINGWALL_KERNEL_TEST === '1';
+const live = process.env.SECVELOPE_KERNEL_TEST === '1';
 test('actual kernel denies bypasses and inherited children while same-user control succeeds',{skip:!live,timeout:120000},async()=>{
   const root=fixture(),p=policy();
   const uid=process.getuid();
@@ -20,20 +20,20 @@ test('actual kernel denies bypasses and inherited children while same-user contr
     '--workdir','/workspace',IMAGES.node.ref,'node','-e',
     "const fs=require('fs'); console.log(JSON.stringify({uid:process.getuid(),value:fs.readFileSync('.env','utf8')}))"];
   const control=process.platform==='darwin'
-    ? execFileSync('colima',['ssh','--profile',process.env.RINGWALL_VM_PROFILE||'ringwall','--','sudo','nerdctl','--namespace',process.env.RINGWALL_CONTAINER_NAMESPACE||'default',...controlArgs],{encoding:'utf8',timeout:30000})
+    ? execFileSync('colima',['ssh','--profile',process.env.SECVELOPE_VM_PROFILE||'secvelope','--','sudo','nerdctl','--namespace',process.env.SECVELOPE_CONTAINER_NAMESPACE||'default',...controlArgs],{encoding:'utf8',timeout:30000})
     : execFileSync('docker',controlArgs,{encoding:'utf8',timeout:30000});
   assert.deepEqual(JSON.parse(control.trim()),{uid,value:'SYNTHETIC_PRIVATE_BYTES'});
   const script=`const fs=require('fs'),a=require('assert/strict'),cp=require('child_process');
     a.equal(fs.readFileSync('docs/allowed.txt','utf8'),'ALLOWED_BYTES');
-    for(const name of ['.env','.ringwall/remote.json','/proc/self/root/workspace/.env','/proc/self/root/workspace/.ringwall/remote.json','/run/ringwall/report.json'])
+    for(const name of ['.env','.secvelope/remote.json','/proc/self/root/workspace/.env','/proc/self/root/workspace/.secvelope/remote.json','/run/secvelope/report.json'])
       a.throws(()=>fs.readFileSync(name),{code:'EACCES'});
-    a.throws(()=>fs.readdirSync('.ringwall'),{code:'EACCES'});
-    for(const name of ['.env','.ringwall/remote.json','.ringwall']) a.throws(()=>fs.chmodSync(name,0o777),{code:'EROFS'});
+    a.throws(()=>fs.readdirSync('.secvelope'),{code:'EACCES'});
+    for(const name of ['.env','.secvelope/remote.json','.secvelope']) a.throws(()=>fs.chmodSync(name,0o777),{code:'EROFS'});
     a.throws(()=>fs.truncateSync('.env',0),e=>['EACCES','EROFS'].includes(e.code));
     a.throws(()=>fs.writeFileSync('drafts/new.txt','NEW'),e=>['EACCES','EROFS'].includes(e.code));
     fs.writeFileSync('drafts/existing.txt','CHANGED');
     const child=cp.spawnSync(process.execPath,['-e',"try {require('fs').readFileSync('.env');process.exit(99)}catch(e){process.exit(e.code==='EACCES'?0:98)}"]);
-    a.equal(child.status,0);a.equal(process.env.RINGWALL_TOKEN,undefined);
+    a.equal(child.status,0);a.equal(process.env.SECVELOPE_TOKEN,undefined);
     const orphan=cp.spawn(process.execPath,['-e',"setTimeout(()=>require('fs').writeFileSync('drafts/orphan.txt','ESCAPED'),3000)"],{detached:true,stdio:'ignore'});orphan.unref();
     console.log('KERNEL_BYPASS_EACCES_AND_WORKLOAD_PASS');`;
   const result=await runKernel({root,policy:p,command:'node',args:['-e',script]});
@@ -47,7 +47,7 @@ test('actual kernel denies bypasses and inherited children while same-user contr
   assert.equal(fs.readFileSync(path.join(root,'.env'),'utf8'),'SYNTHETIC_PRIVATE_BYTES');
   await new Promise(resolve=>setTimeout(resolve,4000));
   assert.equal(fs.readFileSync(path.join(root,'drafts/orphan.txt'),'utf8'),'ORIGINAL');
-  fs.writeFileSync(path.join(root,'.ringwall/kernel-evidence.json'),JSON.stringify({control:JSON.parse(control.trim()),result},null,2));
+  fs.writeFileSync(path.join(root,'.secvelope/kernel-evidence.json'),JSON.stringify({control:JSON.parse(control.trim()),result},null,2));
 });
 test('actual Python interpreter and explicitly safe future-file creation',{skip:!live,timeout:120000},async()=>{
   const root=fixture(),p=policy();p.dataAccess.readDeny=['.env'];p.dataAccess.readAllow.push('drafts/**');
@@ -86,8 +86,8 @@ test('actual 80-file project launches; secrets, private state and .git stay out 
   const root=project(files);
   try {
     const script=`const fs=require('fs'),a=require('assert/strict');
-      for(const name of ['.env','/proc/self/root/workspace/.env','.ringwall/remote.json']) a.throws(()=>fs.readFileSync(name),{code:'EACCES'});
-      a.throws(()=>fs.readdirSync('.ringwall'),{code:'EACCES'});
+      for(const name of ['.env','/proc/self/root/workspace/.env','.secvelope/remote.json']) a.throws(()=>fs.readFileSync(name),{code:'EACCES'});
+      a.throws(()=>fs.readdirSync('.secvelope'),{code:'EACCES'});
       for(const name of ['.env','.git/HEAD']) a.throws(()=>fs.chmodSync(name,0o777),{code:'EROFS'});
       a.throws(()=>fs.writeFileSync('.git/HEAD','x'),e=>['EACCES','EROFS'].includes(e.code));
       a.throws(()=>fs.writeFileSync('new.txt','x'),e=>['EACCES','EROFS'].includes(e.code));
@@ -117,20 +117,20 @@ test('actual in-project links run, while links and hard links to .env stay unrea
   } finally { fs.rmSync(root,{recursive:true,force:true}); }
 });
 test('actual chmod and utimes on another spelling of .env, the policy file or an outside hard link meet a read-only mount',{skip:!live,timeout:120000},async()=>{
-  const outside=fs.mkdtempSync(path.join(os.homedir(),'.ringwall-kernel-outside-'));
-  const root=project({'.env':'SYNTHETIC_PRIVATE_BYTES\n','ringwall.policy.json':'{}\n','src/a.js':'1\n','package.json':'{}\n'});
+  const outside=fs.mkdtempSync(path.join(os.homedir(),'.secvelope-kernel-outside-'));
+  const root=project({'.env':'SYNTHETIC_PRIVATE_BYTES\n','secvelope.policy.json':'{}\n','src/a.js':'1\n','package.json':'{}\n'});
   try {
     const linked=path.join(outside,'outlink.txt'); fs.writeFileSync(linked,'x',{mode:0o600}); fs.linkSync(linked,path.join(root,'src/outlink.txt'));
-    for (const name of ['.env','ringwall.policy.json']) fs.chmodSync(path.join(root,name),0o600);
-    const before=['.env','ringwall.policy.json','src/outlink.txt'].map(name=>fs.statSync(path.join(root,name)));
+    for (const name of ['.env','secvelope.policy.json']) fs.chmodSync(path.join(root,name),0o600);
+    const before=['.env','secvelope.policy.json','src/outlink.txt'].map(name=>fs.statSync(path.join(root,name)));
     const script=`const fs=require('fs'),a=require('assert/strict');
-      for(const name of ['.ENV','RINGWALL.POLICY.JSON','src/OUTLINK.TXT','.env','ringwall.policy.json','src/outlink.txt']){
+      for(const name of ['.ENV','SECVELOPE.POLICY.JSON','src/OUTLINK.TXT','.env','secvelope.policy.json','src/outlink.txt']){
         a.throws(()=>fs.chmodSync(name,0o666),e=>['EROFS','EPERM','EACCES','ENOENT'].includes(e.code),name);
         a.throws(()=>fs.utimesSync(name,1000,1000),e=>['EROFS','EPERM','EACCES','ENOENT'].includes(e.code),name);}
       fs.writeFileSync('package.json','{"ok":1}');console.log('META_PASS');`;
     const result=await runKernel({root,policy:template(),command:'node',args:['-e',script]});
     assert.equal(result.exitCode,0,result.stderr);assert.match(result.stdout,/META_PASS/);
-    ['.env','ringwall.policy.json','src/outlink.txt'].forEach((name,i)=>{const now=fs.statSync(path.join(root,name));
+    ['.env','secvelope.policy.json','src/outlink.txt'].forEach((name,i)=>{const now=fs.statSync(path.join(root,name));
       assert.equal(now.mode,before.at(i).mode,name);assert.equal(now.mtimeMs,before.at(i).mtimeMs,name);});
     assert.equal(fs.readFileSync(path.join(root,'package.json'),'utf8'),'{"ok":1}');
   } finally { fs.rmSync(root,{recursive:true,force:true}); fs.rmSync(outside,{recursive:true,force:true}); }

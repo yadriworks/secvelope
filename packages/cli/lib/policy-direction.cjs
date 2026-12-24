@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// Which way a reviewed policy change goes, for `ringwall policy accept`: 'tighten' or 'loosen'.
+// Which way a reviewed policy change goes, for `secvelope policy accept`: 'tighten' or 'loosen'.
 // changes is the list state.policyChanges returns. The rule is conservative: the set is 'tighten' only
 // when every change is one of these, and anything else (an unknown key, any other scalar, an empty or
 // missing list of changes) is 'loosen':
@@ -12,7 +12,7 @@
 //     tool name or URL the removed glob matches (mcp__x__* -> mcp__x__search), or, in a path list, a
 //     literal path under a removed DIR/** whose DIR holds no wildcard;
 //   - mode audit -> enforce.
-const { glob } = require('@yadriworks/ringwall-core');
+const { glob } = require('@yadriworks/secvelope-core');
 
 const DENY_LISTS = Object.freeze(['dataAccess.readDeny', 'dataAccess.writeDeny', 'toolActions.denied', 'toolActions.bash.deny', 'toolActions.api.deny',
   'toolActions.edit.denyPaths', 'hard.read', 'hard.write', 'hard.bash', 'hard.tools']);

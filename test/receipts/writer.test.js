@@ -3,7 +3,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 const { record, enrolled, lines } = require('./fixtures');
 
 test('RECEIPT-WRITER-1: committed ACK is exact, stable replay retains physical bytes through reopen and rotation', async t => {

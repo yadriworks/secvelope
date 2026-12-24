@@ -2,15 +2,15 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // Enterprise Audit Evidence (ENT-2, ENT-16):
-// - External / read-only signing key directory isolation (RINGWALL_KEY_DIR / --key-dir)
-// - Key rotation with cryptographic old->new continuity records (ringwall keys rotate)
-// - Signed self-contained evidence export bundles (ringwall export --signed)
+// - External / read-only signing key directory isolation (SECVELOPE_KEY_DIR / --key-dir)
+// - Key rotation with cryptographic old->new continuity records (secvelope keys rotate)
+// - Signed self-contained evidence export bundles (secvelope export --signed)
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 
-const SIGNED_EXPORT_SCHEMA = 'ringwall.signed-export.v1';
+const SIGNED_EXPORT_SCHEMA = 'secvelope.signed-export.v1';
 const CONTINUITY_FILE = 'key-continuity.json';
 
 function failure(code, message) {
@@ -34,11 +34,11 @@ function sha256Hex(data) {
 
 function resolveKeyDir({ keyDir = null, env = process.env } = {}) {
   const envMap = new Map(Object.entries(env || {}));
-  const raw = (typeof keyDir === 'string' && keyDir.trim()) || envMap.get('RINGWALL_KEY_DIR') || '';
+  const raw = (typeof keyDir === 'string' && keyDir.trim()) || envMap.get('SECVELOPE_KEY_DIR') || '';
   return raw ? path.resolve(raw) : null;
 }
 
-// Inspects an external signing key directory (e.g., root-owned /etc/ringwall/keys with 0555/0400)
+// Inspects an external signing key directory (e.g., root-owned /etc/secvelope/keys with 0555/0400)
 // and verifies it is isolated from agent write access when readOnly is expected.
 function loadExternalSigningKey(keyDir) {
   const dir = path.resolve(keyDir);
@@ -96,7 +96,7 @@ function writeContinuityChain(stateDir, chain) {
   fs.writeFileSync(path.join(stateDir, CONTINUITY_FILE), JSON.stringify(chain, null, 2) + '\n', { mode: 0o600 });
 }
 
-// Rotates the project's receipt signing key via @yadriworks/ringwall-core and appends a
+// Rotates the project's receipt signing key via @yadriworks/secvelope-core and appends a
 // signed old->new continuity link so offline verifiers validate across key rotations.
 async function rotateSigningKeys(loaded) {
   const before = readLatestGenerationKey(loaded.storeDir);
@@ -105,7 +105,7 @@ async function rotateSigningKeys(loaded) {
   const after = readLatestGenerationKey(loaded.storeDir);
   const rotatedAt = new Date().toISOString();
   const linkPayload = {
-    schema: 'ringwall.key-continuity.v1',
+    schema: 'secvelope.key-continuity.v1',
     streamId: loaded.config.streamId,
     fromGeneration: before.generation,
     toGeneration: after.generation,
@@ -133,7 +133,7 @@ async function rotateSigningKeys(loaded) {
 }
 
 // Exports all verified receipt segments, retained public keys, continuity chain, and cut
-// into a signed self-contained evidence bundle verifiable by ringwall-verify-standalone.cjs.
+// into a signed self-contained evidence bundle verifiable by secvelope-verify-standalone.cjs.
 async function exportSignedEvidence(loaded, { keyDir = null, env = process.env, outPath = null } = {}) {
   const authority = await receipts.keys.open({ root: loaded.storeDir, streamId: loaded.config.streamId });
   const segments = [];
@@ -147,7 +147,7 @@ async function exportSignedEvidence(loaded, { keyDir = null, env = process.env, 
       expectedContext: previous ? { streamId: authority.streamId, previous } : { streamId: authority.streamId },
     });
     if (!report.valid || report.chainStatus !== (index === 1 ? 'genesis-verified' : 'anchored-verified')) {
-      throw failure('RINGWALL_RECEIPTS_INVALID', `Segment ${index} failed verification prior to export.`);
+      throw failure('SECVELOPE_RECEIPTS_INVALID', `Segment ${index} failed verification prior to export.`);
     }
     const parsed = JSON.parse(bundleBuf.toString('utf8'));
     segments.push({ index, bundle: parsed, verified: { chainStatus: report.chainStatus, recordCount: report.recordCount } });

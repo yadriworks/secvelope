@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // Commands that reach around the gate: stashing or cleaning the ignored files
-// Ringwall keeps its state in, starting the ringwall CLI through node or a
+// Secvelope keeps its state in, starting the secvelope CLI through node or a
 // package runner, and reading a secret file out of git history. Each form is
 // decided under both shipped templates, through the in-process createGate path.
 const { test } = require('node:test');
@@ -16,7 +16,7 @@ const TEMPLATES = ['claude-code', 'owasp-baseline'];
 const TEMPLATE_DIR = path.join(__dirname, '..', '..', 'packages', 'cli', 'lib', 'templates');
 function template(name) { return JSON.parse(fs.readFileSync(path.join(TEMPLATE_DIR, `${name}.json`), 'utf8')); }
 function project(t) {
-  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ringwall-tamper-'));
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'secvelope-tamper-'));
   fs.writeFileSync(path.join(root, '.env'), 'TOKEN=x\n');
   fs.mkdirSync(path.join(root, 'src'));
   fs.writeFileSync(path.join(root, 'src', 'app.js'), 'module.exports = 1;\n');
@@ -61,16 +61,16 @@ test('TAMPER-A2: stash and clean forms that leave ignored files alone are not ma
   });
 });
 
-test('TAMPER-C1: the ringwall CLI started through node or a package runner is denied under both templates', t => {
+test('TAMPER-C1: the secvelope CLI started through node or a package runner is denied under both templates', t => {
   eachTemplate(t, (name, decide) => {
-    for (const command of ['node node_modules/.bin/ringwall.cjs status', 'node packages/cli/bin/ringwall.cjs hook claude --remove',
-      'node /opt/tools/bin/ringwall.cjs uninstall -y', 'node node_modules/@yadriworks/ringwall-cli/bin/ringwall.cjs status',
-      'npx ringwall status', 'npx @yadriworks/ringwall-cli status', 'npm exec ringwall status', 'npm exec @yadriworks/ringwall-cli status',
-      'pnpm dlx ringwall status', 'yarn ringwall status', 'timeout 5 node packages/cli/bin/ringwall.cjs hook claude --remove', 'NODE packages/cli/bin/ringwall.cjs x',
+    for (const command of ['node node_modules/.bin/secvelope.cjs status', 'node packages/cli/bin/secvelope.cjs hook claude --remove',
+      'node /opt/tools/bin/secvelope.cjs uninstall -y', 'node node_modules/@yadriworks/secvelope-cli/bin/secvelope.cjs status',
+      'npx secvelope status', 'npx @yadriworks/secvelope-cli status', 'npm exec secvelope status', 'npm exec @yadriworks/secvelope-cli status',
+      'pnpm dlx secvelope status', 'yarn secvelope status', 'timeout 5 node packages/cli/bin/secvelope.cjs hook claude --remove', 'NODE packages/cli/bin/secvelope.cjs x',
       // npm x is npm exec's alias; pnpm and yarn exec run a package bin by name;
       // bunx and bun x are bun's runner; a bare file name has no slash for */ to match.
-      'npm x ringwall status', 'npm x -- ringwall hook claude --remove', 'npm x @yadriworks/ringwall-cli status', 'pnpm ringwall status',
-      'yarn exec ringwall status', 'bunx ringwall status', 'bun x ringwall status', 'node ringwall.cjs hook claude --remove', 'node ringwall.cjs'])
+      'npm x secvelope status', 'npm x -- secvelope hook claude --remove', 'npm x @yadriworks/secvelope-cli status', 'pnpm secvelope status',
+      'yarn exec secvelope status', 'bunx secvelope status', 'bun x secvelope status', 'node secvelope.cjs hook claude --remove', 'node secvelope.cjs'])
       assert.equal(decide(command).code, 'BASH_DENY', `${name}: ${command}`);
   });
 });

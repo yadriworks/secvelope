@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Staff / platform engineers shipping agents at startups · Ringwall + Sentinel · YadriWorks</title><style>
+<title>Staff / platform engineers shipping agents at startups · Secvelope + Sentinel · YadriWorks</title><style>
 :root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--acc:#0d9488;--acc2:#0f766e;--navy:#0b1f3a;--amber:#b45309;--amberbg:#fef3c7}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
@@ -61,23 +61,23 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
  .idx{font-size:8.6px}.idx .groups{gap:7px}.idx .strip{gap:7px;margin-top:7px}.idx .qs{margin-top:7px}
 }
 </style></head><body><div class="wrap">
-<div class="top"><span class="brand">YADRI<b>WORKS</b> · Ringwall + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
+<div class="top"><span class="brand">YADRI<b>WORKS</b> · Secvelope + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
 <header class="hero"><div class="kicker">Persona 02 of 10</div><h1>Staff / platform engineers shipping agents at startups</h1><p>One pre-tool-call gate for every agent your team ships, with Node, Python and the OpenAI Agents SDK, and the same policy file in dev and CI.</p></header>
 <div class="grid">
 <div class="col">
 <section class="card"><h2>Who you are</h2><p>The engineer who owns the agent runtime: Node/Python services, LangChain/CrewAI/OpenAI Agents, internal MCP tools.</p><p><b>The pain:</b> Every team writes its own ad-hoc allowlists inside tool functions; nothing is consistent, testable or auditable across agents.</p></section>
-<section class="card"><h2>Why Ringwall / Sentinel, not Microsoft AGT</h2><ul><li>A language-agnostic contract: one JSON call on stdin to <code>ringwall check</code>, exit 0 = allow. Drop-in executors exist for Node, Python, shell and OpenAI Agents.</li>
-<li>Policy is data (<code>.ringwall/policy.json</code>) with <code>policy test</code>, <code>policy explain --owasp</code> and a human <code>policy accept</code> step bound to the policy digest.</li>
+<section class="card"><h2>Why Secvelope / Sentinel, not Microsoft AGT</h2><ul><li>A language-agnostic contract: one JSON call on stdin to <code>secvelope check</code>, exit 0 = allow. Drop-in executors exist for Node, Python, shell and OpenAI Agents.</li>
+<li>Policy is data (<code>.secvelope/policy.json</code>) with <code>policy test</code>, <code>policy explain --owasp</code> and a human <code>policy accept</code> step bound to the policy digest.</li>
 <li>The same accepted policy exports to Sentinel (<code>policy export --sentinel</code>) for central <code>/v1/evaluate</code>, so you don't rewrite rules when you grow.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> you need in-process evaluation in .NET/Go/Rust or ready LangChain/CrewAI adapters today.</p></section>
-<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Ringwall OSS</h3><ul><li>Gate + executors + templates for every service</li>
-<li>Local gate, policy templates, signed receipts, <code>ringwall verify</code></li>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Secvelope OSS</h3><ul><li>Gate + executors + templates for every service</li>
+<li>Local gate, policy templates, signed receipts, <code>secvelope verify</code></li>
 <li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Sentinel: central <code>/v1/evaluate</code>, git-promoted policy, team dashboard, RBAC</li>
-<li>Commercial license if you ship Ringwall inside a closed service</li></ul></div></div></section>
+<li>Commercial license if you ship Secvelope inside a closed service</li></ul></div></div></section>
 <section class="card acc"><h2>Open-source accelerator</h2>
-<div class="name">ringwall-py-guard</div><p style="margin:2px 0 5px">A tiny Python package wrapping <code>ringwall check</code> as a <code>@guarded</code> decorator plus LangChain <code>BaseTool</code> and CrewAI tool wrappers.</p>
-<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/py-guard/</code> in yadriworks/ringwall (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
+<div class="name">secvelope-py-guard</div><p style="margin:2px 0 5px">A tiny Python package wrapping <code>secvelope check</code> as a <code>@guarded</code> decorator plus LangChain <code>BaseTool</code> and CrewAI tool wrappers.</p>
+<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/py-guard/</code> in yadriworks/secvelope (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
 <pre>accelerators/py-guard/
-  ringwall_guard/{core.py,langchain.py,crewai.py}
+  secvelope_guard/{core.py,langchain.py,crewai.py}
   examples/{langchain_agent.py,crew.py}
   tests/  pyproject.toml  LICENSE (Apache-2.0)</pre>
 <p class="kv" style="margin-top:5px"><b>Drives paid:</b> Framework users adopt the local gate in minutes, then need Sentinel for many services and one policy.</p>
@@ -85,27 +85,27 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
 <li>LangGraph ToolNode wrapper</li>
 <li>Deny-sentence → <code>ToolException</code> mapping</li></ul></section>
 </div>
-<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/ringwall</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
-cd ~                         <span class="c"># the checkout lands in ~/ringwall</span>
+<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/secvelope</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
+cd ~                         <span class="c"># the checkout lands in ~/secvelope</span>
 gh auth login                <span class="c"># once; or use an SSH key (below)</span>
-gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
-<span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
+gh repo clone yadriworks/secvelope &amp;&amp; cd secvelope
+<span class="c"># SSH alternative: git clone git@github.com:yadriworks/secvelope.git &amp;&amp; cd secvelope</span>
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
-ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
-<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span></pre></li>
+  ./dist/yadriworks-secvelope-cli-0.3.0.tgz
+secvelope --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/secvelope  or  npm i -g @yadriworks/secvelope-cli</span></pre></li>
 <li><b>In your service repo</b>, init without Claude Code, with an explicit template (the default for non-Claude projects is a docs-only policy):<pre>cd ~/code/my-service
-ringwall init --template owasp-baseline --no-hooks</pre></li>
-<li><b>Gate your tool executor.</b> Copy <code>~/ringwall/examples/python/guarded_tools.py</code> or <code>~/ringwall/examples/node/guarded-tools.mjs</code> into your repo; each tool runs:<pre>echo '{"tool":"shell","command":"git status","cwd":"."}' \
-  | ringwall check --agent billing-bot --json   <span class="c"># exit 0 allow, 2 deny</span></pre></li>
-<li><b>OpenAI Agents SDK</b> self-test (expects a <code>src/</code> folder in the project): <code>python3 ~/ringwall/examples/openai-agents/guarded_agent.py --selftest --project .</code></li>
-<li><b>Tune policy</b> in <code>.ringwall/policy.json</code> (<code>toolActions.bash.allow</code>, <code>dataAccess.readDeny</code>, …), then, in this order (until you accept, every call and <code>policy test</code> is refused):<pre>ringwall policy check       <span class="c"># schema check</span>
-ringwall policy accept      <span class="c"># terminal only: type the shown phrase</span>
-ringwall policy test</pre></li>
+secvelope init --template owasp-baseline --no-hooks</pre></li>
+<li><b>Gate your tool executor.</b> Copy <code>~/secvelope/examples/python/guarded_tools.py</code> or <code>~/secvelope/examples/node/guarded-tools.mjs</code> into your repo; each tool runs:<pre>echo '{"tool":"shell","command":"git status","cwd":"."}' \
+  | secvelope check --agent billing-bot --json   <span class="c"># exit 0 allow, 2 deny</span></pre></li>
+<li><b>OpenAI Agents SDK</b> self-test (expects a <code>src/</code> folder in the project): <code>python3 ~/secvelope/examples/openai-agents/guarded_agent.py --selftest --project .</code></li>
+<li><b>Tune policy</b> in <code>.secvelope/policy.json</code> (<code>toolActions.bash.allow</code>, <code>dataAccess.readDeny</code>, …), then, in this order (until you accept, every call and <code>policy test</code> is refused):<pre>secvelope policy check       <span class="c"># schema check</span>
+secvelope policy accept      <span class="c"># terminal only: type the shown phrase</span>
+secvelope policy test</pre></li>
 <li><b>Run shells from the project root</b>: a <code>shell</code> call's cwd must be the project root today.</li>
-<li><b>Go central:</b> <code>ringwall policy export --sentinel --agent-id billing-bot --json --out export.json</code> → <code>POST /v1/deploy</code> (Sentinel).</li>
+<li><b>Go central:</b> <code>secvelope policy export --sentinel --agent-id billing-bot --json --out export.json</code> → <code>POST /v1/deploy</code> (Sentinel).</li>
 <li>LangChain / CrewAI adapters <span class="soon">coming</span> · PyPI package <span class="soon">coming</span> · multi-agent default template <span class="soon">coming</span>.</li></ol></section>
 </div>
-<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/ringwall · Contact: YadriWorks</span></footer>
+<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/secvelope · Contact: YadriWorks</span></footer>
 </div></body></html>

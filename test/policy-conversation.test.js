@@ -75,7 +75,7 @@ test('saving creates only an unaudited draft with no input prose or user file co
   assert.deepEqual(result.probes, preview.rows.map(({ call, expect }) => ({ call, expect })));
   assert.equal((await state.loadState(project)).policyDigest, preview.baseDigest);
   await assert.rejects(manageDraft(project, 'apply', undefined, () => assert.fail()), { code: 'POLICY_DRAFT_STAGE' });
-  const dir = path.join(project, '.ringwall', 'workflows', 'policy-drafts');
+  const dir = path.join(project, '.secvelope', 'workflows', 'policy-drafts');
   for (const name of fs.readdirSync(dir)) {
     const data = fs.readFileSync(path.join(dir, name), 'utf8');
     assert.equal(data.includes(preview.sentence), false);
@@ -121,13 +121,13 @@ test('a modified or invented preview, different enrollment or changed base canno
   await assert.rejects(revise(project, preview, [write]), stale);
   await assert.rejects(save(project, preview), stale);
   const current = await revise(project, null, [read]);
-  fs.appendFileSync(path.join(project, '.ringwall', 'policy.json'), '\n');
+  fs.appendFileSync(path.join(project, '.secvelope', 'policy.json'), '\n');
   await assert.rejects(save(project, current), stale);
   await assert.rejects(revise(project, null, [read]), stale);
   await state.acceptPolicy(project, (await state.loadState(project)).policyDigest);
   await assert.rejects(save(project, current), stale);
   await assert.rejects(revise(project, current, [write]), stale);
-  assert.equal(fs.existsSync(path.join(project, '.ringwall', 'workflows')), false);
+  assert.equal(fs.existsSync(path.join(project, '.secvelope', 'workflows')), false);
 });
 
 test('an escaped scope fails the preview and a changed path is rechecked before saving', async t => {
@@ -143,5 +143,5 @@ test('an escaped scope fails the preview and a changed path is rechecked before 
   assert.ok(mismatch.rows.some(row => row.actual !== row.expect));
   await assert.rejects(save(project, mismatch), failed);
   assert.deepEqual(fs.readdirSync(outside), []);
-  assert.equal(fs.existsSync(path.join(project, '.ringwall', 'workflows')), false);
+  assert.equal(fs.existsSync(path.join(project, '.secvelope', 'workflows')), false);
 });

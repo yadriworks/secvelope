@@ -3,7 +3,7 @@
 'use strict';
 // Parse complete clauses into a narrow set of operations. No model, file
 // lookup, shell execution or interpolation of arbitrary policy patterns.
-const { loadPolicy, glob, selfProtection } = require('@yadriworks/ringwall-core');
+const { loadPolicy, glob, selfProtection } = require('@yadriworks/secvelope-core');
 
 const PROJECT = /^(?:(?:the|this) )?(?:entire )?(?:project|repository|repo)(?: files)?$/i;
 const COMMANDS = ['pwd', 'git status', 'git diff', 'npm test'];
@@ -210,7 +210,7 @@ function compile(base, rules) {
   }
   if (rules.some(rule => rule.command)) summary.push('Command matching cannot control subprocess effects or equivalent commands.');
   if (policy.mode !== 'enforce') summary.push('Preview only. These ordinary denials would block in enforce mode. The current mode is unchanged.');
-  summary.push('Applies to calls routed through Ringwall. It does not sandbox the process.');
+  summary.push('Applies to calls routed through Secvelope. It does not sandbox the process.');
   return { policy: loadPolicy(policy), summary, probes };
 }
 

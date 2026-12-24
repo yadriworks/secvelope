@@ -18,8 +18,8 @@
 // reclaims a foreign owner) or a policy change that replaceJSON's compare refuses.
 //
 // holderGone(holder, { strict: true }) is for a person's explicit clean-up
-// (ringwall stop): only an identity recorded on this host and proven gone counts.
-// With { strict: true, unrecorded: true } (ringwall relocate, for the service
+// (secvelope stop): only an identity recorded on this host and proven gone counts.
+// With { strict: true, unrecorded: true } (secvelope relocate, for the service
 // that ran before a move) a holder that recorded no identity (macOS, or a lock
 // an older release wrote) on this host, or named no host, is also gone when its
 // PID no longer exists or is a zombie. A PID that exists is never gone this way,
@@ -29,7 +29,7 @@
 // This module requires neither state.cjs nor service.cjs.
 const fs = require('node:fs');
 const os = require('node:os');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 
 const IDENTITY_RE = /^linux:[0-9a-f-]{36}:[0-9]{1,20}:[0-9]{1,20}$/;
 function isIdentity(value) { return typeof value === 'string' && IDENTITY_RE.test(value); }
@@ -47,8 +47,8 @@ function holderFieldsValid(value) {
 // A holder recorded on another host whose Linux identity cannot name a process this one can
 // reach: it is from another boot, or from another PID namespace, while this process has an
 // identity of its own. That is the state a container image carries from the build step that
-// ran `ringwall init` (another hostname, another PID namespace, often the same kernel), or a
-// .ringwall copied from another machine. Its PID says nothing here: a fresh PID namespace
+// ran `secvelope init` (another hostname, another PID namespace, often the same kernel), or a
+// .secvelope copied from another machine. Its PID says nothing here: a fresh PID namespace
 // numbers its processes from 1 again, so the same small PID is usually some other live process.
 // Sibling containers of one Kubernetes pod share the hostname, so they never match this rule
 // and keep the PID rule. Without an identity of either side (macOS, no usable /proc) nothing

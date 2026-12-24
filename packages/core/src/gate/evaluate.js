@@ -167,8 +167,8 @@ function bashEnvInspectDeny(profile) {
 // newly encountered exec wrappers cannot bypass deny rules without a table edit.
 // Multi-word bash.deny rules (at least 2 non-wildcard words, e.g. `terraform destroy*`,
 // `kubectl delete *`, `git push --force*`) are checked against trailing argv suffixes of
-// opaque commands; single-word rules like `ringwall *` are excluded here so a project or
-// profile name passed as an option value (e.g. `colima ssh -p ringwall -- ...`) does not
+// opaque commands; single-word rules like `secvelope *` are excluded here so a project or
+// profile name passed as an option value (e.g. `colima ssh -p secvelope -- ...`) does not
 // false-deny.
 function multiWordRule(rule) {
   const parts = String(rule.pattern || '').trim().split(/\s+/).filter(p => p && p !== '*');
@@ -598,7 +598,7 @@ function bracketNamesExisting(spelling, observation, instance, observe) {
 // in it. Listings need only the anchored-root check; reads and deletes also
 // walk the entries the tool would reach.
 function subtreeCheck(instance, subtree, observation, observe, decisions) {
-  // A recursive write at the project volume root already reaches Ringwall's
+  // A recursive write at the project volume root already reaches Secvelope's
   // own state. Refuse even in audit without indexing the entire drive during
   // the init probe. Enforce keeps the normal command-rule precedence.
   const directory = observation.resolved;
@@ -1197,7 +1197,7 @@ function linkedInCall(target, created) {
 // bash.js offMachine); MCP tools and every tool not
 // listed below. The file tools and Claude Code's own local tools (subagents, todos, plans,
 // questions to the user, skills, LSP, worktrees, background shells) keep their input on the
-// machine. A command Ringwall cannot see into (an interpreter or script) is not counted as sending
+// machine. A command Secvelope cannot see into (an interpreter or script) is not counted as sending
 // data: like the subprocess advisory, it is recorded, not blocked. A command that could not be
 // parsed is refused by its own parse rule below in every case (profile.failure, the same or a
 // harder refusal), so it is not counted here and keeps that recoverable reason.
@@ -1448,9 +1448,9 @@ function evaluateCall(instance, rawCall, evalOptions = {}) {
   // Self-protection holds in every mode (a frozen policy already denies every
   // call). When the decision so far would not deny in this mode (an allow, an
   // advisory, or an ordinary would-deny in audit, shadow or dry-run), a hard
-  // rule anywhere in the call decides it; failing that, a command Ringwall
+  // rule anywhere in the call decides it; failing that, a command Secvelope
   // refused (a parse or syntax refusal, or an observation it could not make)
-  // whose text names Ringwall, the agent's hook or MCP settings or the
+  // whose text names Secvelope, the agent's hook or MCP settings or the
   // keychain is TAMPER_UNCHECKED, a hard deny. A refusal that already denies
   // (in enforce, or a hard one) keeps its own reason. Outside enforce a hard
   // deny is recorded on the self-protection layer; enforce keeps the layer

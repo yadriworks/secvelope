@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const { canonicalPath } = require('@yadriworks/ringwall-core');
+const { canonicalPath } = require('@yadriworks/secvelope-core');
 function fixture(t,lowercase=false) {
   let dir=fs.mkdtempSync(path.join(os.tmpdir(),'policy-root-'));
   if(lowercase){const renamed=path.join(path.dirname(dir),path.basename(dir).toLowerCase());if(renamed!==dir){fs.renameSync(dir,renamed);dir=renamed;}}
@@ -66,7 +66,7 @@ test('ROOT-5: symlink parent traversal follows actual filesystem components', t 
 test('ROOT-6: cwd and environment cannot redirect an explicit root', t => {
   const root=fixture(t),outside=fixture(t);fs.writeFileSync(path.join(root,'value'),'inside');fs.writeFileSync(path.join(outside,'value'),'outside');
   const script="const assert=require('node:assert/strict');const {canonicalPath}=require(process.argv[1]);const result=canonicalPath('value',{root:process.argv[2]});assert.equal(result.resolved,process.argv[3]);assert.equal(canonicalPath('value').reason,'root-invalid');";
-  execFileSync(process.execPath,['-e',script,path.resolve(__dirname,'../../packages/core'),root,path.join(root,'value')],{cwd:outside,env:{...process.env,RINGWALL_ROOT:outside,SENTINEL_PROJECT_ROOT:outside},timeout:3000});
+  execFileSync(process.execPath,['-e',script,path.resolve(__dirname,'../../packages/core'),root,path.join(root,'value')],{cwd:outside,env:{...process.env,SECVELOPE_ROOT:outside,SENTINEL_PROJECT_ROOT:outside},timeout:3000});
 });
 test('ROOT-7: real permission denial is not treated as a missing path', t => {
   const root=fixture(t),blocked=path.join(root,'blocked');fs.mkdirSync(blocked);fs.writeFileSync(path.join(blocked,'secret'),'secret');
@@ -92,7 +92,7 @@ test('ROOT-8: case and normalization behavior use the actual filesystem; the pol
 });
 test('ROOT-9: alternate-case symlink identity cannot authorize a distinct case sibling', t => {
   // Controlled case-sensitive filesystem facts; ROOT-10 exercises the real host.
-  const base=path.parse(process.cwd()).root, parent=path.join(base,'ringwall-case-fixture'), root=path.join(parent,'Case'), outside=path.join(parent,'CASE');
+  const base=path.parse(process.cwd()).root, parent=path.join(base,'secvelope-case-fixture'), root=path.join(parent,'Case'), outside=path.join(parent,'CASE');
   const actual=value=>value===path.join(parent,'case')||value.startsWith(path.join(parent,'case')+path.sep)?root+value.slice((path.join(parent,'case')).length):value;
   const stat=value=>{
     const target=actual(value),directory=[base,parent,root,outside].includes(target);
@@ -173,7 +173,7 @@ test('ROOT-11: a raw decomposed name is resolved as the filesystem opens it, nev
 test('ROOT-12: on a filesystem that keeps NFC and NFD apart, the decomposed name is the object resolved', t => {
   // Controlled filesystem facts with exact-spelling lookup (as Linux ext4 does);
   // ROOT-11 exercises the real host. Only decomposed names are stored.
-  const base=path.parse(process.cwd()).root,parent=path.join(base,'ringwall-nfd-fixture'),root=path.join(parent,'root'),NFD='café',NFC='café';
+  const base=path.parse(process.cwd()).root,parent=path.join(base,'secvelope-nfd-fixture'),root=path.join(parent,'root'),NFD='café',NFC='café';
   const nodes=new Map([[base,1],[parent,2],[root,3],[path.join(root,`${NFD}aa`),4],[path.join(root,`${NFD}dir`),5],[path.join(root,`${NFD}dir/paa`),4]]);
   const directories=new Set([base,parent,root,path.join(root,`${NFD}dir`)]);
   const stat=value=>{

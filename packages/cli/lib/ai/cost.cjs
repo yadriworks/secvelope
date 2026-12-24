@@ -4,7 +4,7 @@
 const privateFs = require('../private-fs.cjs');
 // User-level AI cost ledger: reserve before every AI call, settle from the reply's usage.
 //
-// The ledger is one file, cost.json in ~/.ringwall/ai by default, shared by every project's service on
+// The ledger is one file, cost.json in ~/.secvelope/ai by default, shared by every project's service on
 // the machine, because the caps are the user's money across projects. Amounts are integer micro-USD
 // and every estimate rounds up. A reservation holds the worst-case cost of one logical AI call (its
 // retry included) until it is settled, and it counts against the monthly and daily caps while it is
@@ -26,7 +26,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { performance } = require('node:perf_hooks');
 
-const OWNER = 'ringwall-cli';
+const OWNER = 'secvelope-cli';
 const LEDGER_NAME = 'cost.json';
 const LOCK_NAME = 'cost.lock';
 const MAX_LEDGER_BYTES = 64 * 1024;
@@ -112,7 +112,7 @@ function estimateUsdMicros({ model, inputTokens, outputTokens, prices } = {}) {
 }
 function defaultLedgerDir(home = os.homedir()) {
   if (typeof home !== 'string' || !home) throw new TypeError('home must be a non-empty path');
-  return path.join(home, '.ringwall', 'ai');
+  return path.join(home, '.secvelope', 'ai');
 }
 
 function resolveCaps(caps) {
@@ -175,7 +175,7 @@ function advance(ledger, at, ttlMs) {
   return changed;
 }
 
-// A directory Ringwall owns alone: a real directory, not a symlink, owned by this user, mode 0700.
+// A directory Secvelope owns alone: a real directory, not a symlink, owned by this user, mode 0700.
 function checkDirectory(dir) {
   const stat = fs.lstatSync(dir);
   if (stat.isSymbolicLink() || !stat.isDirectory() || !privateFs.privateMode(stat, true)) throw failure('AI_COST_LEDGER_UNSAFE');

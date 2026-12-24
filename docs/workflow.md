@@ -21,14 +21,14 @@ or live project changes occur. Node may print an experimental SQLite notice.
 ## Describe a job in your own words
 
 [Draft a workflow](policy-drafts.md) with an optional local language model, or
-run `ringwall workflow draft --template appointments` without one. The model
+run `secvelope workflow draft --template appointments` without one. The model
 can suggest catalogue steps or sketch an unbound design. Only an owner
 catalogue supplies the executable actions. Review the actor, proof and time
 window for every state before loading a specification below.
 
 ## From a template to an active version
 
-An ordinary Ringwall project keeps its existing policy. The workflow feature
+An ordinary Secvelope project keeps its existing policy. The workflow feature
 is optional. Pick an [example](../policies/workflows/) from a reviewed source
 revision or use a company-approved catalogue. Keep the catalogue under owner
 control. A remote file is never automatically loaded or trusted.
@@ -51,22 +51,22 @@ Use an initialised project with an accepted enforce policy. The tool names
 in the specification must already have explicit grants in that project.
 The example tool names are placeholders. Bind them to a protected application
 before authorising real tools. Review any necessary base-policy change with
-`ringwall policy check` and `ringwall policy accept`. A company denial still
+`secvelope policy check` and `secvelope policy accept`. A company denial still
 wins. The reference-only adapter rejects matched argument-dependent rules
 because it cannot inspect an external payload. Tool approvals remain blocked.
 
 Run the following from the source root with the installed CLI. Use
-`node packages/cli/bin/ringwall.cjs` instead of `ringwall` in a checkout.
+`node packages/cli/bin/secvelope.cjs` instead of `secvelope` in a checkout.
 Set `--project DIR` on each command when the project is elsewhere.
 
 ```sh
-ringwall workflow plan --policy policies/workflows/appointments.json
-ringwall workflow show --json
-ringwall workflow confirm
-ringwall workflow audit
-ringwall workflow simulate
-ringwall workflow enforce
-ringwall trust-view --workflow
+secvelope workflow plan --policy policies/workflows/appointments.json
+secvelope workflow show --json
+secvelope workflow confirm
+secvelope workflow audit
+secvelope workflow simulate
+secvelope workflow enforce
+secvelope trust-view --workflow
 ```
 
 Read the version, digest and state table before confirming. Confirmation
@@ -76,7 +76,7 @@ alone. A change to the accepted project policy requires revalidation.
 This preview has one active workflow per project.
 
 Audit replays a fixture in isolation. For your own sanitised test use
-`ringwall workflow audit --policy trace.json`. Each step declares its expected
+`secvelope workflow audit --policy trace.json`. Each step declares its expected
 decision. These labels have authority only in the disposable test database.
 
 ```json
@@ -91,14 +91,14 @@ decision. These labels have authority only in the disposable test database.
 
 The simulation walks reachable actions, testing wrong actors and required
 evidence. A mismatch prevents promotion. Audit is an offline replay in this
-preview. It does not monitor live traffic. Ordinary `ringwall check`, hooks
+preview. It does not monitor live traffic. Ordinary `secvelope check`, hooks
 and the sidecar do not acquire state enforcement by running these commands.
 
 ## Integrate the trusted writer
 
 The [independent compiler and runtime](../packages/cli/lib/envelope/index.js)
 accept JSON and a host-owned synchronous SQLite connection. The
-[Ringwall adapter](../packages/cli/lib/server-sdk.cjs) checks role policies.
+[Secvelope adapter](../packages/cli/lib/server-sdk.cjs) checks role policies.
 For versioned project enforcement the trusted service calls
 [`workflow.apply(project, operation, principal, input)`](../packages/cli/lib/workflow.cjs).
 See [the project test](../test/workflow-project.test.js) for a complete example.
@@ -124,7 +124,7 @@ Run one installation per tenant. An agent with direct database credentials
 can bypass the dispatcher.
 
 Trust View verifies a separate local stream of replay and execute decisions.
-Save `ringwall trust-view --workflow --json` outside the project and supply it
+Save `secvelope trust-view --workflow --json` outside the project and supply it
 later with `--expected-cut FILE` to check continuity. This does not attest to
 the sender, provider delivery, completeness of observations or a live outcome.
 Compare dispatch and provider logs before claiming success.

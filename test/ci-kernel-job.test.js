@@ -69,7 +69,7 @@ function nodeTap(dir, sources) {
 }
 
 function freshDir(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-ci-job-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-ci-job-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -134,20 +134,20 @@ test('CIK-1: the kernel job runs the library, CLI events and self-test live test
   const prepare = stepScript(lines, PREPARE);
   assert.ok(prepare, 'the prepare step has a run script');
   assert.equal(prepare.split(/\r?\n/).at(0), 'uname -r');
-  assert.ok(prepare.split(/\r?\n/).includes('node packages/cli/bin/ringwall.cjs setup --json > "$RUNNER_TEMP/kernel-setup.json"'));
+  assert.ok(prepare.split(/\r?\n/).includes('node packages/cli/bin/secvelope.cjs setup --json > "$RUNNER_TEMP/kernel-setup.json"'));
 
   const run = stepScript(lines, RUN);
   assert.ok(run, 'the run step has a run script');
   const command = run.replace(/\\\n\s*/g, ' ');
   assert.equal(command.split(/\r?\n/).length, 2, 'the run script is one command');
-  assert.ok(command.startsWith('RINGWALL_KERNEL_TEST=1 node --test '), command);
+  assert.ok(command.startsWith('SECVELOPE_KERNEL_TEST=1 node --test '), command);
   assert.ok(command.includes(' --test-reporter=spec --test-reporter-destination=stdout '), command);
   assert.ok(command.includes(' --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/kernel-live.tap" '), command);
   assert.ok(command.endsWith(` ${LIVE_FILES}\n`), command);
   assert.equal(command.split(' test/').length, 4, 'exactly three test files');
 
   assert.equal(guardScript().split(/\r?\n/).at(0), 'tap="$RUNNER_TEMP/kernel-live.tap"');
-  assert.equal(WORKFLOW.split('RINGWALL_KERNEL_TEST').length, 2, 'the live flag appears once in the workflow');
+  assert.equal(WORKFLOW.split('SECVELOPE_KERNEL_TEST').length, 2, 'the live flag appears once in the workflow');
 });
 
 test('CIK-2: the guard passes a clean real TAP run with a todo, an escaped skip title and a misleading counter', t => {
@@ -180,8 +180,8 @@ test('CIK-3: the guard fails every skipped, cancelled, failing, empty or missing
   // Each skip leaves node at exit 0 with no failure, so only the skip rules can reject it.
   const skips = [
     ['skip: true', "test('skipped', { skip: true }, () => {});", [/^ok 1 - skipped # SKIP$/m]],
-    ['prepared-runtime skip reason', "test('live', { skip: 'needs the prepared kernel runtime (RINGWALL_KERNEL_TEST=1)' }, () => {});",
-      [/^ok 1 - live # SKIP needs the prepared kernel runtime \(RINGWALL_KERNEL_TEST=1\)$/m]],
+    ['prepared-runtime skip reason', "test('live', { skip: 'needs the prepared kernel runtime (SECVELOPE_KERNEL_TEST=1)' }, () => {});",
+      [/^ok 1 - live # SKIP needs the prepared kernel runtime \(SECVELOPE_KERNEL_TEST=1\)$/m]],
     ['t.skip in the body', "test('skips itself', t => { t.skip('reason'); });", [/^ok 1 - skips itself # SKIP reason$/m]],
     ['skipped subtest in a passing test', "test('outer', async t => { await t.test('inner', { skip: true }, () => {}); });",
       [/^ {4}ok 1 - inner # SKIP$/m, /^ok 1 - outer$/m]],
@@ -297,5 +297,5 @@ test('CIK-5: the ordinary test job is unchanged and never sets the live flag', (
   assert.ok(lines.indexOf('        run: npm test') > quickstart);
   assert.ok(lines.includes('        os: [ubuntu-latest, macos-latest, windows-latest]'));
   assert.ok(lines.includes('        node: ["22", "24"]'));
-  assert.ok(lines.every(line => !line.includes('RINGWALL_KERNEL_TEST')));
+  assert.ok(lines.every(line => !line.includes('SECVELOPE_KERNEL_TEST')));
 });

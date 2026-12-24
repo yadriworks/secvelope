@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// External grants that ringwall init writes into the policy: Claude Code's
+// External grants that secvelope init writes into the policy: Claude Code's
 // task folder, the OS temp folder and ~/.claude/plans. The run tier mounts only
 // the project, so it drops those grants instead of refusing the policy.
 const { test } = require('node:test');
@@ -67,7 +67,7 @@ test('GRANTS-5: an absolute deny and any other absolute allow form still refuse 
   }
 });
 
-// ---- the grants ringwall init computes ----------------------------------------
+// ---- the grants secvelope init computes ----------------------------------------
 
 const state = require('../../packages/cli/lib/state.cjs');
 const core = require('../../packages/core/index.js');
@@ -225,7 +225,7 @@ function useStandIns(t, { B, T, H }) {
   }
   process.env.CLAUDE_CODE_TMPDIR = B; process.env.TMPDIR = T; process.env.HOME = H;
 }
-const policyFile = root => path.join(root, '.ringwall', 'policy.json');
+const policyFile = root => path.join(root, '.secvelope', 'policy.json');
 
 test('GRANTS-3: init writes the template plus the grants, once, and its self-test passes with the task folder missing', async t => {
   for (const name of ['claude-code', 'owasp-baseline']) {

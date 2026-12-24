@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 
-# Ringwall Commercial Support & Enterprise Offer
+# Secvelope Commercial Support & Enterprise Offer
 
-YadriWorks Inc. provides commercial support, enterprise SLA guarantees, LTS maintenance, source-code escrow, and commercial licensing for organizations deploying Ringwall at scale.
+YadriWorks Inc. provides commercial support, enterprise SLA guarantees, LTS maintenance, source-code escrow, and commercial licensing for organizations deploying Secvelope at scale.
 
 For licensing terms (including written confirmation that unmodified internal use under AGPL-3.0-only requires no commercial license), see [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) and [docs/licensing-faq.md](docs/licensing-faq.md).
 
-> **Release Qualification Notice:** As noted in [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md), Ringwall is currently in pre-1.0 release qualification (`0.3.x`). Pilot-to-fleet commercial agreements include mutually agreed pre-production milestones (signed npm provenance packages, independent security review, and production GA readiness) prior to full fleet rollout billing.
+> **Release Qualification Notice:** As noted in [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md), Secvelope is currently in pre-1.0 release qualification (`0.3.x`). Pilot-to-fleet commercial agreements include mutually agreed pre-production milestones (signed npm provenance packages, independent security review, and production GA readiness) prior to full fleet rollout billing.
 
 ---
 
@@ -43,7 +43,7 @@ Target mitigation for P1 security regressions is a hotfix or documented policy m
 
 Every Commercial Support tier (Standard, Enterprise and Dedicated) includes:
 
-- **Weekly CVE fixes:** a scheduled weekly release of fixes for dependency and runtime CVEs that affect Ringwall, with release notes naming each CVE.
+- **Weekly CVE fixes:** a scheduled weekly release of fixes for dependency and runtime CVEs that affect Secvelope, with release notes naming each CVE.
 - **Weekly evasion-rule updates:** new rules for newly discovered agent-evasion techniques, shipped with the weekly update.
 - **0-day security and evasion-bypass fixes under domain-standard enterprise SLAs:** a newly disclosed vulnerability or gate bypass that is exploited or exploitable is handled as **P1 — Critical**, with the P1 response times above (Standard 4 business hours, Enterprise 1 hour 24×7, Dedicated 30 minutes 24×7) and an emergency patch or documented policy mitigation targeted within 24 hours for Enterprise and Dedicated.
 
@@ -75,7 +75,7 @@ Security vulnerabilities may also be reported privately via GitHub Private Vulne
 
 For organizations with business-continuity or vendor-risk requirements, YadriWorks offers third-party **source-code escrow** through an accredited escrow agent (e.g., Iron Mountain or NCC Group):
 
-- **Deposit Scope:** Complete Ringwall engine, CLI, policy compiler, verification tools, build scripts, and release documentation.
+- **Deposit Scope:** Complete Secvelope engine, CLI, policy compiler, verification tools, build scripts, and release documentation.
 - **Deposit Cadence:** Quarterly deposits plus automatic deposit on every GA minor release.
 - **Release Triggers:** Standard escrow release events (insolvency/bankruptcy, cessation of business operations, or uncured material breach of support obligations).
 - **Availability:** Included with the **Dedicated** tier; available as an optional add-on for **Standard** and **Enterprise** tiers.

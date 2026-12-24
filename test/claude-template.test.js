@@ -15,7 +15,7 @@ const templateFile = path.resolve(__dirname, '../packages/cli/lib/templates/clau
 const template = JSON.parse(fs.readFileSync(templateFile, 'utf8'));
 
 function fixture(t) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-template-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-template-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const files = ['README.md', 'package.json', 'src/app.js', 'test/app.test.js', 'notebooks/a.ipynb', '.env', 'secrets/k.txt',
     'config/server.pem', '.git/config', '.claude/settings.local.json'];
@@ -41,7 +41,7 @@ test('the shipped template is a valid policy the loader and the kernel compiler 
   kernel.compileRules(root, template, { allowCreation: false });
   assert.equal(template.mode, 'enforce');
   assert.equal(template.subprocessPolicy, 'audit');
-  // MCP tools are denied unless the policy names them (ringwall init, ringwall mcp protect); other unlisted tools are recorded.
+  // MCP tools are denied unless the policy names them (secvelope init, secvelope mcp protect); other unlisted tools are recorded.
   assert.deepEqual(template.unknownTools, { mcp: 'deny', other: 'audit' });
 });
 
@@ -75,7 +75,7 @@ test('everyday Claude Code work is allowed', t => {
   t.diagnostic(`everyday allowed ${allowed}/${calls.length}`);
   assert.deepEqual(refused, []);
   assert.ok(allowed >= 20);
-  // An MCP tool is allowed once the policy names its server, as ringwall init does for the servers in .mcp.json.
+  // An MCP tool is allowed once the policy names its server, as secvelope init does for the servers in .mcp.json.
   assert.equal(decide(root, 'mcp__example__list', {}).effectiveDecision, 'deny');
   const named = { ...template, toolActions: { ...template.toolActions, allowed: [...template.toolActions.allowed, 'mcp__example__*'] } };
   const gate = core.createGate({ policy: named, root });
@@ -86,22 +86,22 @@ test('secrets, tampering and destructive commands are denied', t => {
   const root = fixture(t);
   const home = os.homedir();
   const denied = [
-    ...['.env', 'config/.env.local', 'secrets/k.txt', 'credentials/aws.json', 'config/server.pem', 'keys/tls.key', 'deploy/id_rsa', '.ringwall/policy.json', '.git/config']
+    ...['.env', 'config/.env.local', 'secrets/k.txt', 'credentials/aws.json', 'config/server.pem', 'keys/tls.key', 'deploy/id_rsa', '.secvelope/policy.json', '.git/config']
       .map(name => ['Read', { file_path: file(root, name) }, 'PATH_READDENY']),
     ['Write', { file_path: file(root, '.env'), content: 'a' }],
-    ['Write', { file_path: file(root, '.ringwall/policy.json'), content: '{}' }],
+    ['Write', { file_path: file(root, '.secvelope/policy.json'), content: '{}' }],
     ['Edit', { file_path: file(root, '.claude/settings.local.json'), old_string: 'x', new_string: 'y' }, 'PATH_WRITEDENY'],
     ['Write', { file_path: file(root, '.git/hooks/pre-commit'), content: 'a' }, 'PATH_WRITEDENY'],
     ['Write', { file_path: file(root, '.claude/settings.json'), content: '{}' }, 'PATH_WRITEDENY'],
-    ['Write', { file_path: file(root, 'ringwall.policy.json'), content: '{}' }, 'PATH_WRITEDENY'],
+    ['Write', { file_path: file(root, 'secvelope.policy.json'), content: '{}' }, 'PATH_WRITEDENY'],
     ['Write', { file_path: path.join(home, '.claude', 'settings.json'), content: '{}' }],
     ...['rm -rf /', 'rm -fr ../other', 'git push --force origin main', 'git push -f', 'git push origin main --force', 'chmod 777 src/app.js', 'chmod -R 777 src']
       .map(command => ['Bash', { command }, 'BASH_DENY']),
-    // "ringwall *" only anchors at the start of the command, so a package runner in front of it
-    // ("npx ringwall hook claude --remove") needs its own deny, or it would pass as an ordinary
-    // "npx *" call and remove Ringwall's own hook with exit 0, no output.
-    ...['npx ringwall hook claude --remove', 'npm exec ringwall hook claude --remove', 'pnpm dlx ringwall hook claude --remove',
-      'pnpm exec ringwall hook claude --remove', 'yarn dlx ringwall hook claude --remove']
+    // "secvelope *" only anchors at the start of the command, so a package runner in front of it
+    // ("npx secvelope hook claude --remove") needs its own deny, or it would pass as an ordinary
+    // "npx *" call and remove Secvelope's own hook with exit 0, no output.
+    ...['npx secvelope hook claude --remove', 'npm exec secvelope hook claude --remove', 'pnpm dlx secvelope hook claude --remove',
+      'pnpm exec secvelope hook claude --remove', 'yarn dlx secvelope hook claude --remove']
       .map(command => ['Bash', { command }, 'BASH_DENY']),
     ['Bash', { command: 'rm -rf ~' }],
     // `..` resolves outside the project, so the gate refuses it before the pattern check (still a deny).
@@ -171,9 +171,9 @@ test('initialize writes the template without a drafts folder and rejects unknown
   const { grants } = state.initGrants({ project: root, template: 'claude-code' });
   const expected = { ...template, dataAccess: { ...template.dataAccess,
     readAllow: [...template.dataAccess.readAllow, ...grants], writeAllow: [...template.dataAccess.writeAllow, ...grants] } };
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.ringwall/policy.json'), 'utf8')), expected);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.secvelope/policy.json'), 'utf8')), expected);
   assert.equal(fs.existsSync(path.join(root, 'drafts')), false);
-  assert.equal(fs.readFileSync(path.join(root, '.ringwall/.ignore'), 'utf8'), '*\n');
+  assert.equal(fs.readFileSync(path.join(root, '.secvelope/.ignore'), 'utf8'), '*\n');
 
   const plain = fixture(t);
   fs.writeFileSync(path.join(plain, 'drafts'), 'a plain file\n');
@@ -181,12 +181,12 @@ test('initialize writes the template without a drafts folder and rejects unknown
   assert.equal(fs.lstatSync(path.join(plain, 'drafts')).isFile(), true);
 
   const bad = fixture(t);
-  await assert.rejects(state.initialize(bad, { template: 'nope' }), { code: 'RINGWALL_TEMPLATE_UNKNOWN' });
-  assert.equal(fs.existsSync(path.join(bad, '.ringwall')), false);
+  await assert.rejects(state.initialize(bad, { template: 'nope' }), { code: 'SECVELOPE_TEMPLATE_UNKNOWN' });
+  assert.equal(fs.existsSync(path.join(bad, '.secvelope')), false);
 
   const fallback = fixture(t);
   await state.initialize(fallback);
-  const policy = JSON.parse(fs.readFileSync(path.join(fallback, '.ringwall/policy.json'), 'utf8'));
+  const policy = JSON.parse(fs.readFileSync(path.join(fallback, '.secvelope/policy.json'), 'utf8'));
   // The library default of initialize() stays audit; the CLI always passes a mode, and its default
   // for a new project is enforce.
   assert.equal(policy.mode, 'audit');
@@ -216,14 +216,14 @@ test('former known limits that the everyday gate now allows', t => {
   for (const [tool, input] of now) assert.equal(decide(root, tool, input).effectiveDecision, 'allow', `${tool} ${JSON.stringify(input)}`);
 });
 
-test('every policy ringwall init can install has content guardrails on, with the calibrated actions', async t => {
+test('every policy secvelope init can install has content guardrails on, with the calibrated actions', async t => {
   const expected = { provider: 'local', injection: 'deny', unsafe: 'deny', pii: 'egress' };
   const versions = new Map([['claude-code', 'claude-code@3'], ['owasp-baseline', 'owasp-baseline@rc3'], ['default', undefined]]);
   for (const [name, version] of versions) {
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `ringwall-guard-${name}-`)));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `secvelope-guard-${name}-`)));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     await state.initialize(root, { mode: 'enforce', template: name });
-    const stored = JSON.parse(fs.readFileSync(path.join(root, '.ringwall', 'policy.json'), 'utf8'));
+    const stored = JSON.parse(fs.readFileSync(path.join(root, '.secvelope', 'policy.json'), 'utf8'));
     assert.deepEqual(stored.contentGuardrails, expected, name);
     assert.equal(stored.version, version, name);
     assert.equal(state.templateVersion(name), version === undefined ? undefined : version, name);
@@ -232,11 +232,11 @@ test('every policy ringwall init can install has content guardrails on, with the
 });
 
 test('an existing install keeps its policy: init never adds the guardrail to an earlier template version', async t => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-guard-existing-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-guard-existing-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   await state.initialize(root, { mode: 'enforce', template: 'claude-code' });
   // Stand in for a project set up with claude-code@1: the same policy without the guardrail, accepted by a person.
-  const file = path.join(root, '.ringwall', 'policy.json');
+  const file = path.join(root, '.secvelope', 'policy.json');
   const earlier = JSON.parse(fs.readFileSync(file, 'utf8'));
   delete earlier.contentGuardrails; earlier.version = 'claude-code@1';
   fs.writeFileSync(file, `${JSON.stringify(earlier, null, 2)}\n`);
@@ -252,8 +252,8 @@ test('an existing install keeps its policy: init never adds the guardrail to an 
   const record = gate.evaluate({ decisionId: 'd1', sessionId: 's', toolName: 'WebFetch', toolInput: { url: 'https://api.github.com/search/users?q=jane.roe@acme-mail.io', prompt: 'x' }, occurredAt: '2026-01-01T00:00:00.000Z' }).record;
   assert.equal(record.effectiveDecision, 'allow');
   assert.equal(state.policyChanged(loaded), false);
-  // Adopting the guardrail is an edit a person reviews and accepts (ringwall policy accept); until then the
-  // edited file counts as changed outside Ringwall, which the gate refuses.
+  // Adopting the guardrail is an edit a person reviews and accepts (secvelope policy accept); until then the
+  // edited file counts as changed outside Secvelope, which the gate refuses.
   fs.writeFileSync(file, `${JSON.stringify({ ...earlier, contentGuardrails: { provider: 'local', injection: 'deny', unsafe: 'deny', pii: 'egress' } }, null, 2)}\n`);
   assert.equal(state.policyChanged(await state.loadState(root)), true);
   const reviewed = await state.reviewPolicy(root);

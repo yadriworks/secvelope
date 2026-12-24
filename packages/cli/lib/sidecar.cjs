@@ -53,7 +53,7 @@ function resolveSidecarToken({ token = null, allowUnauthenticated = false } = {}
   if (value) return value;
   if (allowUnauthenticated === true) return null;
   throw sidecarError('SIDECAR_TOKEN_REQUIRED',
-    'The sidecar requires a bearer token. Set RINGWALL_SIDECAR_TOKEN (or pass --token-env NAME / token), '
+    'The sidecar requires a bearer token. Set SECVELOPE_SIDECAR_TOKEN (or pass --token-env NAME / token), '
     + 'or pass --allow-unauthenticated (allowUnauthenticated: true) for local development only.');
 }
 

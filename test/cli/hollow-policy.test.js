@@ -12,13 +12,13 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const hollow = require('../../packages/cli/lib/hollow-policy.cjs');
 
-const cli = path.resolve(__dirname, '..', '..', 'packages', 'cli', 'bin', 'ringwall.cjs');
+const cli = path.resolve(__dirname, '..', '..', 'packages', 'cli', 'bin', 'secvelope.cjs');
 // Test only: stands in for a person at a terminal (see the file).
 const HUMAN_PRESENT = path.join(__dirname, '..', 'helpers', 'human-present.cjs');
 function run(args, { human = false, env = {} } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [...(human ? ['--require', HUMAN_PRESENT] : []), cli, ...args],
-      { env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+      { env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, 120000);
     child.stdout.on('data', data => { stdout += data; });
@@ -29,7 +29,7 @@ function run(args, { human = false, env = {} } = {}) {
   });
 }
 function tmp(t) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-hollow-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-hollow-')));
   // One hook, in this order: node runs after hooks in the order they were added, and a removed
   // folder leaves its service running.
   t.after(async () => { await run(['stop', '--project', root, '--json']).catch(() => {}); fs.rmSync(root, { recursive: true, force: true }); });
@@ -43,7 +43,7 @@ async function hollowed(t) {
   fs.mkdirSync(path.join(project, '.claude'));
   const init = await run(['init', '--project', project, '--mode', 'audit', '--json'], { env: PATH_ONLY });
   assert.equal(init.code, 0, init.stderr);
-  const file = path.join(project, '.ringwall', 'policy.json');
+  const file = path.join(project, '.secvelope', 'policy.json');
   const policy = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(policy.mode, 'audit');
   assert.ok(policy.dataAccess.readDeny.includes('**/.env'));
@@ -69,14 +69,14 @@ test('status names the claim a hollowed policy lacks, and enforce with no termin
   assert.match(explain.stdout, /^record {3}.*\(drift\).*none of its fields \(by, recordedAt, weakerThanTemplate\) is authenticated$/m);
 
   const before = fs.readFileSync(file);
-  const accepted = fs.readFileSync(path.join(project, '.ringwall', 'policy-accepted.json'));
+  const accepted = fs.readFileSync(path.join(project, '.secvelope', 'policy-accepted.json'));
   const enforce = await run(['enforce', '--project', project]);
   assert.equal(enforce.code, 3, enforce.stdout + enforce.stderr);
   assert.ok(enforce.stderr.includes(LINE), enforce.stderr);
-  assert.match(enforce.stderr, /^x ringwall enforce .* Nothing was changed\.$/m);
+  assert.match(enforce.stderr, /^x secvelope enforce .* Nothing was changed\.$/m);
   // Nothing changed: the policy is still in audit and the record is the one accepted.
   assert.ok(fs.readFileSync(file).equals(before));
-  assert.ok(fs.readFileSync(path.join(project, '.ringwall', 'policy-accepted.json')).equals(accepted));
+  assert.ok(fs.readFileSync(path.join(project, '.secvelope', 'policy-accepted.json')).equals(accepted));
   const asJson = await run(['enforce', '--project', project, '--json']);
   assert.equal(asJson.code, 3);
   assert.equal(JSON.parse(asJson.stderr.trim().split('\n').at(-1)).error, 'E_LOOSEN_NEEDS_HUMAN');
@@ -88,7 +88,7 @@ test('status names the claim a hollowed policy lacks, and enforce with no termin
   const body = JSON.parse(confirmed.stdout.trim().split('\n').at(-1));
   assert.equal(body.mode, 'enforce');
   assert.deepEqual(body.weakerThanTemplate, ['dataAccess.readDeny **/.env']);
-  const record = JSON.parse(fs.readFileSync(path.join(project, '.ringwall', 'policy-accepted.json'), 'utf8'));
+  const record = JSON.parse(fs.readFileSync(path.join(project, '.secvelope', 'policy-accepted.json'), 'utf8'));
   assert.deepEqual(record.weakerThanTemplate, ['dataAccess.readDeny **/.env']);
   assert.equal(record.by, 'enforce');
 });
@@ -110,7 +110,7 @@ test('init on the existing project prints the same line; a policy that holds eve
   const enforce = await run(['enforce', '--project', whole, '--json']);
   assert.equal(enforce.code, 0, enforce.stderr);
   assert.equal(JSON.parse(enforce.stdout).mode, 'enforce');
-  const record = JSON.parse(fs.readFileSync(path.join(whole, '.ringwall', 'policy-accepted.json'), 'utf8'));
+  const record = JSON.parse(fs.readFileSync(path.join(whole, '.secvelope', 'policy-accepted.json'), 'utf8'));
   assert.equal(Object.hasOwn(record, 'weakerThanTemplate'), false);
 });
 

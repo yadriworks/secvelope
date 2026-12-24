@@ -1,9 +1,9 @@
 {
-  "name": "@yadriworks/ringwall-core",
+  "name": "@yadriworks/secvelope-core",
   "version": "0.3.0",
   "private": true,
   "description": "Explicit policy loading, validation, canonical paths and glob programs",
-  "keywords": ["ringwall", "ai-agents", "policy", "guardrails", "glob", "receipts"],
+  "keywords": ["secvelope", "ai-agents", "policy", "guardrails", "glob", "receipts"],
   "type": "commonjs",
   "main": "index.js",
   "exports": {
@@ -11,9 +11,9 @@
     "./schema.json": "./src/policy/schema.json"
   },
   "license": "AGPL-3.0-only",
-  "repository": {"type": "git", "url": "git+https://github.com/yadriworks/ringwall.git", "directory": "packages/core"},
-  "homepage": "https://github.com/yadriworks/ringwall#readme",
-  "bugs": {"url": "https://github.com/yadriworks/ringwall/issues"},
+  "repository": {"type": "git", "url": "git+https://github.com/yadriworks/secvelope.git", "directory": "packages/core"},
+  "homepage": "https://github.com/yadriworks/secvelope#readme",
+  "bugs": {"url": "https://github.com/yadriworks/secvelope/issues"},
   "publishConfig": {"access": "public"},
   "engines": {
     "node": ">=22.14.0"

@@ -15,13 +15,13 @@ const state = require('../../packages/cli/lib/state.cjs');
 const service = require('../../packages/cli/lib/service.cjs');
 const { buildId, computeBuildId, BUILD_PATTERN } = require('../../packages/cli/lib/build-id.cjs');
 const root = path.resolve(__dirname, '../..');
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const READ = JSON.stringify({ tool: 'read', path: 'README.md' });
 
 function spawnRun(args, { bin = cli, input = '', env = {}, timeoutMs = 30000 } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [bin, ...args], { env: { ...process.env, RINGWALL_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [bin, ...args], { env: { ...process.env, SECVELOPE_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, timeoutMs);
     child.stdout.on('data', data => { stdout += data; });
@@ -32,7 +32,7 @@ function spawnRun(args, { bin = cli, input = '', env = {}, timeoutMs = 30000 } =
     child.stdin.end(input);
   });
 }
-// One generic tool call through ringwall check, from the given CLI.
+// One generic tool call through secvelope check, from the given CLI.
 const check = (project, bin = cli) => spawnRun(['check', '--project', project, '--json'], { bin, input: READ });
 // One Claude Code PreToolUse call through the hook.
 function hook(project, bin = cli) {
@@ -40,7 +40,7 @@ function hook(project, bin = cli) {
     tool_input: { file_path: path.join(project, 'README.md') }, tool_use_id: `toolu_${crypto.randomBytes(8).toString('hex')}` };
   return spawnRun(['gate', '--agent', 'claude', '--project', project], { bin, input: JSON.stringify(payload) });
 }
-// A zombie has exited: it runs no code and holds nothing, and ringwall stop does not wait for
+// A zombie has exited: it runs no code and holds nothing, and secvelope stop does not wait for
 // whichever process adopted the detached service to reap it (on Linux, read from /proc).
 function alive(pid) {
   try { process.kill(pid, 0); } catch (error) { return error.code !== 'ESRCH'; }
@@ -55,7 +55,7 @@ function tempDir(t, prefix) {
 }
 function write(file, text) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
 async function makeProject(t, { pids = new Set() } = {}) {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-build-')));
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-build-')));
   // One cleanup, in this order: whatever build serves the project is stopped (/stop takes no build),
   // any process a test recorded is gone, and only then is the project removed.
   t.after(async () => {
@@ -67,8 +67,8 @@ async function makeProject(t, { pids = new Set() } = {}) {
   await state.initialize(project, { mode: 'enforce', template: 'claude-code' });
   return project;
 }
-function runtimeFile(project) { return path.join(project, '.ringwall', 'runtime.json'); }
-// Replaces runtime.json with exactly these bytes, private to this user as Ringwall writes it.
+function runtimeFile(project) { return path.join(project, '.secvelope', 'runtime.json'); }
+// Replaces runtime.json with exactly these bytes, private to this user as Secvelope writes it.
 function putRuntime(project, value) {
   fs.rmSync(runtimeFile(project), { force: true });
   fs.writeFileSync(runtimeFile(project), `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
@@ -77,7 +77,7 @@ function putRuntime(project, value) {
 // A package pair laid out like packages/cli and packages/core: shipped code, plus tests, docs and
 // a node_modules folder that never ship.
 function fixturePackages(t) {
-  const dir = tempDir(t, 'ringwall-build-tree-');
+  const dir = tempDir(t, 'secvelope-build-tree-');
   const cli = path.join(dir, 'cli'), core = path.join(dir, 'core');
   write(path.join(cli, 'package.json'), JSON.stringify({ name: 'fixture-cli', version: '1.2.3', files: ['bin', 'lib', 'README.md'] }));
   write(path.join(cli, 'bin', 'tool.cjs'), "'use strict';\n");
@@ -150,9 +150,9 @@ test('BUILD-1 buildId is stable, changes with any shipped code file, and ignores
   assert.notEqual(computeBuildId(tree.roots), extracted, 'same size and mtime, new contents');
 
   // A package that cannot be read fails closed with a code that has a sentence.
-  assert.throws(() => computeBuildId([path.join(tree.cli, 'missing')]), { code: 'RINGWALL_BUILD_UNREADABLE' });
+  assert.throws(() => computeBuildId([path.join(tree.cli, 'missing')]), { code: 'SECVELOPE_BUILD_UNREADABLE' });
   write(path.join(tree.cli, 'package.json'), '{"name":"fixture-cli","version":"1.2.4"}');
-  assert.throws(() => computeBuildId(tree.roots), { code: 'RINGWALL_BUILD_UNREADABLE' }, 'a manifest without a files list');
+  assert.throws(() => computeBuildId(tree.roots), { code: 'SECVELOPE_BUILD_UNREADABLE' }, 'a manifest without a files list');
 });
 
 test('BUILD-2 runtime.json (format 2) and /health carry the build; a format 1 file reads as an unknown build', async t => {
@@ -177,10 +177,10 @@ test('BUILD-2 runtime.json (format 2) and /health carry the build; a format 1 fi
   const formatOne = { version: 1, owner: raw.owner, enrollmentId: raw.enrollmentId, port: raw.port, pid: raw.pid, bootId: raw.bootId, token: raw.token };
   putRuntime(project, formatOne);
   assert.deepEqual(await state.readRuntime(project), { ...formatOne, build: null });
-  await assert.rejects(service.requestService(project, '/health'), { code: 'RINGWALL_SERVICE_IDENTITY_MISMATCH' });
+  await assert.rejects(service.requestService(project, '/health'), { code: 'SECVELOPE_SERVICE_IDENTITY_MISMATCH' });
   // And a format 2 file naming another build than the one the service reports.
   putRuntime(project, { ...raw, build: '0.1.0+0000000000000000' });
-  await assert.rejects(service.requestService(project, '/health'), { code: 'RINGWALL_SERVICE_IDENTITY_MISMATCH' });
+  await assert.rejects(service.requestService(project, '/health'), { code: 'SECVELOPE_SERVICE_IDENTITY_MISMATCH' });
 
   // Each format is still a closed set of keys with checked values.
   for (const [label, value] of [
@@ -195,7 +195,7 @@ test('BUILD-2 runtime.json (format 2) and /health carry the build; a format 1 fi
     ['a bad port', { ...raw, port: 0 }],
   ]) {
     putRuntime(project, value);
-    await assert.rejects(state.readRuntime(project), { code: 'RINGWALL_RUNTIME_INVALID' }, label);
+    await assert.rejects(state.readRuntime(project), { code: 'SECVELOPE_RUNTIME_INVALID' }, label);
   }
   // The service's own record back in place, so close() clears it by bootId.
   putRuntime(project, raw);
@@ -212,8 +212,8 @@ test('BUILD-2 runtime.json (format 2) and /health carry the build; a format 1 fi
 // them out (the core bundled under the CLI's node_modules). Copying gives every file a new mtime and
 // ctime, so the copy is a different build that runs the same code. No test-only switch is involved.
 function otherBuild(t) {
-  const dir = tempDir(t, 'ringwall-build-copy-');
-  const cliDir = path.join(dir, 'ringwall-cli'), coreDir = path.join(cliDir, 'node_modules', '@yadriworks', 'ringwall-core');
+  const dir = tempDir(t, 'secvelope-build-copy-');
+  const cliDir = path.join(dir, 'secvelope-cli'), coreDir = path.join(cliDir, 'node_modules', '@yadriworks', 'secvelope-core');
   for (const [from, to] of [[path.join(root, 'packages/cli'), cliDir], [path.join(root, 'packages/core'), coreDir]]) {
     const manifest = JSON.parse(fs.readFileSync(path.join(from, 'package.json'), 'utf8'));
     for (const entry of ['package.json', ...manifest.files]) {
@@ -224,7 +224,7 @@ function otherBuild(t) {
   fs.appendFileSync(path.join(cliDir, 'package.json'), '\n');
   const build = computeBuildId([cliDir, coreDir]);
   assert.notEqual(build, buildId());
-  return { bin: path.join(cliDir, 'bin', 'ringwall.cjs'), build };
+  return { bin: path.join(cliDir, 'bin', 'secvelope.cjs'), build };
 }
 
 // A stand-in for a running service that a client of this build must replace, speaking the service's
@@ -243,9 +243,9 @@ const file = stateDir + '/runtime.json', lock = stateDir + '/service.lock';
 let boot = { bootId: crypto.randomUUID(), token: crypto.randomBytes(32).toString('hex'), build: mode === 'format-1' ? null : '0.0.0+0123456789abcdef', at: Date.now() };
 function publish() {
   const held = lock + '.' + crypto.randomUUID() + '.tmp';
-  fs.writeFileSync(held, JSON.stringify({ version: 1, owner: 'ringwall-cli', enrollmentId, bootId: boot.bootId, pid: process.pid }) + '\\n', { mode: 0o600, flag: 'wx' });
+  fs.writeFileSync(held, JSON.stringify({ version: 1, owner: 'secvelope-cli', enrollmentId, bootId: boot.bootId, pid: process.pid }) + '\\n', { mode: 0o600, flag: 'wx' });
   fs.renameSync(held, lock);
-  const record = { version: boot.build === null ? 1 : 2, owner: 'ringwall-cli', enrollmentId, ...(boot.build === null ? {} : { build: boot.build }),
+  const record = { version: boot.build === null ? 1 : 2, owner: 'secvelope-cli', enrollmentId, ...(boot.build === null ? {} : { build: boot.build }),
     port: server.address().port, pid: process.pid, bootId: boot.bootId, token: boot.token };
   const temporary = file + '.' + crypto.randomUUID() + '.tmp';
   fs.writeFileSync(temporary, JSON.stringify(record) + '\\n', { mode: 0o600, flag: 'wx' });
@@ -253,7 +253,7 @@ function publish() {
 }
 const server = http.createServer((request, response) => {
   const send = (code, body, then) => { response.writeHead(code, { 'content-type': 'application/json' }); response.end(JSON.stringify(body) + '\\n', then); };
-  if (request.headers.authorization !== 'Bearer ' + boot.token) return send(401, { error: 'RINGWALL_AUTH_REQUIRED' });
+  if (request.headers.authorization !== 'Bearer ' + boot.token) return send(401, { error: 'SECVELOPE_AUTH_REQUIRED' });
   process.stdout.write(request.method + ' ' + request.url + '\\n');
   if (request.url === '/health') return send(200, { ready: true, bootId: boot.bootId, enrollmentId, streamId, ...(boot.build === null ? {} : { build: boot.build, uptimeMs: Date.now() - boot.at }) });
   if (request.url === '/stop') {
@@ -262,7 +262,7 @@ const server = http.createServer((request, response) => {
     boot = { ...boot, bootId: crypto.randomUUID(), at: Date.now() }; publish();
     return send(200, { stopping: true, bootId: stopped });
   }
-  send(503, { error: 'RINGWALL_SERVICE_UNAVAILABLE' });
+  send(503, { error: 'SECVELOPE_SERVICE_UNAVAILABLE' });
 });
 server.listen(0, '127.0.0.1', () => { publish(); process.stdout.write('ready\\n'); });
 `;
@@ -290,7 +290,7 @@ test('BUILD-3 a client of another build stops the running service and decides wi
   assert.equal(old.build, other.build);
   assert.equal((await service.requestService(project, '/health')).build, other.build);
   // A decision is never asked of it by this build.
-  await assert.rejects(service.requestService(project, '/evaluate', { method: 'POST', body: {} }), { code: 'RINGWALL_SERVICE_BUILD_MISMATCH' });
+  await assert.rejects(service.requestService(project, '/evaluate', { method: 'POST', body: {} }), { code: 'SECVELOPE_SERVICE_BUILD_MISMATCH' });
 
   await sleep(service.REPLACE_MIN_AGE_MS + 250);
   const replacing = Date.now();
@@ -321,8 +321,8 @@ test('BUILD-3 one restart per call: a fresh service that still reports another b
   t.diagnostic(`a check refused after one restart took ${Date.now() - started} ms`);
   assert.equal(result.code, 2, result.stdout + result.stderr);
   const answer = JSON.parse(result.stdout);
-  assert.equal(answer.code, 'RINGWALL_SERVICE_BUILD_MISMATCH');
-  assert.match(answer.reason, /^ringwall blocked read README\.md: the local gate runs a different Ringwall build and was not replaced by one of this build, so the call was not checked \(RINGWALL_SERVICE_BUILD_MISMATCH\)\. Tell the user to run ringwall status\.$/);
+  assert.equal(answer.code, 'SECVELOPE_SERVICE_BUILD_MISMATCH');
+  assert.match(answer.reason, /^secvelope blocked read README\.md: the local gate runs a different Secvelope build and was not replaced by one of this build, so the call was not checked \(SECVELOPE_SERVICE_BUILD_MISMATCH\)\. Tell the user to run secvelope status\.$/);
   // One probe, one stop, one probe of the service that followed; never a decision, never a second stop.
   assert.deepEqual(fake.requests(), ['GET /health', 'POST /stop', 'GET /health']);
   assert.equal((await state.readRuntime(project)).pid, fake.pid);
@@ -381,8 +381,8 @@ test('BUILD-5 a fresh service of another build is not replaced within the minimu
     assert.equal(refused.code, 2, refused.stdout + refused.stderr);
     const answer = JSON.parse(refused.stdout);
     assert.equal(answer.decision, 'deny');
-    assert.equal(answer.code, 'RINGWALL_SERVICE_BUILD_BUSY');
-    assert.match(answer.reason, /\(RINGWALL_SERVICE_BUILD_BUSY\)\. Retry it in a few seconds; if this keeps happening, tell the user to run ringwall status\.$/);
+    assert.equal(answer.code, 'SECVELOPE_SERVICE_BUILD_BUSY');
+    assert.match(answer.reason, /\(SECVELOPE_SERVICE_BUILD_BUSY\)\. Retry it in a few seconds; if this keeps happening, tell the user to run secvelope status\.$/);
     break;
   }
   const kept = await state.readRuntime(project);
@@ -400,7 +400,7 @@ test('BUILD-5 a fresh service of another build is not replaced within the minimu
   assert.equal(alive(fresh.pid), false);
 });
 
-test('BUILD-6 ringwall status shows the service build and whether it matches the CLI, and replaces nothing', async t => {
+test('BUILD-6 secvelope status shows the service build and whether it matches the CLI, and replaces nothing', async t => {
   const project = await makeProject(t), other = otherBuild(t);
   const status = async (bin = cli, json = true) => {
     const result = await spawnRun(['status', '--project', project, ...(json ? ['--json'] : [])], { bin, env: { NO_COLOR: '1' } });
@@ -417,13 +417,13 @@ test('BUILD-6 ringwall status shows the service build and whether it matches the
 
   // Seen from the other build: a mismatch, reported and left running.
   assert.deepEqual(builds(await status(other.bin)), { service: 'ready', cliBuild: other.build, serviceBuild: buildId(), serviceBuildMatches: false });
-  assert.ok((await status(other.bin, false)).includes(`  service     ready at http://127.0.0.1:${runtime.port}, build ${buildId()}, not this CLI's ${other.build}: the next checked tool call or ringwall init replaces it\n`));
+  assert.ok((await status(other.bin, false)).includes(`  service     ready at http://127.0.0.1:${runtime.port}, build ${buildId()}, not this CLI's ${other.build}: the next checked tool call or secvelope init replaces it\n`));
   assert.equal((await state.readRuntime(project)).bootId, runtime.bootId);
 
   // A service from before builds were reported: its build is unknown, which never matches.
   assert.equal((await spawnRun(['stop', '--project', project, '--json'])).code, 0);
   const fake = await fakeService(t, project, 'format-1');
   assert.deepEqual(builds(await status()), { service: 'ready', cliBuild: buildId(), serviceBuild: null, serviceBuildMatches: false });
-  assert.ok((await status(cli, false)).includes(`, build unknown (an older Ringwall started it), not this CLI's ${buildId()}: the next checked tool call or ringwall init replaces it\n`));
+  assert.ok((await status(cli, false)).includes(`, build unknown (an older Secvelope started it), not this CLI's ${buildId()}: the next checked tool call or secvelope init replaces it\n`));
   assert.deepEqual(fake.requests(), ['GET /health', 'GET /health']);
 });

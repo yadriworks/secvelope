@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// The strict renderer for text a person reviews before loosening the policy (ringwall allow, the denial
-// journal, ringwall observe, ringwall policy accept). A path, command, URL or tool name is attacker-
+// The strict renderer for text a person reviews before loosening the policy (secvelope allow, the denial
+// journal, secvelope observe, secvelope policy accept). A path, command, URL or tool name is attacker-
 // influenced: an agent picks it. Shown raw, an ESC sequence could repaint or erase the review, a carriage
 // return could overwrite the line, and a bidirectional control could reorder what the eye reads, so the
 // person approves something other than what is written. Every such character is shown as a visible

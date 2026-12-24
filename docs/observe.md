@@ -1,32 +1,32 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 
-# Observe live: `ringwall observe`
+# Observe live: `secvelope observe`
 
 ```
-ringwall observe [<run or session id prefix>] [--since DURATION|ISO] [--project DIR] [--json]
+secvelope observe [<run or session id prefix>] [--since DURATION|ISO] [--project DIR] [--json]
 ```
 
-`ringwall observe` streams, as they happen, the calls in the project that reach Ringwall:
+`secvelope observe` streams, as they happen, the calls in the project that reach Secvelope:
 
 - **Gate decisions** — every tool call the gate decided, allowed and denied, from the Claude Code
-  hook, `ringwall check` and SDK integrations. They are read from the gate's signed receipt store,
+  hook, `secvelope check` and SDK integrations. They are read from the gate's signed receipt store,
   segment by segment, and every row is verified (signature, hash chain, seals) before any of its
   decisions is shown.
-- **Run events** — every event a `ringwall run` workload writes to `.ringwall/runs/<runId>.ndjson`
+- **Run events** — every event a `secvelope run` workload writes to `.secvelope/runs/<runId>.ndjson`
   (the default events file), including runs that start after observe did.
 
-Calls that never reach Ringwall are not shown: what a script does once running, an agent with no
-hook and no `ringwall check`, and a call that ran without a hook answer (see the
+Calls that never reach Secvelope are not shown: what a script does once running, an agent with no
+hook and no `secvelope check`, and a call that ran without a hook answer (see the
 [threat model](threat-model.md#known-bypasses)).
 
 Ctrl-C stops it (exit 0).
 
 | Form | Shows |
 |---|---|
-| `ringwall observe` | everything in the project, from now |
-| `ringwall observe --since 10m` | the last 10 minutes first (`30s`, `2h`, `1d` or an ISO time), then live |
-| `ringwall observe <prefix>` | one gate session or one run: its history so far, then live. A run exits when it finishes, after its final status line |
+| `secvelope observe` | everything in the project, from now |
+| `secvelope observe --since 10m` | the last 10 minutes first (`30s`, `2h`, `1d` or an ISO time), then live |
+| `secvelope observe <prefix>` | one gate session or one run: its history so far, then live. A run exits when it finishes, after its final status line |
 
 An id prefix matches gate session ids and run ids (hex). A prefix that matches more than one is
 refused with the candidates listed (`E_OBSERVE_ID_AMBIGUOUS`, exit 1); one that matches nothing is
@@ -49,7 +49,7 @@ names only the path found in the error (a path-shaped token, redacted and cut to
 target, command or field value observe prints goes through the same redactor as the events stream
 and is cut to a fixed width.
 
-Event types that `ringwall run` does not write today are still shown: observe prints the type, a
+Event types that `secvelope run` does not write today are still shown: observe prints the type, a
 target (`target`, `path`, `url`, `host:port` or `command`), a decision when the event carries one
 (`decision`, `denied` or `allowed`), the values of `target`, `path`, `url`, `host`, `port`, `pid`,
 `errno`, `code` and `rule`, and only the names of its other fields.
@@ -73,7 +73,7 @@ Human lines (colour marks `DENIED` only; none with `NO_COLOR` or when output is 
 
 ### Run start and finish
 
-The `started` line is the ruleset Ringwall **requested**: the run writes it before the launcher
+The `started` line is the ruleset Secvelope **requested**: the run writes it before the launcher
 binary is checked, the container starts and the launcher's report is read, so it is never a
 confirmation. Only the `finished` line can confirm it: `kernel ruleset confirmed` appears when the
 run's `run.finished` carries `kernel.restricted: true`, which the run writes only after the
@@ -85,27 +85,27 @@ carries `refused.code` (and `exitCode` and `signal` both `null`), shown as
 refusal wins over everything else on that event. Access lines printed before a refused finish were
 not produced under a confirmed ruleset. A refusal before the events target is chosen (the policy is not
 in enforce mode) writes no stream at all;
-`ringwall runs` still lists it from the run report.
+`secvelope runs` still lists it from the run report.
 
 The count on the `finished` line is the run's own count (`denials.count` in `run.finished`): every
 line of the workload's stdout **and** stderr that reports EACCES, EPERM or EROFS. It is the same
-number as the run summary and `ringwall runs`. So it can be larger than the number of `access`
+number as the run summary and `secvelope runs`. So it can be larger than the number of `access`
 lines above it, which come from stderr only. A stream written before `run.finished` carried
 `denials` falls back to counting the stderr `access` lines seen.
 
 ## Mechanism
 
-Observe watches `.ringwall` with `fs.watch` (recursive where the platform supports it) and falls
+Observe watches `.secvelope` with `fs.watch` (recursive where the platform supports it) and falls
 back to a 250 ms stat-only poll (a 1 s safety poll runs behind a working watch). The receipt store
 is read only when its files changed, at most four times a second, with a lock-free reader: observe
 never takes the store's writer lock, so the gate never waits for it, and it creates, writes and
-fsyncs nothing in `.ringwall`. A read that overlaps a write is noticed (the store's files changed
+fsyncs nothing in `.secvelope`. A read that overlaps a write is noticed (the store's files changed
 during the read) and read again. A decision appended while a segment seals is picked up from the
 sealed segment. A partly written events line waits until its newline arrives.
 
 ## `--json` fields
 
-One JSON object per line. Every object has `schema` (`"ringwall.observe/1"`), `source`
+One JSON object per line. Every object has `schema` (`"secvelope.observe/1"`), `source`
 (`gate`, `run` or `observe`), `type` and `at` (ISO time). Field names are stable; new fields may be
 added at the end, never renamed.
 
@@ -114,15 +114,15 @@ added at the end, never renamed.
 | Field | Value |
 |---|---|
 | `sessionId` | the gate session id |
-| `agent` | the agent label `ringwall runs` shows (the `<agent>` of a default `<agent>-<12 hex>` session id), else `null` |
-| `selfTest` | `true` for a `ringwall test` / `ringwall init` self-test session |
+| `agent` | the agent label `secvelope runs` shows (the `<agent>` of a default `<agent>-<12 hex>` session id), else `null` |
+| `selfTest` | `true` for a `secvelope test` / `secvelope init` self-test session |
 | `runId` | always `null` |
 | `tool` | the gate tool name recorded (`Read`, `Bash`, `WebFetch`, `mcp__server__name`, …) |
 | `target` | always `null`: receipts do not record paths or commands |
 | `decision` | `allow` or `deny` (what happened) |
 | `originalDecision` | `allow` or `deny` (what the policy said; differs in audit mode) |
 | `class` | `allow`, `advisory`, `would-deny`, `ran-unchecked` or `blocked`: the decision class the session tally counts (effective decision first) |
-| `counted` | `false` for Ringwall's own probe sessions and for an MCP gateway receipt folded into the hook receipt of the same call; the tally counts the rest |
+| `counted` | `false` for Secvelope's own probe sessions and for an MCP gateway receipt folded into the hook receipt of the same call; the tally counts the rest |
 | `mode` | `enforce` or `audit` |
 | `layer` | the gate layer that decided |
 | `reasonCode` | the first reason code (`PATH_READDENY`, …) or `null` |
@@ -147,7 +147,7 @@ Every run event has `runId`, `sessionId: null`, `agent: null`, `decision` and `t
 | any other type | `detail`: `key=value` (redacted) for `target`, `path`, `url`, `host`, `port`, `pid`, `errno`, `code` and `rule`; the name alone for any other field; content-like fields are left out |
 
 A `run.finished` read from the events file has `eventsRecorded: true` and `synthesized: false`.
-When `ringwall observe <run id>` follows a run that has a report (`<runId>.json`) but no events
+When `secvelope observe <run id>` follows a run that has a report (`<runId>.json`) but no events
 file (events went elsewhere or were off), observe writes the run's one `run.finished` itself, so the
 view still ends with a final line: that event has `synthesized: true` and `eventsRecorded: false`,
 its `exitCode`, `signal` and `at` come from the run report (`null` when the report lacks them).

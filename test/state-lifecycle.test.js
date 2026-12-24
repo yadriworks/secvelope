@@ -11,11 +11,11 @@ const crypto = require('node:crypto');
 const state = require('../packages/cli/lib/state.cjs');
 
 async function fixture(t) {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-state-lifecycle-')));
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-state-lifecycle-')));
   t.after(() => fs.rmSync(project, { recursive: true, force: true }));
   await state.initialize(project);
   await state.writeRuntime(project, { pid: process.pid, port: 12345, bootId: crypto.randomUUID(), token: 'a'.repeat(64) });
-  return { project, directory: path.join(project, '.ringwall'), runtime: path.join(project, '.ringwall', 'runtime.json') };
+  return { project, directory: path.join(project, '.secvelope'), runtime: path.join(project, '.secvelope', 'runtime.json') };
 }
 
 function removeAfterInventory(t, directory, name) {
@@ -59,7 +59,7 @@ for (const name of ['config.json', 'policy.json', 'store']) {
   test(`required ${name} disappearance after inventory remains a failure`, async t => {
     const item = await fixture(t);
     const assertRemoved = removeAfterInventory(t, item.directory, name);
-    await assert.rejects(state.loadState(item.project), { code: 'RINGWALL_STATE_INCOMPLETE' });
+    await assert.rejects(state.loadState(item.project), { code: 'SECVELOPE_STATE_INCOMPLETE' });
     assertRemoved();
   });
 }
@@ -79,7 +79,7 @@ for (const replacement of ['malformed', 'symlink', process.platform === 'win32' 
       }
       return names;
     });
-    await assert.rejects(state.readRuntime(item.project), { code: replacement === 'malformed' ? 'RINGWALL_STATE_INVALID' : 'RINGWALL_STATE_UNSAFE' });
+    await assert.rejects(state.readRuntime(item.project), { code: replacement === 'malformed' ? 'SECVELOPE_STATE_INVALID' : 'SECVELOPE_STATE_UNSAFE' });
     assert.equal(replaced, true);
   });
 }
@@ -137,7 +137,7 @@ test('Windows checks runtime ownership again after a sharing violation', async t
     }
     return open.call(this, file, ...args);
   });
-  await assert.rejects(state.readRuntime(item.project), { code: 'RINGWALL_STATE_UNSAFE' });
+  await assert.rejects(state.readRuntime(item.project), { code: 'SECVELOPE_STATE_UNSAFE' });
   assert.equal(opens, 1);
 });
 
@@ -168,6 +168,6 @@ test('Windows rejects a different enrollment after retrying a runtime read', asy
     }
     return open.call(this, file, ...args);
   });
-  await assert.rejects(state.readRuntime(item.project), { code: 'RINGWALL_RUNTIME_INVALID' });
+  await assert.rejects(state.readRuntime(item.project), { code: 'SECVELOPE_RUNTIME_INVALID' });
   assert.ok(replaced);
 });

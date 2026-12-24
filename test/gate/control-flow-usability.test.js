@@ -11,7 +11,7 @@ const core = require('../../packages/core/index.js');
 const TEMPLATE_DIR = path.join(__dirname, '..', '..', 'packages', 'cli', 'lib', 'templates');
 
 function makeGate(t) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-cf-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-cf-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'src'), { recursive: true });
   fs.writeFileSync(path.join(root, 'src', 'a.js'), 'export const a = 1;\n');
@@ -39,7 +39,7 @@ test('DEV-1/DEV-2: ordinary safe if/else conditionals, while/until polling loops
     'for s in lint test; do npm run -s $s; done',
     'for p in 12345 12346; do kill "$p" 2>/dev/null; done',
     'W="$(pwd)"; ls "$W/src"',
-    'RINGWALL_KERNEL_TEST=1 node --test src/a.js',
+    'SECVELOPE_KERNEL_TEST=1 node --test src/a.js',
   ]) {
     const rec = run(g, cmd);
     assert.equal(rec.effectiveDecision, 'allow', `expected allow for: ${cmd} (got ${rec.reasonCodes})`);

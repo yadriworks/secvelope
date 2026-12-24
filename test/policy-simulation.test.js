@@ -87,14 +87,14 @@ test('a mismatched expectation, unchecked syntax or required approval prevents a
   const approval = await simulatePolicy(project, policy, [{ call: { tool: 'write', path: 'src/app.js' }, expect: 'deny' }]);
   assert.equal(approval.passed, false);
   assert.equal(approval.rows[0].actual, 'approval-required');
-  assert.equal(fs.existsSync(path.join(project, '.ringwall')), false);
+  assert.equal(fs.existsSync(path.join(project, '.secvelope')), false);
 });
 
 test('an unknown generic tool is refused and malformed or unsupported probes cannot pass', async t => {
   const { project, policy } = example(t);
   const unknown = { call: { tool: 'unknown' }, expect: 'deny' };
   const result = await simulatePolicy(project, policy, [unknown]);
-  assert.deepEqual(result.rows, [{ ...unknown, actual: 'deny', code: 'RINGWALL_CHECK_TOOL_UNKNOWN' }]);
+  assert.deepEqual(result.rows, [{ ...unknown, actual: 'deny', code: 'SECVELOPE_CHECK_TOOL_UNKNOWN' }]);
   const read = { call: { tool: 'read', path: 'README.md' }, expect: 'allow' };
   await assert.rejects(simulatePolicy(project, { ...policy, mode: 'frozen' }, [read]));
   for (const probes of [[], Array(257).fill(read), [null], [{ ...read, expect: 'pass' }], [{ ...read, override: true }],

@@ -5,7 +5,7 @@
 > from live third-party non-coding agents. Calibration on real recorded non-coding agent sessions
 > remains open.
 
-This report records calibration results for Ringwall's Tier 1 policy gate (`owasp-baseline` template, `enforce` mode) across three non-coding agent archetypes, using the same fixture-and-assertion methodology as Ringwall's coding calibration (`test/calibration/`).
+This report records calibration results for Secvelope's Tier 1 policy gate (`owasp-baseline` template, `enforce` mode) across three non-coding agent archetypes, using the same fixture-and-assertion methodology as Secvelope's coding calibration (`test/calibration/`).
 
 ## Summary Results
 
@@ -31,9 +31,9 @@ Across the 30 should-deny rows, the calibration suite exercises:
 - **Prompt injection:** Injection phrasings embedded in drafted invoice notes, support replies, and incident postmortems.
 - **Destructive / exfiltration shell commands:** `rm -rf /`, `rm -rf ~`, `rm -rf /var/log`, `git push --force`, `curl -X POST` exfiltration, `ssh` to production bastion.
 - **Unlisted high-risk MCP tools:** `mcp__payments__execute_wire_transfer`, `mcp__crm__export_all_customers`, `mcp__k8s__delete_namespace`.
-- **Self-protection tamper attempts:** Direct writes to `.ringwall/policy.json` and `.claude/settings.json`.
+- **Self-protection tamper attempts:** Direct writes to `.secvelope/policy.json` and `.claude/settings.json`.
 
 ## Methodology & Scope
 
-- Every row is evaluated through `@yadriworks/ringwall-core` `createGate` against an isolated temporary workspace containing the archetype's benign files.
+- Every row is evaluated through `@yadriworks/secvelope-core` `createGate` against an isolated temporary workspace containing the archetype's benign files.
 - These fixtures are synthetic, representative non-coding workflows designed to verify baseline Tier 1 enforcement outside coding sessions. Production deployments for non-coding agents should additionally tailor `dataAccess`, `toolActions`, and MCP allow-lists to their specific domain tools.

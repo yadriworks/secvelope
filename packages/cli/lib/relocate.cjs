@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// `ringwall relocate`: after a person moves or renames a project folder, its state (config.json) and
+// `secvelope relocate`: after a person moves or renames a project folder, its state (config.json) and
 // its Claude Code hooks still name the old folder, and every command and call is refused with
-// RINGWALL_PROJECT_MOVED. Relocate rebinds them to the folder it runs in. A copy is never rebound: the
+// SECVELOPE_PROJECT_MOVED. Relocate rebinds them to the folder it runs in. A copy is never rebound: the
 // copy and its original would then share one signed history and one signing key.
 //
 // Steps, in order (a rerun after any partial relocate reaches the same end state):
@@ -14,7 +14,7 @@
 //   4. append a signed relocation record to the project's own history, before the rebind, so there is
 //      never a rebind without a record (a rerun after a record without a rebind writes one more);
 //   5. rebind config.json (state.rebindProject, a compare-and-swap);
-//   6. re-pin the hooks, only where Ringwall-owned hooks are installed;
+//   6. re-pin the hooks, only where Secvelope-owned hooks are installed;
 //   7. stop the service that ran for the old folder.
 // Steps 6 and 7 run on every relocate, each even when the other fails; the first error is reported
 // after both, hooks first.
@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 const { policyDigest } = require('./policy-digest.cjs');
 const state = require('./state.cjs');
 const service = require('./service.cjs');
@@ -52,20 +52,20 @@ function readOriginalConfig(file) {
   } catch (_) { return null; } finally { fs.closeSync(fd); }
 }
 // What the recorded folder is now, seen from here, with fs calls only:
-//   'gone'           <recorded>/.ringwall does not exist (ENOENT or ENOTDIR): moved, renamed, deleted,
+//   'gone'           <recorded>/.secvelope does not exist (ENOENT or ENOTDIR): moved, renamed, deleted,
 //                    or never on this machine (a backup, an archive, another disk); not proof of a move;
-//   'same-directory' it is this folder's own .ringwall (same dev and inode): a leftover link or a bind mount;
-//   'same-history'   another .ringwall holding this enrollment: this folder is a copy of it;
-//   'other-history'  another .ringwall holding another enrollment: the original was initialized again;
+//   'same-directory' it is this folder's own .secvelope (same dev and inode): a leftover link or a bind mount;
+//   'same-history'   another .secvelope holding this enrollment: this folder is a copy of it;
+//   'other-history'  another .secvelope holding another enrollment: the original was initialized again;
 //   'unknown'        anything that cannot be checked (an unreadable or invalid config.json, any other error).
 function classifyOriginal({ recorded, current, enrollmentId }) {
   let original;
-  try { original = fs.statSync(path.join(recorded, '.ringwall'), { bigint: true }); }
+  try { original = fs.statSync(path.join(recorded, '.secvelope'), { bigint: true }); }
   catch (error) { return error.code === 'ENOENT' || error.code === 'ENOTDIR' ? 'gone' : 'unknown'; }
   let own;
-  try { own = fs.statSync(path.join(current, '.ringwall'), { bigint: true }); } catch (_) { return 'unknown'; }
+  try { own = fs.statSync(path.join(current, '.secvelope'), { bigint: true }); } catch (_) { return 'unknown'; }
   if (original.dev === own.dev && original.ino === own.ino) return 'same-directory';
-  const config = readOriginalConfig(path.join(recorded, '.ringwall', 'config.json'));
+  const config = readOriginalConfig(path.join(recorded, '.secvelope', 'config.json'));
   if (!config || typeof config.enrollmentId !== 'string') return 'unknown';
   return config.enrollmentId === enrollmentId ? 'same-history' : 'other-history';
 }
@@ -83,11 +83,11 @@ async function clearIfGone(root, runtime) {
 function stopRefused(pid, proven) {
   const error = failure('E_SERVICE_STOP', { pid });
   if (proven) {
-    error.publicMessage = `The Ringwall service (process ${pid}) that ran for this project before the move did not stop.`;
-    error.publicNext = `Wait a few seconds and run ringwall relocate again; if it stays, end process ${pid} yourself.`;
+    error.publicMessage = `The Secvelope service (process ${pid}) that ran for this project before the move did not stop.`;
+    error.publicNext = `Wait a few seconds and run secvelope relocate again; if it stays, end process ${pid} yourself.`;
   } else {
-    error.publicMessage = `The Ringwall service that ran for this project before the move did not answer, and process ${pid}, which its record names, still exists; Ringwall cannot tell whether that process is the service.`;
-    error.publicNext = `Wait a few seconds and run ringwall relocate again; it finishes once process ${pid} no longer exists. Ringwall does not stop a process it cannot identify.`;
+    error.publicMessage = `The Secvelope service that ran for this project before the move did not answer, and process ${pid}, which its record names, still exists; Secvelope cannot tell whether that process is the service.`;
+    error.publicNext = `Wait a few seconds and run secvelope relocate again; it finishes once process ${pid} no longer exists. Secvelope does not stop a process it cannot identify.`;
   }
   return error;
 }
@@ -107,7 +107,7 @@ async function stopOldService(root) {
 }
 
 // ---- policy grants after a move ------------------------------------------------------------------
-// ringwall init writes visible external grants into a claude-code or owasp-baseline policy, each as
+// secvelope init writes visible external grants into a claude-code or owasp-baseline policy, each as
 // <real path>/** in readAllow and writeAllow; one is Claude Code's task folder for the project,
 // <base>/claude-<uid>/<encodeProject(project)>, which is derived from the project's own path. After a
 // move it names the old path's task folder (which belongs to whatever project lives there next) and not
@@ -187,15 +187,15 @@ function moveGrants(loaded, { from, to }) {
 
 // ---- the relocation record ----------------------------------------------------------------------
 // One decision record in the tool-decision stream, written with the project's own key and writer as
-// ringwall init writes its self-test records (the store's per-commit lock orders it with any service
+// secvelope init writes its self-test records (the store's per-commit lock orders it with any service
 // still running). Like every decision record it holds no path: only a digest of the enrollment and both
 // folders. Its policy digest and revision are those the gate records for the same policy, and its
-// session id is one Ringwall itself writes (claudeHook.isSelfTestSession), never a live agent session.
-const RELOCATE_SESSION = 'ringwall-relocate';
+// session id is one Secvelope itself writes (claudeHook.isSelfTestSession), never a live agent session.
+const RELOCATE_SESSION = 'secvelope-relocate';
 async function appendRelocationRecord(loaded, { from, to }) {
   const digest = policyDigest(loaded.policy);
   const record = { version: 1, decisionId: `relocate-${crypto.randomUUID()}`, sessionId: RELOCATE_SESSION, agentId: loaded.policy.agentId,
-    toolName: 'RingwallRelocate', originalDecision: 'allow', effectiveDecision: 'allow', mode: loaded.policy.mode, layer: 'cli', ruleId: null,
+    toolName: 'SecvelopeRelocate', originalDecision: 'allow', effectiveDecision: 'allow', mode: loaded.policy.mode, layer: 'cli', ruleId: null,
     policyPointer: null, policyRevision: `sha256:${digest}`, policyDigest: digest,
     inputDigest: crypto.createHash('sha256').update(JSON.stringify({ enrollmentId: loaded.config.enrollmentId, from, to })).digest('hex'),
     occurredAt: new Date().toISOString(), reasonCodes: ['PROJECT_RELOCATED'] };
@@ -203,13 +203,13 @@ async function appendRelocationRecord(loaded, { from, to }) {
   const writer = receipts.createWriter(authority);
   try {
     const ack = await writer.writeDecision(record);
-    if (!ack.committed || ack.eventId !== record.decisionId) throw failure('RINGWALL_COMMIT_FAILED');
+    if (!ack.committed || ack.eventId !== record.decisionId) throw failure('SECVELOPE_COMMIT_FAILED');
     return { eventId: ack.eventId, hash: ack.hash };
   } finally { await writer.close(); }
 }
 
-const ADOPTED_NOTICE = recorded => `Relocated from ${JSON.stringify(recorded)}, which no longer exists. If you did not move this folder yourself, its Ringwall state (policy and signing key) came from elsewhere: move .ringwall out of the project and run ringwall init.`;
-const POLICY_REVIEW = 'review .ringwall/policy.json, then run ringwall policy accept in a terminal';
+const ADOPTED_NOTICE = recorded => `Relocated from ${JSON.stringify(recorded)}, which no longer exists. If you did not move this folder yourself, its Secvelope state (policy and signing key) came from elsewhere: move .secvelope out of the project and run secvelope init.`;
+const POLICY_REVIEW = 'review .secvelope/policy.json, then run secvelope policy accept in a terminal';
 function policyReport(loaded, { changed = false, replaced = [], dropped = [] } = {}) {
   const accepted = !state.policyChanged(loaded);
   return { changed, accepted, replaced, dropped, ...(accepted ? {} : { next: POLICY_REVIEW }) };
@@ -222,12 +222,12 @@ async function relocate({ project, binPath }) {
   if (loaded.recordedProject) {
     const from = loaded.recordedProject;
     const original = classifyOriginal({ recorded: from, current: root, enrollmentId: loaded.config.enrollmentId });
-    if (original === 'same-history' || original === 'unknown') throw failure('RINGWALL_PROJECT_COPIED', { recorded: from, current: root });
+    if (original === 'same-history' || original === 'unknown') throw failure('SECVELOPE_PROJECT_COPIED', { recorded: from, current: root });
     const moved = moveGrants(loaded, { from, to: root });
     // The record and `adopted` describe the policy as it now stands; config.json is unchanged by the
     // rewrite, so the rebind still compares against the config loaded first.
     const current = moved.changed ? await state.loadState(root, { allowMoved: true }) : loaded;
-    if (current.recordedProject !== from || !isDeepStrictEqual(current.config, loaded.config)) throw failure('RINGWALL_STATE_CONFLICT');
+    if (current.recordedProject !== from || !isDeepStrictEqual(current.config, loaded.config)) throw failure('SECVELOPE_STATE_CONFLICT');
     result.policy = policyReport(current, moved);
     result.record = await appendRelocationRecord(current, { from, to: root });
     state.rebindProject(loaded, root);

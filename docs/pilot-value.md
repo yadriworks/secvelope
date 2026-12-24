@@ -1,4 +1,4 @@
-# Is Ringwall worth keeping in this workflow?
+# Is Secvelope worth keeping in this workflow?
 
 Pick one repeatable task, such as reviewing a change in a disposable repository.
 Compare the same task with your existing controls and with a routed policy check.
@@ -37,7 +37,7 @@ Run matched tasks, alternating which configuration goes first. Count only
 completed work of comparable quality. Record both failures and retries. Keep
 the numbers local, with no tool payloads, identities or real paths.
 
-| Measure | Before | With Ringwall |
+| Measure | Before | With Secvelope |
 | --- | ---: | ---: |
 | Tasks attempted / completed | | |
 | Total attempts at the tool boundary / attempts checked | | |

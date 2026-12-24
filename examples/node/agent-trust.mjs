@@ -73,14 +73,14 @@ async function exercise(service, token) {
   assert.deepEqual(drafts, [proposals.review]);
   assert.deepEqual(counts, { attempts: 11, allowed: 4, denied: 1, withheld: 3, notEvaluated: 6, drafts: 1, exports: 0, sent: 0 });
   return {
-    schema: 'ringwall.agent-trust.v1', example: 'Asta Inc. case 17',
-    scope: 'Synthetic host session and ledger. Live local Ringwall sidecar. No external actions.',
+    schema: 'secvelope.agent-trust.v1', example: 'Asta Inc. case 17',
+    scope: 'Synthetic host session and ledger. Live local Secvelope sidecar. No external actions.',
     proposals, settledDeliveryRefunds: ledger.rows.length, attempts, drafts, counts,
   };
 }
 
 async function run() {
-  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-trust-')));
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-trust-')));
   let service;
   try {
     const root = path.join(base, 'project');
@@ -111,8 +111,8 @@ if (args.length > 1 || (args.length && args[0] !== '--json')) {
   if (args.length) console.log(JSON.stringify(report));
   else {
     console.log('Case 17   /   A customer questions a delivery charge on a $50 order.\n');
-    console.log('Agent security   Ringwall refused the customer directory export.');
-    console.log('Agent trust      Ringwall allowed both draft requests. The app checked the order.');
+    console.log('Agent security   Secvelope refused the customer directory export.');
+    console.log('Agent trust      Secvelope allowed both draft requests. The app checked the order.');
     console.log('Held             “' + report.proposals.issued + '” No settled refund was found.');
     console.log('Saved for review “' + report.drafts[0] + '”');
     console.log('Delegation       A changed build, an expired grant and a revoked grant all stopped.');

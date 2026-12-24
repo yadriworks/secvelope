@@ -10,7 +10,7 @@ const http = require('node:http');
 const { spawnSync } = require('node:child_process');
 const fleet = require('../packages/cli/lib/fleet.cjs');
 
-const CLI = path.resolve(__dirname, '..', 'packages', 'cli', 'bin', 'ringwall.cjs');
+const CLI = path.resolve(__dirname, '..', 'packages', 'cli', 'bin', 'secvelope.cjs');
 const TEMPLATE = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'packages', 'cli', 'lib', 'templates', 'owasp-baseline.json'), 'utf8'));
 
 function tmpDir(t, prefix) {
@@ -43,7 +43,7 @@ test('Item 3: signPolicyBundle / verifyPolicyBundle validates Ed25519 signature 
 });
 
 test('Item 3: headless init --accept-policy, file registry enroll/status/drift/repin/uninstall', async t => {
-  const work = tmpDir(t, 'ringwall-fleet-');
+  const work = tmpDir(t, 'secvelope-fleet-');
   const project = path.join(work, 'proj');
   fs.mkdirSync(project, { recursive: true });
   const keys = fleet.writeSigningKeyPair(path.join(work, 'keys'));
@@ -93,10 +93,10 @@ test('Item 3: headless init --accept-policy, file registry enroll/status/drift/r
 });
 
 test('Item 3: HTTP enrollment registry supports enroll, status, repin, and uninstall', async t => {
-  const work = tmpDir(t, 'ringwall-fleet-http-');
+  const work = tmpDir(t, 'secvelope-fleet-http-');
   const project = path.join(work, 'proj');
-  fs.mkdirSync(path.join(project, '.ringwall'), { recursive: true });
-  fs.writeFileSync(path.join(project, '.ringwall', 'policy.json'), JSON.stringify(TEMPLATE));
+  fs.mkdirSync(path.join(project, '.secvelope'), { recursive: true });
+  fs.writeFileSync(path.join(project, '.secvelope', 'policy.json'), JSON.stringify(TEMPLATE));
 
   const store = new Map();
   const server = http.createServer((req, res) => {

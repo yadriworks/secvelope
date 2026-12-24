@@ -9,20 +9,20 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const state = require('../packages/cli/lib/state.cjs');
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 const spec = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../policies/workflows/appointments.json'), 'utf8'));
 const tools = spec.catalogue.map(item => item.function.action);
 const init = ['init', '--bundle', 'agent.json', '--no-hooks'];
 
 function setup(t) {
-  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall bundle cli ')));
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope bundle cli ')));
   const project = path.join(home, 'project');
   fs.mkdirSync(project);
-  const dir = path.join(project, '.ringwall');
+  const dir = path.join(project, '.secvelope');
   const file = path.join(project, 'agent.json');
   const run = args => spawnSync(process.execPath, [cli, ...args, '--json'], {
     cwd: project, input: '', encoding: 'utf8', timeout: 60000,
-    env: { ...process.env, HOME: home, USERPROFILE: home, RINGWALL_TOKEN: '' },
+    env: { ...process.env, HOME: home, USERPROFILE: home, SECVELOPE_TOKEN: '' },
   });
   function json(args, status = 0) {
     const result = run(args);

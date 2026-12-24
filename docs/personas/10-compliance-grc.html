@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Compliance &amp;amp; GRC leads · Ringwall + Sentinel · YadriWorks</title><style>
+<title>Compliance &amp;amp; GRC leads · Secvelope + Sentinel · YadriWorks</title><style>
 :root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--acc:#0d9488;--acc2:#0f766e;--navy:#0b1f3a;--amber:#b45309;--amberbg:#fef3c7}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
@@ -61,21 +61,21 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
  .idx{font-size:8.6px}.idx .groups{gap:7px}.idx .strip{gap:7px;margin-top:7px}.idx .qs{margin-top:7px}
 }
 </style></head><body><div class="wrap">
-<div class="top"><span class="brand">YADRI<b>WORKS</b> · Ringwall + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
+<div class="top"><span class="brand">YADRI<b>WORKS</b> · Secvelope + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
 <header class="hero"><div class="kicker">Persona 10 of 10</div><h1>Compliance &amp; GRC leads</h1><p>Map agent controls to the frameworks you're audited on, with evidence that is generated, not screenshotted.</p></header>
 <div class="grid">
 <div class="col">
 <section class="card"><h2>Who you are</h2><p>GRC, internal audit and compliance owners preparing SOC 2, ISO/IEC 42001 or EU AI Act readiness with AI agents in scope.</p><p><b>The pain:</b> Auditors ask how AI agents are controlled; the answer today is a policy PDF and no operating evidence.</p></section>
-<section class="card"><h2>Why Ringwall / Sentinel, not Microsoft AGT</h2><ul><li>Design evidence: the accepted policy (digest-bound record in <code>.ringwall/policy-accepted.json</code>) and <code>policy explain --owasp</code>.</li>
-<li>Operating evidence: every decision receipted; <code>ringwall verify</code> and <code>observe --json</code> give samples on demand.</li>
+<section class="card"><h2>Why Secvelope / Sentinel, not Microsoft AGT</h2><ul><li>Design evidence: the accepted policy (digest-bound record in <code>.secvelope/policy-accepted.json</code>) and <code>policy explain --owasp</code>.</li>
+<li>Operating evidence: every decision receipted; <code>secvelope verify</code> and <code>observe --json</code> give samples on demand.</li>
 <li>Sentinel exports SOC 2, OSCAL and STIX directly, and states its limits (mapping, not certification) rather than claiming coverage.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> you only need an OWASP coverage claim and already run Microsoft Purview/Defender reporting.</p></section>
-<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Ringwall OSS</h3><ul><li>OWASP mapping, receipts, verify</li>
-<li>Local gate, policy templates, signed receipts, <code>ringwall verify</code></li>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Secvelope OSS</h3><ul><li>OWASP mapping, receipts, verify</li>
+<li>Local gate, policy templates, signed receipts, <code>secvelope verify</code></li>
 <li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Sentinel SOC 2 / OSCAL / STIX exports, audit log, RBAC</li>
 <li>Auditor-ready evidence packs and support</li></ul></div></div></section>
 <section class="card acc"><h2>Open-source accelerator</h2>
-<div class="name">ringwall-control-map</div><p style="margin:2px 0 5px">YAML mappings from Ringwall controls and receipt fields to OWASP LLM/Agentic, ISO/IEC 42001 Annex A, EU AI Act Art. 12/14/15 and SOC 2 CC, plus a script that renders an evidence matrix.</p>
-<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/control-map/</code> in yadriworks/ringwall (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
+<div class="name">secvelope-control-map</div><p style="margin:2px 0 5px">YAML mappings from Secvelope controls and receipt fields to OWASP LLM/Agentic, ISO/IEC 42001 Annex A, EU AI Act Art. 12/14/15 and SOC 2 CC, plus a script that renders an evidence matrix.</p>
+<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/control-map/</code> in yadriworks/secvelope (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
 <pre>accelerators/control-map/
   maps/{owasp,iso42001,eu-ai-act,soc2}.yaml
   render.mjs  out/evidence-matrix.md  LICENSE (Apache-2.0)</pre>
@@ -84,14 +84,14 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
 <li>Schema + lint for map files</li>
 <li>CSV output for GRC tools</li></ul></section>
 </div>
-<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Ask engineering</b> to enroll in-scope repos with a shipped template (<code>claude-code</code> or <code>owasp-baseline</code>; the OWASP mapping applies only to these) and keep the policy accepted. To run the commands below yourself, install the CLI (<b>Private preview:</b> <code>yadriworks/ringwall</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Steps in the <a href="index.html">quick start</a>.)</li>
-<li><b>Design evidence per repo</b> (in the repo's folder):<pre>ringwall policy explain --owasp
-cat .ringwall/policy-accepted.json      <span class="c"># digest + who recorded it (by: init until a person runs policy accept)</span></pre></li>
-<li><b>Operating-effectiveness samples:</b><pre>ringwall verify
-ringwall observe --json --since 7d &gt; sample.ndjson  <span class="c"># replays, then streams; Ctrl-C</span></pre></li>
+<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Ask engineering</b> to enroll in-scope repos with a shipped template (<code>claude-code</code> or <code>owasp-baseline</code>; the OWASP mapping applies only to these) and keep the policy accepted. To run the commands below yourself, install the CLI (<b>Private preview:</b> <code>yadriworks/secvelope</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Steps in the <a href="index.html">quick start</a>.)</li>
+<li><b>Design evidence per repo</b> (in the repo's folder):<pre>secvelope policy explain --owasp
+cat .secvelope/policy-accepted.json      <span class="c"># digest + who recorded it (by: init until a person runs policy accept)</span></pre></li>
+<li><b>Operating-effectiveness samples:</b><pre>secvelope verify
+secvelope observe --json --since 7d &gt; sample.ndjson  <span class="c"># replays, then streams; Ctrl-C</span></pre></li>
 <li><b>Org-level reports from Sentinel:</b> <code>GET /v1/compliance/soc2?format=json</code>, <code>/v1/compliance/oscal?agentId=…</code>, <code>/v1/compliance/audit-log</code>.</li>
 <li><b>Record the limits</b> in your control narrative: cooperative gate, not a sandbox; receipts are detect-damage, not tamper-proof against the key holder.</li>
 <li>ISO/IEC 42001, EU AI Act Art. 12, NIST AI RMF, SOC 2 mappings <span class="soon">coming</span> (accelerator) · retention/data-handling statement <span class="soon">coming</span> · independent receipt export <span class="soon">coming</span>.</li></ol></section>
 </div>
-<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/ringwall · Contact: YadriWorks</span></footer>
+<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/secvelope · Contact: YadriWorks</span></footer>
 </div></body></html>

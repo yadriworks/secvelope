@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// `ringwall serve` exits on its own after a stretch without requests, through the same close() as
-// `ringwall stop`, and the next check starts it again. No setting turns the timeout off.
+// `secvelope serve` exits on its own after a stretch without requests, through the same close() as
+// `secvelope stop`, and the next check starts it again. No setting turns the timeout off.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -12,12 +12,12 @@ const { spawn } = require('node:child_process');
 const state = require('../../packages/cli/lib/state.cjs');
 const service = require('../../packages/cli/lib/service.cjs');
 const root = path.resolve(__dirname, '../..');
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function spawnRun(args, { input = '', env = {}, timeoutMs = 30000 } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, RINGWALL_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, SECVELOPE_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, timeoutMs);
     child.stdout.on('data', data => { stdout += data; });
@@ -30,17 +30,17 @@ function spawnRun(args, { input = '', env = {}, timeoutMs = 30000 } = {}) {
 }
 
 async function makeProject(t) {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-idle-')));
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-idle-')));
   // One cleanup, in this order: a service a test started is stopped before its project is removed.
   t.after(async () => { await spawnRun(['stop', '--project', project, '--json']).catch(() => {}); fs.rmSync(project, { recursive: true, force: true }); });
   fs.writeFileSync(path.join(project, 'README.md'), '# demo\n');
   await state.initialize(project, { mode: 'enforce', template: 'claude-code' });
   return project;
 }
-// Starts `ringwall serve` in the foreground and resolves once it printed its ready line.
+// Starts `secvelope serve` in the foreground and resolves once it printed its ready line.
 async function serve(t, project, idleMs) {
   const child = spawn(process.execPath, [cli, 'serve', '--project', project, '--json'],
-    { env: { ...process.env, RINGWALL_TOKEN: '', RINGWALL_SERVE_IDLE_MS: String(idleMs) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    { env: { ...process.env, SECVELOPE_TOKEN: '', SECVELOPE_SERVE_IDLE_MS: String(idleMs) }, stdio: ['ignore', 'pipe', 'pipe'] });
   const exit = { code: undefined, at: 0 };
   const exited = new Promise(resolve => child.once('exit', code => { exit.code = code; exit.at = Date.now(); resolve(code); }));
   t.after(async () => {
@@ -73,7 +73,7 @@ test('D1 an idle service exits with code 0 and clears its runtime and lock', asy
   const running = await serve(t, project, 1500);
   assert.equal(await exitWithin(running, 1500 + 8000), 0);
   assert.equal(await state.readRuntime(project), null);
-  assert.equal(fs.existsSync(path.join(project, '.ringwall/service.lock')), false);
+  assert.equal(fs.existsSync(path.join(project, '.secvelope/service.lock')), false);
 
   await t.test('D3 the next check starts the service again', async () => {
     const checked = await spawnRun(['check', '--project', project], { input: JSON.stringify({ tool: 'read', path: 'README.md' }) });
@@ -99,13 +99,13 @@ test('D2 requests keep the service alive, and it exits once they stop', async t 
   assert.equal(await state.readRuntime(project), null);
 });
 
-test('D4 RINGWALL_SERVE_IDLE_MS accepts only whole milliseconds in range, and nothing disables the timeout', () => {
+test('D4 SECVELOPE_SERVE_IDLE_MS accepts only whole milliseconds in range, and nothing disables the timeout', () => {
   assert.equal(service.SERVE_IDLE_MS_DEFAULT, 1800000);
   assert.equal(service.serveIdleMs({}), 1800000);
   for (const value of ['', 'abc', '0', '999', '-5', '1.5e3', ' 1500', '86400001', '1e3', '1500.5']) {
-    assert.equal(service.serveIdleMs({ RINGWALL_SERVE_IDLE_MS: value }), 1800000, JSON.stringify(value));
+    assert.equal(service.serveIdleMs({ SECVELOPE_SERVE_IDLE_MS: value }), 1800000, JSON.stringify(value));
   }
-  assert.equal(service.serveIdleMs({ RINGWALL_SERVE_IDLE_MS: '1500' }), 1500);
-  assert.equal(service.serveIdleMs({ RINGWALL_SERVE_IDLE_MS: '1000' }), 1000);
-  assert.equal(service.serveIdleMs({ RINGWALL_SERVE_IDLE_MS: '86400000' }), 86400000);
+  assert.equal(service.serveIdleMs({ SECVELOPE_SERVE_IDLE_MS: '1500' }), 1500);
+  assert.equal(service.serveIdleMs({ SECVELOPE_SERVE_IDLE_MS: '1000' }), 1000);
+  assert.equal(service.serveIdleMs({ SECVELOPE_SERVE_IDLE_MS: '86400000' }), 86400000);
 });

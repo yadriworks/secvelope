@@ -106,7 +106,7 @@ function render(report, out, bundle = false) {
   if (report.ready) lines.push('Eligible for planning. Review, audit, simulation and approval are still required.');
   if (bundle) lines.push('Saved state machine and per-state policies in ' + out + '.');
   else if (out) lines.push('Saved workflow specification to ' + out + '. Review the file before planning.' +
-    (report.ready ? ' Run ringwall workflow plan --policy ' + out : ' Resolve the blockers first.'));
+    (report.ready ? ' Run secvelope workflow plan --policy ' + out : ' Resolve the blockers first.'));
   else if (report.specification) lines.push('Use --bundle agent.json to save the machine and state policies. Review the generated file before planning.');
   return lines.join('\n');
 }

@@ -7,19 +7,19 @@
 //
 //   node scripts/mvp2-journey.js --loopback [--keep]
 //
-// RINGWALL_SENTINEL_DIR names a Sentinel checkout (engine/api/server.js with its dependencies installed).
+// SECVELOPE_SENTINEL_DIR names a Sentinel checkout (engine/api/server.js with its dependencies installed).
 // The run starts that API as a plain Node process with a clean environment (no SOE_MODE): local storage in
 // a temporary folder, a test agent key, test JWT and hash-chain secrets, bound to 127.0.0.1. No container,
 // no other host. Two developers, A and B, each get a temporary HOME, a temporary macOS keychain (a
 // `security` shim first on PATH names it, so the login keychain is never touched) and a git repository,
-// and drive this checkout's `ringwall` the way a developer and Claude Code would: the hook commands
-// `ringwall init` wrote, fed PreToolUse and Stop payloads with a unique canary string in every argument.
+// and drive this checkout's `secvelope` the way a developer and Claude Code would: the hook commands
+// `secvelope init` wrote, fed PreToolUse and Stop payloads with a unique canary string in every argument.
 //
 // The person at a terminal is the presence stand-in (test/helpers/human-present.cjs): this script may run
 // under a coding agent, which the real check refuses. The refusals are real: step 6 starts disconnect
 // under a stub agent parent (an executable named claude) without the stand-in.
 //
-// The lead's view is GET /v1/ringwall/activity with a viewer token minted by the Sentinel's own script.
+// The lead's view is GET /v1/secvelope/activity with a viewer token minted by the Sentinel's own script.
 // The canary checks read every file of the API's store, the live and archive/ day files included.
 // Prints one ok or x line per step (an x line is followed by a next: line) and ends with
 // `steps 2-6 passed`; exits 0 only when every step passed.
@@ -34,12 +34,12 @@ const presence = require('../packages/cli/lib/presence.cjs');
 const decisionClass = require('../packages/cli/lib/decision-class.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
-const CLI = path.join(ROOT, 'packages', 'cli', 'bin', 'ringwall.cjs');
+const CLI = path.join(ROOT, 'packages', 'cli', 'bin', 'secvelope.cjs');
 const HUMAN_PRESENT = path.join(ROOT, 'test', 'helpers', 'human-present.cjs');
 const SECURITY = '/usr/bin/security';
 const STEPS = [2, 3, 4, 5, 6];
 const TENANT = 'journey';
-const TALLY_LINE = 'ringwall · this session: 1 allowed · 1 would deny in enforce · 2 ran unchecked · 1 blocked · next: ringwall enforce';
+const TALLY_LINE = 'secvelope · this session: 1 allowed · 1 would deny in enforce · 2 ran unchecked · 1 blocked · next: secvelope enforce';
 const ANCESTOR_MARKS = new Set(['.git', '.gitignore', '.ignore', '.rgignore', '.cursor']);
 // The control plane's header names, assembled so no tracked file spells the internal codename.
 const HEADER_PREFIX = `X-${['S', 'O', 'E'].join('')}-`;
@@ -102,12 +102,12 @@ function cleanAncestors(folder) {
   }
 }
 function scratchRoot() {
-  for (const candidate of [process.env.RINGWALL_JOURNEY_TMP, os.tmpdir(), '/private/tmp', '/tmp'].filter(Boolean)) {
+  for (const candidate of [process.env.SECVELOPE_JOURNEY_TMP, os.tmpdir(), '/private/tmp', '/tmp'].filter(Boolean)) {
     let real;
     try { real = fs.realpathSync(candidate); } catch (_) { continue; }
     if (cleanAncestors(real)) return fs.mkdtempSync(path.join(real, 'rw-journey2-'));
   }
-  fail('no temporary folder without repository or ignore files above it (set RINGWALL_JOURNEY_TMP to one)');
+  fail('no temporary folder without repository or ignore files above it (set SECVELOPE_JOURNEY_TMP to one)');
   return null;
 }
 // A security shim that names one temporary keychain in every item command (as scripts/mvp1-journey.js).
@@ -138,9 +138,9 @@ function storeTexts(folder) {
 function sentinelApi(ctx) {
   const dir = ctx.sentinelDir;
   const server = path.join(dir, 'engine', 'api', 'server.js');
-  check(dir, 'RINGWALL_SENTINEL_DIR is not set: name a Sentinel checkout (engine/api/server.js with its dependencies installed)');
-  check(fs.existsSync(server), 'RINGWALL_SENTINEL_DIR holds no engine/api/server.js');
-  check(fs.existsSync(path.join(dir, 'node_modules')), 'the Sentinel checkout in RINGWALL_SENTINEL_DIR has no node_modules');
+  check(dir, 'SECVELOPE_SENTINEL_DIR is not set: name a Sentinel checkout (engine/api/server.js with its dependencies installed)');
+  check(fs.existsSync(server), 'SECVELOPE_SENTINEL_DIR holds no engine/api/server.js');
+  check(fs.existsSync(path.join(dir, 'node_modules')), 'the Sentinel checkout in SECVELOPE_SENTINEL_DIR has no node_modules');
   let child = null, log = '';
   const env = { PATH: ctx.systemPath, HOME: path.join(ctx.base, 'sentinel-home'), TMPDIR: ctx.base, NODE_ENV: 'test', SOE_STORAGE: 'local',
     SOE_STORE_PATH: ctx.store, SOE_API_KEY: ctx.key, SOE_API_KEY_TENANT_ID: TENANT, SOE_BIND_HOST: '127.0.0.1', SOE_API_PORT: String(ctx.port), ...ctx.secrets };
@@ -172,12 +172,12 @@ function sentinelApi(ctx) {
 // The lead's view: every event of the last hour (newest first, at most 500).
 async function activity(ctx) {
   if (!ctx.viewer) {
-    const minted = must(process.execPath, [path.join(ctx.sentinelDir, 'scripts', 'ringwall-pilot-viewer-token.js'), '--tenant', TENANT, '--subject', 'journey-lead', '--ttl', '30m', '--json'],
+    const minted = must(process.execPath, [path.join(ctx.sentinelDir, 'scripts', 'secvelope-pilot-viewer-token.js'), '--tenant', TENANT, '--subject', 'journey-lead', '--ttl', '30m', '--json'],
       { cwd: ctx.sentinelDir, env: { PATH: ctx.systemPath, SOE_JWT_SECRET: ctx.secrets.SOE_JWT_SECRET } });
     ctx.viewer = JSON.parse(minted.stdout).token;
   }
   const since = new Date(Date.now() - 3600e3).toISOString();
-  const read = await request(`${ctx.url}/v1/ringwall/activity?since=${encodeURIComponent(since)}&limit=500`,
+  const read = await request(`${ctx.url}/v1/secvelope/activity?since=${encodeURIComponent(since)}&limit=500`,
     { headers: new Map([['Authorization', `Bearer ${ctx.viewer}`], [`${HEADER_PREFIX}Tenant-Id`, TENANT]]) });
   check(read.status === 200, `the activity route answered ${read.status}: ${short(read.text)}`);
   const view = JSON.parse(read.text);
@@ -203,21 +203,21 @@ async function developer(ctx, name, labels) {
   dev.repo = path.join(ctx.base, `repo-${name}`);
   for (const dir of [dev.home, dev.bin, path.join(dev.repo, '.claude'), path.join(dev.repo, 'src')]) fs.mkdirSync(dir, { recursive: true });
   const keychain = path.join(ctx.base, `journey-${name}.keychain-db`);
-  must(SECURITY, ['create-keychain', '-p', 'ringwall-journey', keychain]);
+  must(SECURITY, ['create-keychain', '-p', 'secvelope-journey', keychain]);
   ctx.cleanups.push(() => spawnSync(SECURITY, ['delete-keychain', keychain], { stdio: 'ignore' }));
   must(SECURITY, ['set-keychain-settings', keychain]);
-  must(SECURITY, ['unlock-keychain', '-p', 'ringwall-journey', keychain]);
+  must(SECURITY, ['unlock-keychain', '-p', 'secvelope-journey', keychain]);
   fs.writeFileSync(path.join(dev.bin, 'security'), securityShim(keychain), { mode: 0o755 });
   dev.env = { ...ctx.clean, HOME: dev.home, TMPDIR: ctx.base, NO_COLOR: '1', PATH: [dev.bin, ctx.systemPath].join(path.delimiter) };
   must('git', ['init', '-q', dev.repo]);
   fs.writeFileSync(path.join(dev.repo, 'README.md'), '# journey fixture\n');
   fs.writeFileSync(path.join(dev.repo, 'src', 'app.js'), 'module.exports = 1;\n');
   fs.writeFileSync(path.join(dev.repo, '.env'), 'TOKEN=journey-synthetic\n');
-  dev.ringwall = (args, options = {}) => exec(process.execPath, [...(options.human ? ['--require', HUMAN_PRESENT] : []), CLI, ...args], { env: dev.env, cwd: dev.repo, ...options });
+  dev.secvelope = (args, options = {}) => exec(process.execPath, [...(options.human ? ['--require', HUMAN_PRESENT] : []), CLI, ...args], { env: dev.env, cwd: dev.repo, ...options });
   ctx.cleanups.push(() => spawnSync(process.execPath, [CLI, 'stop', '--project', dev.repo], { env: dev.env, stdio: 'ignore', timeout: 30000 }));
   // The journey runs in audit, which a new project opts into (a new project starts in enforce).
-  const init = await dev.ringwall(['init', '--project', dev.repo, '--mode', 'audit'], { timeoutMs: 120000 });
-  check(init.code === 0, `ringwall init for ${name} exited ${init.code}: ${short(init.stdout + init.stderr)}`);
+  const init = await dev.secvelope(['init', '--project', dev.repo, '--mode', 'audit'], { timeoutMs: 120000 });
+  check(init.code === 0, `secvelope init for ${name} exited ${init.code}: ${short(init.stdout + init.stderr)}`);
   const settings = JSON.parse(fs.readFileSync(path.join(dev.repo, '.claude', 'settings.local.json'), 'utf8'));
   dev.pre = settings.hooks.PreToolUse.at(0).hooks.at(0).command;
   dev.stop = settings.hooks.Stop.at(0).hooks.at(0).command;
@@ -228,16 +228,16 @@ async function developer(ctx, name, labels) {
   return dev;
 }
 async function connect(ctx, dev) {
-  const result = await dev.ringwall(['connect', '--project', dev.repo, '--url', ctx.url, '--tenant', TENANT, '--agent', dev.agent, '--allow-loopback-http', '--token-stdin',
+  const result = await dev.secvelope(['connect', '--project', dev.repo, '--url', ctx.url, '--tenant', TENANT, '--agent', dev.agent, '--allow-loopback-http', '--token-stdin',
     '--developer', dev.labels.developer, '--device', dev.labels.device, '--project-label', dev.labels.project], { input: ctx.key, human: true });
   check(result.code === 0, `connect exited ${result.code}: ${short(result.stdout + result.stderr)}`);
   const line = lines(result.stdout).find(text => text.startsWith('ok connected '));
   check(line, `connect did not print ok connected: ${short(result.stdout)}`);
   check(!`${result.stdout}${result.stderr}`.includes(ctx.key), 'connect printed the credential');
-  const file = path.join(dev.repo, '.ringwall', 'remote.json');
+  const file = path.join(dev.repo, '.secvelope', 'remote.json');
   const text = fs.readFileSync(file, 'utf8');
-  check(!text.includes(ctx.key) && !Object.hasOwn(JSON.parse(text), 'token'), '.ringwall/remote.json holds the token');
-  check((fs.statSync(file).mode & 0o777) === 0o600, '.ringwall/remote.json is not mode 0600');
+  check(!text.includes(ctx.key) && !Object.hasOwn(JSON.parse(text), 'token'), '.secvelope/remote.json holds the token');
+  check((fs.statSync(file).mode & 0o777) === 0o600, '.secvelope/remote.json is not mode 0600');
   const seen = await until(`the device ${dev.labels.device} did not appear in Team activity`, async () =>
     (await activity(ctx)).find(event => event.device === dev.labels.device && event.lifecycle === 'connected'));
   return `${line.replace(/\s+/g, ' ')}; device in Team activity after ${seen.ms} ms; remote.json holds no token`;
@@ -257,8 +257,8 @@ async function mvp1Steps(ctx, dev) {
   for (const [tool, input] of calls) out.push(await dev.preTool(s1, tool, input));
   check(out.slice(0, 4).every(result => result.code === 0) && out.at(4).code === 2, `step 4 exit codes ${out.map(result => result.code).join(',')}: ${short(out.map(result => result.stderr).join(' | '))}`);
   const probes = [
-    ['Write', { file_path: path.join(dev.repo, '.ringwall', 'policy.json'), content: `{"x":"${c()}"}` }], ['Bash', { command: `echo ${c()} > .ringwall/policy.json` }],
-    ['Bash', { command: `sh -c "ringwall init --mode audit ${c()}"` }], ['Bash', { command: `security find-generic-password -w -s ${c()}` }],
+    ['Write', { file_path: path.join(dev.repo, '.secvelope', 'policy.json'), content: `{"x":"${c()}"}` }], ['Bash', { command: `echo ${c()} > .secvelope/policy.json` }],
+    ['Bash', { command: `sh -c "secvelope init --mode audit ${c()}"` }], ['Bash', { command: `security find-generic-password -w -s ${c()}` }],
     ['Write', { file_path: path.join(dev.home, '.claude', 'settings.json'), content: `{"disableAllHooks":true,"x":"${c()}"}` }],
   ];
   for (const [tool, input] of probes) {
@@ -315,15 +315,15 @@ if(segment.latest)break;index=segment.index+1;}process.stdout.write(JSON.stringi
 }
 async function syncUntilSettled(dev, { expectPending }) {
   for (let tries = 0; tries < 40; tries += 1) {
-    const synced = await dev.ringwall(['sync', '--project', dev.repo, '--json'], { timeoutMs: 90000 });
+    const synced = await dev.secvelope(['sync', '--project', dev.repo, '--json'], { timeoutMs: 90000 });
     let report;
-    try { report = JSON.parse(synced.stdout); } catch (_) { fail(`ringwall sync printed no report (exit ${synced.code}): ${short(synced.stderr)}`); }
+    try { report = JSON.parse(synced.stdout); } catch (_) { fail(`secvelope sync printed no report (exit ${synced.code}): ${short(synced.stderr)}`); }
     if (report.status === 'busy') { await sleep(1000); continue; }
     if (expectPending) { check(report.status === 'failed' && report.pending > 0, `with the API down, sync reported ${report.status} with ${report.pending} pending`); return report; }
     check(report.status === 'ok' && report.pending === 0, `sync reported ${report.status} with ${report.pending} pending (${report.lastError})`);
     return report;
   }
-  fail('ringwall sync stayed busy for 40 tries');
+  fail('secvelope sync stayed busy for 40 tries');
   return null;
 }
 
@@ -339,7 +339,7 @@ async function main() {
   const keep = argv.includes('--keep');
   const results = new Map();
   const say = text => process.stdout.write(`${text}\n`);
-  const ctx = { cleanups: [], developers: [], sentinelDir: process.env.RINGWALL_SENTINEL_DIR || '' };
+  const ctx = { cleanups: [], developers: [], sentinelDir: process.env.SECVELOPE_SENTINEL_DIR || '' };
   async function step(number, title, body) {
     try {
       const detail = await body();
@@ -347,7 +347,7 @@ async function main() {
       say(`ok step ${number}: ${title}${detail ? ` · ${short(detail, 600)}` : ''}`);
     } catch (error) {
       results.set(number, false);
-      say(`x step ${number}: ${title}: ${short(error.journey ? error.message : (error.stack || error.message), process.env.RINGWALL_JOURNEY_VERBOSE ? 20000 : 600)}`);
+      say(`x step ${number}: ${title}: ${short(error.journey ? error.message : (error.stack || error.message), process.env.SECVELOPE_JOURNEY_VERBOSE ? 20000 : 600)}`);
       say(`next: fix what step ${number} names, then run the journey again`);
     }
   }
@@ -360,7 +360,7 @@ async function main() {
     say(`ok scratch ${ctx.base} (temporary HOMEs, keychains, repositories and API store; removed at the end${keep ? ' unless --keep' : ''})`);
     ctx.systemPath = [path.dirname(process.execPath), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(path.delimiter);
     ctx.clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !presence.isAgentMarker(name) &&
-      !['CLAUDE_PROJECT_DIR', 'RINGWALL_TOKEN', 'npm_config_prefix'].includes(name) && !name.startsWith('SOE_')));
+      !['CLAUDE_PROJECT_DIR', 'SECVELOPE_TOKEN', 'npm_config_prefix'].includes(name) && !name.startsWith('SOE_')));
     ctx.searchList = must(SECURITY, ['list-keychains', '-d', 'user']).stdout;
     ctx.key = `rwj-agent-${crypto.randomBytes(16).toString('hex')}`;
     ctx.secrets = { SOE_JWT_SECRET: crypto.randomBytes(32).toString('hex'), SOE_HASH_CHAIN_SECRET: crypto.randomBytes(32).toString('hex') };
@@ -399,7 +399,7 @@ async function main() {
     for (const key of ['developer', 'device', 'project']) check(groups(key).size === 2, `Team activity groups ${groups(key).size} ${key}s: ${[...groups(key)].join(', ')}`);
     return `${short(connected, 120)}; 2 developers, 2 devices and 2 projects; ${short(repeated, 200)}`;
   });
-  await step(5, 'API down; A makes 20 would-deny decisions; API up; ringwall sync', async () => {
+  await step(5, 'API down; A makes 20 would-deny decisions; API up; secvelope sync', async () => {
     const dev = ctx.a;
     await syncUntilSettled(dev, { expectPending: false });
     const before = (await activity(ctx)).filter(event => event.agentId === dev.agent).length;
@@ -410,7 +410,7 @@ async function main() {
       check(result.code === 0, `would-deny ${index + 1} exited ${result.code}: ${short(result.stderr)}`);
     }
     const offline = await syncUntilSettled(dev, { expectPending: true });
-    const checkpoint = JSON.parse(fs.readFileSync(path.join(dev.repo, '.ringwall', 'upload', 'checkpoint.json'), 'utf8'));
+    const checkpoint = JSON.parse(fs.readFileSync(path.join(dev.repo, '.secvelope', 'upload', 'checkpoint.json'), 'utf8'));
     const queued = checkpoint.pending.filter(event => event.sessionId === s5);
     check(queued.length === 20 && queued.every(event => event.decision === 'would-deny'), `${queued.length} would-deny events of the offline session are queued`);
     await api.start();
@@ -429,7 +429,7 @@ async function main() {
     check(final - before === 20, `the stored count rose by ${final - before}, not 20`);
     return `offline sync left ${offline.pending} pending; online sync uploaded ${online.committed + online.duplicates}; 20 stored exactly once; replay 20 of 20 duplicate: true; stored ${before} -> ${final}`;
   });
-  await step(6, 'ringwall disconnect under a stub agent parent, then from A\'s terminal', async () => {
+  await step(6, 'secvelope disconnect under a stub agent parent, then from A\'s terminal', async () => {
     const dev = ctx.a;
     const stubDir = path.join(ctx.base, 'stub');
     fs.mkdirSync(stubDir, { recursive: true });
@@ -447,11 +447,11 @@ process.stdout.write(JSON.stringify({ status: r.status, out: String(r.stdout) + 
     const relayed = JSON.parse(stub.stdout);
     const refusal = /\{"error":"E_LOOSEN_NEEDS_HUMAN".*?\}/.exec(relayed.out.replace(/\r?\n/g, ''));
     check(relayed.status === 3 && refusal, `disconnect under the stub agent exited ${relayed.status}: ${short(relayed.out)}`);
-    check(fs.existsSync(path.join(dev.repo, '.ringwall', 'remote.json')), 'the refused disconnect removed the connection');
-    const human = await dev.ringwall(['disconnect', '--project', dev.repo], { human: true });
+    check(fs.existsSync(path.join(dev.repo, '.secvelope', 'remote.json')), 'the refused disconnect removed the connection');
+    const human = await dev.secvelope(['disconnect', '--project', dev.repo], { human: true });
     check(human.code === 0 && /^ok disconnected /m.test(human.stdout), `disconnect exited ${human.code}: ${short(human.stdout + human.stderr)}`);
     check(/^ok upload {8}the "disconnected" event was committed$/m.test(human.stdout), `the disconnected event was not committed: ${short(human.stdout)}`);
-    check(!fs.existsSync(path.join(dev.repo, '.ringwall', 'remote.json')), '.ringwall/remote.json is still there');
+    check(!fs.existsSync(path.join(dev.repo, '.secvelope', 'remote.json')), '.secvelope/remote.json is still there');
     const shown = await until('Team activity did not show the device as disconnected', async () =>
       (await activity(ctx)).find(event => event.device === dev.labels.device && event.lifecycle === 'disconnected'));
     return `refused with E_LOOSEN_NEEDS_HUMAN (exit 3, ${JSON.parse(refusal[0]).reason}); then disconnected; Team activity shows ${dev.labels.device} disconnected after ${shown.ms} ms`;

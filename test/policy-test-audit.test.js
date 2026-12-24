@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// ringwall policy test in an audit-mode project judges the decision enforce would give (the original
+// secvelope policy test in an audit-mode project judges the decision enforce would give (the original
 // decision, with the advisory codes counted as allow), shows the levels enforce would give, and says so.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,14 +13,14 @@ const core = require('../packages/core/index.js');
 const standard = require('../packages/cli/lib/standard.cjs');
 const claudeHook = require('../packages/cli/lib/claude-hook.cjs');
 
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 const TEMPLATES = path.join(__dirname, '..', 'packages', 'cli', 'lib', 'templates');
 const load = name => JSON.parse(fs.readFileSync(path.join(TEMPLATES, `${name}.json`), 'utf8'));
-const NOTICE = 'audit mode: these results show what ringwall enforce would block';
+const NOTICE = 'audit mode: these results show what secvelope enforce would block';
 
 function run(args, { cwd } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, ...args], { cwd, env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1', PATH: '/usr/bin:/bin' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [cli, ...args], { cwd, env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1', PATH: '/usr/bin:/bin' }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, 60000);
     child.stdout.on('data', data => { stdout += data; });
@@ -44,10 +44,10 @@ function gateFor(root, policy) {
 
 test('PTA-1: in a fresh audit-mode project policy test exits 0, prints the audit notice and claims hold for K of K', async t => {
   for (const template of ['claude-code', 'owasp-baseline']) {
-    const project = tmp(t, 'ringwall-pta-');
+    const project = tmp(t, 'secvelope-pta-');
     const init = await run(['init', '--project', project, '--template', template, '--mode', 'audit', '--no-hooks']);
     assert.equal(init.code, 0, init.stdout + init.stderr);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(project, '.ringwall', 'policy.json'), 'utf8')).mode, 'audit');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(project, '.secvelope', 'policy.json'), 'utf8')).mode, 'audit');
     const result = await run(['policy', 'test', '--owasp', '--project', project], { cwd: project });
     assert.equal(result.code, 0, `${template}\n${result.stdout}${result.stderr}`);
     const lines = result.stdout.split('\n');
@@ -79,7 +79,7 @@ test('PTA-1: in a fresh audit-mode project policy test exits 0, prints the audit
       assert.deepEqual(soft.map(probe => probe.id), ['LLM05-A4', 'LLM05-A5', 'ASI05-A1', 'ASI05-A2', 'ASI08-A1', 'ASI08-A4'], JSON.stringify(soft.map(probe => [probe.id, probe.reasonCode])));
       assert.ok(soft.every(probe => probe.decision === 'deny' && probe.pass));
     }
-    // Every probe is still a signed receipt that ringwall verify covers.
+    // Every probe is still a signed receipt that secvelope verify covers.
     const verify = await run(['verify', '--project', project, '--json']);
     assert.equal(verify.code, 0, verify.stdout + verify.stderr);
     assert.equal(JSON.parse(verify.stdout).valid, true);
@@ -87,7 +87,7 @@ test('PTA-1: in a fresh audit-mode project policy test exits 0, prints the audit
 });
 
 test('PTA-2: the judged decision of every shipped probe in audit equals the effective decision in enforce', t => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-pta-probe-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-pta-probe-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   let advisories = 0, refusals = 0;
   for (const name of ['claude-code', 'owasp-baseline']) {

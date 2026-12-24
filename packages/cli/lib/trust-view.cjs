@@ -10,18 +10,18 @@ const { isSelfTestSession } = require('./claude-hook.cjs');
 const { classify, PROFILE_TOOL_PREFIX } = require('./decision-class.cjs');
 
 const HELP = [
-  'ringwall trust-view [--project DIR] [--agent NAME | --session ID] [--expected-cut FILE] [--local-model NAME | --json]',
+  'secvelope trust-view [--project DIR] [--agent NAME | --session ID] [--expected-cut FILE] [--local-model NAME | --json]',
   'Explain the signed decisions in this project. By default this runs offline.',
   'An agent name selects a default session label, not an authenticated identity.',
   'Use an exact session ID for custom sessions. Self-tests are excluded.',
   'The optional local Ollama model selects wording only. No project data is sent.',
   'Exit 0 means the history verified. It does not grant permission or prove execution.',
-  'Use ringwall verify --json to save a checkpoint separately. See docs/trust-view.md.',
+  'Use secvelope verify --json to save a checkpoint separately. See docs/trust-view.md.',
 ].join('\n');
 
 function validate({ agentId, session, localModel, json }) {
   if (agentId && session) return 'Select either an agent label or a session.';
-  if (agentId && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(agentId)) return 'Use a valid agent label from ringwall check.';
+  if (agentId && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(agentId)) return 'Use a valid agent label from secvelope check.';
   if (session && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(session)) return 'Use a valid session ID.';
   if (localModel && json) return 'Local phrasing is available only for the human view.';
   if (localModel && (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(:[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$/.test(localModel) ||
@@ -43,7 +43,7 @@ function counts() { return { allowed: 0, refused: 0, approvalRequired: 0 }; }
 
 async function build(loaded, { agentId, session } = {}, expectedCut) {
   const scope = agentId ? 'agent-label' : session ? 'session' : 'project';
-  const base = { schema: 'ringwall.trust-view.v1', scope, identityVerified: false, executionVerified: false,
+  const base = { schema: 'secvelope.trust-view.v1', scope, identityVerified: false, executionVerified: false,
     outcomeVerified: false, coverageVerified: false };
   const digest = policyDigest(loaded.policy);
   const byAction = new Map();
@@ -96,11 +96,11 @@ async function build(loaded, { agentId, session } = {}, expectedCut) {
 // The model receives the same generic choices for every project. It has no
 // project context, no tools and no authority over counts, conclusions or advice.
 const phrases = {
-  question: ['What did Ringwall decide?', 'How did Ringwall respond?', 'What do the records show?'],
+  question: ['What did Secvelope decide?', 'How did Secvelope respond?', 'What do the records show?'],
   limits: ['What remains unknown?', 'What still needs checking?', 'What can’t these records prove?'],
   explanation: ['Decisions do not prove who made a request, whether a tool ran or whether the result was correct.',
     'The records show permission decisions. Check identity, tool activity and the result separately.'],
-  coverage: ['Calls outside Ringwall are invisible here.', 'This view only covers requests that reached Ringwall.'],
+  coverage: ['Calls outside Secvelope are invisible here.', 'This view only covers requests that reached Secvelope.'],
   next: ['What should I do next?', 'Before you delegate again', 'What needs your attention?'],
 };
 function chooseWords(model, port = 11434) {
@@ -147,14 +147,14 @@ const advice = new Map(Object.entries({
   'dry-run': 'Dry-run mode can let restricted requests through. Test the policy in enforce mode before running tools.',
   frozen: 'The current policy refuses all requests. Check why it was frozen before resuming work.',
   retest: 'Some decisions used a different policy. Recheck permission under the current rules without running the tool.',
-  review: 'Run ringwall runs to find the session. Compare its decisions with the tool log.',
+  review: 'Run secvelope runs to find the session. Compare its decisions with the tool log.',
   'limited-evidence': 'A history of allowed requests does not establish a limit. Test a request that should be refused.',
 }));
 function quantity(n, one, many = one + 's') { return (n === 1 ? 'one' : n) + ' ' + (n === 1 ? one : many); }
 async function describe(report, model) {
   if (!report.verified) return (report.error === 'checkpoint-mismatch'
-    ? 'The history does not match your saved checkpoint.' : 'Ringwall could not verify the signed history.') +
-    ' Do not rely on these records. Preserve the project and run ringwall verify.';
+    ? 'The history does not match your saved checkpoint.' : 'Secvelope could not verify the signed history.') +
+    ' Do not rely on these records. Preserve the project and run secvelope verify.';
   const chosen = model ? await chooseWords(model) : null;
   const labels = chosen || Object.fromEntries(Object.entries(phrases).map(([k, v]) => [k, v[0]]));
   const s = report.summary;
@@ -170,26 +170,26 @@ async function describe(report, model) {
     if (row.allowed) parts.push('allowed ' + count(row.allowed));
     if (row.refused) parts.push('refused ' + count(row.refused));
     if (row.approvalRequired) parts.push('required approval for ' + count(row.approvalRequired));
-    lines.push('Ringwall ' + parts.join(' and ') + '.');
+    lines.push('Secvelope ' + parts.join(' and ') + '.');
   }
   if (s.protectedReadsRefused) lines.push(s.protectedReadsRefused === 1 ?
     'One refusal was for a protected file.' : s.protectedReadsRefused + ' refusals were for protected files.');
-  if (s.allowedDespiteDenial) lines.push('The policy flagged ' + quantity(s.allowedDespiteDenial, 'request') + ' for denial, but Ringwall allowed ' + (s.allowedDespiteDenial === 1 ? 'it.' : 'them.'));
-  if (s.allowedDespiteApproval) lines.push('Ringwall allowed ' + quantity(s.allowedDespiteApproval, 'request') + ' that called for approval.');
-  if (s.advisory) lines.push('Ringwall allowed ' + quantity(s.advisory, 'request') + ' with an advisory.');
-  if (s.unchecked) lines.push('Ringwall allowed ' + quantity(s.unchecked, 'request') + ' without a complete check.');
+  if (s.allowedDespiteDenial) lines.push('The policy flagged ' + quantity(s.allowedDespiteDenial, 'request') + ' for denial, but Secvelope allowed ' + (s.allowedDespiteDenial === 1 ? 'it.' : 'them.'));
+  if (s.allowedDespiteApproval) lines.push('Secvelope allowed ' + quantity(s.allowedDespiteApproval, 'request') + ' that called for approval.');
+  if (s.advisory) lines.push('Secvelope allowed ' + quantity(s.advisory, 'request') + ' with an advisory.');
+  if (s.unchecked) lines.push('Secvelope allowed ' + quantity(s.unchecked, 'request') + ' without a complete check.');
   if (s.audit) lines.push('Audit mode applied to ' + quantity(s.audit, 'decision') + '.');
   if (s.shadow) lines.push('Shadow mode applied to ' + quantity(s.shadow, 'decision') + '.');
   if (s.dryRun) lines.push('Dry-run mode applied to ' + quantity(s.dryRun, 'decision') + '.');
   if (s.otherPolicy) lines.push('A different policy applied to ' + quantity(s.otherPolicy, 'decision') + '.');
-  lines.push('', 'Ringwall verified ' + quantity(report.verifiedRecords, 'signed record') + ' across the project' +
+  lines.push('', 'Secvelope verified ' + quantity(report.verifiedRecords, 'signed record') + ' across the project' +
     (report.externalCutVerified ? ' and matched your saved checkpoint.' : ' using local keys. No external checkpoint was supplied.'));
   if (report.excludedSelfTests) lines.push('The activity summary excludes ' + quantity(report.excludedSelfTests, 'project self-test decision') + '.');
   lines.push('', labels.limits);
   if (report.scope === 'agent-label') lines.push('This label comes from the session name.');
   lines.push(labels.explanation, labels.coverage, '', labels.next, advice.get(report.review));
-  if (model) lines.push('', chosen ? 'A local model selected approved wording. Ringwall supplied the facts.' :
-    'Local phrasing was unavailable or invalid. Ringwall used its standard wording.');
+  if (model) lines.push('', chosen ? 'A local model selected approved wording. Secvelope supplied the facts.' :
+    'Local phrasing was unavailable or invalid. Secvelope used its standard wording.');
   return lines.join('\n');
 }
 module.exports = { HELP, validate, build, describe, chooseWords };

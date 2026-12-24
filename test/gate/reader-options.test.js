@@ -103,7 +103,7 @@ test('RO-2 cut: a denied, outside or linked operand still denies, and a value th
   const root = project(t);
   deniesWith(root, [
     ['cut -c1-10 .env', 'PATH_READDENY'], ['cut -d= -f2 .env', 'PATH_READDENY'], ['cut -c1-10 src/env-link', 'PATH_READDENY'],
-    ['cut -c1-10 README.md .env', 'PATH_READDENY'], ['cut -f1 -- .env', 'PATH_READDENY'], ['cut -c1-10 .ringwall/runtime.json', 'PATH_READDENY'],
+    ['cut -c1-10 README.md .env', 'PATH_READDENY'], ['cut -f1 -- .env', 'PATH_READDENY'], ['cut -c1-10 .secvelope/runtime.json', 'PATH_READDENY'],
     ['cut -c1-10 ../outside.txt', 'PATH_OUTSIDE_SCOPE'], ['cut -c1-10 /etc/hosts', 'PATH_OUTSIDE_SCOPE'],
     // LIST and delimiter grammar: a path, a word or an empty value is not a LIST.
     ['cut -f.env', 'BASH_UNSUPPORTED_SYNTAX'], ['cut -f .env README.md', 'BASH_UNSUPPORTED_SYNTAX'], ['cut -c../x README.md', 'BASH_UNSUPPORTED_SYNTAX'],
@@ -130,7 +130,7 @@ test('RO-3 grep -o: the only-matching flag reads like every other grep flag, alo
   ]);
   assert.deepEqual(readsOf('grep -noE "[A-Z]+" src/a.js'), ['src/a.js']);
   deniesWith(root, [
-    ['grep -o x .env', 'PATH_READDENY'], ['grep -o x .ringwall/policy.json', 'PATH_READDENY'], ['egrep -o x .env', 'PATH_READDENY'],
+    ['grep -o x .env', 'PATH_READDENY'], ['grep -o x .secvelope/policy.json', 'PATH_READDENY'], ['egrep -o x .env', 'PATH_READDENY'],
     ['fgrep -oh x README.md .env', 'PATH_READDENY'], ['grep -o x src/env-link', 'PATH_READDENY'], ['grep -o -f .env README.md', 'PATH_READDENY'],
     ['grep -o -e x -- .env', 'PATH_READDENY'], ['grep -ro x .', 'PATH_READDENY'], ['grep -o x ../outside.txt', 'PATH_OUTSIDE_SCOPE'],
     // A value-taking letter inside the bundle is not read as a flag.
@@ -152,7 +152,7 @@ test('RO-4 node -c/--check FILE is a read of FILE, not interpreter code, under n
   assert.equal(segment.codePaths, undefined);
   deniesWith(root, [
     ['node -c .env', 'PATH_READDENY'], ['node --check .env', 'PATH_READDENY'], ['node -c -- .env', 'PATH_READDENY'], ['node -c src/env-link', 'PATH_READDENY'],
-    ['node -c .ringwall/runtime.json', 'PATH_READDENY'], ['node -c ../outside.js', 'PATH_OUTSIDE_SCOPE'], ['node -c /etc/hosts', 'PATH_OUTSIDE_SCOPE'],
+    ['node -c .secvelope/runtime.json', 'PATH_READDENY'], ['node -c ../outside.js', 'PATH_OUTSIDE_SCOPE'], ['node -c /etc/hosts', 'PATH_OUTSIDE_SCOPE'],
   ]);
 });
 
@@ -167,8 +167,8 @@ test('RO-5 node -c neighbours keep their decisions: code options, preloads, stdi
     ['/srv/bin/node -c src/a.js', 'BASH_INDIRECTION'], ['/usr/bin/../../srv/bin/node -c src/a.js', 'BASH_INDIRECTION'], ["node -c src/a.js <<'EOF'\nx\nEOF", 'BASH_INDIRECTION'],
     ['/opt/homebrew/bin/node -c .env', 'PATH_READDENY'],
     ['ruby -c src/a.js', 'BASH_INDIRECTION'],
-    // Checking the Ringwall CLI's syntax does not run it; running it stays denied.
-    ['node -c packages/cli/bin/ringwall.cjs && node packages/cli/bin/ringwall.cjs status', 'BASH_DENY'],
+    // Checking the Secvelope CLI's syntax does not run it; running it stays denied.
+    ['node -c packages/cli/bin/secvelope.cjs && node packages/cli/bin/secvelope.cjs status', 'BASH_DENY'],
   ]);
   // node named by its path in a standard system bin folder is node (SHELL-A6).
   allowsPlain(root, ['/opt/homebrew/bin/node -c src/a.js', '/usr/local/bin/node --check src/a.js']);
@@ -308,7 +308,7 @@ test('RO-10 xargs after find: every name find prints is one word for the reader,
     ['find safe -print0 -name x | xargs -0 cat', 'BASH_INDIRECTION'], ['find safe -print -name x | xargs cat', 'BASH_INDIRECTION'], ['find -- safe | xargs cat', 'BASH_INDIRECTION'],
     ['find safe | xargs -d x cat', 'BASH_INDIRECTION'],
     // Denied and outside roots keep their decision.
-    ['find .env | xargs cat', 'PATH_READDENY'], ['find .ringwall | xargs cat', 'PATH_READDENY'], [`find ${outside.split(path.sep).join('/')} | xargs cat`, 'PATH_OUTSIDE_SCOPE'],
+    ['find .env | xargs cat', 'PATH_READDENY'], ['find .secvelope | xargs cat', 'PATH_READDENY'], [`find ${outside.split(path.sep).join('/')} | xargs cat`, 'PATH_OUTSIDE_SCOPE'],
     [`find ${outside.split(path.sep).join('/')} -print0 | xargs -0 cat`, 'PATH_OUTSIDE_SCOPE'], ['find safe | xargs cat .env', 'PATH_READDENY'],
   ]);
   // What the walk is told: the delimiter and, for a plain -name/-type conjunction, what find can print.

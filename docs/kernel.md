@@ -1,6 +1,6 @@
 # Kernel workload profile
 
-**Preview.** `ringwall run` is a preview. Known limits: no network inside the run; only
+**Preview.** `secvelope run` is a preview. Known limits: no network inside the run; only
 node, npm, python3 and sh start; every run stops after 30 seconds, and a run whose output
 passes 2 MiB is killed; a run cannot delete or rename files, and a project file runs only
 through one of those interpreters, never directly; under the `claude-code` and
@@ -8,18 +8,18 @@ through one of those interpreters, never directly; under the `claude-code` and
 folders refuses with `KERNEL_MOUNT_LIMIT` (the exact number depends on path lengths; see
 [The mount budget](#the-mount-budget)); symbolic links that point outside the project
 refuse launch; always check the test count in the output, because a run can report
-success after running zero tests. Every human-mode `ringwall run` starts with the line
-`ringwall run is a preview: no network; node, npm, python3 and sh only. See ringwall help run.`
+success after running zero tests. Every human-mode `secvelope run` starts with the line
+`secvelope run is a preview: no network; node, npm, python3 and sh only. See secvelope help run.`
 on stderr; `--json` output is unchanged.
 
-`ringwall run -- COMMAND ...` starts a Linux process tree under actual Landlock
+`secvelope run -- COMMAND ...` starts a Linux process tree under actual Landlock
 filesystem restrictions. It refuses launch if the boundary cannot be established.
 There is no unrestricted retry. This is a bounded development profile; kernel
 reports retain `qualified:false` until [release qualification](qualification.md) is complete.
 
-The agent itself is not kernel-confined: `ringwall run` confines only the
+The agent itself is not kernel-confined: `secvelope run` confines only the
 commands started with it, and both coding templates (`claude-code` and
-`owasp-baseline`) deny the agent's shell the `ringwall` command.
+`owasp-baseline`) deny the agent's shell the `secvelope` command.
 
 ## Prerequisites and setup
 
@@ -28,27 +28,27 @@ commands started with it, and both coding templates (`claude-code` and
   project must be an owned, real directory beneath the user's home directory,
   which the owned Linux VM shares. External-volume projects are refused by this
   profile. Native macOS processes outside the launched guest are not confined.
-  `ringwall setup` starts the VM with your whole home folder shared read-write,
+  `secvelope setup` starts the VM with your whole home folder shared read-write,
   and containers start through `sudo nerdctl` inside the VM, so an escape from a
   container into the VM reaches every file in your home folder. The
   repository's continuous integration exercises the macOS backend only against
   a fake runtime.
 - On Linux, run as an ordinary nonroot user with access to a local Docker daemon.
-  Ringwall drives the `docker` command only and has been tested with rootful
+  Secvelope drives the `docker` command only and has been tested with rootful
   Docker only; rootless Docker and Podman are untested. The Docker daemon runs
   as root, so a kernel or container-runtime escape is not contained.
 - The Linux kernel must expose Landlock ABI 3 or newer. Unsupported or blocked
   Landlock system calls stop execution; no green skip or degraded write claim is
   produced.
 
-Run `ringwall setup`, then `ringwall doctor`. Setup may download the Linux VM
+Run `secvelope setup`, then `secvelope doctor`. Setup may download the Linux VM
 and three public images, each pulled only by the digest this release pins (see
 [Pinned images](#pinned-images)): `rust:1-alpine`, `node:22-alpine` and
 `python:3.12-alpine`.
-It does not publish an image. macOS setup creates the owned `ringwall` Colima
-profile and records ownership in `~/.ringwall/kernel-vm-owner.json`. It refuses
+It does not publish an image. macOS setup creates the owned `secvelope` Colima
+profile and records ownership in `~/.secvelope/kernel-vm-owner.json`. It refuses
 to adopt an existing profile without its ownership record. It also refuses to
-set up a different profile selected through `RINGWALL_VM_PROFILE`.
+set up a different profile selected through `SECVELOPE_VM_PROFILE`.
 
 The launch path never provisions a missing environment or pulls an image.
 It requires setup to have completed. Before each use the cached image must
@@ -59,11 +59,11 @@ source in a fresh private directory using the cached compiler image; its bytes
 are hashed and checked before execution. There is no caller-supplied binary
 override. This process is a local source build, not a signed release artifact.
 The launcher is compiled again on every run, in a new launch folder under
-`~/.ringwall/native`. Each launch folder (the launcher, a plan listing every
+`~/.secvelope/native`. Each launch folder (the launcher, a plan listing every
 granted path, and the report) is kept; nothing removes it.
 
-`RINGWALL_VM_PROFILE` and `RINGWALL_CONTAINER_NAMESPACE` select an explicitly
-prepared macOS test environment. Defaults are `ringwall` and `default`. They
+`SECVELOPE_VM_PROFILE` and `SECVELOPE_CONTAINER_NAMESPACE` select an explicitly
+prepared macOS test environment. Defaults are `secvelope` and `default`. They
 do not authorize setup or modification of an unrelated profile.
 
 ## Pinned images
@@ -72,7 +72,7 @@ Each image is pinned by the digest of its multi-platform index, so one
 reference serves x64 and arm64 hosts. The tag only records where the digest
 came from; it is never pulled or run.
 
-`ringwall setup` pulls each pinned reference, and the container runtime picks
+`secvelope setup` pulls each pinned reference, and the container runtime picks
 the manifest for the VM's or host's architecture from the index. Each index
 lists `linux/amd64` and `linux/arm64/v8`. Docker looks the cached image up by
 the full `name@sha256:` reference. nerdctl (the Colima backend on macOS)
@@ -80,7 +80,7 @@ cannot look an image up by `name@sha256:` and reports "no such image" even
 right after pulling it, so on macOS the lookup uses the bare index digest. In
 both cases the cached image must report the pinned digest under the pinned
 repository before anything runs from it. When the image is missing, a run
-stops with `KERNEL_CACHED_IMAGE_REQUIRED` and `ringwall setup` pulls it (offline: [kernel-offline.md](kernel-offline.md)).
+stops with `KERNEL_CACHED_IMAGE_REQUIRED` and `secvelope setup` pulls it (offline: [kernel-offline.md](kernel-offline.md)).
 
 | Used for | Tag the pin was taken from | Pinned reference |
 | --- | --- | --- |
@@ -97,8 +97,8 @@ stops with `KERNEL_CACHED_IMAGE_REQUIRED` and `ringwall setup` pulls it (offline
 2. Put the digest in `IMAGES` in `packages/cli/lib/kernel-backend.cjs` (which
    `packages/cli/lib/kernel.cjs` re-exports), in `test/supply-chain.test.js`, in
    the table above and in [kernel-offline.md](kernel-offline.md); `npm test` fails until all four agree.
-3. Run `npm test`, `ringwall setup`, then the three live test files the CI kernel job runs,
-   `RINGWALL_KERNEL_TEST=1 node --test --test-concurrency=1 test/kernel.test.js test/cli/events.test.js test/cli/selftest.test.js`,
+3. Run `npm test`, `secvelope setup`, then the three live test files the CI kernel job runs,
+   `SECVELOPE_KERNEL_TEST=1 node --test --test-concurrency=1 test/kernel.test.js test/cli/events.test.js test/cli/selftest.test.js`,
    on Linux x64, Linux arm64 and macOS with Colima, each with the prerequisites above.
 4. Name the old and new digests in the change description.
 
@@ -122,7 +122,7 @@ runtime's default filter applies there. The run report has no seccomp field.
 The native launcher requires consistent nonroot IDs, clears inherited data
 descriptors, uses null stdin and output pipes, and replaces the target
 environment. Operator credentials and loader variables are not forwarded.
-The container lifecycle covers the process tree. `ringwall run` stops every
+The container lifecycle covers the process tree. `secvelope run` stops every
 run after 30 seconds and has no option to change that. A run whose stdout or
 stderr passes 2 MiB is killed, and the output is held in memory until then.
 The summary line then shows `stopped deadline` or `stopped output-limit`.
@@ -141,11 +141,11 @@ root is read-only and there is no writable `/tmp`; `HOME` and `TMPDIR` are both
 The policy compiler uses the core glob matcher. It enumerates permitted
 existing regular files and grants their exact inodes. Read denies also prevent
 writes. Read-only identity and edit-path denials are honored. The environment
-must include `development`; configured classification or persona controls that this profile cannot implement refuse launch. Content guardrails (`contentGuardrails`, on in every shipped template) read an agent's tool-call input in the hook, which the kernel never sees: a policy with them launches, and `ringwall run` says on stderr, in its run report (`notApplied`) and in its summary line that they are not applied inside the run; `ringwall policy` and `ringwall test` report the same (`guardrails.run: not-applied`).
+must include `development`; configured classification or persona controls that this profile cannot implement refuse launch. Content guardrails (`contentGuardrails`, on in every shipped template) read an agent's tool-call input in the hook, which the kernel never sees: a policy with them launches, and `secvelope run` says on stderr, in its run report (`notApplied`) and in its summary line that they are not applied inside the run; `secvelope policy` and `secvelope test` report the same (`guardrails.run: not-applied`).
 That leaves no control in this list that a shipped template sets. Tool names,
 Bash command patterns and subprocess classifications remain separate tool-gate
 controls, not syscall executable-name filters. The compiler walks every folder
-except `.ringwall`, including `.git` and `node_modules` when nothing in them is
+except `.secvelope`, including `.git` and `node_modules` when nothing in them is
 granted, and refuses with `KERNEL_TREE_LIMIT` past a depth of 48 folders or
 16,384 entries examined. It emits one rule per granted existing file and
 refuses past 4,096 data rules (`KERNEL_GRANT_LIMIT`). The launcher accepts a
@@ -153,7 +153,7 @@ plan of at most 8,192 lines and 1 MiB.
 
 Write folders are mounted read-write: the folder a `writeAllow` pattern names
 (the project root for `**`) is mounted read-write when it holds no denied or
-withheld file and no `.ringwall` state, and Landlock limits writes to the
+withheld file and no `.secvelope` state, and Landlock limits writes to the
 granted files inside it. A write folder that holds a guarded file is split:
 its clean subfolders are mounted read-write, each writable file directly
 inside it gets its own read-write mount, and the guarded files stay under a
@@ -162,7 +162,7 @@ extended attributes, so the read-only mount is what refuses those on a guarded
 file; on a case-insensitive host it also covers a second spelling of the name.
 Landlock does not mediate `stat` either, and a read-only mount hides nothing,
 so a guarded file's metadata stays readable and its name shows wherever its
-folder is listable. `.ringwall` is excluded from every grant, and an empty,
+folder is listable. `.secvelope` is excluded from every grant, and an empty,
 unreadable folder masks it where a listable or writable folder would show it.
 Symbolic links inside the project are followed: Landlock checks
 the file a link resolves to, never the link, so a link to a denied file stays
@@ -175,15 +175,15 @@ refuse launch, naming the path where there is one.
 
 ### The mount budget
 
-The container runtime records every mount of a run in one label, so Ringwall
+The container runtime records every mount of a run in one label, so Secvelope
 estimates that label's size before launch and refuses a plan over 3,600 bytes
 with `KERNEL_MOUNT_LIMIT` ("This run needs N separate mounts ..."). Each mount
 costs twice the length of the project path plus the mounted name, plus 150
 bytes, on top of a base that grows with the project and home paths. The same
 budget applies on Linux and on macOS. Under `claude-code` and `owasp-baseline`,
-which write-allow `**`, the project root holds `.ringwall`, so the root is
+which write-allow `**`, the project root holds `.secvelope`, so the root is
 split: every top-level writable file and folder becomes its own mount, plus
-more where a folder holds a denied file, plus a mask over `.ringwall`. A
+more where a folder holds a denied file, plus a mask over `.secvelope`. A
 project with more than roughly a dozen top-level files and folders therefore
 refuses; the exact number depends on the length of the project path, the home
 path and each mounted name. Narrowing `writeAllow` to a few folder patterns
@@ -229,15 +229,15 @@ supervisor adds policy/ruleset/source/binary/image identities, exit status and
 limitations. An entered ruleset alone does not establish successful execution
 or a measured denial; those require the workload outcome and positive controls.
 
-The supervisor report is written to `.ringwall/runs/<runId>.json` for every run
-that starts and printed on stderr only with `ringwall run --json`; without it, the run ends
+The supervisor report is written to `.secvelope/runs/<runId>.json` for every run
+that starts and printed on stderr only with `secvelope run --json`; without it, the run ends
 with one human summary line. A launch the kernel refused also gets a report: it
 carries `refused: {code, message, next}` in place of an exit status, and
-`ringwall runs` lists it as `refused (CODE)`.
+`secvelope runs` lists it as `refused (CODE)`.
 
 ### Refused file accesses (the denial count)
 
-Ringwall reads no kernel denial record on any kernel: the launcher does not ask
+Secvelope reads no kernel denial record on any kernel: the launcher does not ask
 Landlock to log the workload's denials, and it sees nothing after `execve`, so
 there is no audit stream to count from. The signal used is the **workload's own output**: while the run streams,
 each stdout or stderr line that reports `EACCES` (a Landlock denial), `EROFS`
@@ -251,14 +251,14 @@ A workload that swallows the error is not counted, and `ENOENT` is never counted
 same text). Landlock audit records (Linux 6.15 and newer) are not used.
 
 Kernel-run reports are separate from signed tool-decision receipts.
-`ringwall verify` does not cryptographically verify kernel-run reports. Run
+`secvelope verify` does not cryptographically verify kernel-run reports. Run
 reports are plain JSON files and are not signed; any process running as you
 can rewrite them. Neither
 a launcher hash nor a local successful probe supplies release build provenance,
 cross-platform qualification, or complete isolation of arbitrary agents.
 
 On macOS the backend (`colima ssh`) exits 1 whatever the workload returned.
-Ringwall takes the workload's exit status from the backend's own final
+Secvelope takes the workload's exit status from the backend's own final
 `level=fatal msg="exit status N"` line, which is written after the session has
 closed and is never workload output; that line is not relayed. A workload line
 with the same text is relayed like any other line, and on a zero exit nothing
@@ -268,29 +268,29 @@ Common explicit refusals:
 
 | Error | Action |
 |---|---|
-| `KERNEL_VM_UNAVAILABLE` / `KERNEL_CACHED_IMAGE_REQUIRED` | Complete `ringwall setup`; check the selected local profile and image cache. |
-| `KERNEL_VM_ALREADY_EXISTS_NOT_OWNED` | Inspect the existing `ringwall` profile. Do not delete or adopt someone else's environment to satisfy setup. |
+| `KERNEL_VM_UNAVAILABLE` / `KERNEL_CACHED_IMAGE_REQUIRED` | Complete `secvelope setup`; check the selected local profile and image cache. |
+| `KERNEL_VM_ALREADY_EXISTS_NOT_OWNED` | Inspect the existing `secvelope` profile. Do not delete or adopt someone else's environment to satisfy setup. |
 | `KERNEL_VM_OWNERSHIP_INVALID` / `KERNEL_CACHE_OWNER_REQUIRED` | Inspect the named private directory or ownership record. Existing insecure state is refused, not silently repaired. |
 | `KERNEL_SHARED_HOME_PROJECT_REQUIRED` | On macOS, use an owned project under the home directory shared with the VM. The message names the project path and the reason (outside home, home itself, root, a comma). |
-| `KERNEL_SYMLINK_OUTSIDE_PROJECT` | The message names the link and its target. Links inside the project are followed; make this one relative with its target inside the project, or replace it with a copy. A `.venv` created on macOS cannot run inside the Linux sandbox: create it inside `ringwall run`. |
+| `KERNEL_SYMLINK_OUTSIDE_PROJECT` | The message names the link and its target. Links inside the project are followed; make this one relative with its target inside the project, or replace it with a copy. A `.venv` created on macOS cannot run inside the Linux sandbox: create it inside `secvelope run`. |
 | `KERNEL_MOUNT_LIMIT` | The plan needs more mounts than the 3,600-byte budget allows ([The mount budget](#the-mount-budget)). Under `claude-code` and `owasp-baseline` every top-level writable file and folder is its own mount. Narrowing `writeAllow` to a few folder patterns that hold no denied file lowers the count; no setting raises the budget. |
 | `KERNEL_MOUNT_CROSSING_UNSUPPORTED` / `KERNEL_TOPOLOGY_UNSUPPORTED` | The message names the path: a mount, a socket, pipe or device, or a hard-linked file inside a creation-granted subtree. Move it out of the project, or replace it with a regular file (for a hard link, a copy). |
 | `KERNEL_NAMED_RUNTIME_REQUIRED` | The message names the command given; start it through `sh -c` if the runtime image has it. |
-| `KERNEL_ENFORCE_MODE_REQUIRED` | Select enforcement explicitly with `ringwall enforce`. |
+| `KERNEL_ENFORCE_MODE_REQUIRED` | Select enforcement explicitly with `secvelope enforce`. |
 | `KERNEL_POLICY_CONTROL_UNSUPPORTED` / `KERNEL_ENVIRONMENT_SCOPE` | Review unsupported controls or the selected environment; do not drop restrictions silently. |
 | `KERNEL_ENFORCEMENT_NOT_ESTABLISHED` / `KERNEL_LANDLOCK_UNAVAILABLE` | Inspect runtime prerequisites and the underlying refusal; the workload is not retried without confinement. When the container runtime failed before the launcher ran, the message quotes its last error line and exit status; a mount-label limit (too many writable files) points at `allowCreate` with a directory subtree. |
 | `KERNEL_CLEANUP_UNPROVEN` | Inspect the specific owned run/container before proceeding. |
 
-`ringwall test`'s `this project` check is a project run: it launches `node` in the project under
+`secvelope test`'s `this project` check is a project run: it launches `node` in the project under
 the project's own policy (read one granted file, try `.env`, print only the outcome codes) and
 passes only when that launch ran with confinement confirmed. A refusal is a `FAIL` naming the
 refusal; a missing or stopped runtime is `unavailable`. Its kernel canary is not a project run: it launches a throwaway confined process
-against `<project>/.ringwall-selftest-<random>/`, a sibling directory it creates next to the
+against `<project>/.secvelope-selftest-<random>/`, a sibling directory it creates next to the
 project's own files and removes when the check ends, holding two synthetic files created for that
 one run alone (one the check requires to be readable, one it requires to be blocked). The fixture
-cannot live under `~/.ringwall`, or under any path with a `.ringwall` component: compiling rules
-adds `**/.ringwall/**` to the deny set and matches `**/` patterns against the absolute path, so
-every fixture under a `.ringwall` component — including the one file the canary requires to be
+cannot live under `~/.secvelope`, or under any path with a `.secvelope` component: compiling rules
+adds `**/.secvelope/**` to the deny set and matches `**/` patterns against the absolute path, so
+every fixture under a `.secvelope` component — including the one file the canary requires to be
 readable — would be denied outright, before the check could tell a real denial from a placement
 mistake. (`assertSharedRoot`'s own requirement, that the shared root sit under `$HOME` on macOS,
 applies the same way it does to any other project.)

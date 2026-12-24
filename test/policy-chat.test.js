@@ -12,7 +12,7 @@ const {chat} = require('../packages/cli/lib/policy-chat.cjs');
 const {manageDraft} = require('../packages/cli/lib/policy-draft.cjs');
 
 async function fixture(t) {
-  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall chat ')));
+  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope chat ')));
   t.after(() => fs.rmSync(project,{recursive:true, force:true, maxRetries:5}));
   await state.initialize(project,{mode:'enforce',template:'claude-code'});
   const original = await state.loadState(project);
@@ -62,12 +62,12 @@ test('an unrecognised constraint or read-only change cannot silently save an ear
   assert.equal(asked.length,3);
   assert.doesNotMatch(output.join('\n'),/private-input/);
   assert.match(output.join('\n'),/rejected/);
-  assert.equal(fs.existsSync(path.join(project,'.ringwall','workflows')),false);
+  assert.equal(fs.existsSync(path.join(project,'.secvelope','workflows')),false);
 });
 
 test('model chat refuses scripts and does not use the workflow drafter or accept an output path',async t=>{
   const {project} = await fixture(t);
-  const cli=path.resolve(__dirname,'../packages/cli/bin/ringwall.cjs');
+  const cli=path.resolve(__dirname,'../packages/cli/bin/secvelope.cjs');
   for(const args of [['policy','chat'],['policy','chat','--json'],['policy','chat','--out','policy.json'],
     ['policy','draft','--local-model','example','--out','policy.json']]){
     const result=spawnSync(process.execPath,[cli,...args],{input:'private-input',encoding:'utf8',cwd:project,timeout:15000});

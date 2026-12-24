@@ -5,11 +5,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { createGate, receipts, selfProtection } = require('@yadriworks/ringwall-core');
+const { createGate, receipts, selfProtection } = require('@yadriworks/secvelope-core');
 const { readCall, toGateTool } = require('./agent-map.cjs');
 const { verifySegments } = require('./state.cjs');
 
-// Use the same project-relative paths and tool mapping as ringwall check.
+// Use the same project-relative paths and tool mapping as secvelope check.
 // No service, tool executor, approval hook or telemetry exporter is involved.
 function evaluate(gate, root, probe) {
   if (!probe || !Object.hasOwn(probe, 'call') || !Object.hasOwn(probe, 'expect') ||
@@ -20,8 +20,8 @@ function evaluate(gate, root, probe) {
   let parsed;
   try { parsed = readCall(call); }
   catch (error) {
-    // Generic kinds unknown to ringwall check are refused before the policy gate.
-    if (error.code !== 'RINGWALL_CHECK_TOOL_UNKNOWN') throw error;
+    // Generic kinds unknown to secvelope check are refused before the policy gate.
+    if (error.code !== 'SECVELOPE_CHECK_TOOL_UNKNOWN') throw error;
     return { row: { call: { tool: call.tool }, expect, actual: 'deny', code: error.code } };
   }
   if (!['read', 'write', 'edit', 'shell'].includes(parsed.kind) || Object.keys(parsed.fields).length !== 2)
@@ -46,7 +46,7 @@ async function simulatePolicy(project, policy, probes) {
   const rows = results.map(result => result.row);
   const records = results.filter(result => result.record);
   if (records.length) {
-    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-policy-simulation-'));
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-policy-simulation-'));
     try {
       const storeDir = fs.realpathSync.native(temp);
       const streamId = 'simulation-' + randomUUID();

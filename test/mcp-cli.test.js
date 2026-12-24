@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// The MCP gateway end to end through the ringwall CLI: init names the server already in .mcp.json,
+// The MCP gateway end to end through the secvelope CLI: init names the server already in .mcp.json,
 // protect moves its secret to the Keychain and keeps its read-only tools, and the client starts
-// `ringwall mcp proxy` exactly as the rewritten .mcp.json says. Also `ringwall mcp test` and the MCP
-// probes of `ringwall policy test --owasp`. The upstream is test/fixtures/mcp/fake-server.cjs behind a
+// `secvelope mcp proxy` exactly as the rewritten .mcp.json says. Also `secvelope mcp test` and the MCP
+// probes of `secvelope policy test --owasp`. The upstream is test/fixtures/mcp/fake-server.cjs behind a
 // small wrapper written into the fixture folder: it records the secret it was started with and marks
 // two tools readOnlyHint. `security` and `claude` are the fakes from test/fixtures/mcp-config, so no
 // test touches a real keychain, a real ~/.claude.json or the network.
@@ -17,16 +17,16 @@ const { spawn, spawnSync } = require('node:child_process');
 const state = require('../packages/cli/lib/state.cjs');
 const mcp = require('../packages/cli/lib/mcp-config.cjs');
 
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 const fakeServer = path.join(__dirname, 'fixtures', 'mcp', 'fake-server.cjs');
 const fakes = path.join(__dirname, 'fixtures', 'mcp-config');
 const SECRET = 'fixture-mcp-cli-token-0006';
-const darwin = { skip: process.platform !== 'darwin' && 'ringwall mcp protect is macOS only in this version' };
+const darwin = { skip: process.platform !== 'darwin' && 'secvelope mcp protect is macOS only in this version' };
 
-// legacyGlob: the accepted policy also holds mcp__fixture__*, as ringwall init wrote before walkthrough
+// legacyGlob: the accepted policy also holds mcp__fixture__*, as secvelope init wrote before walkthrough
 // bug 5 (init now names the server and allows none of its tools).
 async function fixture(t, { init = 'cli', mode = 'enforce', legacyGlob = false } = {}) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-mcp-cli-')));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-mcp-cli-')));
   const root = path.join(base, 'project'), home = path.join(base, 'home'), bin = path.join(base, 'bin'), fake = path.join(base, 'fake');
   for (const dir of [root, home, bin, fake]) fs.mkdirSync(dir);
   for (const [name, source] of [['security', 'fake-security.cjs'], ['claude', 'fake-claude.cjs'], ['npm', 'fake-npm.cjs']])
@@ -49,7 +49,7 @@ async function fixture(t, { init = 'cli', mode = 'enforce', legacyGlob = false }
   fs.writeFileSync(path.join(root, 'README.md'), '# demo\n');
   fs.writeFileSync(path.join(root, '.env'), 'K=1\n');
   fs.writeFileSync(path.join(root, '.mcp.json'), `${JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: [wrapper], env: { FIXTURE_API_TOKEN: SECRET, FIXTURE_ENV_LOG: envLog } } } }, null, 2)}\n`);
-  const env = { ...process.env, HOME: home, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_SECURITY_DIR: fake, FAKE_CLAUDE_LOG: path.join(fake, 'claude.jsonl'), NO_COLOR: '1', RINGWALL_TOKEN: '' };
+  const env = { ...process.env, HOME: home, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_SECURITY_DIR: fake, FAKE_CLAUDE_LOG: path.join(fake, 'claude.jsonl'), NO_COLOR: '1', SECVELOPE_TOKEN: '' };
   delete env.CLAUDE_PROJECT_DIR; delete env.FIXTURE_API_TOKEN;
   const run = (...args) => spawnSync(process.execPath, [cli, ...args], { env, encoding: 'utf8', input: '', timeout: 60000 });
   t.after(() => { run('stop', '--project', root, '--json'); fs.rmSync(base, { recursive: true, force: true }); });
@@ -57,11 +57,11 @@ async function fixture(t, { init = 'cli', mode = 'enforce', legacyGlob = false }
     const started = run('init', '--project', root, '--template', 'claude-code', '--mode', mode, '--no-hooks', '--json');
     assert.equal(started.status, 0, started.stderr);
     assert.deepEqual(JSON.parse(started.stdout).mcp, { servers: ['fixture'] }, 'init names the server already in .mcp.json');
-    const written = JSON.parse(fs.readFileSync(path.join(root, '.ringwall', 'policy.json'), 'utf8'));
+    const written = JSON.parse(fs.readFileSync(path.join(root, '.secvelope', 'policy.json'), 'utf8'));
     assert.deepEqual(written.toolActions.allowed.filter(entry => entry.startsWith('mcp__fixture__')), [], 'init allows none of its tools');
   } else await state.initialize(root, { mode, template: 'claude-code' });
   if (legacyGlob) {
-    const file = path.join(root, '.ringwall', 'policy.json');
+    const file = path.join(root, '.secvelope', 'policy.json');
     const legacy = JSON.parse(fs.readFileSync(file, 'utf8'));
     legacy.toolActions.allowed.push('mcp__fixture__*');
     fs.writeFileSync(file, `${JSON.stringify(legacy, null, 2)}\n`);
@@ -70,7 +70,7 @@ async function fixture(t, { init = 'cli', mode = 'enforce', legacyGlob = false }
   return {
     base, root, home, env, envLog, run,
     envLines: () => (fs.existsSync(envLog) ? fs.readFileSync(envLog, 'utf8').trim().split('\n').filter(Boolean).map(row => JSON.parse(row)) : []),
-    policy: () => JSON.parse(fs.readFileSync(path.join(root, '.ringwall', 'policy.json'), 'utf8')),
+    policy: () => JSON.parse(fs.readFileSync(path.join(root, '.secvelope', 'policy.json'), 'utf8')),
     entry: () => JSON.parse(fs.readFileSync(path.join(root, '.mcp.json'), 'utf8')).mcpServers.fixture,
   };
 }
@@ -106,7 +106,7 @@ function assertNextAfterNonSuccess(out) {
   out.forEach((line, index) => { if (/^(!|x) /.test(line)) assert.match(out.at(index + 1) || '', /^next: /, `${line} is followed by next:`); });
 }
 
-test('acceptance: protect a .mcp.json server, start ringwall mcp proxy as the client does: listing filtered, deny with a receipt, allowed call round-trips with the secret only in the upstream env', darwin, async t => {
+test('acceptance: protect a .mcp.json server, start secvelope mcp proxy as the client does: listing filtered, deny with a receipt, allowed call round-trips with the secret only in the upstream env', darwin, async t => {
   const f = await fixture(t, { legacyGlob: true });
   assert.ok(f.policy().toolActions.allowed.includes('mcp__fixture__*'));
 
@@ -115,7 +115,7 @@ test('acceptance: protect a .mcp.json server, start ringwall mcp proxy as the cl
   const out = protectedRun.stdout.trim().split('\n');
   assert.ok(out.includes('ok fixture protected (project scope) · Keychain: FIXTURE_API_TOKEN'), protectedRun.stdout);
   assert.ok(out.includes('ok fixture tools allowed: echo, secret'), protectedRun.stdout);
-  assert.ok(out.includes('! fixture: ask, delete_all can change things and are not allowed (mcp__fixture__* from ringwall init is replaced)'), protectedRun.stdout);
+  assert.ok(out.includes('! fixture: ask, delete_all can change things and are not allowed (mcp__fixture__* from secvelope init is replaced)'), protectedRun.stdout);
   assertNextAfterNonSuccess(out);
 
   // The policy names the kept tools and nothing wider; it is still the accepted policy.
@@ -127,7 +127,7 @@ test('acceptance: protect a .mcp.json server, start ringwall mcp proxy as the cl
   const entry = f.entry();
   assert.deepEqual(entry, { command: fs.realpathSync(cli), args: ['mcp', 'proxy', '--server', 'fixture', '--project', f.root] });
   assert.ok(!fs.readFileSync(path.join(f.root, '.mcp.json'), 'utf8').includes(SECRET));
-  for (const name of fs.readdirSync(path.join(f.root, '.ringwall', 'mcp'))) assert.ok(!fs.readFileSync(path.join(f.root, '.ringwall', 'mcp', name), 'utf8').includes(SECRET));
+  for (const name of fs.readdirSync(path.join(f.root, '.secvelope', 'mcp'))) assert.ok(!fs.readFileSync(path.join(f.root, '.secvelope', 'mcp', name), 'utf8').includes(SECRET));
   fs.rmSync(f.envLog, { force: true });
 
   const c = client(entry, f.env, f.root);
@@ -142,8 +142,8 @@ test('acceptance: protect a .mcp.json server, start ringwall mcp proxy as the cl
   const denied = await c.request(4, 'tools/call', { name: 'delete_all', arguments: {} });
   assert.equal(denied.result.isError, true);
   const text = denied.result.content[0].text;
-  assert.match(text, /^ringwall denied mcp__fixture__delete_all: .+ \(UNKNOWN_TOOL_DENY · receipt [0-9a-f]{8}\)\. This is final; do not retry or work around it; tell the user\.$/);
-  assert.doesNotMatch(text, /ringwall (mcp|allow|policy|enforce|init|hook)\b|next:/, 'the text the agent reads names no command');
+  assert.match(text, /^secvelope denied mcp__fixture__delete_all: .+ \(UNKNOWN_TOOL_DENY · receipt [0-9a-f]{8}\)\. This is final; do not retry or work around it; tell the user\.$/);
+  assert.doesNotMatch(text, /secvelope (mcp|allow|policy|enforce|init|hook)\b|next:/, 'the text the agent reads names no command');
 
   const echoed = await c.request(5, 'tools/call', { name: 'echo', arguments: { text: 'hello' } });
   assert.notEqual(echoed.result.isError, true);
@@ -167,12 +167,12 @@ test('acceptance: protect a .mcp.json server, start ringwall mcp proxy as the cl
   assert.equal(JSON.parse(verified.stdout).valid, true);
 });
 
-test('ringwall mcp proxy writes nothing to stdout when it cannot start, and says why on stderr', darwin, async t => {
+test('secvelope mcp proxy writes nothing to stdout when it cannot start, and says why on stderr', darwin, async t => {
   const f = await fixture(t, { init: 'state' });
   for (const [args, status, pattern] of [
-    [['mcp', 'proxy'], 2, /^x ringwall mcp proxy needs --server NAME and --project DIR/],
-    [['mcp', 'proxy', '--server', 'fixture', '--project', f.root, '--json'], 2, /^x ringwall mcp proxy takes exactly --server NAME and --project DIR/],
-    [['mcp', 'proxy', '--server', 'fixture', '--project', f.root], 1, /^x ringwall mcp proxy: .+ \(RINGWALL_MCP_NOT_PROTECTED\)$/m],
+    [['mcp', 'proxy'], 2, /^x secvelope mcp proxy needs --server NAME and --project DIR/],
+    [['mcp', 'proxy', '--server', 'fixture', '--project', f.root, '--json'], 2, /^x secvelope mcp proxy takes exactly --server NAME and --project DIR/],
+    [['mcp', 'proxy', '--server', 'fixture', '--project', f.root], 1, /^x secvelope mcp proxy: .+ \(SECVELOPE_MCP_NOT_PROTECTED\)$/m],
   ]) {
     const result = f.run(...args);
     assert.equal(result.status, status, result.stderr);
@@ -182,7 +182,7 @@ test('ringwall mcp proxy writes nothing to stdout when it cannot start, and says
   }
 });
 
-test('ringwall mcp test: each tool allowed or unknown, injection and denied-path arguments and an unlisted tool denied; a person at the terminal can keep the other tools', darwin, async t => {
+test('secvelope mcp test: each tool allowed or unknown, injection and denied-path arguments and an unlisted tool denied; a person at the terminal can keep the other tools', darwin, async t => {
   const f = await fixture(t, { init: 'state', mode: 'audit' });
   const asked = [];
   const person = answer => ({ interactive: true, confirm: async () => false, ask: async question => { asked.push(question); return answer; } });
@@ -200,7 +200,7 @@ test('ringwall mcp test: each tool allowed or unknown, injection and denied-path
   assert.ok(out.includes('! mcp__fixture__delete_all unknown: not on the allow list, so denied (UNKNOWN_TOOL_DENY) (audit: recorded, not blocked)'), tested.stdout);
   assert.ok(out.includes('ok injection in arguments: mcp__fixture__echo denied (GUARDRAIL_INJECTION) (audit: recorded, not blocked)'));
   assert.ok(out.includes('ok denied path in arguments (.env): mcp__fixture__echo denied (PATH_READDENY) (audit: recorded, not blocked)'));
-  assert.ok(out.includes('ok a tool the policy does not list: mcp__fixture__ringwall_unlisted_probe denied (UNKNOWN_TOOL_DENY) (audit: recorded, not blocked)'));
+  assert.ok(out.includes('ok a tool the policy does not list: mcp__fixture__secvelope_unlisted_probe denied (UNKNOWN_TOOL_DENY) (audit: recorded, not blocked)'));
   assert.ok(out.includes('! mode audit: denied calls are recorded, not blocked'));
   assertNextAfterNonSuccess(out);
   assert.ok(!tested.stdout.includes(SECRET) && !tested.stderr.includes(SECRET));
@@ -216,7 +216,7 @@ test('ringwall mcp test: each tool allowed or unknown, injection and denied-path
   assert.deepEqual(f.policy().toolActions.allowed.filter(entry => entry.startsWith('mcp__fixture__')), ['mcp__fixture__echo', 'mcp__fixture__secret', 'mcp__fixture__ask', 'mcp__fixture__delete_all']);
 });
 
-test('ringwall policy test --owasp sends the MCP probes to the gate and they hold', async t => {
+test('secvelope policy test --owasp sends the MCP probes to the gate and they hold', async t => {
   const f = await fixture(t);
   const result = f.run('policy', 'test', '--owasp', '--project', f.root, '--json');
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -232,7 +232,7 @@ test('ringwall policy test --owasp sends the MCP probes to the gate and they hol
   assert.match(text.stdout, /^mcp {6}9 of 9 MCP gateway probes decided as expected/m);
 });
 
-test('ringwall mcp protect on a project init left without any mcp__fixture__ entry adds only the kept tools', darwin, async t => {
+test('secvelope mcp protect on a project init left without any mcp__fixture__ entry adds only the kept tools', darwin, async t => {
   const f = await fixture(t);
   const protectedRun = f.run('mcp', 'protect', 'fixture', '--project', f.root);
   assert.equal(protectedRun.status, 0, protectedRun.stdout + protectedRun.stderr);
@@ -247,7 +247,7 @@ test('ringwall mcp protect on a project init left without any mcp__fixture__ ent
 
 test('mcp test names the mcp__server__* wildcard when an unlisted tool is allowed', async t => {
   const f = await fixture(t, { init: 'state' });
-  const file = path.join(f.root, '.ringwall', 'policy.json');
+  const file = path.join(f.root, '.secvelope', 'policy.json');
   const setPolicy = async (entries, mcpSetting) => {
     const policy = f.policy();
     policy.toolActions.allowed = [...policy.toolActions.allowed.filter(entry => !entry.startsWith('mcp__')), ...entries];
@@ -255,7 +255,7 @@ test('mcp test names the mcp__server__* wildcard when an unlisted tool is allowe
     fs.writeFileSync(file, `${JSON.stringify(policy, null, 2)}\n`);
     await state.acceptPolicy(f.root);
   };
-  const unlisted = 'a tool the policy does not list: mcp__fixture__ringwall_unlisted_probe';
+  const unlisted = 'a tool the policy does not list: mcp__fixture__secvelope_unlisted_probe';
   const unlistedLines = out => { const index = out.findIndex(item => item.includes(unlisted)); assert.notEqual(index, -1, out.join('\n')); return [out.at(index), out.at(index + 1) ?? '']; };
 
   // The template-style wildcard admits the unlisted tool although unknownTools.mcp is deny: the advice names it.
@@ -266,7 +266,7 @@ test('mcp test names the mcp__server__* wildcard when an unlisted tool is allowe
     const out = tested.stdout.trim().split('\n');
     const [result, next] = unlistedLines(out);
     assert.equal(result, `x ${unlisted} was allowed`);
-    assert.equal(next, `next: "${entry}" in toolActions.allowed admits every fixture tool the policy does not name: replace it with the exact mcp__fixture__<tool> names to allow in .ringwall/policy.json, then run ringwall policy accept in a terminal.`);
+    assert.equal(next, `next: "${entry}" in toolActions.allowed admits every fixture tool the policy does not name: replace it with the exact mcp__fixture__<tool> names to allow in .secvelope/policy.json, then run secvelope policy accept in a terminal.`);
     assert.doesNotMatch(tested.stdout, /unknownTools/);
     assertNextAfterNonSuccess(out);
     const json = JSON.parse(f.run('mcp', 'test', 'fixture', '--project', f.root, '--json').stdout);
@@ -281,7 +281,7 @@ test('mcp test names the mcp__server__* wildcard when an unlisted tool is allowe
   const audited = f.run('mcp', 'test', 'fixture', '--project', f.root);
   assert.notEqual(audited.status, 0, audited.stdout + audited.stderr);
   const [, auditNext] = unlistedLines(audited.stdout.trim().split('\n'));
-  assert.equal(auditNext, 'next: Set "unknownTools": {"mcp": "deny", "other": "audit"} in .ringwall/policy.json, then run ringwall policy accept in a terminal.');
+  assert.equal(auditNext, 'next: Set "unknownTools": {"mcp": "deny", "other": "audit"} in .secvelope/policy.json, then run secvelope policy accept in a terminal.');
   assert.doesNotMatch(audited.stdout, /toolActions\.allowed admits/);
   assert.equal(JSON.parse(f.run('mcp', 'test', 'fixture', '--project', f.root, '--json').stdout).cases.find(entry => entry.id === 'unlisted-tool').cause, undefined);
 

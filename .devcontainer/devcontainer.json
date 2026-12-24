@@ -1,5 +1,5 @@
 {
-  "name": "Ringwall quick start",
+  "name": "Secvelope quick start",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
   "postCreateCommand": "sh .devcontainer/post-create.sh",
   "customizations": {

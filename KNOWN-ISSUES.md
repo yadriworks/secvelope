@@ -3,8 +3,8 @@
 
 # Known open issues and target state
 
-Ringwall 0.2 (MVP-1) is a pre-release. This file lists what is still open, grouped by who it affects:
-developers on Claude Code, other agents that call `ringwall check`, enterprise and security teams,
+Secvelope 0.2 (MVP-1) is a pre-release. This file lists what is still open, grouped by who it affects:
+developers on Claude Code, other agents that call `secvelope check`, enterprise and security teams,
 and users of the kernel tier. Each item says what happens today, who it affects, the workaround, the
 target state, and the threshold of the production bar it maps to. The threshold ids are listed at
 the end: 1.x is the bar for a developer preview, 2.x the bar for production grade. Items closed by
@@ -18,7 +18,7 @@ and the target for each.
 
 ### DEV-1: ordinary commands are still denied in enforce mode
 
-- **Today:** The calibration ratchet, which the README states, evaluates the policy `ringwall init`
+- **Today:** The calibration ratchet, which the README states, evaluates the policy `secvelope init`
   writes: the template plus its external grants (Claude Code's task folder for the project, the OS
   temp folder, the system `/tmp` when it is root-owned and sticky, `~/.claude/plans`) on a simulated machine. It records 148/150 benign panel calls
   and 2,045/2,247 benign builder calls as allowed under `claude-code` (148/150 and 2,036/2,247
@@ -44,16 +44,16 @@ and the target for each.
   matches than the gate expands (`**/*` over a large project), paths under a `/tmp` that is not
   root-owned with the sticky bit, Claude Code's tool-result files under `~/.claude/projects`, absolute
   tool paths outside the project and the standard system bin folders, and variables set in an earlier call. The calibration evaluates
-  the grants `ringwall init` adds but not the agent-state profile, so calls into Claude Code's
+  the grants `secvelope init` adds but not the agent-state profile, so calls into Claude Code's
   tool-result files under `~/.claude/projects` still count as denied there.
-- **Affects:** every Claude Code user in enforce mode, which is where `ringwall init` starts a new
+- **Affects:** every Claude Code user in enforce mode, which is where `secvelope init` starts a new
   project from 0.3.0; shell-heavy sessions most.
-- **Workaround:** `ringwall init --mode audit` on a new project records what would be denied without blocking it
+- **Workaround:** `secvelope init --mode audit` on a new project records what would be denied without blocking it
   (compound syntax is still refused). Run the commands of a loop that writes, nests or loops over
   a computed list one at a time, and use the Read and Grep tools for file slices the readers above
   do not read.
 - **Target:** panel at least 147/150, everyday at least 241/245 and builder at least 2,023/2,247
-  allowed, with all 50 should-deny calls denied, measured in CI on the policy `ringwall init`
+  allowed, with all 50 should-deny calls denied, measured in CI on the policy `secvelope init`
   writes.
 - **Bar:** 1.7, 2.1.
 
@@ -97,11 +97,11 @@ and the target for each.
   repair command. Other faults recover on their own (see
   [Closed on this branch](#closed-on-this-branch)).
 - **Affects:** anyone whose machine loses power or kills the service mid-write. It is rare.
-- **Workaround:** run `ringwall verify` to see where the store breaks, keep `.ringwall/store` as
-  evidence, then move `.ringwall` out of the project and run `ringwall init`. That starts a new
+- **Workaround:** run `secvelope verify` to see where the store breaks, keep `.secvelope/store` as
+  evidence, then move `.secvelope` out of the project and run `secvelope init`. That starts a new
   history with a new key and a fresh policy from the template; copy a custom policy back and run
-  `ringwall policy accept`.
-- **Target:** `ringwall recover`, which moves the torn bytes to a quarantine folder, appends a
+  `secvelope policy accept`.
+- **Target:** `secvelope recover`, which moves the torn bytes to a quarantine folder, appends a
   signed incident record and continues the same chain.
 - **Bar:** 2.6.
 
@@ -112,7 +112,7 @@ and the target for each.
   state, and a CLI built before the build check cannot read the runtime file a newer service
   writes, so it denies calls until that service stops.
 - **Affects:** anyone who downgrades, or runs two CLI builds against one project.
-- **Workaround:** keep one CLI build per machine. Before going back, run `ringwall stop` with the
+- **Workaround:** keep one CLI build per machine. Before going back, run `secvelope stop` with the
   newer CLI.
 - **Target:** versioned state with forward migrations and N-1 read compatibility, tested from
   frozen fixtures of each published version, plus upgrade and rollback documentation.
@@ -120,23 +120,23 @@ and the target for each.
 
 ### DEV-6: relocation has no installed recovery run on the final combined source yet
 
-- **Today:** After a move, `ringwall relocate` rebinds the state, re-pins Ringwall's own Claude
+- **Today:** After a move, `secvelope relocate` rebinds the state, re-pins Secvelope's own Claude
   Code hooks, stops or clears the service that ran for the old folder (never signalling a live
-  process it cannot prove is that service) and rewrites the grants `ringwall init` derived from the
+  process it cannot prove is that service) and rewrites the grants `secvelope init` derived from the
   old path. The task-folder grant in `readAllow` and `writeAllow` is replaced, at the same place in
   each list, by the one init would write for the new folder, or removed when init would now skip
   it; an absolute folder grant that newly holds the project or lies inside it is dropped from
   `readAllow`, `writeAllow` and `editAllow`. A grant that already held the old folder, relative
   entries and every other grant are left as they were. An accepted policy is re-recorded as
   accepted, by `relocate`; a policy nobody accepted is rewritten and stays unaccepted, so calls stay
-  denied with `POLICY_CHANGED_OUTSIDE_RINGWALL` until `ringwall policy accept` shows the grant
+  denied with `POLICY_CHANGED_OUTSIDE_SECVELOPE` until `secvelope policy accept` shows the grant
   change beside any hand edit and a person accepts it. The move is one signed record in the
   project's history. Source regressions show these cases (MOVE-3, MOVE-4 and MOVE-13 in
   `test/cli/relocate.test.js`), including the re-pinned hook command reading the new task folder
   and not the old one, run from the source tree. Separately, a preliminary recovery run of an
   installed package built from the earlier pilot source `d647c82` passed on 2026-10-06 for a move
   with the service stopped and a move after the service idled out: a call in the moved folder was
-  refused with `RINGWALL_PROJECT_MOVED`, relocate replaced the task-folder grant in `readAllow` and
+  refused with `SECVELOPE_PROJECT_MOVED`, relocate replaced the task-folder grant in `readAllow` and
   `writeAllow`, re-pinned the hooks and extended the signed history, and cleanup left no service
   running. That run did not test reads of the new task folder against the old one through the
   hook, an abrupt crash or an unrelated process. The installed recovery run on the final combined
@@ -144,11 +144,11 @@ and the target for each.
   it. A folder whose original
   is gone, such as a project from another machine, is adopted with a notice: relocate cannot tell a
   move from a copy it cannot see.
-- **Affects:** anyone who moves or renames a project that `ringwall init` set up with grants, and
+- **Affects:** anyone who moves or renames a project that `secvelope init` set up with grants, and
   anyone who receives a project folder from elsewhere.
-- **Workaround:** run `ringwall relocate` in the new folder. When it reports the policy as not
-  accepted, review `.ringwall/policy.json` and run `ringwall policy accept` in a terminal. For a
-  copy, or a project from another machine, move `.ringwall` out and run `ringwall init`.
+- **Workaround:** run `secvelope relocate` in the new folder. When it reports the policy as not
+  accepted, review `.secvelope/policy.json` and run `secvelope policy accept` in a terminal. For a
+  copy, or a project from another machine, move `.secvelope` out and run `secvelope init`.
 - **Target:** the same relocation, including new against old task-folder reads through the hook,
   demonstrated on an installed package built from the final combined source, and a recorded decision
   on how far relocate may trust a folder whose original it cannot see.
@@ -156,31 +156,31 @@ and the target for each.
 
 ### DEV-7: git worktrees and subfolders are not enrolled on their own
 
-- **Today:** A new git worktree or a fresh clone has no hook and no `.ringwall` state, so a Claude
+- **Today:** A new git worktree or a fresh clone has no hook and no `.secvelope` state, so a Claude
   Code session started there is not checked, and nothing warns about it. A Bash call whose working
   directory is inside the project but not its root, such as a worktree under `.claude/worktrees`,
-  gets a recoverable refusal. `ringwall init` in a subfolder silently creates a second, separate
+  gets a recoverable refusal. `secvelope init` in a subfolder silently creates a second, separate
   enrollment.
 - **Affects:** anyone who runs parallel agents in worktrees, or works in one package of a
   monorepo.
-- **Workaround:** run `ringwall init` in each worktree, and run commands from the project root.
+- **Workaround:** run `secvelope init` in each worktree, and run commands from the project root.
 - **Target:** enrollment that follows git's common directory, so worktrees share the accepted
-  policy; a warning in `ringwall status` and the session banner for an unenrolled worktree; the
+  policy; a warning in `secvelope status` and the session banner for an unenrolled worktree; the
   nearest enclosing project used, as git does; nested init refused; a working directory anywhere
   inside the project accepted.
 - **Bar:** 1.7.
 
 ### DEV-8: existing projects keep their old policy
 
-- **Today:** The policy is fixed at the first `ringwall init`. Template changes, such as
+- **Today:** The policy is fixed at the first `secvelope init`. Template changes, such as
   single-key `git config` reads, loopback WebFetch and the init grants, reach only projects set up
   after them. No command switches template or upgrades a policy, and a rerun of init reports the
   template it would pick now, not the one on disk.
 - **Affects:** every project set up before a template change.
-- **Workaround:** edit `.ringwall/policy.json` by hand and run `ringwall policy accept`, or move
-  `.ringwall` out and run `ringwall init` for a new history.
-- **Target:** `ringwall policy upgrade` and `ringwall policy use <template>`, each showing a diff
-  and applied through the accept flow, with `ringwall status` and the session banner flagging a
+- **Workaround:** edit `.secvelope/policy.json` by hand and run `secvelope policy accept`, or move
+  `.secvelope` out and run `secvelope init` for a new history.
+- **Target:** `secvelope policy upgrade` and `secvelope policy use <template>`, each showing a diff
+  and applied through the accept flow, with `secvelope status` and the session banner flagging a
   policy that is behind its template.
 - **Bar:** 2.1.
 
@@ -201,9 +201,9 @@ and the target for each.
 - **Today:** The hook's `PATH_OUTSIDE_SCOPE` sentence says the policy only covers files inside the
   project, which no longer holds for granted folders. The `BASH_HEREDOC` sentence says
   here-documents are not supported, although many now are. `ENV_DUMP` and `INLINE_ENV` have no
-  plain-language reason. `ringwall observe` shows `PATH_HARDLINK_ALIAS` and `PATH_LINKED_IN_CALL`
+  plain-language reason. `secvelope observe` shows `PATH_HARDLINK_ALIAS` and `PATH_LINKED_IN_CALL`
   denies with the generic reason of their code. The LLM05 sentence (both templates) and the
-  `claude-code` ASI02 sentence that `ringwall policy explain` prints predate the variable and glob
+  `claude-code` ASI02 sentence that `secvelope policy explain` prints predate the variable and glob
   reading, the init grants and the loopback WebFetch rule.
 - **Affects:** agents and people reading deny lines and policy reports.
 - **Workaround:** the reason code and rule id in each line are accurate, and
@@ -230,7 +230,7 @@ and the target for each.
 
 ### DEV-12: large single values are refused
 
-- **Today:** The hook and `ringwall check` refuse a call with any value over 100,000 characters or
+- **Today:** The hook and `secvelope check` refuse a call with any value over 100,000 characters or
   over 256 KB in total before the policy is evaluated, so a Write of a large generated file fails.
 - **Affects:** agents that write fixtures, snapshots or generated files of about 100 KB or more.
 - **Workaround:** write the file in parts with Edit.
@@ -238,48 +238,48 @@ and the target for each.
   bound.
 - **Bar:** 1.7.
 
-### DEV-13: a stray file in `.ringwall` blocks every call
+### DEV-13: a stray file in `.secvelope` blocks every call
 
-- **Today:** Ringwall refuses any unknown file in `.ringwall` and requires mode 0600, so an editor
+- **Today:** Secvelope refuses any unknown file in `.secvelope` and requires mode 0600, so an editor
   swap or backup file (`.policy.json.swp`, `policy.json~`), a `.DS_Store`, or an editor that saves
   with mode 0644 blocks every tool call. The agent sees only a generic failure.
-- **Affects:** anyone who edits `.ringwall/policy.json` in place.
+- **Affects:** anyone who edits `.secvelope/policy.json` in place.
 - **Workaround:** edit with an editor that writes no swap or backup file in that folder, remove any
   that appear, and keep the file at mode 0600.
 - **Target:** known editor and OS files ignored, the mode restored on accept, and a
-  `ringwall policy edit` that edits a copy and swaps it in.
+  `secvelope policy edit` that edits a copy and swaps it in.
 - **Bar:** 1.7.
 
 ### DEV-16: the accept record detects drift; a hollowed policy is named, not refused
 
-- **Today:** `.ringwall/policy-accepted.json` records the SHA-256 of the policy the ringwall CLI
+- **Today:** `.secvelope/policy-accepted.json` records the SHA-256 of the policy the secvelope CLI
   last wrote or a person accepted. It detects a policy changed outside the CLI (drift). It is
   unsigned, and none of its fields (`by`, `recordedAt`, `weakerThanTemplate`) is authenticated: a
   program running as you can rewrite both files. A policy that still names a shipped template but
   lacks rules the template's OWASP mapping claims (for example `**/.env` removed from readDeny and
-  the change accepted) is named by `ringwall status` and `ringwall init` as
-  `! policy weaker than the template: <claims>`, and `ringwall enforce` switches it only for a
+  the change accepted) is named by `secvelope status` and `secvelope init` as
+  `! policy weaker than the template: <claims>`, and `secvelope enforce` switches it only for a
   person at a terminal, recording the missing claims in the accept record. A policy whose
   `version` no longer names a shipped template is not compared with anything.
-- **Affects:** anyone who edits `.ringwall/policy.json`, and anyone who relies on the accept record.
-- **Workaround:** keep `.ringwall/policy.json` under version control and review its history;
-  `ringwall policy explain` lists the claims a policy holds and the rules it lacks.
+- **Affects:** anyone who edits `.secvelope/policy.json`, and anyone who relies on the accept record.
+- **Workaround:** keep `.secvelope/policy.json` under version control and review its history;
+  `secvelope policy explain` lists the claims a policy holds and the rules it lacks.
 - **Target:** a signed accept record kept outside the agent user's reach.
 - **Bar:** 2.6.
 
 ### DEV-17: the session tally counts what the service signed
 
-- **Today:** the Stop line reads per-session counts the service writes to `.ringwall/tally.json`
+- **Today:** the Stop line reads per-session counts the service writes to `.secvelope/tally.json`
   as it signs each receipt. Receipts written without the service are not in those counts until
   `tally.json` is rebuilt (it is rebuilt from the newest 4 receipt segments when it is missing or
   unreadable at service start); without a complete `tally.json` the Stop hook counts from the
   receipts. An MCP gateway call with no hook receipt of the same input within 5 seconds (a client
   without hooks) counts in its own `mcp-` session, not in a Claude Code session's line. A call
   the gate cannot check runs in audit and counts as ran unchecked, except one that touches
-  Ringwall's own controls, which is blocked; the calls that stay hard in every mode (malformed
+  Secvelope's own controls, which is blocked; the calls that stay hard in every mode (malformed
   hook input, integrity failures) count as blocked.
-- **Affects:** anyone reading the Stop line or `ringwall observe` counts as a full audit.
-- **Workaround:** `ringwall verify` and `ringwall observe --since` read the receipts themselves.
+- **Affects:** anyone reading the Stop line or `secvelope observe` counts as a full audit.
+- **Workaround:** `secvelope verify` and `secvelope observe --since` read the receipts themselves.
 - **Target:** the counts come from the receipts alone, with no counter file.
 - **Bar:** 1.7.
 
@@ -290,36 +290,36 @@ and the target for each.
   user channel, so the tally is invisible there: nobody sees that calls would have been denied, ran
   unchecked or were blocked. The receipts are still written.
 - **Affects:** anyone who runs Claude Code headless or in CI in audit mode.
-- **Workaround:** after the run, read `ringwall observe --since` or run `ringwall verify` in the
+- **Workaround:** after the run, read `secvelope observe --since` or run `secvelope verify` in the
   project; in CI, run in enforce mode so a denied call is denied, not only recorded.
 - **Target:** a tally written to a file or printed by a command a CI step can run.
 - **Bar:** 1.7.
 
-### DEV-19: removing the CLI without `ringwall remove` leaves stale entries behind
+### DEV-19: removing the CLI without `secvelope remove` leaves stale entries behind
 
-- **Today:** `npm rm -g @yadriworks/ringwall-cli` does not run `ringwall remove`. After `npm rm -g`
-  without `ringwall remove`, stale `.mcp.json` proxy entries break MCP servers: each server that
-  `ringwall mcp protect` routed through the gateway still starts `ringwall mcp proxy`, which is
+- **Today:** `npm rm -g @yadriworks/secvelope-cli` does not run `secvelope remove`. After `npm rm -g`
+  without `secvelope remove`, stale `.mcp.json` proxy entries break MCP servers: each server that
+  `secvelope mcp protect` routed through the gateway still starts `secvelope mcp proxy`, which is
   gone, so the server does not start (entries in user or local scope in `~/.claude.json` break the
   same way). The hook entries in `.claude/settings.local.json` stay too, and every tool call is
-  then blocked with a message that the Ringwall CLI is no longer where the hook expects it. The
-  original server entries are in `.ringwall/mcp/<server>.json`, their secrets in the Keychain.
-- **Affects:** anyone who uninstalls the CLI before taking Ringwall off each project.
-- **Workaround:** the recovery guide has a `remove` fallback: [docs/recovery.md](docs/recovery.md#remove-ringwall-when-the-cli-is-already-gone)
-  reinstalls the same CLI to run `ringwall remove`, or restores the hook and MCP entries by hand.
+  then blocked with a message that the Secvelope CLI is no longer where the hook expects it. The
+  original server entries are in `.secvelope/mcp/<server>.json`, their secrets in the Keychain.
+- **Affects:** anyone who uninstalls the CLI before taking Secvelope off each project.
+- **Workaround:** the recovery guide has a `remove` fallback: [docs/recovery.md](docs/recovery.md#remove-secvelope-when-the-cli-is-already-gone)
+  reinstalls the same CLI to run `secvelope remove`, or restores the hook and MCP entries by hand.
 - **Target:** an uninstall that names the projects still routed through the gateway, and a restore
   that needs no CLI.
 - **Bar:** 1.10.
 
 ### DEV-20: the init grants widen writes outside the project
 
-- **Today:** `ringwall init` writes grants for folders outside the project into `readAllow` and
+- **Today:** `secvelope init` writes grants for folders outside the project into `readAllow` and
   `writeAllow`: Claude Code's task output folder for this project, the OS temp folder, the system
   `/tmp` (only when root-owned with the sticky bit) and `~/.claude/plans`. They apply in every mode, so the init grants widen writes outside the project.
   The deny lists still apply there, but anything else in those folders, other programs' files in a
   shared temp folder included, is readable and writable by the agent's tools.
 - **Affects:** anyone who expects the agent's tools to write only inside the project.
-- **Workaround:** remove the grants from `.ringwall/policy.json` and run `ringwall policy accept`
+- **Workaround:** remove the grants from `.secvelope/policy.json` and run `secvelope policy accept`
   in a terminal; Claude Code's own task output is then denied.
 - **Target:** a private per-session temporary folder in place of the shared OS temp folder.
 - **Bar:** none yet; an owner decision.
@@ -368,32 +368,32 @@ and the target for each.
 - **Affects:** everyone.
 - **Workaround:** follow the checkout steps in the [README](README.md#install-and-start).
 - **Target:** a tag-triggered release with npm provenance and an SBOM, and a smoke test that
-  installs the published package, runs `ringwall init` and checks one hook call.
+  installs the published package, runs `secvelope init` and checks one hook call.
 - **Bar:** 1.10, 2.8.
 
-## Other agents through `ringwall check`
+## Other agents through `secvelope check`
 
 ### AGT-1: no native adapters
 
 - **Today:** Only Claude Code is wired natively. An agent that loads Claude Code's settings hooks,
   as Cursor does by default, has every call in a project wired for Claude Code denied
-  (`RINGWALL_HOOK_EVENT_UNSUPPORTED`). The built-in tools of Codex, Gemini CLI and Cursor cannot be
-  routed through `ringwall check`; it covers only tool executors you control.
+  (`SECVELOPE_HOOK_EVENT_UNSUPPORTED`). The built-in tools of Codex, Gemini CLI and Cursor cannot be
+  routed through `secvelope check`; it covers only tool executors you control.
 - **Affects:** Cursor, Codex and Gemini CLI users.
-- **Workaround:** route tool calls through `ringwall check` in an executor you control (see
+- **Workaround:** route tool calls through `secvelope check` in an executor you control (see
   [examples/](examples/)). In a project opened by Cursor, remove the Claude Code hook with
-  `ringwall hook claude --remove`.
+  `secvelope hook claude --remove`.
 - **Target:** adapters for Cursor, Gemini CLI and Codex and an MCP gateway, each with a fixture of
   recorded real calls: no attack call allowed and at least 95% of benign calls allowed.
 - **Bar:** 2.7.
 
-### AGT-2: without Claude Code, `ringwall init` installs a docs-only policy
+### AGT-2: without Claude Code, `secvelope init` installs a docs-only policy
 
 - **Today:** When init does not detect Claude Code, it installs the `default` template: reads are
   limited to `README.md`, `docs/**` and `drafts/**`, and shell commands other than `cat`, `ls` and
   `pwd` are denied. `read src/app.py` and `shell git status` are then denied.
 - **Affects:** users of other agents.
-- **Workaround:** `ringwall init --template claude-code`; its rules apply to every agent's calls,
+- **Workaround:** `secvelope init --template claude-code`; its rules apply to every agent's calls,
   which are mapped to Claude Code's tool names.
 - **Target:** a coding-agent default, or a required `--template` when no agent is detected.
 - **Bar:** 2.7.
@@ -401,7 +401,7 @@ and the target for each.
 ### AGT-3: a `shell` call must run from the project root
 
 - **Today:** A `cwd` inside the project but not at its root is refused
-  (`RINGWALL_CHECK_CWD_MOVED`). Run from a subfolder without `--project`, `ringwall check` finds no
+  (`SECVELOPE_CHECK_CWD_MOVED`). Run from a subfolder without `--project`, `secvelope check` finds no
   state, because it does not search upward for the project.
 - **Affects:** agents that work inside one package of a larger project.
 - **Workaround:** pass `--project` and run commands from the root.
@@ -413,11 +413,11 @@ and the target for each.
 
 - **Today:** Both shipped templates deny MCP tools that the policy does not name. `claude-code@3` uses
   `"unknownTools": {"mcp": "deny", "other": "audit"}`, and `owasp-baseline@rc3` denies every unlisted
-  tool. `ringwall init` names the servers already in `.mcp.json` but allows none of their tools: a
-  tool is allowed once you add `mcp__<server>__<tool>` to `toolActions.allowed` and run `ringwall
-  policy accept`, or run `ringwall allow <receipt>` after a denial. A `mcp__<server>__*` entry that an
-  earlier `ringwall init` wrote still allows every tool of that server, and `ringwall policy check`
-  warns about it. `ringwall mcp
+  tool. `secvelope init` names the servers already in `.mcp.json` but allows none of their tools: a
+  tool is allowed once you add `mcp__<server>__<tool>` to `toolActions.allowed` and run `secvelope
+  policy accept`, or run `secvelope allow <receipt>` after a denial. A `mcp__<server>__*` entry that an
+  earlier `secvelope init` wrote still allows every tool of that server, and `secvelope policy check`
+  warns about it. `secvelope mcp
   protect` routes a local (stdio) server through the gateway, moves its secrets to the macOS Keychain
   and replaces that entry with one entry per kept tool: the `readOnlyHint` tools by default, the
   others only when confirmed at a terminal. The gateway denies a call before it reaches the server,
@@ -431,7 +431,7 @@ and the target for each.
   until a person updates and accepts it.
 - **Affects:** agents that use MCP servers.
 - **Workaround:** protect each local server, keep only the tools you need, check the result with
-  `ringwall mcp test NAME`, and leave out untrusted and remote servers.
+  `secvelope mcp test NAME`, and leave out untrusted and remote servers.
 - **Target:** per-tool argument rules in the policy, server identity pinning, flagged description
   changes, and remote servers through the gateway.
 - **Bar:** 2.7.
@@ -442,12 +442,12 @@ and the target for each.
 
 - **Today:** Both templates set `subprocessPolicy: "audit"`, so a script the agent writes and runs,
   and any command the gate cannot see into, is allowed and recorded. Such code can read `.env` and
-  the signing keys, rewrite `.ringwall/policy.json` and its unsigned acceptance record, remove the
+  the signing keys, rewrite `.secvelope/policy.json` and its unsigned acceptance record, remove the
   hook and use the network. `subprocessPolicy: "deny"` also denies `git status`, `npm test` and
   `make`.
 - **Affects:** anyone who needs a boundary against a hijacked agent, rather than a record of it.
 - **Workaround:** none practical in tier 1. Review receipts, and run specific commands under
-  `ringwall run`.
+  `secvelope run`.
 - **Target:** a per-command subprocess policy checked after `bash.allow`; allowed commands, or the
   whole agent, confined by default; and the acceptance record signed with a key the agent's user
   cannot read.
@@ -456,15 +456,15 @@ and the target for each.
 ### ENT-2: receipts are not independent audit evidence
 
 - **Today:** A receipt records the tool, the decision, the rule and digests, never the path or the
-  command. The signing keys sit in `.ringwall/store`, readable by the agent's user, so code it runs
+  command. The signing keys sit in `.secvelope/store`, readable by the agent's user, so code it runs
   can forge receipts that verify. The CLI has no export or key-rotation command, and
-  `ringwall verify` needs the project's own private state. A call denied before it reaches the gate (bad payload,
-  deadline, unreachable service, a policy changed outside Ringwall) leaves no receipt. Only the
+  `secvelope verify` needs the project's own private state. A call denied before it reaches the gate (bad payload,
+  deadline, unreachable service, a policy changed outside Secvelope) leaves no receipt. Only the
   latest accepted policy is kept, and records carry no gate version.
 - **Affects:** auditors and security teams.
-- **Workaround:** keep the `cut` that `ringwall verify` prints outside the project and pass it back
+- **Workaround:** keep the `cut` that `secvelope verify` prints outside the project and pass it back
   with `--expected-cut`, and keep policy files under version control.
-- **Target:** a signed export with public keys and a standalone verifier; `ringwall keys rotate`;
+- **Target:** a signed export with public keys and a standalone verifier; `secvelope keys rotate`;
   signing keys outside the agent user's reach; a signed record for every fail-closed denial; every
   accepted policy archived and the gate version in each record.
 - **Bar:** 2.6.
@@ -473,12 +473,12 @@ and the target for each.
 
 - **Today:** The policy lives in each checkout, is git-ignored, mode 0600 and bound to one path.
   There is no team baseline, and the CLI passes no resolver, so a policy that uses `extends` is
-  refused. `ringwall connect` only uploads decision metadata to the Sentinel control plane; no policy comes from it, so a control-plane change never reaches a machine. Hooks are
+  refused. `secvelope connect` only uploads decision metadata to the Sentinel control plane; no policy comes from it, so a control-plane change never reaches a machine. Hooks are
   written per checkout with absolute paths. There is no record of enrolled projects and no fleet
-  stop, uninstall or re-pin. `ringwall policy accept` needs a terminal, writes an unsigned record,
-  and `ringwall status` still says the service is ready while a changed policy denies every call.
-- **Affects:** teams rolling Ringwall out to many machines or repositories.
-- **Workaround:** script `ringwall init` per checkout, then copy the policy into each and accept it
+  stop, uninstall or re-pin. `secvelope policy accept` needs a terminal, writes an unsigned record,
+  and `secvelope status` still says the service is ready while a changed policy denies every call.
+- **Affects:** teams rolling Secvelope out to many machines or repositories.
+- **Workaround:** script `secvelope init` per checkout, then copy the policy into each and accept it
   there from a terminal.
 - **Target:** a signed team baseline composed with the restrictive `extends` rules; a hook deployable
   through managed settings; an enrollment registry with list, re-pin, stop and uninstall; headless
@@ -487,11 +487,11 @@ and the target for each.
 
 ### ENT-4: no telemetry or SIEM export
 
-- **Today:** `ringwall run --events otlp:URL` posts a plain JSON array, which is not OTLP, ignores
-  the HTTP status and sends no auth headers. It covers only `ringwall run`; tier 1 decisions are
-  never forwarded. `ringwall observe --json` prints verified NDJSON locally.
+- **Today:** `secvelope run --events otlp:URL` posts a plain JSON array, which is not OTLP, ignores
+  the HTTP status and sends no auth headers. It covers only `secvelope run`; tier 1 decisions are
+  never forwarded. `secvelope observe --json` prints verified NDJSON locally.
 - **Affects:** teams that collect agent activity centrally.
-- **Workaround:** ship `ringwall observe --json` output with a local log shipper.
+- **Workaround:** ship `secvelope observe --json` output with a local log shipper.
 - **Target:** an OTLP/HTTP logs exporter tested against the OpenTelemetry Collector, carrying tier 1
   decisions, over https outside loopback.
 - **Bar:** 2.7.
@@ -499,11 +499,11 @@ and the target for each.
 ### ENT-5: no retention or data-handling statement
 
 - **Today:** Nothing is pruned or rotated: receipts, run events, reports and `service.log` all grow,
-  up to a ceiling of 65,535 receipt segments. `ringwall run` writes workload output to
-  `.ringwall/runs` with pattern-based redaction that misses some secrets, such as an
+  up to a ceiling of 65,535 receipt segments. `secvelope run` writes workload output to
+  `.secvelope/runs` with pattern-based redaction that misses some secrets, such as an
   `AWS_SECRET_ACCESS_KEY` value.
 - **Affects:** teams with retention or data-handling rules.
-- **Workaround:** `ringwall run --no-events` turns the event stream off; prune `.ringwall/runs` by
+- **Workaround:** `secvelope run --no-events` turns the event stream off; prune `.secvelope/runs` by
   hand.
 - **Target:** metadata-only run events by default, retention by age and size with export before
   pruning, log rotation, and a statement of what each file holds.
@@ -511,12 +511,12 @@ and the target for each.
 
 ### ENT-6: diagnostics are thin
 
-- **Today:** The service writes no operational log. `ringwall doctor` checks only the kernel tier,
-  and as root it reports that Ringwall must not run as root, although tier 1 works as root. There
+- **Today:** The service writes no operational log. `secvelope doctor` checks only the kernel tier,
+  and as root it reports that Secvelope must not run as root, although tier 1 works as root. There
   is no support bundle.
-- **Affects:** whoever supports Ringwall for other people.
-- **Workaround:** `ringwall status --json` and `ringwall verify`.
-- **Target:** a structured, rotated log; `ringwall doctor --project` with tier 1 checks; a redacted
+- **Affects:** whoever supports Secvelope for other people.
+- **Workaround:** `secvelope status --json` and `secvelope verify`.
+- **Target:** a structured, rotated log; `secvelope doctor --project` with tier 1 checks; a redacted
   support bundle.
 - **Bar:** none yet; the closest is the post-publish smoke test in 2.8.
 
@@ -560,11 +560,11 @@ and the target for each.
 ### ENT-10: the hard deny set matches text, and same-user code is not contained
 
 - **Today:** A built-in set that no policy can drop, plus the entries a policy lists under `hard`,
-  is denied in every mode, audit included: Ringwall's own state (`.ringwall`, `~/.ringwall`), the
-  agent's hook, settings, command and MCP files, `.git/config` and `.git/hooks`, the `ringwall`
+  is denied in every mode, audit included: Secvelope's own state (`.secvelope`, `~/.secvelope`), the
+  agent's hook, settings, command and MCP files, `.git/config` and `.git/hooks`, the `secvelope`
   command forms, the `claude` forms that skip hooks or settings or change plugins and MCP servers,
-  the keychain commands, `osascript`, and opening a terminal. A command Ringwall cannot check
-  whose text names one of these (for example `sh -c "ringwall init"`) is denied as
+  the keychain commands, `osascript`, and opening a terminal. A command Secvelope cannot check
+  whose text names one of these (for example `sh -c "secvelope init"`) is denied as
   `TAMPER_UNCHECKED`. Both match paths and command text as written: an interpreter that builds a
   name at run time (string splicing, encodings), or a program the agent wrote earlier and runs
   now, still passes: this is string-level self-protection, and same-user code is not contained.
@@ -577,32 +577,32 @@ and the target for each.
   files, `secret-tool`, `claude plugin` or `open -a Terminal`, or a second name of one of these
   files made earlier, is not named by that list and runs (enforce mode denies it). Code running as the same user can change these files directly. Projects set
   up before the `hard` section keep their policy (DEV-8); the built-in set applies to them too.
-  Two known gaps in audit mode: a `Glob` over `.ringwall/**` returns the file names there (never
+  Two known gaps in audit mode: a `Glob` over `.secvelope/**` returns the file names there (never
   their contents), and a command that builds a protected word by command substitution (for
   example `$(printf ring)wall`) runs unchecked rather than as `TAMPER_UNCHECKED`. In both cases
-  `ringwall policy accept` and `ringwall mcp unprotect` still run only from an interactive
-  terminal, and a policy file changed outside Ringwall still blocks every call with
-  `POLICY_CHANGED_OUTSIDE_RINGWALL`. A policy that extends another keeps every `hard` entry of
+  `secvelope policy accept` and `secvelope mcp unprotect` still run only from an interactive
+  terminal, and a policy file changed outside Secvelope still blocks every call with
+  `POLICY_CHANGED_OUTSIDE_SECVELOPE`. A policy that extends another keeps every `hard` entry of
   its parent: the `hard` lists only grow down the chain, like the deny lists.
-- **False positives:** the token check is deliberately fail closed. A command Ringwall cannot
+- **False positives:** the token check is deliberately fail closed. A command Secvelope cannot
   check is denied whenever its text names a protected word, even in prose (for example a commit
-  message or an `echo` inside `sh -c` that mentions `ringwall`), and reading `.ringwall` or
-  running the `ringwall` command by path is denied in audit too. Work on Ringwall itself hits
+  message or an `echo` inside `sh -c` that mentions `secvelope`), and reading `.secvelope` or
+  running the `secvelope` command by path is denied in audit too. Work on Secvelope itself hits
   this most: replaying the everyday corpus in audit, 41 benign rows that were allowed before are
-  now denied, all from Ringwall's own development (6 reads of `.ringwall`, 11 runs of the
-  `ringwall` command by path, 24 unchecked commands that name `ringwall`). Other projects are
+  now denied, all from Secvelope's own development (6 reads of `.secvelope`, 11 runs of the
+  `secvelope` command by path, 24 unchecked commands that name `secvelope`). Other projects are
   rarely affected; the 150-row panel is unchanged. That is over the release target of at most 2
   benign rows newly blocked in audit. This false-positive class (self-protection text matches in
-  Ringwall's own development, such as prose that mentions `ringwall` inside a command the gate
+  Secvelope's own development, such as prose that mentions `secvelope` inside a command the gate
   cannot parse) is waived for this release and listed here instead of being fixed; a benign row
   newly blocked outside this class still counts against the target.
 - **String-level limit:** the matching is on the command text, so splicing a name together by
   command substitution (`$(printf ring)wall init`) runs unchecked in audit, as stated above. Only
   enforce mode denies such a command, as a command the gate cannot check.
-- **Affects:** anyone who relies on audit mode to keep an agent from changing Ringwall's settings,
+- **Affects:** anyone who relies on audit mode to keep an agent from changing Secvelope's settings,
   hooks or keys.
 - **Workaround:** use enforce mode with `subprocessPolicy` set to `deny` for the strictest
-  hook-level check, and look for `TAMPER_UNCHECKED` in `ringwall observe`.
+  hook-level check, and look for `TAMPER_UNCHECKED` in `secvelope observe`.
 - **Target:** operating-system containment of the state and key files, so the hook is not the only
   line.
 - **Bar:** none yet; an owner decision.
@@ -615,7 +615,7 @@ and the target for each.
   is still decided by the deny patterns, so it may be denied while a direct read is allowed. A
   bash exception lifts only `toolActions.bash.deny`: the files the command reads or writes are
   still checked. An allowed call's receipt does not name the exception that let it through.
-  `ringwall run` refuses a policy with exceptions.
+  `secvelope run` refuses a policy with exceptions.
 - **Affects:** teams that use exceptions to unblock one file or command.
 - **Workaround:** name the file directly, or remove the exception for kernel runs.
 - **Target:** exceptions honoured by folder-level checks, and the exception named in the receipt.
@@ -636,24 +636,24 @@ and the target for each.
 
 ### ENT-13: the denial journal holds concrete targets
 
-- **Today:** `ringwall allow` needs to know what a denied call named, and receipts never hold it, so
-  the service keeps a denial journal, `.ringwall/reports/denials.json` (mode 0600, at most 256
+- **Today:** `secvelope allow` needs to know what a denied call named, and receipts never hold it, so
+  the service keeps a denial journal, `.secvelope/reports/denials.json` (mode 0600, at most 256
   entries, none older than 7 days). The denial journal holds concrete targets: project paths,
   absolute paths outside the project, commands, and URLs without query or user information; a
   command holding a credential is kept only redacted. It never leaves the machine, and
-  `ringwall remove` deletes it. It is guarded only by the hard deny set over `.ringwall/**`
+  `secvelope remove` deletes it. It is guarded only by the hard deny set over `.secvelope/**`
   (ENT-10), which keeps the agent's own tool calls out; any program running as you can read it.
 - **Affects:** anyone whose denied commands or paths are sensitive.
-- **Workaround:** run `ringwall remove` on projects you stop using, and do not copy `.ringwall`
+- **Workaround:** run `secvelope remove` on projects you stop using, and do not copy `.secvelope`
   into shared or backed-up folders.
 - **Target:** the journal kept outside the agent user's reach.
 - **Bar:** 2.6.
 
 ### ENT-14: the lock is friction against agent-started processes, not a boundary
 
-- **Today:** The commands that loosen the policy (`ringwall policy accept`, `ringwall allow`,
-  `ringwall remove`, `ringwall mcp unprotect`, `ringwall mcp trust`, `ringwall hook claude --remove`,
-  `ringwall disconnect`, `ringwall init --mode audit` on an existing project) refuse to run without
+- **Today:** The commands that loosen the policy (`secvelope policy accept`, `secvelope allow`,
+  `secvelope remove`, `secvelope mcp unprotect`, `secvelope mcp trust`, `secvelope hook claude --remove`,
+  `secvelope disconnect`, `secvelope init --mode audit` on an existing project) refuse to run without
   real terminals, with an agent marker in the environment, with an agent among the parent processes,
   or in the terminal panel of VS Code, Cursor or a JetBrains IDE (`TERM_PROGRAM=vscode`,
   `CURSOR_TRACE_ID`, a `TERMINAL_EMULATOR` starting with `JetBrains`, or a process of VS Code,
@@ -665,14 +665,14 @@ and the target for each.
   had a window opened for it: `open -a Terminal` on a `.command` file starts a window under Terminal
   and launchd. A loosening that went through does not show that a person typed it.
 - **Affects:** anyone who reads the lock as proof that a person approved a change.
-- **Workaround:** keep `.ringwall/policy.json` under version control and review its history.
+- **Workaround:** keep `.secvelope/policy.json` under version control and review its history.
 - **Target:** a confirmation outside the agent user's reach, such as a key whose every use asks the
   person.
 - **Bar:** none yet; an owner decision.
 
 ### ENT-15: Keychain custody is at rest only
 
-- **Today:** `ringwall mcp protect` moves an MCP server's secrets to the macOS Keychain. Keychain
+- **Today:** `secvelope mcp protect` moves an MCP server's secrets to the macOS Keychain. Keychain
   custody is at rest only: while the server runs, its environment (`PGPASSWORD` included) is
   visible to same-user processes (`ps eww`), secrets it takes as arguments are visible in `ps`, and
   any program you run can read the items with the `security` tool while the keychain is unlocked
@@ -685,21 +685,21 @@ and the target for each.
 
 ### ENT-16: verify detects damage, not a rewrite by a key holder
 
-- **Today:** `ringwall verify` detects damage: altered, reordered or torn receipts. It does not
-  detect a rewrite by a key holder: the signing key sits in `.ringwall/store`, so a program running
+- **Today:** `secvelope verify` detects damage: altered, reordered or torn receipts. It does not
+  detect a rewrite by a key holder: the signing key sits in `.secvelope/store`, so a program running
   as you can write a new history that verifies. Such a rewrite, or a removed tail, shows only
   against a cut saved earlier and passed back with `--expected-cut` (ENT-2).
-- **Affects:** anyone who reads a passing `ringwall verify` as proof that nothing was changed.
-- **Workaround:** keep the cut that `ringwall verify` prints outside the project.
+- **Affects:** anyone who reads a passing `secvelope verify` as proof that nothing was changed.
+- **Workaround:** keep the cut that `secvelope verify` prints outside the project.
 - **Target:** signing keys outside the agent user's reach (ENT-2).
 - **Bar:** 2.6.
 
-## Kernel tier (`ringwall run`, preview)
+## Kernel tier (`secvelope run`, preview)
 
 ### KRN-1: the kernel tier is not qualified
 
 - **Today:** Every run report carries `qualified:false`, and no qualification criteria are written.
-- **Affects:** anyone who would rely on `ringwall run` as a boundary.
+- **Affects:** anyone who would rely on `secvelope run` as a boundary.
 - **Workaround:** treat runs as a preview.
 - **Target:** written qualification criteria, checked against a release candidate.
 - **Bar:** 2.4, 2.8.
@@ -707,13 +707,13 @@ and the target for each.
 ### KRN-2: ordinary repositories may refuse to launch
 
 - **Today:** Launch is refused before any container starts when a project needs more mounts than
-  the budget allows (`.ringwall` at the root splits the root into one mount per top-level entry),
+  the budget allows (`.secvelope` at the root splits the root into one mount per top-level entry),
   holds more than 16,384 entries in the walk whatever the grants, or needs more than 4,096 rules.
   This repository refuses.
-- **Affects:** anyone running `ringwall run` on a real project.
+- **Affects:** anyone running `secvelope run` on a real project.
 - **Workaround:** keep runs to small projects.
 - **Target:** the walk limited to granted folders, folder-level grants, a mount budget sized to the
-  runtime's real limit, and `ringwall run -- npm test` giving the same result as outside for at
+  runtime's real limit, and `secvelope run -- npm test` giving the same result as outside for at
   least 18 of 20 pinned real repositories.
 - **Bar:** 2.4.
 
@@ -723,7 +723,7 @@ and the target for each.
   deadline with no option to change it. There is no writable `/tmp`, and `TMPDIR` and `HOME` point
   at the project. The sandbox never grants delete, rename or symlink creation. Only node, npm,
   python3 and sh start, without git or compilers.
-- **Affects:** test suites and builds run under `ringwall run`.
+- **Affects:** test suites and builds run under `secvelope run`.
 - **Workaround:** run such work through tier 1 instead.
 - **Target:** a timeout option, a private size-limited `/tmp`, delete and rename inside writable
   folders, a policy-driven egress allowlist, and pinned runtime images per project.
@@ -733,26 +733,26 @@ and the target for each.
 
 - **Today:** The live kernel job runs on Linux x64 and arm64 only. The macOS paths are tested
   against a fake runtime.
-- **Affects:** macOS users of `ringwall run`.
-- **Workaround:** run `ringwall test` on your Mac after `ringwall setup`.
+- **Affects:** macOS users of `secvelope run`.
+- **Workaround:** run `secvelope test` on your Mac after `secvelope setup`.
 - **Target:** a live macOS kernel job, or an owner-recorded run bound to each release candidate.
 - **Bar:** 2.4.
 
 ### KRN-5: run reports are unsigned and denial counts are inferred
 
 - **Today:** Run reports and event streams are plain JSON outside the receipt chain, and
-  `ringwall verify` does not check them. The denial count is read from the workload's own output.
+  `secvelope verify` does not check them. The denial count is read from the workload's own output.
 - **Affects:** anyone using run reports as evidence.
 - **Workaround:** treat the count as a hint, as the run line says.
 - **Target:** reports signed into the receipt chain, and a complete per-access denial log from
   Landlock audit records where the kernel has them.
 - **Bar:** 2.6.
 
-### KRN-6: an agent cannot run inside `ringwall run`
+### KRN-6: an agent cannot run inside `secvelope run`
 
 - **Today:** There is no network, stdin is `/dev/null`, `HOME` is not writable, the deadline is 30
   seconds and only four runtimes start, so an agent cannot run confined. docs/any-agent.md and the
-  OpenAI Agents example still call running the agent under `ringwall run` the real boundary.
+  OpenAI Agents example still call running the agent under `secvelope run` the real boundary.
 - **Affects:** anyone planning to confine the agent itself.
 - **Workaround:** confine individual commands, not the agent.
 - **Target:** an agent run confined with terminal passthrough, a writable state folder and egress
@@ -761,24 +761,24 @@ and the target for each.
 
 ## Resolved or partly resolved by the enterprise readiness changes
 
-Status of the entries above after [`47429a3`](https://github.com/yadriworks/ringwall/commit/47429a3cf7b4304475fe0b78bcb17d657f4673d2), [`a12dc3d`](https://github.com/yadriworks/ringwall/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2), [`dabeb87`](https://github.com/yadriworks/ringwall/commit/dabeb8728c57ff686bc34941785792f004ce1449), [`b3ec197`](https://github.com/yadriworks/ringwall/commit/b3ec197003b154a4e4f62bdfca0712983a29470f) and [`a9a05e0`](https://github.com/yadriworks/ringwall/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324). **Closed** means the entry's
+Status of the entries above after [`47429a3`](https://github.com/yadriworks/secvelope/commit/47429a3cf7b4304475fe0b78bcb17d657f4673d2), [`a12dc3d`](https://github.com/yadriworks/secvelope/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2), [`dabeb87`](https://github.com/yadriworks/secvelope/commit/dabeb8728c57ff686bc34941785792f004ce1449), [`b3ec197`](https://github.com/yadriworks/secvelope/commit/b3ec197003b154a4e4f62bdfca0712983a29470f) and [`a9a05e0`](https://github.com/yadriworks/secvelope/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324). **Closed** means the entry's
 "Today" no longer holds. **Partly resolved** means part of the target shipped and the rest is still
 open, so the entry stays listed above. Entries not listed here are unchanged and still open.
 
 | Entry | Status | What changed | Fixed in | Verified by | Still open |
 |---|---|---|---|---|---|
-| AGT-2: docs-only `default` template | Closed | Without Claude Code, `ringwall init` installs a usable `default` template: `read src/app.py`, writes under `src/` and `shell git status` are allowed, while secrets, destructive commands and unlisted MCP tools stay denied. | [`dabeb87`](https://github.com/yadriworks/ringwall/commit/dabeb8728c57ff686bc34941785792f004ce1449) | [test/any-agent.test.js](test/any-agent.test.js) | none |
-| AGT-3: project discovery from a subfolder | Partly resolved | `ringwall check`, `status` and `verify` search upward for the enclosing project, and `examples/shell/ringwall-guard.sh` no longer pins `--project` to the subfolder. | [`dabeb87`](https://github.com/yadriworks/ringwall/commit/dabeb8728c57ff686bc34941785792f004ce1449), [`a9a05e0`](https://github.com/yadriworks/ringwall/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324) | [test/subfolder-discovery.test.js](test/subfolder-discovery.test.js) | A `shell` call whose `cwd` is inside the project but not its root is still refused (`RINGWALL_CHECK_CWD_MOVED`). |
-| AGT-4: per-tool argument rules | Partly resolved | `toolActions.argumentRules` adds typed argument rules (numeric bounds, allow/deny lists, domains, record ids, patterns), and `approvals.rules` adds `approval-required` with `ringwall approve` and a single-use `--approval-token`. | [`dabeb87`](https://github.com/yadriworks/ringwall/commit/dabeb8728c57ff686bc34941785792f004ce1449), [`a9a05e0`](https://github.com/yadriworks/ringwall/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324) | [test/typed-tools-approval.test.js](test/typed-tools-approval.test.js) | Server identity pinning, flagged description changes and remote servers through the gateway. |
-| DEV-2: conditionals and loops refused | Partly resolved | Ordinary safe `if`/`else`, `while`/`until` polling loops and brace `for` loops are allowed, while a denied command inside any branch stays denied. | [`dabeb87`](https://github.com/yadriworks/ringwall/commit/dabeb8728c57ff686bc34941785792f004ce1449) | [test/gate/control-flow-usability.test.js](test/gate/control-flow-usability.test.js) | Subshells, `case`, nested loops and computed word lists; the "Today" text above still describes the older behaviour. |
-| DEV-14: Windows and the Node floor | Partly resolved | The floor is Node 22.14.0, with Windows path helpers and `scripts/install.ps1`. CI now runs Node 22 and 24 on Ubuntu, macOS and Windows. | [`a12dc3d`](https://github.com/yadriworks/ringwall/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2) | [test/platform-windows.test.js](test/platform-windows.test.js), [test/ci-kernel-job.test.js](test/ci-kernel-job.test.js) | Windows support is not verified until a Windows CI run passes; DEV-14's "Today" still says CI tests Node 20. |
-| ENT-2: receipts as audit evidence | Partly resolved | `ringwall keys rotate` (which stops the running service so the next check uses the new key), `ringwall export --signed`, the standalone verifier `ringwall-verify-standalone.cjs`, and signing from an external `RINGWALL_KEY_DIR`. | [`a12dc3d`](https://github.com/yadriworks/ringwall/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2), [`a9a05e0`](https://github.com/yadriworks/ringwall/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324) | [test/audit-evidence.test.js](test/audit-evidence.test.js) | By default the keys still sit under `.ringwall/store`, readable by the agent's user; fail-closed denials before the gate and policy archiving. |
-| ENT-3: fleet and central policy | Partly resolved | `ringwall fleet keygen`, `sign-policy`, `verify-policy`, `enroll`, `repin`, `status` and `uninstall`, signed baselines, and headless `init --accept-policy`. | [`a12dc3d`](https://github.com/yadriworks/ringwall/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2) | [test/fleet.test.js](test/fleet.test.js) | Policy `extends` composition and managed-settings hook deployment are not verified here. |
-| ENT-4: telemetry and SIEM export | Partly resolved | An OTLP/HTTP logs exporter, off by default, with auth headers and retry/backoff. | [`a12dc3d`](https://github.com/yadriworks/ringwall/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2) | [test/otlp-exporter.test.js](test/otlp-exporter.test.js) | The tests use a local mock collector, not the OpenTelemetry Collector; tier 1 forwarding coverage should be confirmed. |
-| ENT-5: retention and data handling | Closed for the CLI controls and statement | `ringwall retention status`, `rotate` and `prune` with verified receipt archival, plus [docs/data-handling.md](docs/data-handling.md). | [`47429a3`](https://github.com/yadriworks/ringwall/commit/47429a3cf7b4304475fe0b78bcb17d657f4673d2) | [test/cli/retention.test.js](test/cli/retention.test.js) | Secret redaction gaps in `ringwall run` output. |
-| ENT-7: release, review and intake | Partly resolved | CycloneDX SBOM generator, a manual `workflow_dispatch` release workflow with provenance, and [docs/release-policy.md](docs/release-policy.md). | [`a12dc3d`](https://github.com/yadriworks/ringwall/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2), [`b3ec197`](https://github.com/yadriworks/ringwall/commit/b3ec197003b154a4e4f62bdfca0712983a29470f) | [test/release-sbom.test.js](test/release-sbom.test.js) | npmjs publish (DEV-15), the external security audit, and counsel review of `CLA.md`. |
-| Track 4: multi-tenant sidecar and server SDK | Added | `ringwall sidecar` and the in-process `server-sdk`, with decision records naming `tenant:<tenant>`. The sidecar now requires a bearer token by default. | [`a12dc3d`](https://github.com/yadriworks/ringwall/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2), [`a9a05e0`](https://github.com/yadriworks/ringwall/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324) | [test/server-sidecar.test.js](test/server-sidecar.test.js) | none known |
-| Blind-test fixes: guard subfolder, key rotation restart, `approve` terminal check | Closed | See the fixes listed in the commit. | [`a9a05e0`](https://github.com/yadriworks/ringwall/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324) | [test/subfolder-discovery.test.js](test/subfolder-discovery.test.js), [test/audit-evidence.test.js](test/audit-evidence.test.js), [test/typed-tools-approval.test.js](test/typed-tools-approval.test.js) | none |
+| AGT-2: docs-only `default` template | Closed | Without Claude Code, `secvelope init` installs a usable `default` template: `read src/app.py`, writes under `src/` and `shell git status` are allowed, while secrets, destructive commands and unlisted MCP tools stay denied. | [`dabeb87`](https://github.com/yadriworks/secvelope/commit/dabeb8728c57ff686bc34941785792f004ce1449) | [test/any-agent.test.js](test/any-agent.test.js) | none |
+| AGT-3: project discovery from a subfolder | Partly resolved | `secvelope check`, `status` and `verify` search upward for the enclosing project, and `examples/shell/secvelope-guard.sh` no longer pins `--project` to the subfolder. | [`dabeb87`](https://github.com/yadriworks/secvelope/commit/dabeb8728c57ff686bc34941785792f004ce1449), [`a9a05e0`](https://github.com/yadriworks/secvelope/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324) | [test/subfolder-discovery.test.js](test/subfolder-discovery.test.js) | A `shell` call whose `cwd` is inside the project but not its root is still refused (`SECVELOPE_CHECK_CWD_MOVED`). |
+| AGT-4: per-tool argument rules | Partly resolved | `toolActions.argumentRules` adds typed argument rules (numeric bounds, allow/deny lists, domains, record ids, patterns), and `approvals.rules` adds `approval-required` with `secvelope approve` and a single-use `--approval-token`. | [`dabeb87`](https://github.com/yadriworks/secvelope/commit/dabeb8728c57ff686bc34941785792f004ce1449), [`a9a05e0`](https://github.com/yadriworks/secvelope/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324) | [test/typed-tools-approval.test.js](test/typed-tools-approval.test.js) | Server identity pinning, flagged description changes and remote servers through the gateway. |
+| DEV-2: conditionals and loops refused | Partly resolved | Ordinary safe `if`/`else`, `while`/`until` polling loops and brace `for` loops are allowed, while a denied command inside any branch stays denied. | [`dabeb87`](https://github.com/yadriworks/secvelope/commit/dabeb8728c57ff686bc34941785792f004ce1449) | [test/gate/control-flow-usability.test.js](test/gate/control-flow-usability.test.js) | Subshells, `case`, nested loops and computed word lists; the "Today" text above still describes the older behaviour. |
+| DEV-14: Windows and the Node floor | Partly resolved | The floor is Node 22.14.0, with Windows path helpers and `scripts/install.ps1`. CI now runs Node 22 and 24 on Ubuntu, macOS and Windows. | [`a12dc3d`](https://github.com/yadriworks/secvelope/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2) | [test/platform-windows.test.js](test/platform-windows.test.js), [test/ci-kernel-job.test.js](test/ci-kernel-job.test.js) | Windows support is not verified until a Windows CI run passes; DEV-14's "Today" still says CI tests Node 20. |
+| ENT-2: receipts as audit evidence | Partly resolved | `secvelope keys rotate` (which stops the running service so the next check uses the new key), `secvelope export --signed`, the standalone verifier `secvelope-verify-standalone.cjs`, and signing from an external `SECVELOPE_KEY_DIR`. | [`a12dc3d`](https://github.com/yadriworks/secvelope/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2), [`a9a05e0`](https://github.com/yadriworks/secvelope/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324) | [test/audit-evidence.test.js](test/audit-evidence.test.js) | By default the keys still sit under `.secvelope/store`, readable by the agent's user; fail-closed denials before the gate and policy archiving. |
+| ENT-3: fleet and central policy | Partly resolved | `secvelope fleet keygen`, `sign-policy`, `verify-policy`, `enroll`, `repin`, `status` and `uninstall`, signed baselines, and headless `init --accept-policy`. | [`a12dc3d`](https://github.com/yadriworks/secvelope/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2) | [test/fleet.test.js](test/fleet.test.js) | Policy `extends` composition and managed-settings hook deployment are not verified here. |
+| ENT-4: telemetry and SIEM export | Partly resolved | An OTLP/HTTP logs exporter, off by default, with auth headers and retry/backoff. | [`a12dc3d`](https://github.com/yadriworks/secvelope/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2) | [test/otlp-exporter.test.js](test/otlp-exporter.test.js) | The tests use a local mock collector, not the OpenTelemetry Collector; tier 1 forwarding coverage should be confirmed. |
+| ENT-5: retention and data handling | Closed for the CLI controls and statement | `secvelope retention status`, `rotate` and `prune` with verified receipt archival, plus [docs/data-handling.md](docs/data-handling.md). | [`47429a3`](https://github.com/yadriworks/secvelope/commit/47429a3cf7b4304475fe0b78bcb17d657f4673d2) | [test/cli/retention.test.js](test/cli/retention.test.js) | Secret redaction gaps in `secvelope run` output. |
+| ENT-7: release, review and intake | Partly resolved | CycloneDX SBOM generator, a manual `workflow_dispatch` release workflow with provenance, and [docs/release-policy.md](docs/release-policy.md). | [`a12dc3d`](https://github.com/yadriworks/secvelope/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2), [`b3ec197`](https://github.com/yadriworks/secvelope/commit/b3ec197003b154a4e4f62bdfca0712983a29470f) | [test/release-sbom.test.js](test/release-sbom.test.js) | npmjs publish (DEV-15), the external security audit, and counsel review of `CLA.md`. |
+| Track 4: multi-tenant sidecar and server SDK | Added | `secvelope sidecar` and the in-process `server-sdk`, with decision records naming `tenant:<tenant>`. The sidecar now requires a bearer token by default. | [`a12dc3d`](https://github.com/yadriworks/secvelope/commit/a12dc3d54b008db4a16e0560c3b3f76b66f311c2), [`a9a05e0`](https://github.com/yadriworks/secvelope/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324) | [test/server-sidecar.test.js](test/server-sidecar.test.js) | none known |
+| Blind-test fixes: guard subfolder, key rotation restart, `approve` terminal check | Closed | See the fixes listed in the commit. | [`a9a05e0`](https://github.com/yadriworks/secvelope/commit/a9a05e07f4dfe0a6c0036e3f99ef83f81c9c4324) | [test/subfolder-discovery.test.js](test/subfolder-discovery.test.js), [test/audit-evidence.test.js](test/audit-evidence.test.js), [test/typed-tools-approval.test.js](test/typed-tools-approval.test.js) | none |
 | Non-coding agent calibration | Open | [docs/non-coding-calibration.md](docs/non-coding-calibration.md) reports 30/30 should-deny blocked and 60/60 benign allowed, but its 90 rows are a **synthetic fixture set**, not recorded sessions from live third-party non-coding agents. | n/a | [test/calibration/non-coding.test.js](test/calibration/non-coding.test.js) | Recorded calls from real non-coding agents. |
 
 ## Closed on this branch
@@ -786,9 +786,9 @@ open, so the entry stays listed above. Entries not listed here are unchanged and
 | Gap | What changed | Still open |
 |---|---|---|
 | N1: writes through hard-link aliases | Hard links from write- or read-denied files are denied; writes into a file with other hard-linked names are denied (`PATH_HARDLINK_ALIAS`); writes through a name another part of the same command links or moves are denied (`PATH_LINKED_IN_CALL`). | Reading an existing hard link to a read-denied file through its other name; commands the gate cannot see into (ENT-1). |
-| N3: upgrades did not reach running services | The service reports its build in `runtime.json` and `/health`; a client replaces a service from another build; `ringwall status` shows both builds. | Migrations and rollback (DEV-5). |
+| N3: upgrades did not reach running services | The service reports its build in `runtime.json` and `/health`; a client replaces a service from another build; `secvelope status` shows both builds. | Migrations and rollback (DEV-5). |
 | N4: searches refused past 10,000 entries | The bound is 100,000 entries per folder and 200,000 per call, with a prefilter that keeps large walks fast; ignore files are read as ripgrep reads them, nested files and negations included; the refusal names three ways to narrow the call. | `rm -rf` of a dependency folder that holds a denied file stays denied; brace globs in ignore files are not honoured; the walk still runs on the service's only thread (DEV-9). |
-| N7: a moved project denied every call | A move is refused with `RINGWALL_PROJECT_MOVED`, naming both folders; `ringwall relocate` rebinds the state, re-pins the hooks and records a signed relocation; `ringwall verify` works from any folder; the hook refuses a session outside its project. | The task-folder grant (DEV-6). |
+| N7: a moved project denied every call | A move is refused with `SECVELOPE_PROJECT_MOVED`, naming both folders; `secvelope relocate` rebinds the state, re-pins the hooks and records a signed relocation; `secvelope verify` works from any folder; the hook refuses a session outside its project. | The task-folder grant (DEV-6). |
 | N8: ordinary faults stopped the gate | A clock that steps back is clamped; a failed write removes only what it added; service, policy and receipt locks whose process is proven gone are reclaimed, and the rest name the file to remove. | Torn receipt lines and a full disk on a new store's first commit (DEV-4). |
 | A3: environment dumps allowed | Listed dump commands and one-line code that reads the environment are denied in every policy, with a rule id (`ENV_DUMP`, `INLINE_ENV`). | Package runners, `envsubst`, `php -i`, names built from strings, and reads that never name the environment (threat model, known bypass 6). |
 | B1 and B2, in part: false denials | Here-documents as data, globs over project files, variables set in the command, read-only `$(…)`, scanned one-line code, an in-project virtualenv `activate`, single-key `git config` reads, loopback WebFetch, and init grants for Claude Code's task output, the OS temp folder and `~/.claude/plans`. | DEV-1, DEV-2. |
@@ -797,8 +797,8 @@ open, so the entry stays listed above. Entries not listed here are unchanged and
 | ripgrep ignore findings | Hidden-entry credit for `rg` honours whitelist lines, type filters and repository boundaries; ignore-file classes, lines ending in a dot and rules above the searched folder are read as both ripgrep 14 and 15 read them, and a `.jj` folder is a repository boundary. | None known. |
 | FQ-4: package-runner deny bypass | `npx`, `bunx`, `pnpx`, `uvx`, `npm exec`/`npm x`, `pnpm dlx`/`pnpm exec`, `yarn dlx`/`yarn exec`, `bun x`, and `pipx run` are unwrapped (including package version specs) so `bash.deny` rules and built-in checks apply to the inner command; unparseable forms fail closed (`BASH_INDIRECTION`). | `uv run` and `bundle exec` remain unmodelled (DEV-11). |
 | FQ-5: exec-wrapper deny bypass | `screen`, `dtach`, `abduco`, `cgexec`, `daemonize`, `proot`, `numactl`, `prlimit`, `setpriv`, `toybox`, `busybox`, and `docker compose run`/`docker-compose run` are unwrapped or refused (`screen -ls`, `numactl --hardware`, and benign `docker compose run` commands stay allowed); unknown opaque programs whose argv ends in a denied command sequence fail closed (`BASH_INDIRECTION`). | None known. |
-| FQ-6: CLI secrets in denial journal | `redactErrorText` redacts `-p<pw>` (`mysql`/`mariadb`), `-u`/`--user user:pw`, space-separated `--token`/`--password` flags, and `aws … secret_access_key`/`session_token` so `.ringwall/reports/denials.json` stores them only redacted and flagged. | Journal still resides under `.ringwall/reports/` (ENT-13). |
-| C2-FL: `ringwall check` MCP tool names | `ringwall check` accepts `{"tool":"mcp__<server>__<tool>","arguments":{…}}` as an alias for the documented `{"tool":"mcp","server":"…","name":"…"}` shape; ambiguous forms fail closed with `RINGWALL_CHECK_INPUT_INVALID`. | None known. |
+| FQ-6: CLI secrets in denial journal | `redactErrorText` redacts `-p<pw>` (`mysql`/`mariadb`), `-u`/`--user user:pw`, space-separated `--token`/`--password` flags, and `aws … secret_access_key`/`session_token` so `.secvelope/reports/denials.json` stores them only redacted and flagged. | Journal still resides under `.secvelope/reports/` (ENT-13). |
+| C2-FL: `secvelope check` MCP tool names | `secvelope check` accepts `{"tool":"mcp__<server>__<tool>","arguments":{…}}` as an alias for the documented `{"tool":"mcp","server":"…","name":"…"}` shape; ambiguous forms fail closed with `SECVELOPE_CHECK_INPUT_INVALID`. | None known. |
 
 ## Production bar thresholds referenced
 
@@ -812,7 +812,7 @@ open, so the entry stays listed above. Entries not listed here are unchanged and
 | 1.8 | Public claims equal live measurements. |
 | 1.9 | Supported platforms match CI and upstream Node support. |
 | 1.10 | The named install path works and stale installs fail safe. |
-| 2.1 | The release bar passes as a required job on the policy `ringwall init` writes, plus an external holdout. |
+| 2.1 | The release bar passes as a required job on the policy `secvelope init` writes, plus an external holdout. |
 | 2.2 | Deny efficacy holds with loops, globs and fresh adversarial input. |
 | 2.4 | The kernel sandbox runs real repositories on Linux and macOS, with a network allowlist. |
 | 2.6 | Evidence: receipts with export and key rotation, and upgrade durability. |

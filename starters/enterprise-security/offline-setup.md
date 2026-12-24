@@ -1,16 +1,16 @@
 # Offline and air-gapped setup
 
-The tool-call gate (`ringwall check`, the Claude Code hook, `ringwall verify`) runs locally and
+The tool-call gate (`secvelope check`, the Claude Code hook, `secvelope verify`) runs locally and
 needs no network and no account once the CLI is installed. This guide gets it onto a machine
 without internet access.
 
 ## 1. On a connected machine: prepare the bundle
 
 ```sh
-git clone https://github.com/yadriworks/ringwall.git
-cd ringwall
-git archive --format=tar.gz --prefix=ringwall/ -o ../ringwall-src.tar.gz HEAD
-cp scripts/install.sh ../ringwall-install.sh
+git clone https://github.com/yadriworks/secvelope.git
+cd secvelope
+git archive --format=tar.gz --prefix=secvelope/ -o ../secvelope-src.tar.gz HEAD
+cp scripts/install.sh ../secvelope-install.sh
 ```
 
 `--source` also accepts a flat archive (`git archive` without `--prefix`). `git archive` does not
@@ -19,9 +19,9 @@ build dependencies into the bundle instead:
 
 ```sh
 npm ci --ignore-scripts
-tar --exclude=./.git -czf ../ringwall-src.tar.gz .                  # flat, with node_modules/
+tar --exclude=./.git -czf ../secvelope-src.tar.gz .                  # flat, with node_modules/
 # or, with one top-level folder:
-tar --exclude=.git -czf ../ringwall-src.tar.gz -C .. ringwall
+tar --exclude=.git -czf ../secvelope-src.tar.gz -C .. secvelope
 ```
 
 When the source already contains `node_modules/`, the installer reuses it and skips `npm ci`.
@@ -33,15 +33,15 @@ development dependencies (`acorn`, `ajv` and their dependencies). When the sourc
 
 ## 2. Move the bundle
 
-Copy `ringwall-src.tar.gz`, `ringwall-install.sh` and the Node.js installer to the offline machine
+Copy `secvelope-src.tar.gz`, `secvelope-install.sh` and the Node.js installer to the offline machine
 by your approved transfer route.
 
 ## 3. On the offline machine: install and set up
 
 ```sh
-sh ringwall-install.sh --profile enterprise --source ringwall-src.tar.gz
+sh secvelope-install.sh --profile enterprise --source secvelope-src.tar.gz
 export PATH="$HOME/.local/bin:$PATH"
-sh .ringwall-starter/verify-and-export.sh
+sh .secvelope-starter/verify-and-export.sh
 ```
 
 `--source` accepts the `.tar.gz` file (flat or with one top-level folder) or an extracted folder, so
@@ -50,7 +50,7 @@ instead of trying the registry when dependencies are missing; npm errors are pri
 
 ## Kernel tier
 
-`ringwall run` (preview) needs container images. `docker save` / `docker load` is not a supported
+`secvelope run` (preview) needs container images. `docker save` / `docker load` is not a supported
 route for them; the supported offline route is an internal registry mirror. See
 [docs/kernel-offline.md](../../docs/kernel-offline.md). The tool-call gate above does not need it.
 

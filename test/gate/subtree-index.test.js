@@ -12,7 +12,7 @@ const path = require('node:path');
 const core = require('../../packages/core/index.js');
 const { walk, walkSpec, gitSearch } = require('../../packages/core/src/gate/subtree-index.js');
 
-const READ_DENY = ['**/.env', '**/*.pem', '.ringwall/**', '**/.git/config'];
+const READ_DENY = ['**/.env', '**/*.pem', '.secvelope/**', '**/.git/config'];
 const WRITE_DENY = ['**/.claude/hooks/**', '**/.claude/helpers/**'];
 function write(root, rel, content = 'synthetic\n') {
   const file = path.join(root, rel);
@@ -101,17 +101,17 @@ test('SUBTREE-3: a gitignored secret inside a repository does not block a root s
   assert.equal(verdict(gate(project(t, { '.gitignore': 'secret/\n', 'secret/k.pem': 'K', 'nested/secret/k.pem': 'K' }, { git: true })), 'Grep', { pattern: 'x' }), 'allow');
 });
 
-test('SUBTREE-4: Ringwall state is skipped only through its own ignore-everything file inside a repository', t => {
-  const files = { '.ringwall/.gitignore': '*\n', '.ringwall/k.pem': 'K', '.ringwall/policy.json': '{}' };
+test('SUBTREE-4: Secvelope state is skipped only through its own ignore-everything file inside a repository', t => {
+  const files = { '.secvelope/.gitignore': '*\n', '.secvelope/k.pem': 'K', '.secvelope/policy.json': '{}' };
   assert.equal(verdict(gate(project(t, files, { git: true })), 'Grep', { pattern: 'x' }), 'allow');
   assert.equal(verdict(gate(project(t, files)), 'Grep', { pattern: 'x' }), 'deny');
-  assert.equal(verdict(gate(project(t, files, { git: true })), 'Grep', { pattern: 'x', path: '.ringwall' }), 'deny');
+  assert.equal(verdict(gate(project(t, files, { git: true })), 'Grep', { pattern: 'x', path: '.secvelope' }), 'deny');
   // Flipped (deny -> allow): any ignore file that ignores everything is understood.
-  assert.equal(verdict(gate(project(t, { ...files, '.ringwall/.gitignore': '*\n*.tmp\n' }, { git: true })), 'Grep', { pattern: 'x' }), 'allow');
+  assert.equal(verdict(gate(project(t, { ...files, '.secvelope/.gitignore': '*\n*.tmp\n' }, { git: true })), 'Grep', { pattern: 'x' }), 'allow');
 });
 
 test('SUBTREE-5: a whitelist glob of plain extensions checks only those files', t => {
-  const files = { '.env': 'K', '.ringwall/policy.json': '{}', '.ringwall/k.pem': 'K' };
+  const files = { '.env': 'K', '.secvelope/policy.json': '{}', '.secvelope/k.pem': 'K' };
   const g = gate(project(t, files));
   assert.equal(verdict(g, 'Grep', { pattern: 'x', glob: '*.ts' }), 'allow');
   assert.equal(verdict(g, 'Grep', { pattern: 'x', glob: '**/*.{ts,tsx}' }), 'allow');
@@ -127,19 +127,19 @@ test('SUBTREE-5: a whitelist glob of plain extensions checks only those files', 
   assert.equal(verdict(g, 'Glob', { pattern: '**/*' }), 'allow');
 });
 
-test('SUBTREE-6: Glob exposes names, leaves Ringwall state out and honours its own base directory', t => {
-  const root = project(t, { '.ringwall/policy.json': '{}', '.git/HEAD': 'x', 'secrets/k.pem': 'K' });
+test('SUBTREE-6: Glob exposes names, leaves Secvelope state out and honours its own base directory', t => {
+  const root = project(t, { '.secvelope/policy.json': '{}', '.git/HEAD': 'x', 'secrets/k.pem': 'K' });
   const g = gate(root);
   assert.equal(verdict(g, 'Glob', { pattern: '**/*' }), 'allow');
   assert.equal(verdict(g, 'Glob', { pattern: '**/*', path: 'src' }), 'allow');
-  assert.equal(verdict(g, 'Glob', { pattern: '**/*', path: '.ringwall' }), 'deny');
+  assert.equal(verdict(g, 'Glob', { pattern: '**/*', path: '.secvelope' }), 'deny');
   const outside = decide(g, 'Glob', { pattern: '/etc/**' });
   assert.equal(outside.effectiveDecision, 'deny');
   assert.equal(outside.reasonCodes.at(0), 'PATH_OUTSIDE_SCOPE');
   assert.equal(decide(g, 'Glob', { pattern: '../**' }).reasonCodes.at(0), 'PATH_OUTSIDE_SCOPE');
   assert.equal(decide(g, 'Glob', { pattern: 'src/../../**' }).reasonCodes.at(0), 'PATH_OUTSIDE_SCOPE');
   assert.equal(verdict(g, 'Glob', { pattern: `${root}/src/**` }), 'allow');
-  assert.equal(verdict(g, 'Glob', { pattern: `${root}/.ringwall/**` }), 'deny');
+  assert.equal(verdict(g, 'Glob', { pattern: `${root}/.secvelope/**` }), 'deny');
 });
 
 test('SUBTREE-7: anchored denied roots deny a listing only when present', t => {
@@ -175,9 +175,9 @@ test('SUBTREE-9: grep -r has no ignore or hidden credit and honours literal --ex
 });
 
 test('SUBTREE-10: deletes and directory transfers check every entry they reach', t => {
-  const g = gate(project(t, { '.ringwall/policy.json': '{}', '.env': 'K', 'keys/a.pem': 'K', 'dist/index.js': 'x', 'scripts/build.js': 'x', '.claude/settings.json': '{}' }));
+  const g = gate(project(t, { '.secvelope/policy.json': '{}', '.env': 'K', 'keys/a.pem': 'K', 'dist/index.js': 'x', 'scripts/build.js': 'x', '.claude/settings.json': '{}' }));
   allow(g, ['rm -rf dist', 'rm dist/index.js', 'cp -R src/lib src/lib2', 'cp -R scripts scripts-copy', 'mv scripts scripts-moved']);
-  deny(g, ['rm -rf keys', 'rm -rf .', 'rm -r .ringwall', 'chmod -R 700 keys', 'rm -rf .env'], 'PATH_READDENY');
+  deny(g, ['rm -rf keys', 'rm -rf .', 'rm -r .secvelope', 'chmod -R 700 keys', 'rm -rf .env'], 'PATH_READDENY');
   for (const command of ['cp -R scripts .claude/hooks', 'mv scripts .claude/helpers', 'cp -R scripts .claude/helpers/x']) {
     const record = bash(g, command);
     assert.equal(record.effectiveDecision, 'deny', command);
@@ -251,21 +251,21 @@ function inWorkTree(folder) {
     if (current === path.dirname(current)) return false;
   }
 }
-test('SUBTREE-14: git grep walks nothing in its index inside a work tree; --no-index and --untracked are walked, crediting only the .gitignore init writes in .ringwall', t => {
-  const files = { '.env': 'K', '.gitignore': '.env\n', '.ringwall/.gitignore': '*\n', '.ringwall/policy.json': '{}' };
+test('SUBTREE-14: git grep walks nothing in its index inside a work tree; --no-index and --untracked are walked, crediting only the .gitignore init writes in .secvelope', t => {
+  const files = { '.env': 'K', '.gitignore': '.env\n', '.secvelope/.gitignore': '*\n', '.secvelope/policy.json': '{}' };
   const repo = gate(project(t, files, { git: true }));
   // In its index git reads only the files it tracks, which the gate does not see.
   allow(repo, ['git grep x', 'git grep -n x -- src', 'git grep x -- .']);
   deny(repo, ['git grep x -- .env'], 'PATH_READDENY');
   // No .gitignore line is credited: git and ripgrep read some lines differently.
   deny(repo, ['git grep --untracked x', 'git grep --no-index x', 'git grep --no-index --exclude-standard x'], 'PATH_READDENY');
-  const state = gate(project(t, { '.ringwall/.gitignore': '*\n', '.ringwall/policy.json': '{}' }, { git: true }));
+  const state = gate(project(t, { '.secvelope/.gitignore': '*\n', '.secvelope/policy.json': '{}' }, { git: true }));
   allow(state, ['git grep --untracked x', 'git grep --no-index --exclude-standard x']);
-  deny(state, ['git grep --untracked --no-exclude-standard x', 'git grep --no-index x', 'git grep --untracked x -- .ringwall'], 'PATH_READDENY');
-  deny(gate(project(t, { '.ringwall/.gitignore': '*\n!policy.json\n', '.ringwall/policy.json': '{}' }, { git: true })), ['git grep --untracked x'], 'PATH_READDENY');
+  deny(state, ['git grep --untracked --no-exclude-standard x', 'git grep --no-index x', 'git grep --untracked x -- .secvelope'], 'PATH_READDENY');
+  deny(gate(project(t, { '.secvelope/.gitignore': '*\n!policy.json\n', '.secvelope/policy.json': '{}' }, { git: true })), ['git grep --untracked x'], 'PATH_READDENY');
   // git does not read a .gitignore that is a symbolic link.
-  const linked = project(t, { 'ignore-all': '*\n', '.ringwall/policy.json': '{}' }, { git: true });
-  fs.symlinkSync('../ignore-all', path.join(linked, '.ringwall/.gitignore'));
+  const linked = project(t, { 'ignore-all': '*\n', '.secvelope/policy.json': '{}' }, { git: true });
+  fs.symlinkSync('../ignore-all', path.join(linked, '.secvelope/.gitignore'));
   deny(gate(linked), ['git grep --untracked x'], 'PATH_READDENY');
   // Outside a work tree git fails unless grep.fallbackToNoIndex makes it search like --no-index.
   const loose = project(t, files);

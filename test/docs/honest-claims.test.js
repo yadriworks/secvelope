@@ -30,9 +30,9 @@ const REQUIRED = [
   { id: 'init-grants', files: [KNOWN, THREAT, README, KIT],
     must: [/the init grants widen writes outside the project/] },
   { id: 'denial-journal', files: [KNOWN, THREAT, README, KIT],
-    must: [/the denial journal (?:\([^)]*\) )?holds concrete targets/, /(?:guarded|kept from the agent) only by the hard deny set/, /\.ringwall\/reports\/denials\.json/] },
+    must: [/the denial journal (?:\([^)]*\) )?holds concrete targets/, /(?:guarded|kept from the agent) only by the hard deny set/, /\.secvelope\/reports\/denials\.json/] },
   { id: 'uninstall-stale-mcp', files: [KNOWN, THREAT, README, MCP, KIT],
-    must: [/after npm rm -g without ringwall remove, stale \.mcp\.json proxy entries break mcp servers/, /remove fallback/] },
+    must: [/after npm rm -g without secvelope remove, stale \.mcp\.json proxy entries break mcp servers/, /remove fallback/] },
   { id: 'lock-friction', files: [KNOWN, THREAT, README, MCP, KIT],
     must: [/lock is friction against agent-started processes, not a boundary/] },
   { id: 'keychain-at-rest', files: [KNOWN, THREAT, README, MCP, KIT],
@@ -40,7 +40,7 @@ const REQUIRED = [
   { id: 'verify-limit', files: [KNOWN, THREAT, README, KIT],
     must: [/verify detects damage, not a rewrite by a key holder/] },
   { id: 'audit-false-positive-class', files: [KNOWN, THREAT],
-    must: [/false-positive class/, /ringwall's own development/, /prose/, /waived for this release/] },
+    must: [/false-positive class/, /secvelope's own development/, /prose/, /waived for this release/] },
   { id: 'string-level-limit', files: [KNOWN, THREAT, README, KIT],
     must: [/string-level/, /command substitution/, /runs unchecked in audit/] },
 ];
@@ -91,27 +91,27 @@ test('HONEST-2: no user-facing text makes a banned claim', () => {
 test('HONEST-3: the recovery guide has the blocked-call recovery and the remove fallback, in the CLI\'s own terms', () => {
   const kit = read(KIT);
   const headings = kit.split('\n').filter(line => /^#{1,6} /.test(line)).map(line => line.trim());
-  for (const heading of ['## If every call is blocked', '## Remove Ringwall', '## Remove Ringwall when the CLI is already gone'])
+  for (const heading of ['## If every call is blocked', '## Remove Secvelope', '## Remove Secvelope when the CLI is already gone'])
     assert.ok(headings.includes(heading), `the kit has ${heading}`);
-  const recovery = kit.slice(kit.indexOf('## If every call is blocked'), kit.indexOf('## Remove Ringwall'));
-  const fallback = kit.slice(kit.indexOf('## Remove Ringwall when the CLI is already gone'));
+  const recovery = kit.slice(kit.indexOf('## If every call is blocked'), kit.indexOf('## Remove Secvelope'));
+  const fallback = kit.slice(kit.indexOf('## Remove Secvelope when the CLI is already gone'));
   // The hook marker the manual steps tell a person to look for is the one the hook is written with.
   const { HOOK_MARKER } = require('../../packages/cli/lib/agent-hooks.cjs');
   assert.ok(recovery.includes(`# ${HOOK_MARKER}`) && fallback.includes(`# ${HOOK_MARKER}`), `both sections name # ${HOOK_MARKER}`);
   // The recovery quotes the hook's missing-CLI sentence as the hook prints it.
   const hookSource = read('packages/cli/lib/claude-hook.cjs');
-  const quoted = 'the Ringwall CLI or the Node.js this project\'s hook runs is no longer where the hook expects it';
+  const quoted = 'the Secvelope CLI or the Node.js this project\'s hook runs is no longer where the hook expects it';
   assert.ok(recovery.includes(quoted) && hookSource.includes(quoted), 'the recovery quotes the hook\'s missing-CLI sentence');
-  for (const code of ['POLICY_CHANGED_OUTSIDE_RINGWALL', 'RECEIPT_RECOVERY_REQUIRED', 'RINGWALL_PROJECT_MOVED'])
+  for (const code of ['POLICY_CHANGED_OUTSIDE_SECVELOPE', 'RECEIPT_RECOVERY_REQUIRED', 'SECVELOPE_PROJECT_MOVED'])
     assert.ok(recovery.includes(code), `the recovery covers ${code}`);
   // The remove fallback: reinstall and remove first, then the manual restore from the saved records.
-  for (const needle of ['ringwall remove', 'npm rm -g @yadriworks/ringwall-cli', '.claude/settings.local.json', '.ringwall/mcp/<server>.json',
+  for (const needle of ['secvelope remove', 'npm rm -g @yadriworks/secvelope-cli', '.claude/settings.local.json', '.secvelope/mcp/<server>.json',
     '.mcp.json', 'security find-generic-password', 'claude mcp add-json -s local', '"in": "env"', '"in": "args"', '"in": "dsn"'])
     assert.ok(fallback.includes(needle), `the remove fallback names ${needle}`);
   // The record fields and the placeholder the manual steps read are the ones mcp-config writes.
   const config = read('packages/cli/lib/mcp-config.cjs');
-  assert.match(config, /\$\{ringwall-keychain:\$\{account\}\}/, 'the Keychain placeholder is ${ringwall-keychain:<account>}');
-  assert.match(fallback, /\$\{ringwall-keychain:<account>\}/);
+  assert.match(config, /\$\{secvelope-keychain:\$\{account\}\}/, 'the Keychain placeholder is ${secvelope-keychain:<account>}');
+  assert.match(fallback, /\$\{secvelope-keychain:<account>\}/);
   for (const field of ["'original'", "'secrets'", "'service'", "'scope'"]) assert.ok(config.includes(field), `records hold ${field}`);
   assert.match(config, /\$\{secret\.prefix\}:\$\{text\(secret\)\}/, 'a postgres password goes back as prefix:password');
   // remove deletes the journal and the tally the kit names, where the service writes them.
@@ -120,22 +120,22 @@ test('HONEST-3: the recovery guide has the blocked-call recovery and the remove 
   assert.equal(service.JOURNAL_MAX_ENTRIES, 256);
   assert.equal(service.JOURNAL_RETENTION_MS, 7 * 24 * 3600 * 1000);
   const { TALLY, TALLY_SHOWN } = require('../../packages/cli/lib/state.cjs');
-  for (const name of [TALLY, TALLY_SHOWN]) assert.ok(fallback.includes(`.ringwall/${name}`), `the fallback deletes .ringwall/${name}`);
+  for (const name of [TALLY, TALLY_SHOWN]) assert.ok(fallback.includes(`.secvelope/${name}`), `the fallback deletes .secvelope/${name}`);
 });
 
 // The gate as the copy describes it: in audit, a name spliced by command substitution runs unchecked
-// (enforce denies it), and prose naming ringwall in a command the gate cannot parse is blocked.
+// (enforce denies it), and prose naming secvelope in a command the gate cannot parse is blocked.
 test('HONEST-4: the string-level limit and the audit false-positive class hold as written', t => {
   const core = require('../../packages/core/index.js');
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-honest-')));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-honest-')));
   const home = path.join(base, 'home'), root = path.join(base, 'project');
   fs.mkdirSync(home);
-  fs.mkdirSync(path.join(root, '.ringwall'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.ringwall', 'policy.json'), '{}\n');
+  fs.mkdirSync(path.join(root, '.secvelope'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.secvelope', 'policy.json'), '{}\n');
   const previous = process.env.HOME;
   process.env.HOME = home;
   t.after(() => { if (previous === undefined) delete process.env.HOME; else process.env.HOME = previous; fs.rmSync(base, { recursive: true, force: true }); });
-  const spliced = '$(printf ring)wall init --mode audit', prose = 'sh -c "echo ringwall is great"';
+  const spliced = '$(printf ring)wall init --mode audit', prose = 'sh -c "echo secvelope is great"';
   for (const name of ['claude-code', 'owasp-baseline']) {
     const policy = JSON.parse(read(`packages/cli/lib/templates/${name}.json`));
     const decide = mode => {
@@ -148,6 +148,6 @@ test('HONEST-4: the string-level limit and the audit false-positive class hold a
     assert.deepEqual([a.originalDecision, a.effectiveDecision], ['deny', 'allow'], `${name}: the spliced name runs unchecked in audit`);
     assert.equal(enforce(spliced).effectiveDecision, 'deny', `${name}: enforce denies the spliced name`);
     const p = audit(prose);
-    assert.deepEqual([p.effectiveDecision, p.reasonCodes.at(0)], ['deny', 'TAMPER_UNCHECKED'], `${name}: prose naming ringwall is blocked in audit`);
+    assert.deepEqual([p.effectiveDecision, p.reasonCodes.at(0)], ['deny', 'TAMPER_UNCHECKED'], `${name}: prose naming secvelope is blocked in audit`);
   }
 });

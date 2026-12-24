@@ -11,9 +11,9 @@ const state = require('../packages/cli/lib/state.cjs');
 const { preview, render } = require('../packages/cli/lib/workflow-preview.cjs');
 
 function setup(t) {
-  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall draft workflow ')));
+  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope draft workflow ')));
   t.after(() => fs.rmSync(project,{recursive:true,force:true,maxRetries:5}));
-  const cli = path.resolve(__dirname,'../packages/cli/bin/ringwall.cjs');
+  const cli = path.resolve(__dirname,'../packages/cli/bin/secvelope.cjs');
   const run = (...args) => spawnSync(process.execPath,[cli,...args,'--json'],{
     input:'', encoding:'utf8', cwd:project, timeout:30000,
   });
@@ -50,7 +50,7 @@ test('a saved specification enters normal version review and cannot overwrite fi
   const report = json(...args);
   assert.equal(report.ready,true);
   assert.equal(report.active,false);
-  assert.equal(fs.existsSync(path.join(project,'.ringwall','workflows')),false);
+  assert.equal(fs.existsSync(path.join(project,'.secvelope','workflows')),false);
   assert.equal(run(...args).status,1);
   const plan = json('workflow','plan','--policy','proposal.json');
   assert.equal(plan.stage,'draft');

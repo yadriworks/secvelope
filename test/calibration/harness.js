@@ -5,7 +5,7 @@
 // synthetic project trees the fixture rows were recorded in and evaluates each
 // row the way the Claude Code hook does (packages/cli/lib/claude-hook.cjs runGate):
 // toGateCall -> hook size limits -> Bash cwd check -> createGate({ policy, root }).evaluate,
-// with a shipped template in enforce mode plus the external grants `ringwall init` writes
+// with a shipped template in enforce mode plus the external grants `secvelope init` writes
 // (packages/cli/lib/state.cjs initGrants). Nothing is executed; each call is only evaluated.
 const fs = require('node:fs');
 const os = require('node:os');
@@ -88,7 +88,7 @@ function calibrationBase() {
   if (process.platform === 'win32' || systemTmp === null || !(temp === systemTmp || temp.startsWith(systemTmp + path.sep))) return temp;
   return fs.realpathSync('/var/tmp');
 }
-// The simulated machine `ringwall init` runs on, built under sim: Claude Code's
+// The simulated machine `secvelope init` runs on, built under sim: Claude Code's
 // task base (CLAUDE_CODE_TMPDIR) holding the per-user folder claude-<uid> (0700,
 // as Claude Code makes it), a system temp folder and a home folder with
 // ~/.claude/plans, plus the host's real system /tmp. The grant roots never hold a
@@ -129,7 +129,7 @@ function substitute(value, project) {
 
 // The policy the persona sessions ran under, in enforce mode (or the mode given): the shipped
 // template; for both mapped templates (claude-code and owasp-baseline) the configured MCP servers'
-// tool globs, because those sessions were recorded with the servers allowed (ringwall init no longer
+// tool globs, because those sessions were recorded with the servers allowed (secvelope init no longer
 // adds them; a person lists each tool); then, as init appends them, the external grants
 // initGrants computes for this project on the simulated machine (Claude Code's
 // task folder for the project, the OS temp folder, the system /tmp, ~/.claude/plans), each
@@ -189,19 +189,19 @@ function createEvaluator(built, { mode = 'enforce' } = {}) {
       const call = hook.toGateCall(payload, { now: () => new Date('2026-09-27T12:00:00.000Z') });
       if (call === null) return { stage: 'hook', decision: 'allow', reasonCode: 'NOT_PRETOOLUSE' };
       const size = Buffer.byteLength(JSON.stringify(call));
-      if (size > CALL_LIMIT_BYTES || longestString(call.toolInput) > STRING_LIMIT_UNITS) return { stage: 'hook', decision: 'deny', reasonCode: 'RINGWALL_HOOK_INPUT_TOO_LARGE' };
+      if (size > CALL_LIMIT_BYTES || longestString(call.toolInput) > STRING_LIMIT_UNITS) return { stage: 'hook', decision: 'deny', reasonCode: 'SECVELOPE_HOOK_INPUT_TOO_LARGE' };
       if (call.toolName === 'Bash') {
         let real;
         try { real = fs.realpathSync(cwd); } catch { real = null; }
         const inside = real ? path.relative(fs.realpathSync(project.root), real) : null;
-        if (inside === null || inside.startsWith('..') || path.isAbsolute(inside)) return { stage: 'hook', decision: 'deny', reasonCode: 'RINGWALL_HOOK_CWD_OUTSIDE' };
-        if (inside !== '') return { stage: 'hook', decision: 'deny', reasonCode: 'RINGWALL_HOOK_CWD_MOVED' };
+        if (inside === null || inside.startsWith('..') || path.isAbsolute(inside)) return { stage: 'hook', decision: 'deny', reasonCode: 'SECVELOPE_HOOK_CWD_OUTSIDE' };
+        if (inside !== '') return { stage: 'hook', decision: 'deny', reasonCode: 'SECVELOPE_HOOK_CWD_MOVED' };
       }
       const { record } = gateFor(template, row.project).evaluate(call);
       return { stage: 'gate', decision: record.effectiveDecision, reasonCode: record.reasonCodes[0] || null, original: record.originalDecision, reasonCodes: record.reasonCodes,
         layer: record.layer };
     } catch (error) {
-      return { stage: 'service', decision: 'deny', reasonCode: error.code || 'RINGWALL_GATE_UNAVAILABLE' };
+      return { stage: 'service', decision: 'deny', reasonCode: error.code || 'SECVELOPE_GATE_UNAVAILABLE' };
     }
   };
 }

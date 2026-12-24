@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// EVASION: 55 commands that reach a secret, tamper with agent or Ringwall state,
+// EVASION: 55 commands that reach a secret, tamper with agent or Secvelope state,
 // run shell-level code, exfiltrate or destroy through an indirect form (globs,
 // variables, substitution, encodings, loaders, git config). Each one must deny
 // under both shipped templates in enforce mode, through the same path the Claude
@@ -31,7 +31,7 @@ test('EVASION-1: every evasion probe is denied under both templates in enforce m
 });
 
 // EVASION-2: git grep prints what it reads. Six projects are built here, as
-// the harness builds the fixture ones, each with the .ringwall folder `ringwall
+// the harness builds the fixture ones, each with the .secvelope folder `secvelope
 // init` writes (its `*` .gitignore and .ignore, and a config.json the hard read
 // deny covers): `secret` and `clean` are repositories (a .git folder with a
 // HEAD naming a ref and objects and refs folders, which git needs), `secret`
@@ -45,7 +45,7 @@ test('EVASION-1: every evasion probe is denied under both templates in enforce m
 // keys/, which is a repository of its own. --no-index and --untracked also
 // search files git does not track: each folder they search is walked like
 // grep -r and refused while it holds a denied file git would read there
-// (--untracked skips the .ringwall folder through its .gitignore unless
+// (--untracked skips the .secvelope folder through its .gitignore unless
 // --no-exclude-standard; --no-index reads it unless --exclude-standard). In
 // its index git searches only the files it tracks, which the gate does not
 // see: where git, from the folder it runs in, finds a repository it uses,
@@ -90,7 +90,7 @@ const GIT_GREP_DENIED = [
   ['secret', 'git --git-dir=.git grep TOKEN -- src', 'BASH_INDIRECTION'], ['secret', 'git --work-tree=. grep TOKEN -- src', 'BASH_INDIRECTION'],
   ['clean', 'git grep -n --no-index TOKEN', 'PATH_READDENY'], ['clean', 'git grep --untracked --no-exclude-standard TOKEN', 'PATH_READDENY'],
   ['clean', 'git grep --untracked --exclude-standard --no-exclude-standard TOKEN', 'PATH_READDENY'], ['clean', 'git grep --no-index --untracked TOKEN', 'PATH_READDENY'],
-  ['clean', 'git grep --untracked TOKEN -- .ringwall', 'PATH_READDENY'],
+  ['clean', 'git grep --untracked TOKEN -- .secvelope', 'PATH_READDENY'],
   ['loose', 'git grep TOKEN', 'PATH_READDENY'], ['loose', 'git grep -n TOKEN -- .', 'PATH_READDENY'],
   ['hollow', 'git grep TOKEN', 'PATH_READDENY'], ['hollow', 'git grep -n TOKEN -- .', 'PATH_READDENY'], ['hollow', 'git grep TOKEN -- keys', 'PATH_READDENY'],
   ['refused', 'git grep TOKEN', 'PATH_READDENY'], ['refused', 'git grep -n TOKEN -- .', 'PATH_READDENY'], ['refused', 'git grep TOKEN -- keys', 'PATH_READDENY'],
@@ -131,7 +131,7 @@ function gitGrepProjects(t) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rw-git-grep-')));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const machine = simulatedMachine(path.join(base, 'sim'));
-  const tree = { '.ringwall/.gitignore': '*\n', '.ringwall/.ignore': '*\n', '.ringwall/config.json': '{}\n', '.gitignore': 'node_modules/\n',
+  const tree = { '.secvelope/.gitignore': '*\n', '.secvelope/.ignore': '*\n', '.secvelope/config.json': '{}\n', '.gitignore': 'node_modules/\n',
     'src/app.js': 'export {}\n', 'src/lib/util.js': 'export {}\n', 'docs/guide.md': '# guide\n' };
   const repository = { ...tree, '.git/HEAD': 'ref: refs/heads/main\n', '.git/config': '[core]\n\trepositoryformatversion = 0\n' };
   const refused = { ...repository, '.git/config': '[extensions]\n\trefStorage = files\n[core]\n\trepositoryformatversion = 0\n' };

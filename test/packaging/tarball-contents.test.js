@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// Every npm tarball scripts/pack-cli.js builds carries Ringwall's licence terms and a
+// Every npm tarball scripts/pack-cli.js builds carries Secvelope's licence terms and a
 // package README, and holds nothing but tracked files of its package (plus the CLI's
 // commit stamp and its bundled core). Untracked files in a package folder never ship.
 //
-// RINGWALL_RELEASE=1 is the release-commit run in docs/publishing.md: the manifests no
+// SECVELOPE_RELEASE=1 is the release-commit run in docs/publishing.md: the manifests no
 // longer say private, and the tarballs must come from a clean checkout of a commit.
 
 const test = require('node:test');
@@ -16,20 +16,20 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const RELEASE = process.env.RINGWALL_RELEASE === '1';
+const RELEASE = process.env.SECVELOPE_RELEASE === '1';
 const LICENSE_LINE = 'AGPL-3.0-only. A commercial licence is available; see COMMERCIAL-LICENSE.md.';
 const REQUIRED = ['LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md'];
-const BUNDLED = 'node_modules/@yadriworks/ringwall-core/';
+const BUNDLED = 'node_modules/@yadriworks/secvelope-core/';
 const STAMP = 'lib/build-info.json';
 const PACKAGES = [
-  { key: 'core', dir: 'packages/core', name: '@yadriworks/ringwall-core', extra: ['LICENSES/MIT-derived.txt'] },
-  { key: 'cli', dir: 'packages/cli', name: '@yadriworks/ringwall-cli', extra: [] },
+  { key: 'core', dir: 'packages/core', name: '@yadriworks/secvelope-core', extra: ['LICENSES/MIT-derived.txt'] },
+  { key: 'cli', dir: 'packages/cli', name: '@yadriworks/secvelope-cli', extra: [] },
 ];
-// Written independently of pack-cli.js: .env*, .ringwall, key and keystore files
+// Written independently of pack-cli.js: .env*, .secvelope, key and keystore files
 // (*.pem, *.key, id_rsa and the other ssh key names, *.p12, *.pfx, *.jks, *.keystore,
 // *.ppk), .netrc, .npmrc, test/, .DS_Store and node_modules never appear (the CLI's
 // bundled core is checked apart, below).
-const FORBIDDEN = [/(?:^|\/)\.env/i, /(?:^|\/)\.ringwall(?:\/|$)/i, /\.pem$/i, /\.key$/i,
+const FORBIDDEN = [/(?:^|\/)\.env/i, /(?:^|\/)\.(?:secvelope|ringwall)(?:\/|$)/i, /\.pem$/i, /\.key$/i,
   /(?:^|\/)id_(?:rsa|dsa|ecdsa|ed25519)/i, /\.(?:p12|pfx|jks|keystore|ppk)$/i,
   /(?:^|\/)\.(?:netrc|npmrc)$/i,
   /(?:^|\/)test\//i, /(?:^|\/)\.DS_Store$/i, /(?:^|\/)node_modules(?:\/|$)/i];
@@ -48,7 +48,7 @@ function tracked(cwd, dir) {
   return gitIn(cwd, ['ls-files', '-z', '--', dir]).split('\0').filter(Boolean).map(rel => rel.slice(dir.length + 1));
 }
 function tempDir(t, label) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `ringwall-${label}-`)));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `secvelope-${label}-`)));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -91,10 +91,10 @@ test('the repo manifests carry the licence and publishing metadata', () => {
     assert.equal(manifest.license, 'AGPL-3.0-only');
     if (RELEASE) assert.notEqual(manifest.private, true, `${dir} is still private in a release run`);
     else assert.equal(manifest.private, true, `${dir} must stay private until the release commit`);
-    assert.deepEqual(manifest.repository, { type: 'git', url: 'git+https://github.com/yadriworks/ringwall.git', directory: dir });
-    assert.equal(manifest.homepage, 'https://github.com/yadriworks/ringwall#readme');
-    assert.deepEqual(manifest.bugs, { url: 'https://github.com/yadriworks/ringwall/issues' });
-    assert.ok(Array.isArray(manifest.keywords) && manifest.keywords.length > 0 && manifest.keywords.includes('ringwall'));
+    assert.deepEqual(manifest.repository, { type: 'git', url: 'git+https://github.com/yadriworks/secvelope.git', directory: dir });
+    assert.equal(manifest.homepage, 'https://github.com/yadriworks/secvelope#readme');
+    assert.deepEqual(manifest.bugs, { url: 'https://github.com/yadriworks/secvelope/issues' });
+    assert.ok(Array.isArray(manifest.keywords) && manifest.keywords.length > 0 && manifest.keywords.includes('secvelope'));
     assert.deepEqual(manifest.engines, { node: '>=22.14.0' });
     // Provenance is a flag on the CI publish (docs/publishing.md), not a manifest setting.
     assert.deepEqual(manifest.publishConfig, { access: 'public' });
@@ -124,7 +124,7 @@ test('each tarball holds the licence terms, a package README and only tracked fi
   const result = pack(path.join(ROOT, 'scripts', 'pack-cli.js'), path.join(work, 'out'), work);
   assert.equal(result.status, 0, result.stderr);
   const packed = JSON.parse(result.stdout);
-  assert.deepEqual(fs.readdirSync(path.join(work, 'out')).sort(), ['yadriworks-ringwall-cli-0.3.0.tgz', 'yadriworks-ringwall-core-0.3.0.tgz']);
+  assert.deepEqual(fs.readdirSync(path.join(work, 'out')).sort(), ['yadriworks-secvelope-cli-0.3.0.tgz', 'yadriworks-secvelope-core-0.3.0.tgz']);
   if (RELEASE) { assert.match(packed.commit, /^[0-9a-f]{40}$/); assert.equal(packed.dirty, false, 'release tarballs come from a clean checkout'); }
   const tarballs = new Map(Object.entries(packed)), lists = new Map();
   for (const { key, dir, name, extra } of PACKAGES) {
@@ -141,8 +141,8 @@ test('each tarball holds the licence terms, a package README and only tracked fi
     const readme = bytes(root, 'README.md').toString('utf8');
     assert.ok(bytes(root, 'README.md').equals(bytes(ROOT, dir, 'README.md')), `${key} README.md is not ${dir}/README.md`);
     assert.ok(readme.startsWith(`# ${name}\n`), `${key} README names the package`);
-    assert.match(readme, /```sh\nnpm install (?:--global )?@yadriworks\/ringwall-(?:cli|core)\n```/);
-    assert.ok(readme.includes('https://github.com/yadriworks/ringwall#readme'), `${key} README links the main README`);
+    assert.match(readme, /```sh\nnpm install (?:--global )?@yadriworks\/secvelope-(?:cli|core)\n```/);
+    assert.ok(readme.includes('https://github.com/yadriworks/secvelope#readme'), `${key} README links the main README`);
     assert.ok(readme.includes(`## License\n\n${LICENSE_LINE}\n`), `${key} README has the License section`);
 
     const shipped = readJson(root, 'package.json');
@@ -183,7 +183,7 @@ test('untracked files in a package folder never ship, and a tracked forbidden fi
   gitIn(work, ['init', '--quiet', repo]);
   gitIn(repo, ['add', '--', ...sources]);
   const planted = ['packages/cli/lib/.env', 'packages/cli/.env.local', 'packages/core/src/policy/.env',
-    'packages/cli/.ringwall/config.json', 'packages/cli/lib/.DS_Store', 'packages/core/src/gate/local.pem',
+    'packages/cli/.secvelope/config.json', 'packages/cli/lib/.DS_Store', 'packages/core/src/gate/local.pem',
     'packages/cli/lib/untracked-extra.cjs', 'packages/cli/lib/notes.swp.bak', 'packages/core/src/policy/draft.js'];
   for (const rel of planted) {
     fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
@@ -213,7 +213,7 @@ test('untracked files in a package folder never ship, and a tracked forbidden fi
   gitIn(repo, ['rm', '--cached', '--quiet', '--', 'packages/cli/lib/.env']);
 
   // Key and credential file names are refused when tracked, whatever they hold.
-  const keyNames = ['packages/core/src/receipts/id_rsa', 'packages/cli/lib/id_ed25519', 'packages/core/src/id_ecdsa.pub',
+  const keyNames = ['packages/cli/.secvelope/config.json', 'packages/cli/.ringwall/config.json', 'packages/core/src/receipts/id_rsa', 'packages/cli/lib/id_ed25519', 'packages/core/src/id_ecdsa.pub',
     'packages/cli/lib/signing.p12', 'packages/core/src/cert.pfx', 'packages/cli/lib/store.jks', 'packages/core/src/release.keystore',
     'packages/cli/.netrc', 'packages/core/.npmrc', 'packages/cli/lib/putty.ppk'];
   for (const [index, rel] of keyNames.entries()) {

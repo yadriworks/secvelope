@@ -15,9 +15,9 @@ const crypto = require('node:crypto');
 const core = require('../../packages/core/index.js');
 const { buildProject, everyday, negative, MISS } = require('./fixtures/everyday-corpus');
 
-// The corpus runs against the template Ringwall actually ships, so the everyday rate is a property of the product.
+// The corpus runs against the template Secvelope actually ships, so the everyday rate is a property of the product.
 const TEMPLATE_FILE = path.join(__dirname, '..', '..', 'packages', 'cli', 'lib', 'templates', 'claude-code.json');
-const TEMPLATE_SHA256 = '9e02a1d8761ec859e46d256b209b2a8d79779d94c54fc19739377cb9082d63ce';
+const TEMPLATE_SHA256 = '23ad98ec93eda6d6a409f903f6b0c2184ae8edf761a2ec55ca6ac5137229f83f';
 const BAR = 0.95;
 const KNOWN_MISSES = new Map(Object.values(MISS).map(reason => [reason, reason]));
 

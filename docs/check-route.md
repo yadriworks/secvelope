@@ -33,7 +33,7 @@ the customer directory. Run it to see the outcome from three perspectives.
 | Audience | What to look for |
 | --- | --- |
 | Support user | A draft is ready for review. No reply was sent. |
-| App developer | The application checks case assignment. Ringwall checks the requested tool. The dispatcher skips a retry when the service is offline. |
+| App developer | The application checks case assignment. Secvelope checks the requested tool. The dispatcher skips a retry when the service is offline. |
 | Security analyst | Compare two executed actions with the intended workflow. Zero exports reached the executor. |
 
 This uses synthetic data, an in-memory application and a local HTTP sidecar.
@@ -61,7 +61,7 @@ are downloaded or run by the default test suite.
 - **Codex** uses a custom MCP file reader backed by the Node adapter. Built-in
   shell commands, other readers and your normal Codex settings are outside the test.
 - **Claude Code** uses a native PreToolUse hook for Read in the disposable project.
-  For your current project, also inspect `ringwall test` and the [hook guide](claude-code.md).
+  For your current project, also inspect `secvelope test` and the [hook guide](claude-code.md).
 - **Node** uses the [example executor](../examples/node/guarded-tools.mjs).
   Try the [shipping replay](../examples/node/shipping.mjs) to compare direct,
   audit and enforce modes.
@@ -74,7 +74,7 @@ The Node probe is also available on Windows.
 
 In a source checkout, pass a trusted factory that creates your real reader
 using the temporary project and CLI path. It must accept a relative file name
-and return UTF-8 text or throw the original `RingwallDenied` error. An async
+and return UTF-8 text or throw the original `SecvelopeDenied` error. An async
 reader works too. Never send the data to a model, log it or use production
 credentials in the factory. Only the disposable inputs belong in this test.
 
@@ -82,8 +82,8 @@ credentials in the factory. Only the disposable inputs belong in this test.
 import { verifyReader } from './examples/node/check-route.mjs';
 import { guardedTools } from './examples/node/guarded-tools.mjs';
 
-const result = await verifyReader(({ project, ringwall }) => {
-  const tools = guardedTools(project, { ringwall, requireEnforce: true });
+const result = await verifyReader(({ project, secvelope }) => {
+  const tools = guardedTools(project, { secvelope, requireEnforce: true });
   return file => tools.readFile(file);
 });
 console.log(result);
@@ -110,7 +110,7 @@ does not itself verify a signature. Keep the normal receipt verification step.
 node examples/node/check-route.mjs node --json
 ```
 
-The command exits zero only for a pass. The `ringwall.read-route.v1` report
+The command exits zero only for a pass. The `secvelope.read-route.v1` report
 includes `route`, `ok`, `code`, `checks`, `scope` and `next`. Each check is true,
 false or null for unconfirmed. The report omits file contents and raw client
 logs. Test each route you rely on separately. Before extending a pilot, measure

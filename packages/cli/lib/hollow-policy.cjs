@@ -4,9 +4,9 @@
 // A hollowed policy: one that still names a shipped template (claude-code, owasp-baseline) but no
 // longer holds every rule that template's OWASP mapping claims, for example `**/.env` removed from
 // readDeny and the change accepted. The accept record only detects drift (a policy changed outside
-// the ringwall CLI); it cannot tell a deliberate weakening from a reviewed one, so status and init
-// name what is missing, and `ringwall enforce` asks a person at a terminal before it switches.
-// The check is the template-claims comparison of `ringwall policy explain` (standard.cjs explain),
+// the secvelope CLI); it cannot tell a deliberate weakening from a reviewed one, so status and init
+// name what is missing, and `secvelope enforce` asks a person at a terminal before it switches.
+// The check is the template-claims comparison of `secvelope policy explain` (standard.cjs explain),
 // read offline: no service and no receipt.
 const standard = require('./standard.cjs');
 

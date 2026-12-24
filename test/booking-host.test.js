@@ -18,7 +18,7 @@ const accepted = { decision: 'allow', code: 'COMMITTED', state: 'pending' };
 const blocked = { decision: 'deny', code: 'WRONG_ACTOR', state: 'pending' };
 
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-booking-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-booking-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   const env = { TMPDIR: dir, TMP: dir, TEMP: dir };
   if (process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;

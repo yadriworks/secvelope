@@ -9,16 +9,16 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const state = require('../packages/cli/lib/state.cjs');
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 const request = 'Claude may read the project, edit only src/, and never read secrets';
 
 async function setup(t) {
-  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall draft cli ')));
+  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope draft cli ')));
   t.after(() => fs.rmSync(project, { recursive: true, force: true, maxRetries: 5 }));
   await state.initialize(project, { mode: 'audit', template: 'claude-code' });
   const run = (args, input = '') => spawnSync(process.execPath, [cli, 'policy', ...args], {
     cwd: project, input, encoding: 'utf8', timeout: 60000,
-    env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1' },
+    env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1' },
   });
   function json(args, input, status = 0) {
     const result = run([...args, '--json'], input);
@@ -26,8 +26,8 @@ async function setup(t) {
     assert.equal(status ? result.stdout : result.stderr, '');
     return JSON.parse(status ? result.stderr : result.stdout);
   }
-  const policy = path.join(project, '.ringwall', 'policy.json');
-  const acceptance = path.join(project, '.ringwall', 'policy-accepted.json');
+  const policy = path.join(project, '.secvelope', 'policy.json');
+  const acceptance = path.join(project, '.secvelope', 'policy-accepted.json');
   const snapshot = () => [fs.readFileSync(policy), fs.readFileSync(acceptance)];
   return { project, run, json, acceptance, snapshot };
 }
@@ -51,7 +51,7 @@ test('policy draft help explains the stages and a piped request produces a revie
   assert.equal(review.status, 0, review.stderr);
   assert.ok(review.stdout.includes(draft.digest));
   assert.match(review.stdout, /active policy has not changed/);
-  assert.match(review.stdout, /ringwall policy audit/);
+  assert.match(review.stdout, /secvelope policy audit/);
 });
 
 test('invalid or unsupported policy requests are refused without echoing the input', async t => {
@@ -108,11 +108,11 @@ test('policy check warns about missing acceptance even in audit mode and blocks 
   assert.equal(check.accepted, false);
   assert.equal(check.warning.code, 'POLICY_NOT_ACCEPTED');
   assert.match(check.warning.message, /denies every call, including in audit mode/);
-  assert.match(check.warning.next, /ringwall policy accept/);
+  assert.match(check.warning.next, /secvelope policy accept/);
   const human = run(['check']);
   assert.equal(human.status, 0, human.stderr);
   assert.match(human.stderr, /no usable acceptance record/);
-  assert.match(human.stderr, /ringwall policy accept/);
-  assert.equal(json(['draft', request], '', 1).error, 'POLICY_CHANGED_OUTSIDE_RINGWALL');
+  assert.match(human.stderr, /secvelope policy accept/);
+  assert.equal(json(['draft', request], '', 1).error, 'POLICY_CHANGED_OUTSIDE_SECVELOPE');
   assert.equal(fs.existsSync(acceptance), false);
 });

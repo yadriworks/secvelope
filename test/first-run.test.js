@@ -4,7 +4,7 @@
 const { posixSh } = require('./posix-shell');
 const { assertPrivatePath } = require('./private-path');
 // First run: managed settings that only allow managed hooks make init refuse to claim protection; the
-// first-block proof names its signed receipt and an offline verify line that passes; ringwall remove
+// first-block proof names its signed receipt and an offline verify line that passes; secvelope remove
 // takes the hook off and stops the service, and --purge refuses without the typed folder name.
 // Managed settings are always read from fixture channels injected at the library boundary
 // (test/helpers/managed-fixture.cjs), never the system locations.
@@ -19,8 +19,8 @@ const receiptsLib = require('../packages/cli/lib/receipts.cjs');
 const managedFixture = require('./helpers/managed-fixture.cjs');
 
 const root = path.resolve(__dirname, '..');
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
-const MARKER = /# ringwall-managed:v\d+$/;
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
+const MARKER = /# secvelope-managed:v\d+$/;
 const HAS_PTY = spawnSync('python3', ['-c', 'import pty'], { stdio: 'ignore' }).status === 0;
 const HUMAN_PRESENT = path.join(__dirname, 'helpers', 'human-present.cjs');
 // Runs argv under a pseudo-terminal (stdin and stdout are a TTY), typing `answer` once `prompt` appears.
@@ -47,7 +47,7 @@ sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 1)
 
 function spawnRun(command, args, { input = '', env = {}, cwd, timeoutMs = 60000 } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { cwd, env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, timeoutMs);
     child.stdout.on('data', data => { stdout += data; });
@@ -70,9 +70,9 @@ function tempDir(t, prefix, { cleanup = true } = {}) {
 // anyway, so they do not depend on the default (test/audit-default.test.js covers it).
 // init wires three owned hook entries: PreToolUse, SessionStart and the Stop tally.
 function fixture(t) {
-  const project = tempDir(t, 'ringwall-first-run-', { cleanup: false });
+  const project = tempDir(t, 'secvelope-first-run-', { cleanup: false });
   fs.mkdirSync(path.join(project, '.claude'));
-  const sources = managedFixture.fixtureSources(tempDir(t, 'ringwall-managed-'));
+  const sources = managedFixture.fixtureSources(tempDir(t, 'secvelope-managed-'));
   const managed = sources.dir;
   const env = managedFixture.preloadEnv(sources);
   const node = [...managedFixture.preloadArgs(), cli];
@@ -93,12 +93,12 @@ function owned(project) {
 function lastLine(text) { return text.trimEnd().split('\n').at(-1); }
 
 test('managed-settings: reads only the fixture folder and names what blocks the project hook', t => {
-  const dir = tempDir(t, 'ringwall-managed-unit-');
+  const dir = tempDir(t, 'secvelope-managed-unit-');
   const project = '/work/demo';
   assert.equal(managedSettings.managedDir({ platform: 'darwin' }), '/Library/Application Support/ClaudeCode');
   assert.equal(managedSettings.managedDir({ platform: 'linux' }), '/etc/claude-code');
   // No environment variable moves the location; fixtures arrive through `sources` only.
-  assert.equal(managedSettings.managedDir({ platform: 'darwin', env: { RINGWALL_MANAGED_SETTINGS_DIR: dir } }), '/Library/Application Support/ClaudeCode');
+  assert.equal(managedSettings.managedDir({ platform: 'darwin', env: { SECVELOPE_MANAGED_SETTINGS_DIR: dir } }), '/Library/Application Support/ClaudeCode');
   const sources = { dir };
 
   let view = managedSettings.inspectManaged({ sources, project });
@@ -112,13 +112,13 @@ test('managed-settings: reads only the fixture folder and names what blocks the 
   assert.equal(view.reason, 'managed-hooks-only');
   assert.match(managedSettings.managedLine(view), /^x hook will not load: managed settings allow managed hooks only/);
 
-  // The Ringwall hook for this project in the managed hooks loads: nothing is blocked.
-  const snippet = JSON.parse(managedSettings.adminSnippet({ preToolUse: `node bin gate --agent claude --project '${project}' || exit 2 # ringwall-managed:v1`, sessionStart: 'x # ringwall-managed:v1' }));
+  // The Secvelope hook for this project in the managed hooks loads: nothing is blocked.
+  const snippet = JSON.parse(managedSettings.adminSnippet({ preToolUse: `node bin gate --agent claude --project '${project}' || exit 2 # secvelope-managed:v1`, sessionStart: 'x # secvelope-managed:v1' }));
   fs.writeFileSync(file, JSON.stringify({ allowManagedHooksOnly: true, ...snippet }));
   view = managedSettings.inspectManaged({ sources, project });
-  assert.equal(view.ringwallHook, true);
+  assert.equal(view.secvelopeHook, true);
   assert.equal(view.blocksProjectHooks, false);
-  assert.match(managedSettings.managedLine(view), /^ok managed settings allow managed hooks only, and the Ringwall hook is in them/);
+  assert.match(managedSettings.managedLine(view), /^ok managed settings allow managed hooks only, and the Secvelope hook is in them/);
   // ...but a hook for another project does not count.
   assert.equal(managedSettings.inspectManaged({ sources, project: '/work/other' }).blocksProjectHooks, true);
 
@@ -140,8 +140,8 @@ test('init refuses to claim protection under allowManagedHooksOnly and prints th
   assert.match(result.stdout, /^x hook will not load: managed settings allow managed hooks only$/m);
   assert.doesNotMatch(result.stdout, /first block|tier 1 requested/);
   assert.match(result.stdout, /tier 1 NOT loading/);
-  assert.match(lastLine(result.stdout), /^next: ask an admin to add the entries above to .*managed-settings\.json, then run ringwall init again$/);
-  // The snippet is the exact pair of entries ringwall hook claude wrote for this project.
+  assert.match(lastLine(result.stdout), /^next: ask an admin to add the entries above to .*managed-settings\.json, then run secvelope init again$/);
+  // The snippet is the exact pair of entries secvelope hook claude wrote for this project.
   const lines = result.stdout.split('\n');
   const start = lines.findIndex(line => line.startsWith('  an admin adds these entries'));
   const end = lines.findIndex((line, index) => index > start && line === '    }');
@@ -158,7 +158,7 @@ test('init refuses to claim protection under allowManagedHooksOnly and prints th
 
   const status = await fx.run(['status', '--project', fx.project]);
   assert.match(status.stdout, /managed {5}x hook will not load: managed settings allow managed hooks only/);
-  assert.match(lastLine(status.stdout), /^next: ask an admin to add the Ringwall hook to /);
+  assert.match(lastLine(status.stdout), /^next: ask an admin to add the Secvelope hook to /);
   assert.equal(JSON.parse((await fx.run(['status', '--project', fx.project, '--json'])).stdout).managedSettings.blocksProjectHooks, true);
   // doctor reports it in its JSON, or, where the kernel runtime is missing, on stderr before that refusal.
   const doctor = await fx.run(['doctor', '--json']);
@@ -169,7 +169,7 @@ test('init refuses to claim protection under allowManagedHooksOnly and prints th
   fs.writeFileSync(path.join(fx.managed, 'managed-settings.json'), JSON.stringify({ allowManagedHooksOnly: true, ...snippet }));
   const after = await fx.run(['init', '--project', fx.project]);
   assert.equal(after.code, 0, after.stdout + after.stderr);
-  assert.match(after.stdout, /^ok managed settings allow managed hooks only, and the Ringwall hook is in them/m);
+  assert.match(after.stdout, /^ok managed settings allow managed hooks only, and the Secvelope hook is in them/m);
   assert.match(after.stdout, /first block/);
 });
 
@@ -181,13 +181,13 @@ test('init names the first block\'s signed receipt, and its verify line passes o
   assert.ok(receiptLine, result.stdout);
   // The receipt in the hook's own deny sentence is the same receipt.
   assert.match(result.stdout, new RegExp(`receipt ${receiptLine[1].slice(0, 8)}\\)`));
-  const verifyLine = /^ {3}verify offline: (ringwall verify .*)$/m.exec(result.stdout);
+  const verifyLine = /^ {3}verify offline: (secvelope verify .*)$/m.exec(result.stdout);
   assert.ok(verifyLine, result.stdout);
   assert.match(verifyLine[1], /--expected-cut /);
 
   // Offline: the service is stopped first, then the printed command runs as a person would paste it.
   await fx.run(['stop', '--project', fx.project]);
-  const command = verifyLine[1].replace(/^ringwall /, `'${process.execPath}' '${cli}' `);
+  const command = verifyLine[1].replace(/^secvelope /, `'${process.execPath}' '${cli}' `);
   const verified = await spawnRun(posixSh, ['-c', command], { env: fx.env });
   assert.equal(verified.code, 0, verified.stdout + verified.stderr);
   // One line for a person on stderr; the report stays JSON on stdout.
@@ -211,7 +211,7 @@ test('remove refuses without a person at a terminal and changes nothing', async 
   assert.equal((await fx.run(['init', '--project', fx.project, '--mode', 'enforce'])).code, 0);
   const result = await fx.run(['remove', '--project', fx.project]);
   assert.equal(result.code, 3);
-  assert.match(result.stderr, /^x ringwall remove loosens the project's policy, so it runs only for a person typing at a terminal; /m);
+  assert.match(result.stderr, /^x secvelope remove loosens the project's policy, so it runs only for a person typing at a terminal; /m);
   assert.match(lastLine(result.stderr), /^next: /);
   assert.equal(owned(fx.project).length, 3);
 });
@@ -223,18 +223,18 @@ test('remove takes the hook off, stops the service and keeps the receipts', { sk
   // One denial from an agent session, so the denial journal and the session tally exist.
   const denied = await fx.run(['check', '--project', fx.project], { input: '{"tool":"read","path":".env"}' });
   assert.equal(denied.code, 2, denied.stdout + denied.stderr);
-  assert.ok(fs.existsSync(path.join(fx.project, '.ringwall', 'reports', 'denials.json')), 'the journal holds the denial');
+  assert.ok(fs.existsSync(path.join(fx.project, '.secvelope', 'reports', 'denials.json')), 'the journal holds the denial');
   const result = await fx.runTty(['remove', '--project', fx.project]);
   const text = result.stdout.replaceAll('\r', '');
   assert.equal(result.code, 0, text);
-  assert.match(text, /^ok hooks {7}removed Ringwall's PreToolUse, SessionStart and Stop entries/m);
+  assert.match(text, /^ok hooks {7}removed Secvelope's PreToolUse, SessionStart and Stop entries/m);
   assert.match(text, /^ok service {5}stopped$/m);
   assert.match(text, /^ok mcp {9}no MCP server is routed through the gateway here$/m);
   // The denial journal and the session tally go; the signed receipts stay.
   assert.match(text, /^ok journal {5}deleted denials\.json, tally\.json(, tally-shown\.json)? \(the denial journal and the session tally\); the signed receipts are kept$/m);
-  for (const name of ['reports/denials.json', 'tally.json', 'tally-shown.json']) assert.equal(fs.existsSync(path.join(fx.project, '.ringwall', name)), false, name);
-  assert.match(text, /^ok receipts {4}kept in \.ringwall\/store: \d+ signed decisions · verify offline: ringwall verify --project /m);
-  assert.match(text, /^! left {8}\.ringwall\//m);
+  for (const name of ['reports/denials.json', 'tally.json', 'tally-shown.json']) assert.equal(fs.existsSync(path.join(fx.project, '.secvelope', name)), false, name);
+  assert.match(text, /^ok receipts {4}kept in \.secvelope\/store: \d+ signed decisions · verify offline: secvelope verify --project /m);
+  assert.match(text, /^! left {8}\.secvelope\//m);
   assert.match(lastLine(text), /^next: restart any Claude Code session open in this project/);
   assert.deepEqual(owned(fx.project), []);
   const status = JSON.parse((await fx.run(['status', '--project', fx.project, '--json'])).stdout);
@@ -242,7 +242,7 @@ test('remove takes the hook off, stops the service and keeps the receipts', { sk
   assert.equal(status.agentHooks.wired, false);
 });
 
-test('remove --purge refuses without the typed folder name, and deletes .ringwall only after a verified archive', { skip: !HAS_PTY && 'python3 pty is not available' }, async t => {
+test('remove --purge refuses without the typed folder name, and deletes .secvelope only after a verified archive', { skip: !HAS_PTY && 'python3 pty is not available' }, async t => {
   const fx = fixture(t);
   assert.equal((await fx.run(['init', '--project', fx.project, '--mode', 'enforce'])).code, 0);
   const refused = await fx.runTty(['remove', '--project', fx.project, '--purge'], { answer: 'not-the-name' });
@@ -250,19 +250,19 @@ test('remove --purge refuses without the typed folder name, and deletes .ringwal
   assert.equal(refused.code, 1, refusedText);
   assert.match(refusedText, /^x The folder name typed did not match this project, so nothing was removed or deleted\.$/m);
   assert.match(lastLine(refusedText), /^next: /);
-  assert.ok(fs.existsSync(path.join(fx.project, '.ringwall', 'store')));
+  assert.ok(fs.existsSync(path.join(fx.project, '.secvelope', 'store')));
   assert.equal(owned(fx.project).length, 3);
 
-  // The archive holds the signing key, so it goes to ~/.ringwall/archive, never into the project.
+  // The archive holds the signing key, so it goes to ~/.secvelope/archive, never into the project.
   // HOME is a fixture folder here, so the real home directory is never written.
-  const home = tempDir(t, 'ringwall-home-');
+  const home = tempDir(t, 'secvelope-home-');
   const purged = await fx.runTty(['remove', '--project', fx.project, '--purge'], { answer: path.basename(fx.project), env: { HOME: home } });
   const text = purged.stdout.replaceAll('\r', '');
   assert.equal(purged.code, 0, text);
-  assert.equal(fs.existsSync(path.join(fx.project, '.ringwall')), false);
+  assert.equal(fs.existsSync(path.join(fx.project, '.secvelope')), false);
   assert.deepEqual(owned(fx.project), []);
   assert.deepEqual(fs.readdirSync(fx.project).filter(name => name.endsWith('.tar.gz')), [], 'no archive inside the project');
-  const archiveDir = path.join(home, '.ringwall', 'archive');
+  const archiveDir = path.join(home, '.secvelope', 'archive');
   assertPrivatePath(archiveDir, 0o700);
   const label = path.basename(fx.project).replace(/[^A-Za-z0-9._-]+/g, '-');
   const archive = fs.readdirSync(archiveDir).find(name => name.startsWith(`${label}-`) && /-\d{8}T\d{6}Z\.tar\.gz$/.test(name));
@@ -270,18 +270,18 @@ test('remove --purge refuses without the typed folder name, and deletes .ringwal
   const archivePath = path.join(archiveDir, archive);
   assertPrivatePath(archivePath, 0o600);
   assert.ok(text.includes(`ok archive     ${archivePath}: `), text);
-  assert.match(text, /^ok archive {5}.*: \d+ signed decisions, verified before \.ringwall was deleted$/m);
+  assert.match(text, /^ok archive {5}.*: \d+ signed decisions, verified before \.secvelope was deleted$/m);
   assert.match(text, /^! archive {5}it holds the receipt signing key .*kept outside the project/m);
   // The archive verifies offline as printed: the verify line runs as-is in a shell.
   const verifyLine = text.split('\n').find(line => line.startsWith('ok verify      ')).slice('ok verify      '.length);
-  const shell = await spawnRun(posixSh, ['-c', verifyLine.replace(/ringwall verify/, `"${process.execPath}" "${cli}" verify`)], { env: fx.env });
+  const shell = await spawnRun(posixSh, ['-c', verifyLine.replace(/secvelope verify/, `"${process.execPath}" "${cli}" verify`)], { env: fx.env });
   assert.equal(shell.code, 0, shell.stdout + shell.stderr);
   assert.equal(JSON.parse(shell.stdout).valid, true);
-  const check = tempDir(t, 'ringwall-archive-');
+  const check = tempDir(t, 'secvelope-archive-');
   execFileSync(process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar', ['-xzf', archivePath, '-C', check]);
   const verified = await fx.run(['verify', '--project', check]);
   assert.equal(verified.code, 0, verified.stdout + verified.stderr);
   assert.equal(JSON.parse(verified.stdout).valid, true);
-  assert.equal(fs.existsSync(path.join(check, '.ringwall', 'remote.json')), false);
-  assert.equal(fs.existsSync(path.join(check, '.ringwall', 'service.log')), false);
+  assert.equal(fs.existsSync(path.join(check, '.secvelope', 'remote.json')), false);
+  assert.equal(fs.existsSync(path.join(check, '.secvelope', 'service.log')), false);
 });

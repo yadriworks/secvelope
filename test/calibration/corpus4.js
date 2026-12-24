@@ -86,7 +86,7 @@ function compare(rows, results, expected) {
 }
 
 // The existing everyday corpus (CORPUS-1), evaluated as test/gate/everyday-corpus.test.js
-// does but under the policy `ringwall init` writes (policyFor with a simulated machine).
+// does but under the policy `secvelope init` writes (policyFor with a simulated machine).
 // The corpus names the OS temp folder and the home folder through os.tmpdir() and
 // os.homedir(), so its calls are built in a child process whose TMPDIR and HOME are that
 // machine's folders: the project then lies outside the temp folder, as a real project

@@ -77,7 +77,7 @@ test('the controlled language rejects ignored constraints and empty or malformed
   assert.throws(() => describe({ ...specification, features: Array(513).fill('Ask the customer for confirmation') }));
 });
 
-test('Ringwall enforces generated policies, then commits exactly once on independent proof', t => {
+test('Secvelope enforces generated policies, then commits exactly once on independent proof', t => {
   const { gate, db, at } = fixture(t);
   assert.equal(gate.execute('calendar', { ...next, version: 0 }).code, 'OUTSIDE_ENVELOPE');
   assert.equal(gate.execute('customer-7', first).code, 'WRONG_ACTOR');

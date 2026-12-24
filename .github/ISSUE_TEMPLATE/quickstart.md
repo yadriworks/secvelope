@@ -1,6 +1,6 @@
 ---
 name: Quickstart feedback
-about: Report the first step that stopped you from trying Ringwall
+about: Report the first step that stopped you from trying Secvelope
 title: "Quickstart on "
 ---
 

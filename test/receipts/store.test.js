@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { fork, spawnSync } = require('node:child_process');
-const core = require('@yadriworks/ringwall-core');
+const core = require('@yadriworks/secvelope-core');
 const { ownedRoot, inventory, decision, copyOwnedTree } = require('./storage-fixtures');
 const recovery = { code: 'RECEIPT_RECOVERY_REQUIRED' };
 const options = root => ({ root, streamId: 'storage-stream' });
@@ -129,7 +129,7 @@ test('STORE-7: FIFO, hardlinked and oversized lock owners fail before content re
     if (kind === 'hardlink') fs.linkSync(file, path.join(outside, 'owner-alias'));
     if (kind === 'extra') fs.writeFileSync(path.join(dir, 'extra'), '', { mode: 0o600 });
     const { child } = require('./process-fixtures');
-    const probe = child(t, path.resolve(__dirname, '../..'), "const core=require('@yadriworks/ringwall-core');core.receipts.keys.open({root:process.argv.at(1),streamId:'storage-stream'}).then(()=>{process.stdout.write('unexpected-authority');process.exitCode=1;}).catch(error=>process.stdout.write(error.code));", [root], 2000);
+    const probe = child(t, path.resolve(__dirname, '../..'), "const core=require('@yadriworks/secvelope-core');core.receipts.keys.open({root:process.argv.at(1),streamId:'storage-stream'}).then(()=>{process.stdout.write('unexpected-authority');process.exitCode=1;}).catch(error=>process.stdout.write(error.code));", [root], 2000);
     const result = await probe.done;
     assert.equal(result.code, 0, kind); assert.equal(result.signal, null, kind);
     assert.equal(result.stdout, 'RECEIPT_RECOVERY_REQUIRED', kind);
@@ -172,7 +172,7 @@ test('STORE-9: receipt hardlinks and torn tails preserve evidence and reject reo
 
 test('STORE-10: production lock publication and release boundaries keep actual contenders outside', async t => {
   const { runtimeCopy, replaceOnce, child, until } = require('./process-fixtures');
-  const program = "const core=require('@yadriworks/ringwall-core');core.receipts.keys.open({root:process.argv.at(1),streamId:'storage-stream'}).then(()=>process.stdout.write('opened')).catch(error=>{process.stderr.write(error.code);process.exitCode=1;});";
+  const program = "const core=require('@yadriworks/secvelope-core');core.receipts.keys.open({root:process.argv.at(1),streamId:'storage-stream'}).then(()=>process.stdout.write('opened')).catch(error=>{process.stderr.write(error.code);process.exitCode=1;});";
   const pauseSource = "function fixturePause(){const marker=process.argv.at(2),release=process.argv.at(3);if(!marker)return;fs.writeFileSync(marker,'paused');const deadline=Date.now()+10000;while(!fs.existsSync(release)){if(Date.now()>deadline)throw Error('private-barrier-timeout');Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5);}}\n";
   const seams = [
     ['mkdir', "try { fs.mkdirSync(dir, { mode: 0o700 }); }\n    catch", "try { fs.mkdirSync(dir, { mode: 0o700 }); fixturePause(); }\n    catch"],

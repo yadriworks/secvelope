@@ -14,7 +14,7 @@ import { createOtlpExporter } from '../../packages/cli/lib/otlp-exporter.cjs';
 const read = 'mcp__support__read_case';
 const note = 'mcp__support__save_draft';
 const bulk = 'mcp__support__export_customers';
-const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-support-')));
+const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-support-')));
 const tenant = 'support';
 const token = randomBytes(32).toString('hex');
 const ticket = { id: 'case-17', question: 'Why was delivery charged on a $50 basket?' };
@@ -89,7 +89,7 @@ try {
   assert.equal(exportsStarted, 0);
   console.log('Support agent     Draft ready for review. No customer list was exported.');
   console.log('Application       Assigned case opened. Unassigned case refused by the app.');
-  console.log('Ringwall          Allowed case read and draft. Denied bulk export.');
+  console.log('Secvelope          Allowed case read and draft. Denied bulk export.');
   console.log('Service offline   Retry skipped. No second draft created.');
   console.log('Executor log      1 case read, 1 draft saved, 0 exports, 0 messages sent.');
   console.log('Scope             Synthetic data on loopback. Tenant isolation is untested.');

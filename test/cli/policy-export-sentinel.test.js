@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const { assertPrivatePath } = require('../private-path');
-// ringwall policy export --sentinel: the ACCEPTED policy as a Sentinel policy definition. It is
+// secvelope policy export --sentinel: the ACCEPTED policy as a Sentinel policy definition. It is
 // read-only, refuses a policy nobody accepted, adds Sentinel's mandatory denies, lists what Sentinel
 // cannot express, and writes --out 0600 without following a symbolic link.
 const { test } = require('node:test');
@@ -15,15 +15,15 @@ const { policyDigest } = require('../../packages/cli/lib/policy-digest.cjs');
 const sentinelExport = require('../../packages/cli/lib/sentinel-export.cjs');
 const core = require('../../packages/core/index.js');
 
-const CLI = path.resolve(__dirname, '../../packages/cli/bin/ringwall.cjs');
-// ringwall policy accept runs only for a person at a terminal; the test stands in for one with the
+const CLI = path.resolve(__dirname, '../../packages/cli/bin/secvelope.cjs');
+// secvelope policy accept runs only for a person at a terminal; the test stands in for one with the
 // test-only preload (as test/cli/policy-guard.test.js does). The accept gate itself is unchanged.
 const HUMAN_PRESENT = path.join(__dirname, '..', 'helpers', 'human-present.cjs');
 // Sentinel's deploy body key, built as the honesty test builds it.
 const BODY_KEY = ['s', 'o', 'e'].join('');
 const DEFINITION_KEYS = ['schemaVersion', 'version', 'agentId', 'mode', 'identity', 'dataAccess', 'toolActions'];
 
-function environment(home) { return { ...process.env, HOME: home, RINGWALL_TOKEN: '', NO_COLOR: '1' }; }
+function environment(home) { return { ...process.env, HOME: home, SECVELOPE_TOKEN: '', NO_COLOR: '1' }; }
 function run(home, args) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [CLI, ...args], { env: environment(home), stdio: ['pipe', 'pipe', 'pipe'] });
@@ -44,7 +44,7 @@ function accept(home, root) {
 }
 // A new project with HOME set to an empty folder; the service init starts is stopped before removal.
 async function project(t) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-export-')));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-export-')));
   const home = path.join(base, 'home'), root = path.join(base, 'project');
   fs.mkdirSync(home); fs.mkdirSync(root);
   t.after(() => run(home, ['stop', '--project', root, '--json']).catch(() => {}));
@@ -53,19 +53,19 @@ async function project(t) {
   assert.equal(init.code, 0, init.stdout + init.stderr);
   return { base, home, root };
 }
-function policyFile(root) { return path.join(root, '.ringwall', 'policy.json'); }
+function policyFile(root) { return path.join(root, '.secvelope', 'policy.json'); }
 function editPolicy(root, edit) {
   const policy = JSON.parse(fs.readFileSync(policyFile(root), 'utf8'));
   edit(policy);
   fs.writeFileSync(policyFile(root), `${JSON.stringify(policy, null, 2)}\n`);
 }
 function snapshot(root) {
-  return ['policy.json', 'policy-accepted.json', 'config.json'].map(name => fs.readFileSync(path.join(root, '.ringwall', name), 'utf8')).join('\0');
+  return ['policy.json', 'policy-accepted.json', 'config.json'].map(name => fs.readFileSync(path.join(root, '.secvelope', name), 'utf8')).join('\0');
 }
 function unique(values) { return [...new Set(values)]; }
 function refusal(result) { return JSON.parse(result.stderr.trim().split('\n').at(-1)); }
 
-test('EXPORT-1: the default policy exports with Sentinel\'s mandatory denies, standard authority and only known definition fields; .ringwall is unchanged', async t => {
+test('EXPORT-1: the default policy exports with Sentinel\'s mandatory denies, standard authority and only known definition fields; .secvelope is unchanged', async t => {
   const { home, root } = await project(t);
   const before = snapshot(root);
   const result = await run(home, ['policy', 'export', '--sentinel', '--project', root]);
@@ -87,12 +87,12 @@ test('EXPORT-1: the default policy exports with Sentinel\'s mandatory denies, st
   // The summary is on stderr: what was added, what was dropped, and that dropped rules stay local.
   assert.match(result.stderr, /^added {4}4 Sentinel mandatory denies/m);
   assert.match(result.stderr, /- contentGuardrails: /);
-  assert.match(result.stderr, /Ringwall-only rules stay enforced locally by ringwall check\./);
+  assert.match(result.stderr, /Secvelope-only rules stay enforced locally by secvelope check\./);
   assert.match(result.stderr, /^server {3}--environment must match .*development when it sets none.*"Agent not authorized for environment".*In mode audit Sentinel only records/m);
   assert.equal(snapshot(root), before);
 });
 
-test('EXPORT-2: an edited policy nobody accepted is refused; after ringwall policy accept the edit is exported', async t => {
+test('EXPORT-2: an edited policy nobody accepted is refused; after secvelope policy accept the edit is exported', async t => {
   const { home, root } = await project(t);
   editPolicy(root, policy => { policy.dataAccess.readDeny.push('**/private-notes/**'); });
   const before = snapshot(root);
@@ -100,11 +100,11 @@ test('EXPORT-2: an edited policy nobody accepted is refused; after ringwall poli
   assert.equal(refused.code, 1);
   assert.equal(refused.stdout, '');
   const error = refusal(refused);
-  assert.equal(error.error, 'RINGWALL_EXPORT_POLICY_NOT_ACCEPTED');
-  assert.match(error.next, /ringwall policy accept/);
+  assert.equal(error.error, 'SECVELOPE_EXPORT_POLICY_NOT_ACCEPTED');
+  assert.match(error.next, /secvelope policy accept/);
   assert.equal(snapshot(root), before);
   const corpus = await run(home, ['policy', 'export', '--sentinel', '--check-corpus', '--project', root]);
-  assert.equal(refusal(corpus).error, 'RINGWALL_EXPORT_POLICY_NOT_ACCEPTED');
+  assert.equal(refusal(corpus).error, 'SECVELOPE_EXPORT_POLICY_NOT_ACCEPTED');
   accept(home, root);
   const exported = await run(home, ['policy', 'export', '--sentinel', '--project', root]);
   assert.equal(exported.code, 0, exported.stderr);
@@ -116,7 +116,7 @@ test('EXPORT-3: --agent-id must match Sentinel\'s id rule, a policy agentId that
   for (const bad of ['a', 'has space', 'under_score', '-leading', 'x'.repeat(65)]) {
     const result = await run(home, ['policy', 'export', '--sentinel', '--project', root, '--agent-id', bad]);
     assert.equal(result.code, 1, bad);
-    assert.equal(refusal(result).error, 'RINGWALL_EXPORT_AGENT_ID_INVALID', bad);
+    assert.equal(refusal(result).error, 'SECVELOPE_EXPORT_AGENT_ID_INVALID', bad);
   }
   const good = await run(home, ['policy', 'export', '--sentinel', '--project', root, '--agent-id', 'Team-Agent-1', '--environment', 'local', '--environment', 'staging']);
   assert.equal(good.code, 0, good.stderr);
@@ -125,12 +125,12 @@ test('EXPORT-3: --agent-id must match Sentinel\'s id rule, a policy agentId that
   assert.deepEqual(definition.identity.allowedPersonas, ['Team-Agent-1']);
   assert.deepEqual(definition.identity.environmentScope, ['local', 'staging']);
   const badEnvironment = await run(home, ['policy', 'export', '--sentinel', '--project', root, '--environment', 'pro duction']);
-  assert.equal(refusal(badEnvironment).error, 'RINGWALL_EXPORT_ENVIRONMENT_INVALID');
+  assert.equal(refusal(badEnvironment).error, 'SECVELOPE_EXPORT_ENVIRONMENT_INVALID');
   // The policy's own agentId is checked the same way.
   editPolicy(root, policy => { policy.agentId = 'my_agent'; });
   accept(home, root);
   const policyId = await run(home, ['policy', 'export', '--sentinel', '--project', root]);
-  assert.equal(refusal(policyId).error, 'RINGWALL_EXPORT_AGENT_ID_INVALID');
+  assert.equal(refusal(policyId).error, 'SECVELOPE_EXPORT_AGENT_ID_INVALID');
   const overridden = await run(home, ['policy', 'export', '--sentinel', '--project', root, '--agent-id', 'my-agent']);
   assert.equal(overridden.code, 0, overridden.stderr);
   assert.equal(JSON.parse(overridden.stdout).agentId, 'my-agent');
@@ -156,7 +156,7 @@ test('EXPORT-4: --out writes the definition 0600 (also over an existing file) an
   fs.symlinkSync(target, link);
   const refused = await run(home, ['policy', 'export', '--sentinel', '--project', root, '--out', link]);
   assert.equal(refused.code, 1);
-  assert.equal(refusal(refused).error, 'RINGWALL_EXPORT_OUT_UNSAFE');
+  assert.equal(refusal(refused).error, 'SECVELOPE_EXPORT_OUT_UNSAFE');
   assert.equal(fs.readFileSync(target, 'utf8'), 'keep\n');
   assert.ok(fs.lstatSync(link).isSymbolicLink());
 });
@@ -192,12 +192,12 @@ test('EXPORT-6: usage: export needs --sentinel, and the export options belong to
   const twice = await run(home, ['policy', 'export', '--sentinel', '--sentinel', '--project', root]);
   assert.equal(refusal(twice).error, 'E_USAGE');
   const help = await run(home, ['--help']);
-  assert.match(help.stdout, /ringwall policy export --sentinel/);
+  assert.match(help.stdout, /secvelope policy export --sentinel/);
 });
 
 test('EXPORT-7: --check-corpus gives the local verdict of each corpus call with its /v1/evaluate body and records nothing', async t => {
   const { home, root } = await project(t);
-  const store = path.join(root, '.ringwall', 'store');
+  const store = path.join(root, '.secvelope', 'store');
   const list = directory => fs.readdirSync(directory, { recursive: true }).sort().map(name => `${name}:${fs.statSync(path.join(directory, name)).size}`).join('\n');
   const before = list(store);
   const result = await run(home, ['policy', 'export', '--sentinel', '--check-corpus', '--project', root, '--json']);
@@ -227,7 +227,7 @@ test('EXPORT-8: time-limited rules are not exported, Edit denies merge into writ
   assert.deepEqual(definition.toolActions.bash.deny, ['sudo *', 'rm -rf *']);
   assert.deepEqual(added.map(entry => entry.value), ['**/.env*', '**/credentials*', '**/secrets*', 'rm -rf *']);
   const fields = dropped.map(entry => entry.field);
-  for (const field of ['time-limited rules (ringwall allow --for)', 'dataAccess.readExceptions', 'toolActions.bash.exceptions']) assert.ok(fields.includes(field), field);
+  for (const field of ['time-limited rules (secvelope allow --for)', 'dataAccess.readExceptions', 'toolActions.bash.exceptions']) assert.ok(fields.includes(field), field);
   assert.equal(definition.identity.role, 'developer');
 });
 
@@ -263,7 +263,7 @@ const WIDEN = 'Sentinel would widen it to the whole folder';
 const MID_PATH = 'Sentinel ignores mid-path wildcards';
 // A project folder with a real docs/ folder and a README.md file, for the literal checks.
 function layout(t, { docs = true } = {}) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-export-layout-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-export-layout-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   if (docs) fs.mkdirSync(path.join(dir, 'docs'));
   fs.writeFileSync(path.join(dir, 'README.md'), '# x\n');
@@ -342,7 +342,7 @@ function localAllows(gate, tool, project, file) {
 }
 // A project in its own parent folder, beside a folder x (with x/y.txt): vend is a link to ../x and f.md a link to top.txt.
 function widenLayout(t, { docs = true } = {}) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-export-widen-')));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-export-widen-')));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const project = path.join(base, 'project');
   fs.mkdirSync(path.join(project, 'src'), { recursive: true });

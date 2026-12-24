@@ -13,7 +13,7 @@ in a fresh checkout, then run the support case locally.
 node examples/node/agent-trust.mjs
 ```
 
-| Request | Ringwall policy | What the application did |
+| Request | Secvelope policy | What the application did |
 | --- | --- | --- |
 | Promise a refund was issued | Allowed drafting | Held the promise. No settled delivery refund matched this order. |
 | Review a delivery charge | Allowed drafting | Saved a draft. The $50 order met the $50 threshold and delivery was charged. |
@@ -23,7 +23,7 @@ node examples/node/agent-trust.mjs
 
 > Your order qualifies for free delivery. We will review the charge.
 
-The [replay](../examples/node/agent-trust.mjs) uses a real local Ringwall HTTP sidecar,
+The [replay](../examples/node/agent-trust.mjs) uses a real local Secvelope HTTP sidecar,
 scripted proposals and synthetic records. The review queue lives in memory. There
 is no model, payment connection or send tool. The sidecar and temporary files are
 removed when the replay finishes.

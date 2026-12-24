@@ -41,10 +41,10 @@ test('Item 4: OTLP/HTTP exporter emits valid OTLP JSON logs with auth headers, b
 
   const exp = otlp.createOtlpExporter({
     env: {
-      RINGWALL_OTLP_ENDPOINT: endpoint,
-      RINGWALL_OTLP_HEADERS: 'Authorization=Bearer siem-token-123,X-API-Key=key-999',
-      RINGWALL_OTLP_BATCH_SIZE: '2',
-      RINGWALL_OTLP_MAX_RETRIES: '3',
+      SECVELOPE_OTLP_ENDPOINT: endpoint,
+      SECVELOPE_OTLP_HEADERS: 'Authorization=Bearer siem-token-123,X-API-Key=key-999',
+      SECVELOPE_OTLP_BATCH_SIZE: '2',
+      SECVELOPE_OTLP_MAX_RETRIES: '3',
     },
     config: { retryBaseMs: 10 },
   });
@@ -67,10 +67,10 @@ test('Item 4: OTLP/HTTP exporter emits valid OTLP JSON logs with auth headers, b
   assert.ok(denyRec);
   assert.equal(denyRec.severityNumber, 17);
   const attrs = new Map(denyRec.attributes.map(a => [a.key, a.value]));
-  assert.equal(attrs.get('ringwall.decision').stringValue, 'deny');
-  assert.equal(attrs.get('ringwall.code').stringValue, 'PATH_READDENY');
-  assert.equal(attrs.get('ringwall.receipt').stringValue, 'abc12345');
-  assert.deepEqual(attrs.get('ringwall.owasp').arrayValue.values.map(v => v.stringValue), ['ASI03', 'LLM01']);
+  assert.equal(attrs.get('secvelope.decision').stringValue, 'deny');
+  assert.equal(attrs.get('secvelope.code').stringValue, 'PATH_READDENY');
+  assert.equal(attrs.get('secvelope.receipt').stringValue, 'abc12345');
+  assert.deepEqual(attrs.get('secvelope.owasp').arrayValue.values.map(v => v.stringValue), ['ASI03', 'LLM01']);
 });
 
 test('Item 4: OTLP exporter does not retry 401 auth errors', async t => {

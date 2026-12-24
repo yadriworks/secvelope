@@ -40,7 +40,7 @@ test('portable bundles round trip all five templates without private or project-
     const report = await preview({ template });
     const bundle = makeBundle(report);
     assert.deepEqual(Object.keys(bundle), ['format', 'source', 'specification', 'machine', 'policiesByState', 'digest']);
-    assert.equal(bundle.format, 'ringwall-workflow-v1');
+    assert.equal(bundle.format, 'secvelope-workflow-v1');
     assert.equal(bundle.source, 'template');
     assert.match(bundle.digest, /^[0-9a-f]{64}$/);
     assert.deepEqual(validateBundle(copy(bundle)), bundle);
@@ -116,11 +116,11 @@ test('an unaccepted policy or an invalid bundle cannot create workflow state', a
   const bundle = makeBundle(await preview({ template: 'voice' }));
   const project = await example(t, tools(bundle));
   await assert.rejects(stageBundle(project, { ...bundle, active: true }), invalid);
-  fs.appendFileSync(path.join(project, '.ringwall', 'policy.json'), '\n');
+  fs.appendFileSync(path.join(project, '.secvelope', 'policy.json'), '\n');
   const result = await stageBundle(project, bundle);
   assert.equal(result.stage, 'blocked');
   assert.ok(result.blockers.some(text => text.includes('accept')));
-  assert.equal(fs.existsSync(path.join(project, '.ringwall', 'workflows')), false);
+  assert.equal(fs.existsSync(path.join(project, '.secvelope', 'workflows')), false);
 });
 
 test('staging honours existing review stages and reports an active identical plan without replacing newer drafts', async t => {

@@ -38,10 +38,10 @@ test('Item 5: Windows path normalization, drive-letter containment, project-scop
   assert.equal(platformPath.checkProjectScope('C:\\Windows\\System32', { homeDir: 'C:\\Work\\demo', platform: 'win32' }).ok, false);
   assert.equal(platformPath.checkProjectScope('C:\\Work\\demo\\projects\\app', { homeDir: 'C:\\Work\\demo', platform: 'win32' }).ok, true);
 
-  const cmd = platformPath.windowsCmdShim('C:\\Work\\demo\\AppData\\Local\\Ringwall\\app\\bin\\ringwall.cjs');
+  const cmd = platformPath.windowsCmdShim('C:\\Work\\demo\\AppData\\Local\\Secvelope\\app\\bin\\secvelope.cjs');
   assert.match(cmd, /@echo off/);
-  assert.match(cmd, /ringwall\.cjs/);
-  const ps1 = platformPath.windowsPs1Shim('C:\\Ringwall\\bin\\ringwall.cjs');
+  assert.match(cmd, /secvelope\.cjs/);
+  const ps1 = platformPath.windowsPs1Shim('C:\\Secvelope\\bin\\secvelope.cjs');
   assert.match(ps1, /& node/);
 });
 
@@ -50,8 +50,8 @@ test('Item 5: scripts/install.sh and scripts/install.ps1 enforce Node >=22.14.0'
   assert.match(sh, /Node\.js 22\.14\.0 or newer is required/);
   const ps1 = fs.readFileSync(path.join(ROOT, 'scripts', 'install.ps1'), 'utf8');
   assert.match(ps1, /Node\.js 22\.14\.0 or newer is required/);
-  assert.match(ps1, /ringwall\.cmd/);
-  assert.match(ps1, /ringwall\.ps1/);
+  assert.match(ps1, /secvelope\.cmd/);
+  assert.match(ps1, /secvelope\.ps1/);
 });
 
 test('the Windows launcher installs the extracted copy without changing machine settings', () => {
@@ -123,40 +123,40 @@ test('Windows globs accept path separators and preserve command text', t => {
 
 test('Windows service scan recognizes quoted paths, drive case and temp boundaries', () => {
   const root = 'C:\\Temp Root';
-  const service = '42 "C:\\Program Files\\node.exe" "C:\\App Files\\ringwall.cjs" serve --project "c:\\Temp Root\\fixture"';
+  const service = '42 "C:\\Program Files\\node.exe" "C:\\App Files\\secvelope.cjs" serve --project "c:\\Temp Root\\fixture"';
   assert.deepEqual(leakedServeLines([service, service.replace('Root', 'Root2'), service.replace('serve', 'status')], [root], 'win32'), [service]);
 });
 
 test('Windows rejects a relative Git Bash setting even if a matching program exists on PATH', () => {
   const hooks = require('../packages/cli/lib/claude-hook.cjs');
   assert.throws(() => hooks.hookShell('win32', { CLAUDE_CODE_GIT_BASH_PATH: 'bash.exe' }),
-    { code: 'RINGWALL_HOOK_PLATFORM' });
+    { code: 'SECVELOPE_HOOK_PLATFORM' });
 });
 
 test('native PowerShell installation runs the gate, verifies its decisions and leaves the working directory untouched',
   { skip: process.platform !== 'win32' && 'PowerShell installer targets native Windows', timeout: 120000 }, t => {
     const { execFileSync } = require('node:child_process');
     const { verifyPreview } = require('../scripts/preview-check');
-    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-install-')));
+    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-install-')));
     t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
     const prefix = path.join(tmp, "developer's tools");
     const ps = ['-NoProfile', '-NonInteractive', '-File'];
     const options = { cwd: tmp, encoding: 'utf8', timeout: 60000 };
     const output = execFileSync('powershell.exe', [...ps, path.join(ROOT, 'scripts', 'install.ps1'),
       '-Source', ROOT, '-Prefix', prefix, '-NoSetup'], options);
-    assert.ok(output.includes("& '" + path.join(prefix, 'bin', 'ringwall.cmd').replaceAll("'", "''") + "' init"));
+    assert.ok(output.includes("& '" + path.join(prefix, 'bin', 'secvelope.cmd').replaceAll("'", "''") + "' init"));
     assert.doesNotMatch(output, /Verified two signed decisions/);
     assert.deepEqual(fs.readdirSync(tmp), [path.basename(prefix)]);
-    assert.match(execFileSync('powershell.exe', [...ps, path.join(prefix, 'bin', 'ringwall.ps1'), '--version'], options), /ringwall 0\./);
-    assert.match(execFileSync('cmd.exe', ['/d', '/c', 'ringwall.cmd', '--version'], { ...options, cwd: path.join(prefix, 'bin') }), /ringwall 0\./);
-    assert.deepEqual(verifyPreview(path.join(prefix, 'app', 'bin', 'ringwall.cjs'), tmp),
+    assert.match(execFileSync('powershell.exe', [...ps, path.join(prefix, 'bin', 'secvelope.ps1'), '--version'], options), /secvelope 0\./);
+    assert.match(execFileSync('cmd.exe', ['/d', '/c', 'secvelope.cmd', '--version'], { ...options, cwd: path.join(prefix, 'bin') }), /secvelope 0\./);
+    assert.deepEqual(verifyPreview(path.join(prefix, 'app', 'bin', 'secvelope.cjs'), tmp),
       { read: ['README.md'], blocked: 'PATH_READDENY', verified: 2 });
   });
 
 test('Install.cmd rejects Node 20 before copying and verifies a local installation without touching the source',
   { skip: process.platform !== 'win32' && 'Requires Windows command and PowerShell hosts', timeout: 150000 }, t => {
     const { spawnSync } = require('node:child_process');
-    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall click-')));
+    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope click-')));
     t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
     const source = path.join(tmp, "developer's source");
     const local = path.join(tmp, 'local apps');
@@ -175,13 +175,13 @@ test('Install.cmd rejects Node 20 before copying and verifies a local installati
     assert.notEqual(bad.status, 0);
     assert.match(bad.stderr, /22\.14\.0/);
     assert.match(bad.stderr, /Node\.js 24/);
-    assert.equal(fs.existsSync(path.join(local, 'Ringwall')), false);
+    assert.equal(fs.existsSync(path.join(local, 'Secvelope')), false);
     const result = run('');
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Installed ringwall 0\./);
+    assert.match(result.stdout, /Installed secvelope 0\./);
     assert.match(result.stdout, /Allowed README\.md\. Blocked \.env\. Verified two signed decisions offline\./);
-    assert.ok(fs.existsSync(path.join(local, 'Ringwall', 'bin', 'ringwall.cmd')));
-    assert.equal(fs.existsSync(path.join(source, '.ringwall')), false);
+    assert.ok(fs.existsSync(path.join(local, 'Secvelope', 'bin', 'secvelope.cmd')));
+    assert.equal(fs.existsSync(path.join(source, '.secvelope')), false);
     assert.equal(fs.existsSync(path.join(source, 'node_modules')), false);
   });
 
@@ -222,13 +222,13 @@ test('the development container and team starters use the supported quickstart m
   assert.equal(read('.nvmrc').trim(), major);
   assert.equal(JSON.parse(read('.devcontainer/devcontainer.json')).image, 'mcr.microsoft.com/devcontainers/javascript-node:' + major);
   assert.ok(read('starters/team/container/Dockerfile').split(/\r?\n/).includes('FROM node:' + major + '-slim'));
-  assert.equal(read('starters/team/.github/workflows/ringwall-policy.yml').match(/node-version: (\d+)/)[1], major);
+  assert.equal(read('starters/team/.github/workflows/secvelope-policy.yml').match(/node-version: (\d+)/)[1], major);
 });
 
 test('node . exercises the actual examples in an extracted tree without Git, npm or installed dependencies',
   { timeout: 240000 }, t => {
     const { spawnSync } = require('node:child_process');
-    const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall first run-')));
+    const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope first run-')));
     t.after(() => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
     const checkout = path.join(folder, 'source tree');
     for (const item of ['index.js', 'package.json', 'packages/cli/bin', 'packages/cli/lib', 'packages/cli/package.json',
@@ -250,10 +250,10 @@ test('node . exercises the actual examples in an extracted tree without Git, npm
     assert.doesNotMatch(html, /<script|@@DATA@@|@@TIME@@|DUMMY=|Bearer /i);
     assert.equal(html.includes(folder), false);
     const data = JSON.parse(html.split('<pre>').at(-1).split('</pre>').at(0));
-    assert.equal(data.schema, 'ringwall.demo.v1');
+    assert.equal(data.schema, 'secvelope.demo.v1');
     assert.deepEqual(data.shipping.map(row => row.markerReturned), [true, true, false]);
     assert.match(data.trustViews.enforce, /One refusal was for a protected file/);
-    assert.match(data.trustViews.audit, /Ringwall allowed 2 file reads/);
+    assert.match(data.trustViews.audit, /Secvelope allowed 2 file reads/);
     assert.ok(html.includes('<pre>' + data.trustViews.enforce + '</pre>'));
     assert.equal(data.storage.matchedAllows, 1);
     assert.equal(data.storage.unintendedSaves, 0);
@@ -263,8 +263,8 @@ test('node . exercises the actual examples in an extracted tree without Git, npm
     assert.equal(data.support.sent, 0);
     assert.ok(data.attempts.some(row => row.result === 'REVOKED' && !row.executed));
     assert.equal(fs.existsSync(path.join(checkout, 'node_modules')), false);
-    assert.equal(fs.existsSync(path.join(checkout, '.ringwall')), false);
-    assert.equal(fs.readdirSync(folder).some(name => name.startsWith('ringwall-demo-')), false);
+    assert.equal(fs.existsSync(path.join(checkout, '.secvelope')), false);
+    assert.equal(fs.readdirSync(folder).some(name => name.startsWith('secvelope-demo-')), false);
     assert.equal(demo('--report', 'first result.html').status, 1);
     assert.equal(fs.readFileSync(reportFile, 'utf8'), html);
     assert.equal(demo('--report', 'oops.txt').status, 1);
@@ -280,8 +280,8 @@ test('node . exercises the actual examples in an extracted tree without Git, npm
     // A failed nested CLI should identify the failing step without relaying raw stderr.
     fs.writeFileSync(path.join(checkout, 'examples/node/shipping.mjs'), [
       "console.error('sensitive diagnostic');",
-      "console.error('RINGWALL_REPLAY_ERROR audit stop EPERM');",
-      "console.error('RINGWALL_REPLAY_ERROR audit stop EPERM extra data');",
+      "console.error('SECVELOPE_REPLAY_ERROR audit stop EPERM');",
+      "console.error('SECVELOPE_REPLAY_ERROR audit stop EPERM extra data');",
       'process.exitCode = 1;',
     ].join('\n'));
     const failed = demo('--report', 'failed.html');
@@ -294,5 +294,5 @@ test('node . exercises the actual examples in an extracted tree without Git, npm
     const missing = demo('--report', 'unverified.html');
     assert.equal(missing.status, 1);
     assert.equal(fs.existsSync(path.join(checkout, 'unverified.html')), false);
-    assert.equal(fs.readdirSync(folder).some(name => name.startsWith('ringwall-demo-')), false);
+    assert.equal(fs.readdirSync(folder).some(name => name.startsWith('secvelope-demo-')), false);
   });

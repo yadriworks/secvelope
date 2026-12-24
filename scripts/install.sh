@@ -1,10 +1,10 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
-# Ringwall one-line installer: installs the ringwall CLI from this repository (never from the
-# unrelated `ringwall` package on npm) and sets up one of the three starter profiles.
+# Secvelope one-line installer: installs the secvelope CLI from this repository
+# and sets up one of the three starter profiles.
 #
-#   curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh | sh -s -- --profile developer
+#   curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer
 #
 #   --profile developer|team|enterprise   which starter to set up (default: developer)
 #   --project DIR                          project to set up (default: the current folder)
@@ -15,26 +15,26 @@
 #   --no-demo                              set up, but skip the short demo
 #   --offline                              never contact the npm registry (same as npm_config_offline=true)
 #
-# Environment equivalents: RINGWALL_PROFILE, RINGWALL_PROJECT, RINGWALL_SOURCE, RINGWALL_PREFIX, RINGWALL_REF.
+# Environment equivalents: SECVELOPE_PROFILE, SECVELOPE_PROJECT, SECVELOPE_SOURCE, SECVELOPE_PREFIX, SECVELOPE_REF.
 #
 # Offline: --source may be a checkout folder, a .tar.gz with one top-level folder (GitHub tarball or
-# git archive --prefix=ringwall/) or a flat .tar.gz (git archive without --prefix). If the source
+# git archive --prefix=secvelope/) or a flat .tar.gz (git archive without --prefix). If the source
 # already contains node_modules/ with the packages the build needs, it is reused and npm ci is skipped.
 set -eu
 
-REPO_URL="https://github.com/yadriworks/ringwall"
-profile="${RINGWALL_PROFILE:-developer}"
-project="${RINGWALL_PROJECT:-$PWD}"
-source_path="${RINGWALL_SOURCE:-}"
-prefix="${RINGWALL_PREFIX:-$HOME/.local}"
-ref="${RINGWALL_REF:-main}"
+REPO_URL="https://github.com/yadriworks/secvelope"
+profile="${SECVELOPE_PROFILE:-developer}"
+project="${SECVELOPE_PROJECT:-$PWD}"
+source_path="${SECVELOPE_SOURCE:-}"
+prefix="${SECVELOPE_PREFIX:-$HOME/.local}"
+ref="${SECVELOPE_REF:-main}"
 setup=1
 demo=1
 offline=0
 case "${npm_config_offline:-}" in true|1|yes) offline=1 ;; esac
 
 usage() { sed -n '4,17p' "$0" 2>/dev/null || echo "usage: install.sh [--profile developer|team|enterprise] [--project DIR] [--source PATH] [--prefix DIR] [--ref REF] [--no-setup] [--no-demo]"; }
-die() { echo "ringwall install: $*" >&2; exit 1; }
+die() { echo "secvelope install: $*" >&2; exit 1; }
 
 # The real path of a folder, or of a file through any symbolic links (macOS and Linux).
 canonical() {
@@ -91,7 +91,7 @@ if ! supported node; then
     if [ -x "$dir/npm" ] && supported "$dir/node"; then
       runtime="$dir/node"
       export PATH="$dir:$PATH"
-      printf 'Ringwall will use %s. Your default Node version stays unchanged.\n' "$runtime"
+      printf 'Secvelope will use %s. Your default Node version stays unchanged.\n' "$runtime"
       break
     fi
   done
@@ -104,7 +104,7 @@ node_major=$(node -p 'process.versions.node.split(".")[0]')
 node_minor=$(node -p 'process.versions.node.split(".")[1]')
 [ "$node_major" -gt 22 ] || { [ "$node_major" -eq 22 ] && [ "$node_minor" -ge 14 ]; } || die "Node.js 22.14.0 or newer is required (Node 20 is EOL; found $(node --version))"
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/ringwall-install.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/secvelope-install.XXXXXX")
 cleanup() { rm -rf "$work"; }
 trap cleanup EXIT HUP INT TERM
 
@@ -131,13 +131,13 @@ if [ -n "$source_path" ]; then
   fi
 else
   command -v curl >/dev/null 2>&1 || die "curl is required to download the source (or pass --source PATH)"
-  echo "Downloading Ringwall ($ref) from $REPO_URL ..."
+  echo "Downloading Secvelope ($ref) from $REPO_URL ..."
   curl -fsSL "$REPO_URL/archive/$ref.tar.gz" -o "$work/src.tar.gz" || die "download failed"
   mkdir -p "$work/src"
   tar --no-same-owner -xzf "$work/src.tar.gz" -C "$work/src"
   src=$(find "$work/src" -mindepth 1 -maxdepth 1 -type d | head -n 1)
 fi
-[ -n "${src:-}" ] && [ -f "$src/scripts/pack-cli.js" ] && [ -f "$src/packages/cli/bin/ringwall.cjs" ] || die "the source is not a Ringwall checkout"
+[ -n "${src:-}" ] && [ -f "$src/scripts/pack-cli.js" ] && [ -f "$src/packages/cli/bin/secvelope.cjs" ] || die "the source is not a Secvelope checkout"
 
 # 2. Build the CLI tarball. scripts/pack-cli.js reads tracked files from git, and a GitHub source
 #    tarball has no .git, so pack from a throwaway local snapshot commit (never pushed anywhere).
@@ -165,7 +165,7 @@ npm_log="$work/npm.log"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
   git init -q
   git add -A
-  git -c user.name=YadriWorks -c user.email=support@yadriworks.ai -c commit.gpgsign=false commit -q --no-verify -m "ringwall install snapshot"
+  git -c user.name=YadriWorks -c user.email=support@yadriworks.ai -c commit.gpgsign=false commit -q --no-verify -m "secvelope install snapshot"
   if [ "$vendored" -ne 1 ]; then
     # shellcheck disable=SC2086
     if ! npm ci --ignore-scripts --no-audit --no-fund $npm_flags >"$npm_log" 2>&1; then
@@ -178,28 +178,28 @@ npm_log="$work/npm.log"
 ) || {
   rc=$?
   if [ "$rc" -eq 3 ]; then
-    echo "ringwall install: installing the build dependencies with npm failed:" >&2
+    echo "secvelope install: installing the build dependencies with npm failed:" >&2
     tail -n 25 "$npm_log" >&2
     if [ "$offline" -eq 1 ]; then
-      echo "ringwall install: offline mode is on. Vendor node_modules/ into the source (see starters/enterprise-security/offline-setup.md) or provide the npm cache." >&2
+      echo "secvelope install: offline mode is on. Vendor node_modules/ into the source (see starters/enterprise-security/offline-setup.md) or provide the npm cache." >&2
     else
-      echo "ringwall install: if this machine has no internet access, vendor node_modules/ into the source (see starters/enterprise-security/offline-setup.md)." >&2
+      echo "secvelope install: if this machine has no internet access, vendor node_modules/ into the source (see starters/enterprise-security/offline-setup.md)." >&2
     fi
   else
-    echo "ringwall install: building the CLI tarball failed:" >&2
+    echo "secvelope install: building the CLI tarball failed:" >&2
     tail -n 25 "$work/pack.log" >&2 2>/dev/null || true
   fi
   exit 1
 }
-tarball=$(ls "$build"/dist/yadriworks-ringwall-cli-*.tgz 2>/dev/null | head -n 1)
+tarball=$(ls "$build"/dist/yadriworks-secvelope-cli-*.tgz 2>/dev/null | head -n 1)
 [ -n "$tarball" ] || die "building the CLI tarball failed"
 
-# 3. Install into the prefix (no sudo, no registry download of Ringwall itself).
+# 3. Install into the prefix (no sudo, no registry download of Secvelope itself).
 mkdir -p "$prefix"
 npm install --global --prefix "$prefix" --offline --ignore-scripts --no-audit --no-fund "$tarball" >"$npm_log" 2>&1 || {
-  echo "ringwall install: npm install into $prefix failed:" >&2; tail -n 25 "$npm_log" >&2; exit 1; }
-bin="$prefix/bin/ringwall"
-[ -x "$bin" ] || die "ringwall was not installed into $prefix/bin"
+  echo "secvelope install: npm install into $prefix failed:" >&2; tail -n 25 "$npm_log" >&2; exit 1; }
+bin="$prefix/bin/secvelope"
+[ -x "$bin" ] || die "secvelope was not installed into $prefix/bin"
 
 if [ -n "$runtime" ]; then
   # npm links to a script with an env node shebang. Keep the Homebrew opt
@@ -208,13 +208,13 @@ if [ -n "$runtime" ]; then
 const fs = require('node:fs');
 const path = require('node:path');
 const [, , prefix, runtime] = process.argv;
-const bin = path.join(prefix, 'bin/ringwall');
-const cli = path.join(prefix, 'lib/node_modules/@yadriworks/ringwall-cli/bin/ringwall.cjs');
+const bin = path.join(prefix, 'bin/secvelope');
+const cli = path.join(prefix, 'lib/node_modules/@yadriworks/secvelope-cli/bin/secvelope.cjs');
 if (!fs.lstatSync(bin).isSymbolicLink() || fs.realpathSync(bin) !== fs.realpathSync(cli)) {
-  throw new Error('Unexpected Ringwall executable. Check the npm installation prefix.');
+  throw new Error('Unexpected Secvelope executable. Check the npm installation prefix.');
 }
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
-const wrapper = path.join(path.dirname(cli), 'ringwall-local');
+const wrapper = path.join(path.dirname(cli), 'secvelope-local');
 const script = '#!/bin/sh\nexec ' + quote(runtime) + ' ' + quote(cli) + ' "$@"\n';
 const tmp = fs.mkdtempSync(path.join(path.dirname(cli), '.launcher-'));
 try {
@@ -227,10 +227,10 @@ try {
 }
 JS
 fi
-PATH="$original_path" "$bin" --version >/dev/null || die "Ringwall failed to start with the original PATH"
+PATH="$original_path" "$bin" --version >/dev/null || die "Secvelope failed to start with the original PATH"
 
 # Keep the starter packs next to the install, for later use.
-share="$prefix/share/ringwall"
+share="$prefix/share/secvelope"
 if [ -d "$build/starters" ] && [ ! -e "$share/starters" ] && [ ! -L "$share/starters" ]; then
   mkdir -p "$share"
   cp -R "$build/starters" "$share/starters"
@@ -242,13 +242,13 @@ case ":$PATH:" in
   *":$prefix/bin:"*) ;;
   *) echo "Note: $prefix/bin is not on your PATH. Add it:  export PATH=\"$prefix/bin:\$PATH\"" ;;
 esac
-# Another ringwall earlier on PATH (for example an older global install) would answer instead of this one.
-found=$(command -v ringwall 2>/dev/null || true)
+# Another secvelope earlier on PATH (for example an older global install) would answer instead of this one.
+found=$(command -v secvelope 2>/dev/null || true)
 if [ -n "$found" ]; then
   found_real=$(canonical "$found" || true)
   bin_real=$(canonical "$bin" || true)
   if [ -n "$found_real" ] && [ "$found_real" != "$bin_real" ]; then
-    echo "Warning: 'ringwall' on your PATH runs $found ($("$found" --version 2>/dev/null || echo "version unknown")), not the $version just installed at $bin."
+    echo "Warning: 'secvelope' on your PATH runs $found ($("$found" --version 2>/dev/null || echo "version unknown")), not the $version just installed at $bin."
     echo "         Until that is fixed, '$bin' is the one this installer set up. Put $prefix/bin first on your PATH, or remove $found."
   fi
 fi
@@ -261,7 +261,7 @@ project=$(cd "$project" && pwd -P)
 home_real=$(canonical "$HOME" 2>/dev/null || printf '%s' "$HOME")
 
 # Run the four demo calls and the receipt check against one project. Sets demo_state=1 when a call
-# was refused because the project's Ringwall state could not be read (RINGWALL_STATE_*), so the
+# was refused because the project's Secvelope state could not be read (SECVELOPE_STATE_*), so the
 # installer never reports success over a broken setup.
 run_demo() {
   demo_dir=$1; demo_label=$2; demo_state=0; demo_code=""
@@ -272,42 +272,42 @@ run_demo() {
     out=$(printf '%s' "$call" | "$bin" check --project "$demo_dir" --agent install-demo --json 2>/dev/null || true)
     decision=$(printf '%s' "$out" | node -p 'try { const d = JSON.parse(require("fs").readFileSync(0, "utf8")); d.decision + (d.code ? " (" + d.code + ")" : "") } catch { "no answer" }')
     code=$(printf '%s' "$out" | node -p 'try { String(JSON.parse(require("fs").readFileSync(0, "utf8")).code || "") } catch { "" }')
-    case "$code" in RINGWALL_STATE_*) demo_state=1; demo_code=$code ;; esac
+    case "$code" in SECVELOPE_STATE_*) demo_state=1; demo_code=$code ;; esac
     printf '  %-52s %s\n' "$call" "$decision"
   done
   "$bin" verify --project "$demo_dir" > "$work/verify.txt" 2>&1 || true
   grep -E '^ok ' "$work/verify.txt" | sed 's/^/  /' || true
-  if grep -q 'RINGWALL_STATE_' "$work/verify.txt"; then
+  if grep -q 'SECVELOPE_STATE_' "$work/verify.txt"; then
     demo_state=1
-    [ -n "$demo_code" ] || demo_code=$(grep -o 'RINGWALL_STATE_[A-Z_]*' "$work/verify.txt" | head -n 1)
+    [ -n "$demo_code" ] || demo_code=$(grep -o 'SECVELOPE_STATE_[A-Z_]*' "$work/verify.txt" | head -n 1)
   fi
 }
 
-# Your home folder and / are never a project: ~/.ringwall holds Ringwall's own user-level runtime
-# files (native/, kernel-vm-owner.json, kernel-tests/), so a project .ringwall there would collide
+# Your home folder and / are never a project: ~/.secvelope holds Secvelope's own user-level runtime
+# files (native/, kernel-vm-owner.json, kernel-tests/), so a project .secvelope there would collide
 # with them. Install the CLI only, change nothing in the home folder, and show the demo in a
 # throwaway sample project.
 if [ "$project" = "$home_real" ] || [ "$project" = / ]; then
   if [ "$project" = / ]; then where="/ is the top of the disk"; else where="$project is your home directory"; fi
   echo
   echo "Note: $where, not a project folder, so no project was set up here."
-  echo "      Nothing was created or changed in $project (no .git, no project .ringwall, no .ringwall-starter)."
+  echo "      Nothing was created or changed in $project (no .git, no project .secvelope, no .secvelope-starter)."
   if [ "$project" = "$home_real" ]; then
-    echo "      Ringwall keeps its own user-level runtime files in ~/.ringwall; leave that folder as it is."
+    echo "      Secvelope keeps its own user-level runtime files in ~/.secvelope; leave that folder as it is."
   fi
   sample="$work/demo-project"
   mkdir -p "$sample"
   git -C "$sample" init -q
   printf '# Sample project\n' > "$sample/README.md"
   if ! "$bin" init --project "$sample" --template "$template" --mode enforce > "$work/sample-init.txt" 2>&1; then
-    echo "ringwall install: the CLI is installed, but the sample project for the demo could not be set up:" >&2
+    echo "secvelope install: the CLI is installed, but the sample project for the demo could not be set up:" >&2
     cat "$work/sample-init.txt" >&2
     exit 1
   fi
   run_demo "$sample" "Demo ($profile profile, sample project):"
   if [ "$demo_state" -eq 1 ]; then
     echo
-    echo "ringwall install: the CLI is installed, but the demo in the sample project failed with $demo_code." >&2
+    echo "secvelope install: the CLI is installed, but the demo in the sample project failed with $demo_code." >&2
     "$bin" status --project "$sample" > /dev/null 2>"$work/sample-status.txt" || true
     cat "$work/sample-status.txt" >&2
     exit 1
@@ -315,7 +315,7 @@ if [ "$project" = "$home_real" ] || [ "$project" = / ]; then
   elapsed=$(( $(date +%s) - started ))
   echo
   echo "$version is installed in ${elapsed}s. The $profile profile is ready to use in a project."
-  echo "Next: cd into a project folder and run:  ringwall init --template $template --mode enforce"
+  echo "Next: cd into a project folder and run:  secvelope init --template $template --mode enforce"
   echo "      Starter packs are in $share/starters."
   exit 0
 fi
@@ -323,35 +323,35 @@ fi
 if [ ! -d "$project/.git" ] && ! git -C "$project" rev-parse --show-toplevel >/dev/null 2>&1; then
   git -C "$project" init -q
 fi
-if [ -d "$project/.ringwall" ]; then
-  echo "Project $project already has .ringwall; keeping its policy and mode."
+if [ -d "$project/.secvelope" ]; then
+  echo "Project $project already has .secvelope; keeping its policy and mode."
 else
   "$bin" init --project "$project" --template "$template" --mode enforce
 fi
 
 # Copy the starter pack into the project (never over an existing copy).
-if [ -d "$share/starters/$starter" ] && [ ! -e "$project/.ringwall-starter" ]; then
-  cp -R "$share/starters/$starter" "$project/.ringwall-starter"
-  echo "Starter pack: $project/.ringwall-starter (see its README.md)"
+if [ -d "$share/starters/$starter" ] && [ ! -e "$project/.secvelope-starter" ]; then
+  cp -R "$share/starters/$starter" "$project/.secvelope-starter"
+  echo "Starter pack: $project/.secvelope-starter (see its README.md)"
 fi
 
 # 5. Short demo: one ordinary call allowed, one secret-file read denied, receipts verified.
 run_demo "$project" "Demo ($profile profile):"
 if [ "$demo_state" -eq 1 ]; then
   echo
-  echo "ringwall install: Ringwall is installed, but the project $project is not working: its checks failed with $demo_code." >&2
+  echo "secvelope install: Secvelope is installed, but the project $project is not working: its checks failed with $demo_code." >&2
   "$bin" status --project "$project" > /dev/null 2>"$work/status.txt" || true
   if [ -s "$work/status.txt" ]; then sed 's/^/  /' "$work/status.txt" >&2; fi
-  if [ -d "$project/.ringwall" ]; then ls -A "$project/.ringwall" 2>/dev/null | sed 's/^/  in .ringwall: /' >&2; fi
-  printf '  Fix the problem above, then run:  ringwall status --project "%s"\n' "$project" >&2
+  if [ -d "$project/.secvelope" ]; then ls -A "$project/.secvelope" 2>/dev/null | sed 's/^/  in .secvelope: /' >&2; fi
+  printf '  Fix the problem above, then run:  secvelope status --project "%s"\n' "$project" >&2
   exit 1
 fi
 
 elapsed=$(( $(date +%s) - started ))
 echo
-echo "Ringwall is set up for the $profile profile in ${elapsed}s."
+echo "Secvelope is set up for the $profile profile in ${elapsed}s."
 case "$profile" in
-  developer) echo "Next: start Claude Code in this project, or route your own agent's tool calls through 'ringwall check' (docs/any-agent.md)." ;;
-  team) echo "Next: see .ringwall-starter/README.md for the shared policy, the manual CI workflow and the action-log collector." ;;
-  enterprise) echo "Next: see .ringwall-starter/README.md for offline setup and the one-command receipt verification and export." ;;
+  developer) echo "Next: start Claude Code in this project, or route your own agent's tool calls through 'secvelope check' (docs/any-agent.md)." ;;
+  team) echo "Next: see .secvelope-starter/README.md for the shared policy, the manual CI workflow and the action-log collector." ;;
+  enterprise) echo "Next: see .secvelope-starter/README.md for offline setup and the one-command receipt verification and export." ;;
 esac

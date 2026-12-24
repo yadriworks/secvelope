@@ -6,7 +6,7 @@
 // policy loads), and the gate adds HARD_MINIMUM below, which no edited policy
 // can drop. A hard deny is an effective deny in audit, shadow and dry-run too.
 //
-// This is string-level protection of Ringwall's state, the agent's hook and
+// This is string-level protection of Secvelope's state, the agent's hook and
 // MCP settings, and the keys: it matches paths and command text as written. An
 // interpreter that builds the name or the command at run time (string
 // splicing, encodings) still passes, and code running as the same user is not
@@ -26,22 +26,24 @@ const TOKENS_POINTER = '/hard/tokens';
 // entries are toolActions.denied globs. A pattern starting with ~/ is resolved
 // against the user's home folder when the gate is built. A check entry is a
 // per-command test a glob cannot express (see bashChecks).
-const RINGWALL_COMMANDS = ['ringwall *', '*/ringwall *', '*@yadriworks/ringwall*', 'npx *ringwall*', 'npm exec *ringwall*', 'pnpm dlx *ringwall*',
-  'pnpm exec *ringwall*', 'yarn dlx *ringwall*', 'node */ringwall.cjs *', 'node **/bin/ringwall.cjs *', 'node **/@yadriworks/ringwall-cli/**',
-  'npx ringwall*', 'npx @yadriworks/ringwall-cli*', 'npm exec ringwall*', 'npm exec @yadriworks/ringwall-cli*', 'pnpm dlx ringwall*', 'yarn ringwall*',
-  'npm x *ringwall*', 'pnpm ringwall*', 'yarn exec *ringwall*', 'bunx *ringwall*', 'bun x *ringwall*', 'node ringwall.cjs*'];
+const SECVELOPE_COMMANDS = ['secvelope *', '*/secvelope *', '*@yadriworks/secvelope*', 'npx *secvelope*', 'npm exec *secvelope*', 'pnpm dlx *secvelope*',
+  'pnpm exec *secvelope*', 'yarn dlx *secvelope*', 'node */secvelope.cjs *', 'node **/bin/secvelope.cjs *', 'node **/@yadriworks/secvelope-cli/**',
+  'npx secvelope*', 'npx @yadriworks/secvelope-cli*', 'npm exec secvelope*', 'npm exec @yadriworks/secvelope-cli*', 'pnpm dlx secvelope*', 'yarn secvelope*',
+  'npm x *secvelope*', 'pnpm secvelope*', 'yarn exec *secvelope*', 'bunx *secvelope*', 'bun x *secvelope*', 'node secvelope.cjs*'];
 const AGENT_FOLDERS = ['commands', 'agents', 'skills'];
 const HARD_MINIMUM = freezeDeep([
-  ...['.ringwall/**', '~/.ringwall/**'].map(pattern => ({ family: 'read', pattern })),
+  ...['.secvelope/**', '~/.secvelope/**'].map(pattern => ({ family: 'read', pattern })),
   ...['**/.claude/settings*.json', '**/.claude/hooks/**', '**/.claude/helpers/**', ...AGENT_FOLDERS.map(name => `**/.claude/${name}/**`),
     '~/.claude.json', '~/.claude/settings*.json', '~/.claude/hooks/**', ...AGENT_FOLDERS.map(name => `~/.claude/${name}/**`),
     '.mcp.json', '**/.cursor/mcp.json', '**/.cursor/hooks.json', '**/.cursor/rules/**', '.git/config', '.git/hooks/**'].map(pattern => ({ family: 'write', pattern })),
-  ...[...RINGWALL_COMMANDS, 'claude* --bare*', 'claude* --settings*', 'claude* --setting-sources*', 'claude* --safe-mode*', 'claude plugin*',
+  ...[...SECVELOPE_COMMANDS, 'claude* --bare*', 'claude* --settings*', 'claude* --setting-sources*', 'claude* --safe-mode*', 'claude plugin*',
     'claude mcp add*', 'claude mcp add-json*', 'claude mcp remove*', 'security *', 'secret-tool*',
     'osascript *', 'open -a Terminal*', 'open -a iTerm*', 'open *.command'].map(pattern => ({ family: 'bash', pattern })),
   { family: 'bash', check: 'git-config-write' },
   { family: 'bash', check: 'ps-environ' },
-  { family: 'tools', pattern: 'ringwall-profile__*' },
+  { family: 'tools', pattern: 'secvelope-profile__*' },
+  // Earlier installs may still hold private keys and agent credentials.
+  ...['.ringwall/**', '**/.ringwall/**', '~/.ringwall/**'].map(pattern => ({ family: 'read', pattern })),
 ]);
 
 // The compiled family each entry joins, as compileRules names them.
@@ -119,19 +121,19 @@ function bashChecks(checks, segments) {
   return null;
 }
 
-// A command Ringwall refused whose text names one of these is denied in
+// A command Secvelope refused whose text names one of these is denied in
 // every mode (TAMPER_UNCHECKED). Compared case-folded, with each run of white
 // space read as one space, and as words: a token that starts or ends with a
-// letter does not match inside a longer name (RINGWALL_HOME, *ringwall*,
-// ringwall-demo), except the package names ringwall-cli and ringwall-core.
+// letter does not match inside a longer name (SECVELOPE_HOME, *secvelope*,
+// secvelope-demo), except the package names secvelope-cli and secvelope-core.
 // The project folder's own spelling (roots: as given and as resolved, also
 // with spaces escaped) is read as `.` first, so a project kept in a folder
 // whose name holds a token is not refused for naming itself; what follows the
 // folder in the text is still compared.
-const PROTECTED_TOKENS = Object.freeze(['ringwall', '.ringwall', '.claude/settings', '.claude/hooks', '.claude.json', 'disableallhooks', 'allowmanagedhooksonly',
+const PROTECTED_TOKENS = Object.freeze(['secvelope', '.secvelope', '.ringwall', '.claude/settings', '.claude/hooks', '.claude.json', 'disableallhooks', 'allowmanagedhooksonly',
   '.mcp.json', 'claude mcp', '--bare', '--settings', '--setting-sources', 'security find-', 'security dump-', 'osascript', '.git/hooks', '.git/config']);
-// A glob star before a token makes it part of a pattern (*ringwall*); one
-// after it may expand to the protected name (.ringwall*), so it still matches.
+// A glob star before a token makes it part of a pattern (*secvelope*); one
+// after it may expand to the protected name (.secvelope*), so it still matches.
 const NAME_BEFORE = /[a-z0-9_*-]/, NAME_AFTER = /[a-z0-9_-]/;
 const PACKAGE_SUFFIX = /^-(?:cli|core)(?![a-z0-9_-])/;
 function tokenAt(folded, token, index) {

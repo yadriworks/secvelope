@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // The native launcher: built from packages/cli/native/landlock.c inside the pinned compiler image, into a
-// private launch-* folder under ~/.ringwall/native, and re-hashed before it runs.
+// private launch-* folder under ~/.secvelope/native, and re-hashed before it runs.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -16,7 +16,7 @@ function compilerArgs({ name, info, state, compilerImage }) {
       'cc','-static','-Os','-Wall','-Wextra','-Werror','-o','/build/landlock','/build/landlock.c'];
 }
 async function prepareNative(info) {
-  const owner = path.join(os.homedir(),'.ringwall'), parent = path.join(owner,'native');
+  const owner = path.join(os.homedir(),'.secvelope'), parent = path.join(owner,'native');
   for (const directory of [owner,parent]) {
     try { fs.mkdirSync(directory,{mode:0o700}); } catch(error) { if(error.code!=='EEXIST') throw error; }
     const info = fs.lstatSync(directory);
@@ -28,7 +28,7 @@ async function prepareNative(info) {
   const source = fs.readFileSync(path.join(__dirname,'../native/landlock.c'));
   fs.writeFileSync(path.join(state,'landlock.c'),source,{mode:0o600});
   const compilerImage = await imageIdentity(IMAGES.compiler);
-  const name = 'ringwall-build-' + crypto.randomBytes(8).toString('hex');
+  const name = 'secvelope-build-' + crypto.randomBytes(8).toString('hex');
   let build;
   try {
     build = await nerdctl(compilerArgs({name,info,state,compilerImage}),{timeoutMs:30000});

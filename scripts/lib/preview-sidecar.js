@@ -11,7 +11,7 @@ const { startSidecar } = require('../../packages/cli/lib/sidecar.cjs');
 const { createOtlpExporter } = require('../../packages/cli/lib/otlp-exporter.cjs');
 
 async function verifySidecar() {
-  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-sidecar-check-')));
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-sidecar-check-')));
   const root = path.join(base, 'workspace');
   const tenantsDir = path.join(base, 'policies');
   const token = randomBytes(32).toString('hex');

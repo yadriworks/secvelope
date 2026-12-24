@@ -1,10 +1,10 @@
-# Ringwall Release Policy & Support Window
+# Secvelope Release Policy & Support Window
 
-This document defines the release lifecycle, provenance guarantees, SBOM artifacts, and support windows for `@yadriworks/ringwall-cli` and `@yadriworks/ringwall-core`.
+This document defines the release lifecycle, provenance guarantees, SBOM artifacts, and support windows for `@yadriworks/secvelope-cli` and `@yadriworks/secvelope-core`.
 
 ## Versioning
 
-Ringwall follows Semantic Versioning (`MAJOR.MINOR.PATCH`):
+Secvelope follows Semantic Versioning (`MAJOR.MINOR.PATCH`):
 
 - **Pre-1.0 (`0.x.y`):** Minor releases may add policy schema fields, receipt fields, or CLI commands while preserving backward compatibility for existing receipt verification. Patch releases contain bug fixes and security fixes only.
 - **1.0+ LTS lines:** Each `MAJOR.MINOR` release designated as LTS is supported on the schedule below.
@@ -33,13 +33,13 @@ Ringwall follows Semantic Versioning (`MAJOR.MINOR.PATCH`):
 
 ## Signed Packages, Provenance & SBOM
 
-1. **npm Provenance:** Official releases of `@yadriworks/ringwall-cli` are published from GitHub Actions (`.github/workflows/release-npm.yml`, triggered manually via `workflow_dispatch`) using OIDC `id-token: write` and `npm publish --provenance --access public`. Evaluators can verify package provenance with:
+1. **npm Provenance:** Official releases of `@yadriworks/secvelope-cli` are published from GitHub Actions (`.github/workflows/release-npm.yml`, triggered manually via `workflow_dispatch`) using OIDC `id-token: write` and `npm publish --provenance --access public`. Evaluators can verify package provenance with:
    ```sh
    npm audit signatures
    ```
 2. **CycloneDX 1.5 SBOM:** Every release generates a CycloneDX 1.5 JSON SBOM (`sbom.cdx.json`) via:
    ```sh
-   node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball dist/yadriworks-ringwall-cli-0.3.0.tgz
+   node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball dist/yadriworks-secvelope-cli-0.3.0.tgz
    ```
-   The shipped CLI has **zero third-party runtime dependencies** (only the bundled `@yadriworks/ringwall-core` package).
+   The shipped CLI has **zero third-party runtime dependencies** (only the bundled `@yadriworks/secvelope-core` package).
 3. **Offline Verification:** Every tarball is assembled solely from tracked repository files by `scripts/pack-cli.js` and verified against forbidden paths and private-key patterns before release.

@@ -10,10 +10,10 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const state = require('../packages/cli/lib/state.cjs');
 const evidence = require('../packages/cli/lib/evidence.cjs');
-const standalone = require('../packages/cli/bin/ringwall-verify-standalone.cjs');
+const standalone = require('../packages/cli/bin/secvelope-verify-standalone.cjs');
 
-const CLI = path.resolve(__dirname, '..', 'packages', 'cli', 'bin', 'ringwall.cjs');
-const STANDALONE_BIN = path.resolve(__dirname, '..', 'packages', 'cli', 'bin', 'ringwall-verify-standalone.cjs');
+const CLI = path.resolve(__dirname, '..', 'packages', 'cli', 'bin', 'secvelope.cjs');
+const STANDALONE_BIN = path.resolve(__dirname, '..', 'packages', 'cli', 'bin', 'secvelope-verify-standalone.cjs');
 
 function tmpDir(t, prefix) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
@@ -22,11 +22,11 @@ function tmpDir(t, prefix) {
 }
 
 test('Item 6: key rotation links continuity chain, signed export & standalone verifier validate across rotations and reject tampering', async t => {
-  const project = tmpDir(t, 'ringwall-evidence-');
+  const project = tmpDir(t, 'secvelope-evidence-');
   await state.initialize(project, { mode: 'enforce', template: 'owasp-baseline' });
   const loaded = await state.loadState(project);
 
-  // Rotate signing keys via ringwall keys rotate
+  // Rotate signing keys via secvelope keys rotate
   const rotRes = spawnSync(process.execPath, [CLI, 'keys', 'rotate', '--project', project, '--json'], { encoding: 'utf8' });
   assert.equal(rotRes.status, 0, rotRes.stderr);
   const rotated = JSON.parse(rotRes.stdout);
@@ -35,12 +35,12 @@ test('Item 6: key rotation links continuity chain, signed export & standalone ve
   assert.equal(rotated.currentGeneration, 2);
   assert.equal(rotated.continuityLinks, 1);
 
-  // Existing ringwall verify still validates across rotation
+  // Existing secvelope verify still validates across rotation
   const verifyRes = spawnSync(process.execPath, [CLI, 'verify', '--project', project, '--json'], { encoding: 'utf8' });
   assert.equal(verifyRes.status, 0, verifyRes.stderr);
   assert.equal(JSON.parse(verifyRes.stdout).valid, true);
 
-  // Export signed evidence bundle via ringwall export --signed
+  // Export signed evidence bundle via secvelope export --signed
   const bundlePath = path.join(project, 'audit-export.json');
   const expRes = spawnSync(process.execPath, [CLI, 'export', '--signed', '--project', project, '--out', bundlePath, '--json'], { encoding: 'utf8' });
   assert.equal(expRes.status, 0, expRes.stderr);
@@ -58,14 +58,17 @@ test('Item 6: key rotation links continuity chain, signed export & standalone ve
 
   // Tampering with bundle fails closed in standalone verifier
   const tampered = JSON.parse(fs.readFileSync(bundlePath, 'utf8'));
+  assert.equal(tampered.schema, 'secvelope.signed-export.v1');
+  assert.equal(tampered.manifest.keyContinuity.at(0).schema, 'secvelope.key-continuity.v1');
+  assert.equal(standalone.verifySignedExport({ ...tampered, schema: 'ringwall.signed-export.v1' }).error, 'EXPORT_SCHEMA_INVALID');
   tampered.manifest.streamId = 'tampered-stream-id';
   const badRes = standalone.verifySignedExport(tampered);
   assert.equal(badRes.valid, false);
   assert.equal(badRes.error, 'EXPORT_HASH_MISMATCH');
 });
 
-test('Item 6: external read-only RINGWALL_KEY_DIR signs exports without requiring write access to the key directory', async t => {
-  const work = tmpDir(t, 'ringwall-keydir-');
+test('Item 6: external read-only SECVELOPE_KEY_DIR signs exports without requiring write access to the key directory', async t => {
+  const work = tmpDir(t, 'secvelope-keydir-');
   const project = path.join(work, 'proj');
   const keyDir = path.join(work, 'isolated-keys');
   fs.mkdirSync(project, { recursive: true });
@@ -80,7 +83,7 @@ test('Item 6: external read-only RINGWALL_KEY_DIR signs exports without requirin
   try {
     await state.initialize(project, { mode: 'enforce', template: 'owasp-baseline' });
     const loaded = await state.loadState(project);
-    const exported = await evidence.exportSignedEvidence(loaded, { env: { RINGWALL_KEY_DIR: keyDir } });
+    const exported = await evidence.exportSignedEvidence(loaded, { env: { SECVELOPE_KEY_DIR: keyDir } });
     assert.equal(exported.manifest.keySource, 'external-key-dir');
 
     const verified = standalone.verifySignedExport(exported, { pinnedPublicKeyPem: pubPem });
@@ -91,8 +94,8 @@ test('Item 6: external read-only RINGWALL_KEY_DIR signs exports without requirin
   }
 });
 
-test('ringwall keys rotate stops the running service so the next check signs with the rotated key', async t => {
-  const project = tmpDir(t, 'ringwall-rotate-live-');
+test('secvelope keys rotate stops the running service so the next check signs with the rotated key', async t => {
+  const project = tmpDir(t, 'secvelope-rotate-live-');
   const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
   const check = () => spawnSync(process.execPath, [CLI, 'check', '--project', project, '--json'], { encoding: 'utf8', input: '{"tool":"shell","command":"ls"}' });
   t.after(() => { cli('stop', '--project', project, '--json'); });
@@ -109,7 +112,7 @@ test('ringwall keys rotate stops the running service so the next check signs wit
   assert.equal(rotation.currentGeneration, rotation.previousGeneration + 1);
   assert.equal(rotation.serviceStopped, true, 'rotation stops the service that cached the previous key');
 
-  // No manual ringwall stop: the next check restarts the service on the rotated key.
+  // No manual secvelope stop: the next check restarts the service on the rotated key.
   const second = check();
   assert.equal(second.status, 0, second.stdout + second.stderr);
   const decision = JSON.parse(second.stdout);

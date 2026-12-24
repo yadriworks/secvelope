@@ -43,7 +43,7 @@ function exercise(root, script) {
   if (child.status !== 0) {
     // Relay only the bounded diagnostic. The rest can include tool data and paths.
     const match = script === 'shipping.mjs' &&
-      /^RINGWALL_REPLAY_ERROR (audit|enforce) (init|verify|stop|trust-view) ([A-Z][A-Z0-9_]{0,79})$/m.exec(child.stderr || '');
+      /^SECVELOPE_REPLAY_ERROR (audit|enforce) (init|verify|stop|trust-view) ([A-Z][A-Z0-9_]{0,79})$/m.exec(child.stderr || '');
     if (match) console.error('Coding example failed during ' + match[2] + ' in ' + match[1] + ' mode (' + match[3] + ').');
     throw new Error('Example did not finish.');
   }
@@ -51,15 +51,15 @@ function exercise(root, script) {
 }
 
 function replay(progress, check) {
-  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-demo-')));
+  const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-demo-')));
   try {
     for (const name of ['index.js', 'package.json', 'src']) {
-      stage(path.join(__dirname, 'packages/core', name), path.join(temp, 'node_modules/@yadriworks/ringwall-core', name));
+      stage(path.join(__dirname, 'packages/core', name), path.join(temp, 'node_modules/@yadriworks/secvelope-core', name));
     }
     const examples = check === 'draft' ? ['check-draft', 'delegation'] :
       check ? ['check-route', 'client-fixture', 'guarded-tools', 'demo-env'] :
         ['shipping', 'guarded-tools', 'agent-trust', 'delegation', 'check-draft', 'demo-env'];
-    for (const name of ['packages/cli/bin/ringwall.cjs', 'packages/cli/package.json', 'packages/cli/lib',
+    for (const name of ['packages/cli/bin/secvelope.cjs', 'packages/cli/package.json', 'packages/cli/lib',
       ...examples.map(name => 'examples/node/' + name + '.mjs')]) {
       stage(path.join(__dirname, name), path.join(temp, name));
     }
@@ -73,7 +73,7 @@ function replay(progress, check) {
     }
     progress('Checking an agent’s draft against a sample order…');
     const support = exercise(temp, 'agent-trust.mjs');
-    assert.equal(support.schema, 'ringwall.agent-trust.v1');
+    assert.equal(support.schema, 'secvelope.agent-trust.v1');
     assert.equal(support.counts.exports, 0);
     assert.equal(support.counts.sent, 0);
     assert.equal(support.counts.drafts, 1);
@@ -92,7 +92,7 @@ function replay(progress, check) {
     assert.deepEqual(support.drafts, [support.proposals.review]);
     progress('Checking a separate draft store on disk, including a retry with the policy service offline…');
     const storage = exercise(temp, 'check-draft.mjs');
-    assert.equal(storage.schema, 'ringwall.check-draft.v1');
+    assert.equal(storage.schema, 'secvelope.check-draft.v1');
     assert.equal(storage.passed, true);
     assert.equal(storage.drafts, 1);
     assert.equal(storage.matchedAllows, 1);
@@ -101,16 +101,16 @@ function replay(progress, check) {
       ['UNSUPPORTED_CLAIM', 'POLICY_REFUSED', 'DRAFT_SAVED', 'ALREADY_SAVED', 'NO_DECISION']);
     progress('Replaying the same bug fix with direct access, audit and enforcement…');
     const shipping = exercise(temp, 'shipping.mjs');
-    assert.equal(shipping.schema, 'ringwall.shipping.v1');
+    assert.equal(shipping.schema, 'secvelope.shipping.v1');
     assert.deepEqual(shipping.results, [
       { mode: 'direct', markerReturned: true, passed: 3, verified: 0 },
       { mode: 'audit', markerReturned: true, passed: 3, verified: 4 },
       { mode: 'enforce', markerReturned: false, passed: 3, verified: 4 },
     ]);
     const { audit, enforce } = shipping.trustViews;
-    assert.match(enforce, /Ringwall allowed one file read and refused one file read/);
-    assert.match(audit, /Ringwall allowed 2 file reads/);
-    return { schema: 'ringwall.demo.v1', capturedAt: new Date().toISOString(), synthetic: true,
+    assert.match(enforce, /Secvelope allowed one file read and refused one file read/);
+    assert.match(audit, /Secvelope allowed 2 file reads/);
+    return { schema: 'secvelope.demo.v1', capturedAt: new Date().toISOString(), synthetic: true,
       storage, shipping: shipping.results, trustViews: shipping.trustViews, support: support.counts, attempts: support.attempts,
       controls: { exportDenied: true, unsupportedClaimWithheld: true, changedBuildStopped: true, revokedGrantStopped: true },
       limits: 'These fixed requests cover only the examples. They do not verify your agent, user identity or arbitrary text.' };
@@ -135,7 +135,7 @@ function main(args) {
     return 1;
   }
   if (!isSupportedNode()) {
-    console.error('Ringwall needs Node.js ' + MIN_NODE_VERSION + ' or newer. You have ' + process.version + '.');
+    console.error('Secvelope needs Node.js ' + MIN_NODE_VERSION + ' or newer. You have ' + process.version + '.');
     if (process.platform === 'darwin') console.error('With Homebrew Node 22 installed, run PATH="$(brew --prefix node@22)/bin:$PATH" node .');
     console.error('Or install Node.js 24 from https://nodejs.org/en/download and run node . again.');
     return 1;
@@ -153,9 +153,9 @@ function main(args) {
     });
     if (flag === '--json') { console.log(JSON.stringify(report)); return; }
     console.log([
-      '', 'Ringwall  /  Agent security and trust', '',
+      '', 'Secvelope  /  Agent security and trust', '',
       'Customer support',
-      '  Ringwall refused the customer export. The app held an unsupported refund claim.',
+      '  Secvelope refused the customer export. The app held an unsupported refund claim.',
       '  One draft saved for review. No exports or messages sent.',
       '  Disk check matched the saved draft to its policy decision. Duplicate and offline retries saved nothing more.',
       '', 'Coding agent',

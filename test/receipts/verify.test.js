@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 const { fixture, record, files, options, position, canonical } = require('./verification-fixtures');
 
 test('VERIFY-1: native signatures, observed genesis and distinct public HMAC status', () => {

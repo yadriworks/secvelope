@@ -4,7 +4,7 @@
 const privateFs = require('./private-fs.cjs');
 // The connection to the Sentinel control plane. It is upload-only: decisions leave the machine through the
 // control plane's existing audit endpoint (POST /v1/audit); no policy is ever read from it. The local
-// .ringwall/policy.json keeps deciding every call.
+// .secvelope/policy.json keeps deciding every call.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -21,7 +21,7 @@ const MAX_REQUEST_BYTES = 1024 * 1024;
 const MAX_EVENTS = 1000;
 const MAX_TOOL_INPUT_BYTES = 480;
 const MAX_FILE_BYTES = 65536;
-// Version 2: the credential lives in the macOS Keychain, never in .ringwall/remote.json. A version-1 file
+// Version 2: the credential lives in the macOS Keychain, never in .secvelope/remote.json. A version-1 file
 // (which held the credential) is refused as invalid, so its credential is never read or sent again.
 const CONNECTION_VERSION = 2;
 // What the file says about where the credential is; informational only: the service is always derived
@@ -30,18 +30,18 @@ const CREDENTIAL_STORE = 'keychain';
 const CREDENTIAL_STORE_FILE = 'file';
 const CREDENTIAL_STORE_ENV = 'env';
 const CREDENTIAL_STORES = new Set([CREDENTIAL_STORE, CREDENTIAL_STORE_FILE, CREDENTIAL_STORE_ENV]);
-function credentialFile(projectRoot) { return path.join(projectRoot, '.ringwall', 'remote-credential'); }
+function credentialFile(projectRoot) { return path.join(projectRoot, '.secvelope', 'remote-credential'); }
 const TENANT = /^[a-zA-Z0-9_-]{1,64}$/;
 const AGENT = /^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}[a-zA-Z0-9]$/;
 const LABEL = /^[A-Za-z0-9._-]{1,32}$/;
 const EVENT_ID = /^[a-zA-Z0-9_.:-]{1,128}$/;
-const SESSION_TOOL = 'ringwall.session';
+const SESSION_TOOL = 'secvelope.session';
 const LIFECYCLE_TYPES = new Set(['connected', 'disconnected', 'removed', 'session-start']);
 const DECISIONS = new Set(['allow', 'deny', 'would-deny', 'refused', 'policy-change', 'lifecycle', 'rollup']);
 const OPTION_KEYS = new Set(['url', 'token', 'tenant', 'agentId', 'allowLoopbackHttp', 'timeoutMs', 'developer', 'device', 'project']);
 const FILE_KEYS = new Set(['v', 'url', 'tenant', 'agentId', 'allowLoopbackHttp', 'timeoutMs', 'developer', 'device', 'project', 'connectedAt', 'credential']);
 const EVENT_KEYS = ['eventId', 'agentId', 'toolName', 'decision', 'sessionId', 'timestamp', 'toolInput'];
-// The v1 toolInput keys, in the order they are written ('ringwall.decision.v1').
+// The v1 toolInput keys, in the order they are written ('secvelope.decision.v1').
 const TOOL_INPUT_KEYS = ['v', 'k', 'od', 'ed', 'm', 'r', 'l', 'c', 'rc', 'pd', 'dev', 'dvc', 'prj', 'n', 't'];
 // The control plane's header prefix, assembled at run time: no tracked file spells the internal codename
 // (test/receipts/honesty.test.js, RECEIPT-HONESTY-7).
@@ -126,7 +126,7 @@ function exchange(conn, { method, pathname, headers, body = null, json = true })
       } else resolve(value);
     };
     const transport = url.protocol === 'https:' ? https : http;
-    const allHeaders = { Accept: 'application/json', 'User-Agent': 'ringwall-connect/1.0', ...headers,
+    const allHeaders = { Accept: 'application/json', 'User-Agent': 'secvelope-connect/1.0', ...headers,
       ...(body === null ? {} : { 'Content-Type': 'application/json', 'Content-Length': String(body.length) }) };
     try {
       request = transport.request(url, { method, headers: allHeaders, maxHeaderSize: 16384, rejectUnauthorized: true }, response => {
@@ -230,11 +230,11 @@ function lifecycleEvent(conn, type, { at = new Date(), sessionId, policyDigest }
   const timestamp = at.toISOString();
   const id = crypto.randomBytes(12).toString('hex');
   return Object.freeze({
-    eventId: `ringwall:lifecycle:${type}:${id}`,
+    eventId: `secvelope:lifecycle:${type}:${id}`,
     agentId: conn.agentId,
     toolName: SESSION_TOOL,
     decision: 'lifecycle',
-    sessionId: sessionId || `ringwall-${type}-${id}`,
+    sessionId: sessionId || `secvelope-${type}-${id}`,
     timestamp,
     toolInput: encodeToolInput({ k: 'lifecycle', pd: typeof policyDigest === 'string' ? policyDigest.slice(0, 12) : undefined,
       dev: conn.developer, dvc: conn.device, prj: conn.project, t: type }),
@@ -303,8 +303,8 @@ function committed(result, eventId) {
   return Boolean(receipt && (receipt.committed || receipt.duplicate) && !result.errors.some(entry => entry.eventId === eventId));
 }
 
-// .ringwall/remote.json: a regular file owned by you, mode 0600, one link, never followed through a link.
-function connectionFile(projectRoot) { return path.join(projectRoot, '.ringwall', 'remote.json'); }
+// .secvelope/remote.json: a regular file owned by you, mode 0600, one link, never followed through a link.
+function connectionFile(projectRoot) { return path.join(projectRoot, '.secvelope', 'remote.json'); }
 function readPrivate(file, limit, code) {
   let before;
   try { before = fs.lstatSync(file); } catch (error) { if (error.code === 'ENOENT') return null; throw failure(code); }
@@ -326,7 +326,7 @@ function readPrivate(file, limit, code) {
 }
 
 // ------------------------------------------------------------------ credential custody
-// The agent credential is one macOS Keychain item: service ringwall.remote.<projectHash12> (from the
+// The agent credential is one macOS Keychain item: service secvelope.remote.<projectHash12> (from the
 // project folder), account connection_<24 hex> (from the origin, tenant and agent). The account binds the
 // item to the connection it was stored for: a remote.json edited to point at another origin names an
 // account with no item, so the credential is never sent anywhere it was not stored for.
@@ -340,14 +340,14 @@ function credentialLocation(projectRoot, conn) {
 // Keychain failures as REMOTE_* codes: unsupported platform, no item for this connection, or a keychain
 // that could not be read or written (locked, access denied, the tool missing).
 function keychainFailure(error) {
-  if (error && error.code === 'RINGWALL_MCP_PLATFORM') return failure('REMOTE_KEYCHAIN_UNSUPPORTED');
-  if (error && error.code === 'RINGWALL_MCP_SECRET_MISSING') return failure('REMOTE_CREDENTIAL_MISSING');
-  if (error && error.code === 'RINGWALL_MCP_SECRET_UNSTORABLE') return failure('REMOTE_CONNECTION_INVALID');
+  if (error && error.code === 'SECVELOPE_MCP_PLATFORM') return failure('REMOTE_KEYCHAIN_UNSUPPORTED');
+  if (error && error.code === 'SECVELOPE_MCP_SECRET_MISSING') return failure('REMOTE_CREDENTIAL_MISSING');
+  if (error && error.code === 'SECVELOPE_MCP_SECRET_UNSTORABLE') return failure('REMOTE_CONNECTION_INVALID');
   return failure('REMOTE_KEYCHAIN_UNAVAILABLE');
 }
 function keychainSupported(keychainOptions = {}) { return keychain.supported(keychainOptions.platform); }
 
-// .ringwall/remote.json without the credential: the origin, identity, labels and connectedAt, or null when
+// .secvelope/remote.json without the credential: the origin, identity, labels and connectedAt, or null when
 // this project is not connected. Status reads only this, so it never touches the Keychain.
 function loadConnectionFile(projectRoot) {
   const text = readPrivate(connectionFile(projectRoot), MAX_FILE_BYTES, 'REMOTE_CONNECTION_FILE_INVALID');
@@ -400,7 +400,7 @@ function loadConnection(projectRoot, { keychain: keychainOptions = {}, env = pro
     token = readFileCredential(projectRoot, account);
   } else if (saved.credential === CREDENTIAL_STORE_ENV) {
     const envMap = new Map(Object.entries(env || {}));
-    token = envMap.get('RINGWALL_SENTINEL_TOKEN') || '';
+    token = envMap.get('SECVELOPE_SENTINEL_TOKEN') || '';
     if (!token) throw failure('REMOTE_CREDENTIAL_MISSING');
   } else {
     try { token = keychain.read(service, account, keychainOptions); } catch (error) { throw keychainFailure(error); }
@@ -423,7 +423,7 @@ function privateDirectory(directory) {
   return st;
 }
 
-// Stores the credential in the Keychain, then writes .ringwall/remote.json (mode 0600, no credential) in
+// Stores the credential in the Keychain, then writes .secvelope/remote.json (mode 0600, no credential) in
 // one rename. A replaced connection's own Keychain item is deleted once the new one is saved.
 function saveConnection(projectRoot, conn, { connectedAt = new Date().toISOString(), keychain: keychainOptions = {}, credentialStore = null } = {}) {
   const checked = connection({ url: conn.url, token: conn.token, tenant: conn.tenant, agentId: conn.agentId,
@@ -459,7 +459,7 @@ function saveConnection(projectRoot, conn, { connectedAt = new Date().toISOStrin
   return loadConnection(projectRoot, { keychain: keychainOptions });
 }
 
-// Removes .ringwall/remote.json and the connection's Keychain item. Returns { removed, credential }:
+// Removes .secvelope/remote.json and the connection's Keychain item. Returns { removed, credential }:
 // removed is true when there was a file; credential is 'deleted', 'absent', or 'left' when the Keychain
 // item could not be deleted (the file is removed regardless, so nothing is uploaded any more).
 // A link or a non-file at remote.json is refused, not followed.
@@ -496,8 +496,8 @@ async function announce(conn, type, { sessionId } = {}) {
   }
 }
 
-// Ends the project's connection: sends the lifecycle event (type 'disconnected' for ringwall disconnect,
-// 'removed' for ringwall remove), then removes remote.json and the Keychain item whatever the event's
+// Ends the project's connection: sends the lifecycle event (type 'disconnected' for secvelope disconnect,
+// 'removed' for secvelope remove), then removes remote.json and the Keychain item whatever the event's
 // outcome. Returns { removed, credential, lifecycle } where lifecycle.state is also 'not-connected' when
 // there was no connection, or 'not-sent' with the error code when the connection could not be loaded.
 async function offboard(projectRoot, type, { keychain: keychainOptions = {} } = {}) {
@@ -531,7 +531,7 @@ function uploader(input) {
 // What a connection uploads and what it never uploads, as connect prints it.
 const UPLOADS = Object.freeze([
   'deny, would-deny, refused, policy-change and lifecycle events, one per event',
-  'allowed calls as one count per session and tool, at session end or ringwall sync',
+  'allowed calls as one count per session and tool, at session end or secvelope sync',
   'per event: decision, tool name, session id, time, mode, rule id, layer, up to 3 reason codes, receipt and policy hash prefixes, and the labels',
 ]);
 const NEVER_UPLOADED = Object.freeze(['tool arguments', 'commands', 'file paths', 'URLs', 'file contents', 'reason text', 'input digests']);

@@ -3,7 +3,7 @@
 'use strict';
 
 const { isDeepStrictEqual } = require('node:util');
-const { createGate, selfProtection } = require('@yadriworks/ringwall-core');
+const { createGate, selfProtection } = require('@yadriworks/secvelope-core');
 const { readCall, toGateTool } = require('./agent-map.cjs');
 const { compilePolicy } = require('./policy-compiler.cjs');
 const { manageDraft } = require('./policy-draft.cjs');

@@ -7,7 +7,7 @@ const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { performance } = require('node:perf_hooks');
-const { createGate, loadPolicy, receipts } = require('@yadriworks/ringwall-core');
+const { createGate, loadPolicy, receipts } = require('@yadriworks/secvelope-core');
 const { loadState, status, readRuntime, writeRuntime, clearRuntime, policyChanged, rewritePolicy, TALLY, readTallyFile, writeTallyFile, removeTallyFile } = require('./state.cjs');
 const decisionClass = require('./decision-class.cjs');
 const otlpExporter = require('./otlp-exporter.cjs');
@@ -29,15 +29,15 @@ function nodeArgv(script, args, { supports = nodeSupports } = {}) {
   return [...(supports(DISABLE_SIGUSR1) ? [DISABLE_SIGUSR1] : []), script, ...args];
 }
 function failure(code) { const error = new Error(code); error.code = code; return error; }
-// A service exits on its own after this long without a request (ringwall serve reads
-// RINGWALL_SERVE_IDLE_MS through serveIdleMs). The next hook call or ringwall check starts it
+// A service exits on its own after this long without a request (secvelope serve reads
+// SECVELOPE_SERVE_IDLE_MS through serveIdleMs). The next hook call or secvelope check starts it
 // again. Only whole milliseconds from 1 second to 24 hours are accepted: no value turns it off.
 const SERVE_IDLE_MS_DEFAULT = 1800000;
 const SERVE_IDLE_MS_MIN = 1000;
 const SERVE_IDLE_MS_MAX = 86400000;
 function idleInRange(value) { return Number.isSafeInteger(value) && value >= SERVE_IDLE_MS_MIN && value <= SERVE_IDLE_MS_MAX; }
 function serveIdleMs(env) {
-  const raw = env ? env.RINGWALL_SERVE_IDLE_MS : undefined;
+  const raw = env ? env.SECVELOPE_SERVE_IDLE_MS : undefined;
   if (typeof raw !== 'string' || !/^[0-9]+$/.test(raw)) return SERVE_IDLE_MS_DEFAULT;
   const value = Number(raw);
   return idleInRange(value) ? value : SERVE_IDLE_MS_DEFAULT;
@@ -50,24 +50,24 @@ function reply(response, code, body) {
 function bodyJSON(request) {
   return new Promise((resolve, reject) => {
     const chunks = []; let length = 0, settled = false;
-    const timer = setTimeout(() => finish(failure('RINGWALL_REQUEST_TIMEOUT')), 3000);
+    const timer = setTimeout(() => finish(failure('SECVELOPE_REQUEST_TIMEOUT')), 3000);
     function finish(error, value) {
       if (settled) return; settled = true; clearTimeout(timer);
       if (error) reject(error); else resolve(value);
     }
-    request.on('data', chunk => { length += chunk.length; if (length > MAX_BODY) finish(failure('RINGWALL_REQUEST_TOO_LARGE')); else chunks.push(chunk); });
+    request.on('data', chunk => { length += chunk.length; if (length > MAX_BODY) finish(failure('SECVELOPE_REQUEST_TOO_LARGE')); else chunks.push(chunk); });
     request.on('end', () => {
       if (settled) return;
       try {
         const bytes = Buffer.concat(chunks), text = bytes.toString('utf8');
-        if (!Buffer.from(text).equals(bytes)) throw failure('RINGWALL_INPUT_INVALID');
+        if (!Buffer.from(text).equals(bytes)) throw failure('SECVELOPE_INPUT_INVALID');
         const value = JSON.parse(text);
-        if (!value || typeof value !== 'object' || Array.isArray(value)) throw failure('RINGWALL_INPUT_INVALID');
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw failure('SECVELOPE_INPUT_INVALID');
         finish(null, value);
-      } catch (_) { finish(failure('RINGWALL_INPUT_INVALID')); }
+      } catch (_) { finish(failure('SECVELOPE_INPUT_INVALID')); }
     });
-    request.on('aborted', () => finish(failure('RINGWALL_REQUEST_ABORTED')));
-    request.on('error', () => finish(failure('RINGWALL_REQUEST_ABORTED')));
+    request.on('aborted', () => finish(failure('SECVELOPE_REQUEST_ABORTED')));
+    request.on('error', () => finish(failure('SECVELOPE_REQUEST_ABORTED')));
   });
 }
 function committed(ack, record) {
@@ -85,32 +85,32 @@ function releaseLock(lock, bootId) {
 }
 // service.lock as this installation writes it: a private regular file of at most 4096
 // bytes holding one JSON object. Anything else (empty or torn by a full disk or a crash,
-// another owner, another enrollment) is RINGWALL_SERVICE_LOCK_UNSAFE, never reclaimed.
+// another owner, another enrollment) is SECVELOPE_SERVICE_LOCK_UNSAFE, never reclaimed.
 // Version 1 stays: readers check named keys only, so host and process are additive.
 const LOCK_MAX_BYTES = 4096;
 function readLockFile(lock) {
   const stat = fs.lstatSync(lock);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || !privateFs.privateMode(stat, false) || stat.size > LOCK_MAX_BYTES) throw failure('RINGWALL_SERVICE_LOCK_UNSAFE');
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || !privateFs.privateMode(stat, false) || stat.size > LOCK_MAX_BYTES) throw failure('SECVELOPE_SERVICE_LOCK_UNSAFE');
   const fd = fs.openSync(lock, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
   try {
     const opened = fs.fstatSync(fd);
-    if (opened.dev !== stat.dev || opened.ino !== stat.ino) throw failure('RINGWALL_SERVICE_LOCK_UNSAFE');
+    if (opened.dev !== stat.dev || opened.ino !== stat.ino) throw failure('SECVELOPE_SERVICE_LOCK_UNSAFE');
     const buffer = Buffer.alloc(LOCK_MAX_BYTES + 1);
     let length = 0;
     for (;;) {
       const count = fs.readSync(fd, buffer, length, buffer.length - length, null);
       if (count === 0) break;
       length += count;
-      if (length > LOCK_MAX_BYTES) throw failure('RINGWALL_SERVICE_LOCK_UNSAFE');
+      if (length > LOCK_MAX_BYTES) throw failure('SECVELOPE_SERVICE_LOCK_UNSAFE');
     }
     return { stat, bytes: Buffer.from(buffer.subarray(0, length)) };
   } finally { fs.closeSync(fd); }
 }
 function lockValue(state, bytes) {
   let value;
-  try { value = JSON.parse(bytes.toString('utf8')); } catch (_) { throw failure('RINGWALL_SERVICE_LOCK_UNSAFE'); }
-  if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 1 || value.owner !== 'ringwall-cli' || value.enrollmentId !== state.config.enrollmentId ||
-      !Number.isInteger(value.pid) || value.pid < 1 || typeof value.bootId !== 'string' || !holderFieldsValid(value)) throw failure('RINGWALL_SERVICE_LOCK_UNSAFE');
+  try { value = JSON.parse(bytes.toString('utf8')); } catch (_) { throw failure('SECVELOPE_SERVICE_LOCK_UNSAFE'); }
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 1 || value.owner !== 'secvelope-cli' || value.enrollmentId !== state.config.enrollmentId ||
+      !Number.isInteger(value.pid) || value.pid < 1 || typeof value.bootId !== 'string' || !holderFieldsValid(value)) throw failure('SECVELOPE_SERVICE_LOCK_UNSAFE');
   return value;
 }
 function inspectServiceLock(state) {
@@ -151,15 +151,15 @@ function acquireLock(state, bootId) {
       // A lock released in the meantime is simply tried again.
       let observed, current;
       try { observed = inspectServiceLock(state); } catch (inspection) { if (inspection.code === 'ENOENT') continue; throw inspection; }
-      if (!holderGone(observed.value)) throw failure('RINGWALL_SERVICE_ALREADY_RUNNING');
+      if (!holderGone(observed.value)) throw failure('SECVELOPE_SERVICE_ALREADY_RUNNING');
       // The holder is gone: remove exactly the lock that was read, then try again.
       try { current = readLockFile(lock); } catch (inspection) { if (inspection.code === 'ENOENT') continue; throw inspection; }
-      if (!sameLock(current, observed)) throw failure('RINGWALL_SERVICE_LOCK_UNSAFE');
+      if (!sameLock(current, observed)) throw failure('SECVELOPE_SERVICE_LOCK_UNSAFE');
       try { fs.unlinkSync(lock); } catch (removal) { if (removal.code !== 'ENOENT') throw removal; }
       continue;
     }
     try {
-      fs.writeFileSync(fd, `${JSON.stringify({ version: 1, owner: 'ringwall-cli', enrollmentId: state.config.enrollmentId, bootId, pid: process.pid, ...holderFields() })}\n`);
+      fs.writeFileSync(fd, `${JSON.stringify({ version: 1, owner: 'secvelope-cli', enrollmentId: state.config.enrollmentId, bootId, pid: process.pid, ...holderFields() })}\n`);
       fs.fsyncSync(fd);
     } catch (error) {
       // A full disk or a failed sync must not leave an empty or partial lock behind.
@@ -170,9 +170,9 @@ function acquireLock(state, bootId) {
     fs.closeSync(fd);
     return lock;
   }
-  throw failure('RINGWALL_SERVICE_ALREADY_RUNNING');
+  throw failure('SECVELOPE_SERVICE_ALREADY_RUNNING');
 }
-// The per-session counts in .ringwall/tally.json (plan D-8). The receipts stay the source of truth:
+// The per-session counts in .secvelope/tally.json (plan D-8). The receipts stay the source of truth:
 // a tally.json that is missing, unreadable or not marked complete is rebuilt from the receipt store
 // when the service starts, and a write that fails removes the file, so the Stop hook counts from the
 // receipts instead of showing numbers that stopped moving. `complete` is false when the rebuild read
@@ -266,7 +266,7 @@ async function openTally(loaded, { readDecisions = readDecisionsOffThread, retry
 const TALLY_CLOSE_WAIT_MS = 2000;
 // About a minute in all: an agent's calls come in bursts, and a quiet moment lets the read finish.
 const TALLY_RETRY_MS = Object.freeze([250, 500, 1000, 2000, 4000, 8000, 15000, 30000]);
-// One JSON line on the service's stderr, which `ringwall init` points at .ringwall/service.log.
+// One JSON line on the service's stderr, which `secvelope init` points at .secvelope/service.log.
 function logLine(value) { try { process.stderr.write(`${JSON.stringify(value)}\n`); } catch (_) { /* never fails a decision */ } }
 // runs.cjs readGateDecisionsLive on a worker thread (lib/tally-worker.cjs). The worker is unreferenced, so
 // it never keeps a closing service alive, and an abort terminates it.
@@ -294,14 +294,14 @@ function readDecisionsOffThread(loaded, { signal } = {}) {
   });
 }
 // ------------------------------------------------------------- upload trigger
-// A connected project's service starts a detached `ringwall sync --quiet` (lib/upload.cjs flushDetached)
+// A connected project's service starts a detached `secvelope sync --quiet` (lib/upload.cjs flushDetached)
 // at most once every SYNC_INTERVAL_MS, and only while events are pending. It runs on its own timer, every
 // SYNC_CHECK_MS, never inside a request: /evaluate signs and answers without touching the uploader, the
 // network or a child process. The pending count (lib/upload.cjs uploadStatus) is read only when this
 // service has signed something since the last time nothing was pending, and once at start (events left
 // from an earlier session); after a start it is read again only once the interval has passed, so a sync
 // that could not reach the control plane is retried once a minute, not in a loop. A count that could not
-// be made (too many unread segments) is read as pending; an unreadable checkpoint is not (ringwall
+// be made (too many unread segments) is read as pending; an unreadable checkpoint is not (secvelope
 // status names it, and a sync would fail the same way).
 const SYNC_INTERVAL_MS = 60000;
 const SYNC_CHECK_MS = 5000;
@@ -333,7 +333,7 @@ async function startService(project, { idleMs = SERVE_IDLE_MS_DEFAULT, onIdle, s
   const build = buildId();
   const state = await loadState(project), bootId = crypto.randomUUID(), token = crypto.randomBytes(32).toString('hex');
   const priorRuntime = await readRuntime(project);
-  if (priorRuntime && !holderGone(runtimeHolder(state, priorRuntime))) throw failure('RINGWALL_SERVICE_ALREADY_RUNNING');
+  if (priorRuntime && !holderGone(runtimeHolder(state, priorRuntime))) throw failure('SECVELOPE_SERVICE_ALREADY_RUNNING');
   const lock = acquireLock(state, bootId);
   let writer, server, tally = null, closing = false, closePromise, idleTimer = null, syncTimer = null, lastActivity = Date.now(), readyAt = performance.now();
   const inFlight = new Set();
@@ -375,13 +375,13 @@ async function startService(project, { idleMs = SERVE_IDLE_MS_DEFAULT, onIdle, s
       const operation = (async () => {
         try {
           const port = server.address().port;
-          if (request.headers.host !== `127.0.0.1:${port}` || request.headers.origin !== undefined) return reply(response, 403, { error: 'RINGWALL_ORIGIN_DENIED' });
+          if (request.headers.host !== `127.0.0.1:${port}` || request.headers.origin !== undefined) return reply(response, 403, { error: 'SECVELOPE_ORIGIN_DENIED' });
           const supplied = request.headers.authorization;
           const expected = `Bearer ${token}`;
           if (typeof supplied !== 'string' || supplied.length !== expected.length ||
-              !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) return reply(response, 401, { error: 'RINGWALL_AUTH_REQUIRED' });
+              !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) return reply(response, 401, { error: 'SECVELOPE_AUTH_REQUIRED' });
           authorized = true; lastActivity = Date.now();
-          if (closing) return reply(response, 503, { error: 'RINGWALL_SERVICE_STOPPING' });
+          if (closing) return reply(response, 503, { error: 'SECVELOPE_SERVICE_STOPPING' });
           if (request.method === 'GET' && request.url === '/health') {
             // The same local-state/policy read and seal-chain rollback check a
             // commit performs, not the full status() pipeline: /health must stay
@@ -402,20 +402,20 @@ async function startService(project, { idleMs = SERVE_IDLE_MS_DEFAULT, onIdle, s
           if (request.method === 'GET' && request.url === '/export') {
             const bundle = await receipts.exportBundle(authority);
             const verification = receipts.verifyBundle(bundle, { publicKeys: authority.publicKeys, expectedContext: { streamId: authority.streamId } });
-            if (!verification.valid || !verification.chainVerified) throw failure('RINGWALL_RECEIPTS_INVALID');
+            if (!verification.valid || !verification.chainVerified) throw failure('SECVELOPE_RECEIPTS_INVALID');
             return reply(response, 200, { bundleBase64: bundle.toString('base64'), publicKeys: authority.publicKeys, streamId: authority.streamId, verification });
           }
-          if (request.method !== 'POST' || request.url !== '/evaluate') return reply(response, 404, { error: 'RINGWALL_ROUTE_NOT_FOUND' });
-          if (request.headers['content-type'] !== 'application/json') return reply(response, 415, { error: 'RINGWALL_CONTENT_TYPE_REQUIRED' });
+          if (request.method !== 'POST' || request.url !== '/evaluate') return reply(response, 404, { error: 'SECVELOPE_ROUTE_NOT_FOUND' });
+          if (request.headers['content-type'] !== 'application/json') return reply(response, 415, { error: 'SECVELOPE_CONTENT_TYPE_REQUIRED' });
           const call = await bodyJSON(request);
           if (request.aborted || response.destroyed || closing) return;
           let current = await loadState(project);
-          // The policy file must be the one the ringwall CLI last wrote or a person accepted
-          // (ringwall policy accept). Any other change, or no usable record, denies every call.
-          if (policyChanged(current)) throw failure('POLICY_CHANGED_OUTSIDE_RINGWALL');
-          // A rule ringwall allow --for wrote is gone once its time has passed (see expireGrants).
+          // The policy file must be the one the secvelope CLI last wrote or a person accepted
+          // (secvelope policy accept). Any other change, or no usable record, denies every call.
+          if (policyChanged(current)) throw failure('POLICY_CHANGED_OUTSIDE_SECVELOPE');
+          // A rule secvelope allow --for wrote is gone once its time has passed (see expireGrants).
           current = await expireGrants(current);
-          const rawToken = typeof request.headers['x-ringwall-approval-token'] === 'string' ? request.headers['x-ringwall-approval-token'].trim() : '';
+          const rawToken = typeof request.headers['x-secvelope-approval-token'] === 'string' ? request.headers['x-secvelope-approval-token'].trim() : '';
           const gateInstance = createGate({ policy: current.policy, root: current.project });
           let result = gateInstance.evaluate(call);
           if (result.record.effectiveDecision === 'approval-required' && rawToken) {
@@ -423,7 +423,7 @@ async function startService(project, { idleMs = SERVE_IDLE_MS_DEFAULT, onIdle, s
             if (verified.ok) result = gateInstance.evaluate(call, { approvalGranted: true });
           }
           const ack = await writer.writeDecision(result.record);
-          if (!committed(ack, result.record)) throw failure('RINGWALL_COMMIT_FAILED');
+          if (!committed(ack, result.record)) throw failure('SECVELOPE_COMMIT_FAILED');
           let approval = null;
           if (result.record.effectiveDecision === 'approval-required') {
             const ttlSeconds = current.policy && current.policy.approvals ? current.policy.approvals.ttlSeconds : undefined;
@@ -467,8 +467,8 @@ async function startService(project, { idleMs = SERVE_IDLE_MS_DEFAULT, onIdle, s
           }
           if (!closing) reply(response, 200, { record: result.record, reason: result.reason, receipt: ack, ...(approval ? { approval } : {}) });
         } catch (error) {
-          const code = error.code && /^(RINGWALL_|RECEIPT_|GATE_|POLICY_)[A-Z0-9_]+$/.test(error.code) ? error.code : 'RINGWALL_SERVICE_UNAVAILABLE';
-          reply(response, code === 'RINGWALL_REQUEST_TOO_LARGE' ? 413 : code === 'POLICY_CHANGED_OUTSIDE_RINGWALL' ? 409 : code === 'RINGWALL_INPUT_INVALID' || code === 'GATE_INPUT_INVALID' ? 400 : 503, { error: code });
+          const code = error.code && /^(SECVELOPE_|RECEIPT_|GATE_|POLICY_)[A-Z0-9_]+$/.test(error.code) ? error.code : 'SECVELOPE_SERVICE_UNAVAILABLE';
+          reply(response, code === 'SECVELOPE_REQUEST_TOO_LARGE' ? 413 : code === 'POLICY_CHANGED_OUTSIDE_SECVELOPE' ? 409 : code === 'SECVELOPE_INPUT_INVALID' || code === 'GATE_INPUT_INVALID' ? 400 : 503, { error: code });
         }
       })();
       inFlight.add(operation); operation.finally(() => { inFlight.delete(operation); if (authorized) lastActivity = Date.now(); });
@@ -500,10 +500,10 @@ async function startService(project, { idleMs = SERVE_IDLE_MS_DEFAULT, onIdle, s
 }
 // ------------------------------------------------------------- denial journal
 // A receipt records the tool, the decision, the rule and an input digest, never the path, command or
-// URL, so `ringwall allow RECEIPT` could not tell what a denied call targeted. The service therefore
+// URL, so `secvelope allow RECEIPT` could not tell what a denied call targeted. The service therefore
 // keeps a small, redacted journal of its own denials (and audit-mode would-denies), keyed by receipt
-// hash: .ringwall/reports/denials.json, a private 0600 file in a 0700 folder, at most JOURNAL_MAX_ENTRIES
-// entries and JOURNAL_MAX_BYTES bytes, none older than 7 days. It lives under .ringwall, which every
+// hash: .secvelope/reports/denials.json, a private 0600 file in a 0700 folder, at most JOURNAL_MAX_ENTRIES
+// entries and JOURNAL_MAX_BYTES bytes, none older than 7 days. It lives under .secvelope, which every
 // shipped policy denies to agents for reads and writes. An entry holds only what a proposal needs: the
 // tool, the rule (reason code, rule id, pointer and the pattern there) and the canonical target: a
 // project-relative path (or, outside the project, the canonical absolute path, which allow needs to name
@@ -511,7 +511,7 @@ async function startService(project, { idleMs = SERVE_IDLE_MS_DEFAULT, onIdle, s
 // the tool name. A command the redactor would change (a credential in it), or a target longer than
 // TARGET_MAX, is kept only redacted and flagged, so allow can explain it but never turns it into a rule.
 // Control and bidirectional characters are kept as they are: every display shows them as visible escapes
-// (lib/render-safe.cjs) and allow refuses to name such a target in a rule. Ringwall's own probe sessions
+// (lib/render-safe.cjs) and allow refuses to name such a target in a rule. Secvelope's own probe sessions
 // are not recorded.
 // Writing it is best effort: a journal that cannot be written never changes a decision.
 const REPORTS = 'reports';
@@ -530,24 +530,24 @@ function privateDirectory(stateDir, { create = false } = {}) {
   const directory = path.join(stateDir, REPORTS);
   if (create) { try { fs.mkdirSync(directory, { mode: 0o700 }); } catch (error) { if (error.code !== 'EEXIST') throw error; } }
   const stat = fs.lstatSync(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || !privateFs.privateAccess(stat)) throw failure('RINGWALL_STATE_UNSAFE');
+  if (!stat.isDirectory() || stat.isSymbolicLink() || !privateFs.privateAccess(stat)) throw failure('SECVELOPE_STATE_UNSAFE');
   return directory;
 }
-// Where the denial journal is kept (ringwall remove deletes it).
+// Where the denial journal is kept (secvelope remove deletes it).
 function journalFile(stateDir) { return path.join(stateDir, REPORTS, JOURNAL_FILE); }
-// The parsed file, null when there is none, or RINGWALL_STATE_UNSAFE / RINGWALL_STATE_INVALID.
+// The parsed file, null when there is none, or SECVELOPE_STATE_UNSAFE / SECVELOPE_STATE_INVALID.
 function readPrivateJSON(file, maximum) {
   let stat;
   try { stat = fs.lstatSync(file); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || !privateFs.privateAccess(stat)) throw failure('RINGWALL_STATE_UNSAFE');
-  if (stat.size > maximum) throw failure('RINGWALL_STATE_INVALID');
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || !privateFs.privateAccess(stat)) throw failure('SECVELOPE_STATE_UNSAFE');
+  if (stat.size > maximum) throw failure('SECVELOPE_STATE_INVALID');
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
   try {
     const opened = fs.fstatSync(fd);
-    if (opened.dev !== stat.dev || opened.ino !== stat.ino) throw failure('RINGWALL_STATE_UNSAFE');
+    if (opened.dev !== stat.dev || opened.ino !== stat.ino) throw failure('SECVELOPE_STATE_UNSAFE');
     const buffer = Buffer.alloc(maximum + 1); let length = 0;
-    for (;;) { const count = fs.readSync(fd, buffer, length, buffer.length - length, null); if (count === 0) break; length += count; if (length > maximum) throw failure('RINGWALL_STATE_INVALID'); }
-    try { return JSON.parse(buffer.subarray(0, length).toString('utf8')); } catch (_) { throw failure('RINGWALL_STATE_INVALID'); }
+    for (;;) { const count = fs.readSync(fd, buffer, length, buffer.length - length, null); if (count === 0) break; length += count; if (length > maximum) throw failure('SECVELOPE_STATE_INVALID'); }
+    try { return JSON.parse(buffer.subarray(0, length).toString('utf8')); } catch (_) { throw failure('SECVELOPE_STATE_INVALID'); }
   } finally { fs.closeSync(fd); }
 }
 // Written whole to a private temporary name and renamed over the file: a reader sees the old or the new file.
@@ -620,7 +620,7 @@ function boundedJournal(entries) {
 }
 function journalEntry({ call, record, ack, policy, project, now = Date.now() }) {
   if (!record || record.originalDecision !== 'deny' || !ack || !RECEIPT_HASH.test(String(ack.hash))) return null;
-  if (typeof record.sessionId === 'string' && record.sessionId.startsWith('ringwall-')) return null;
+  if (typeof record.sessionId === 'string' && record.sessionId.startsWith('secvelope-')) return null;
   const reasonCodes = Array.isArray(record.reasonCodes) ? record.reasonCodes.filter(code => typeof code === 'string') : [];
   return { receipt: ack.hash, decisionId: record.decisionId, sessionId: record.sessionId, at: new Date(now).toISOString(), toolName: record.toolName,
     mode: record.mode, effectiveDecision: record.effectiveDecision, reasonCode: reasonCodes.at(0) || null, ruleId: record.ruleId, layer: record.layer,
@@ -630,7 +630,7 @@ function recordDenial(stateDir, entry, now = Date.now()) {
   if (!entry) return false;
   const directory = privateDirectory(stateDir, { create: true }), file = path.join(directory, JOURNAL_FILE);
   let journal = null;
-  try { journal = readPrivateJSON(file, JOURNAL_MAX_BYTES); } catch (error) { if (error.code !== 'RINGWALL_STATE_INVALID') throw error; }
+  try { journal = readPrivateJSON(file, JOURNAL_MAX_BYTES); } catch (error) { if (error.code !== 'SECVELOPE_STATE_INVALID') throw error; }
   const entries = freshEntries(journal, now).filter(item => item.receipt !== entry.receipt);
   writePrivateJSON(directory, JOURNAL_FILE, boundedJournal([...entries, entry]));
   return true;
@@ -642,7 +642,7 @@ function findDenials(stateDir, prefix, now = Date.now()) {
   catch (error) { if (error.code === 'ENOENT') return []; throw error; }
   return freshEntries(journal, now).filter(entry => entry.receipt.startsWith(prefix)).reverse();
 }
-// Marks one entry lifted (ringwall allow accepted a rule for it), so a second allow says so.
+// Marks one entry lifted (secvelope allow accepted a rule for it), so a second allow says so.
 function markDenialLifted(stateDir, receipt, liftedAt, now = Date.now()) {
   const directory = privateDirectory(stateDir), journal = readPrivateJSON(path.join(directory, JOURNAL_FILE), JOURNAL_MAX_BYTES);
   const entries = freshEntries(journal, now).map(entry => entry.receipt === receipt ? { ...entry, liftedAt } : entry);
@@ -650,7 +650,7 @@ function markDenialLifted(stateDir, receipt, liftedAt, now = Date.now()) {
 }
 
 // --------------------------------------------------------------- allow grants
-// A rule `ringwall allow --for DURATION` writes is listed in .ringwall/reports/allow-grants.json with its
+// A rule `secvelope allow --for DURATION` writes is listed in .secvelope/reports/allow-grants.json with its
 // expiry: the policy edits it made, as { op: 'add' | 'remove', pointer, value } on a list of rule strings.
 // Every /evaluate builds its gate from the policy with the edits of each grant whose time has passed
 // undone (an added entry is removed, a removed deny entry is put back), so an expired rule never decides a
@@ -675,7 +675,7 @@ function applyPolicyEdits(policy, edits) {
   let next = policy;
   for (const edit of edits) {
     const parts = partsOf(edit.pointer), current = valueAt(next, parts);
-    if (current !== undefined && !Array.isArray(current)) throw failure('RINGWALL_STATE_INVALID');
+    if (current !== undefined && !Array.isArray(current)) throw failure('SECVELOPE_STATE_INVALID');
     const list = Array.isArray(current) ? current : [];
     if (edit.op === 'add' && !list.includes(edit.value)) next = withValueAt(next, parts, [...list, edit.value]);
     if (edit.op === 'remove' && list.includes(edit.value)) next = withValueAt(next, parts, list.filter(item => item !== edit.value));
@@ -693,14 +693,14 @@ function readGrants(stateDir) {
   try { grants = readPrivateJSON(path.join(privateDirectory(stateDir), GRANTS_FILE), GRANTS_MAX_BYTES); }
   catch (error) { if (error.code === 'ENOENT') return []; throw error; }
   if (grants === null) return [];
-  if (!isPlainObject(grants) || grants.version !== 1 || !Array.isArray(grants.grants)) throw failure('RINGWALL_STATE_INVALID');
+  if (!isPlainObject(grants) || grants.version !== 1 || !Array.isArray(grants.grants)) throw failure('SECVELOPE_STATE_INVALID');
   return grants.grants.filter(grant => isPlainObject(grant) && typeof grant.expiresAt === 'string' && Number.isFinite(Date.parse(grant.expiresAt)) &&
     Array.isArray(grant.edits) && grant.edits.every(validEdit));
 }
 function addGrant(stateDir, grant) {
   const directory = privateDirectory(stateDir, { create: true });
   const grants = [...readGrants(stateDir), grant];
-  if (Buffer.byteLength(JSON.stringify({ version: 1, grants })) > GRANTS_MAX_BYTES) throw failure('RINGWALL_STATE_INVALID');
+  if (Buffer.byteLength(JSON.stringify({ version: 1, grants })) > GRANTS_MAX_BYTES) throw failure('SECVELOPE_STATE_INVALID');
   writePrivateJSON(directory, GRANTS_FILE, { version: 1, grants });
 }
 // Undoes every grant whose expiry has passed; returns the state to decide with (reloaded after a rewrite).
@@ -714,7 +714,7 @@ async function expireGrants(loaded, now = Date.now(), { rewrite = rewritePolicy 
       return JSON.stringify(next) === JSON.stringify(policy) ? null : next;
     }, 'allow-expired');
   } catch (error) {
-    if (error.code !== 'RINGWALL_POLICY_LOCK_BUSY') throw error;
+    if (error.code !== 'SECVELOPE_POLICY_LOCK_BUSY') throw error;
     return { ...loaded, policy: withoutExpired(loaded, undo) };
   }
   writePrivateJSON(privateDirectory(loaded.stateDir), GRANTS_FILE, { version: 1, grants: grants.filter(grant => !due.includes(grant)) });
@@ -728,27 +728,27 @@ function withoutExpired(loaded, undo) {
 
 // A decision is asked only of a service of this process's own build: /evaluate refuses, before
 // anything is sent, when runtime.json names another build or none (a service from before builds
-// were reported). The caller replaces that service (bin/ringwall.cjs ensureService) and asks again.
+// were reported). The caller replaces that service (bin/secvelope.cjs ensureService) and asks again.
 async function requestService(project, route, { method = 'GET', body, headers: extraHeaders, timeoutMs = 8000 } = {}) {
-  if (!['/health', '/status', '/evaluate', '/export', '/stop'].includes(route)) throw failure('RINGWALL_ROUTE_NOT_FOUND');
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 8000) throw failure('RINGWALL_REQUEST_TIMEOUT_INVALID');
+  if (!['/health', '/status', '/evaluate', '/export', '/stop'].includes(route)) throw failure('SECVELOPE_ROUTE_NOT_FOUND');
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 8000) throw failure('SECVELOPE_REQUEST_TIMEOUT_INVALID');
   const runtime = await readRuntime(project);
-  if (!runtime) throw failure('RINGWALL_SERVICE_NOT_RUNNING');
+  if (!runtime) throw failure('SECVELOPE_SERVICE_NOT_RUNNING');
   // A runtime.json is asked only while service.lock names its boot and pid: a service takes the lock
   // before it writes runtime.json and releases it only after its server has closed, so a record the
   // lock does not name is no running service's. That is also the state while a fresh service replaces
   // a stale record: it has already replaced the stale lock but not yet runtime.json, and the stale
   // record's PID alone (another container's numbering) can name a live process here. A record whose
   // holder is proven gone (its process no longer exists, or it was written in another container: an
-  // image built after `ringwall init`) is not running either. In both cases the token is never sent
+  // image built after `secvelope init`) is not running either. In both cases the token is never sent
   // anywhere, since whatever listens on that port now is not that service, and the next start
-  // replaces the record (startService). The error is marked, so ringwall stop keeps its own contract
+  // replaces the record (startService). The error is marked, so secvelope stop keeps its own contract
   // for such a record (stopService, below).
-  if (!runtimeTrusted(await loadState(project, { requirePolicy: false }), runtime)) { const gone = failure('RINGWALL_SERVICE_NOT_RUNNING'); gone.holderGone = true; throw gone; }
-  if (route === '/evaluate' && runtime.build !== buildId()) throw failure('RINGWALL_SERVICE_BUILD_MISMATCH');
+  if (!runtimeTrusted(await loadState(project, { requirePolicy: false }), runtime)) { const gone = failure('SECVELOPE_SERVICE_NOT_RUNNING'); gone.holderGone = true; throw gone; }
+  if (route === '/evaluate' && runtime.build !== buildId()) throw failure('SECVELOPE_SERVICE_BUILD_MISMATCH');
   return new Promise((resolve, reject) => {
     const encoded = body === undefined ? null : Buffer.from(JSON.stringify(body));
-    if (encoded && encoded.length > MAX_BODY) return reject(failure('RINGWALL_REQUEST_TOO_LARGE'));
+    if (encoded && encoded.length > MAX_BODY) return reject(failure('SECVELOPE_REQUEST_TOO_LARGE'));
     const headers = { authorization: `Bearer ${runtime.token}`, host: `127.0.0.1:${runtime.port}`, ...(extraHeaders && typeof extraHeaders === 'object' ? extraHeaders : {}) };
     if (encoded) { headers['content-type'] = 'application/json'; headers['content-length'] = encoded.length; }
     let timer, request, settled = false;
@@ -760,27 +760,27 @@ async function requestService(project, route, { method = 'GET', body, headers: e
       const chunks = []; let length = 0;
       response.on('data', chunk => {
         length += chunk.length;
-        if (length > 16777216) { finish(failure('RINGWALL_RESPONSE_TOO_LARGE')); response.destroy(); } else chunks.push(chunk);
+        if (length > 16777216) { finish(failure('SECVELOPE_RESPONSE_TOO_LARGE')); response.destroy(); } else chunks.push(chunk);
       });
       response.on('end', () => {
         if (settled) return;
         try {
           const bytes = Buffer.concat(chunks), text = bytes.toString('utf8');
-          if (!Buffer.from(text).equals(bytes)) throw failure('RINGWALL_RESPONSE_INVALID');
+          if (!Buffer.from(text).equals(bytes)) throw failure('SECVELOPE_RESPONSE_INVALID');
           const value = JSON.parse(text);
-          if (!value || typeof value !== 'object' || Array.isArray(value)) throw failure('RINGWALL_RESPONSE_INVALID');
-          if (response.statusCode !== 200) throw failure(value.error && /^(RINGWALL_|RECEIPT_|GATE_|POLICY_)[A-Z0-9_]+$/.test(value.error) ? value.error : 'RINGWALL_SERVICE_UNAVAILABLE');
+          if (!value || typeof value !== 'object' || Array.isArray(value)) throw failure('SECVELOPE_RESPONSE_INVALID');
+          if (response.statusCode !== 200) throw failure(value.error && /^(SECVELOPE_|RECEIPT_|GATE_|POLICY_)[A-Z0-9_]+$/.test(value.error) ? value.error : 'SECVELOPE_SERVICE_UNAVAILABLE');
           // A format 1 runtime.json comes from a service that reports no build; any other pairing is not the service runtime.json names.
           if (route === '/health' && (value.bootId !== runtime.bootId || value.enrollmentId !== runtime.enrollmentId ||
-              (value.build === undefined ? null : value.build) !== runtime.build)) throw failure('RINGWALL_SERVICE_IDENTITY_MISMATCH');
+              (value.build === undefined ? null : value.build) !== runtime.build)) throw failure('SECVELOPE_SERVICE_IDENTITY_MISMATCH');
           finish(null, value);
-        } catch (error) { finish(error.code ? error : failure('RINGWALL_RESPONSE_INVALID')); }
+        } catch (error) { finish(error.code ? error : failure('SECVELOPE_RESPONSE_INVALID')); }
       });
-      response.on('error', () => finish(failure('RINGWALL_SERVICE_UNAVAILABLE')));
-      response.on('aborted', () => finish(failure('RINGWALL_SERVICE_UNAVAILABLE')));
+      response.on('error', () => finish(failure('SECVELOPE_SERVICE_UNAVAILABLE')));
+      response.on('aborted', () => finish(failure('SECVELOPE_SERVICE_UNAVAILABLE')));
     });
-    timer = setTimeout(() => finish(failure('RINGWALL_SERVICE_TIMEOUT')), timeoutMs);
-    request.on('error', () => finish(failure('RINGWALL_SERVICE_UNAVAILABLE')));
+    timer = setTimeout(() => finish(failure('SECVELOPE_SERVICE_TIMEOUT')), timeoutMs);
+    request.on('error', () => finish(failure('SECVELOPE_SERVICE_UNAVAILABLE')));
     request.end(encoded);
   });
 }
@@ -789,11 +789,11 @@ async function requestService(project, route, { method = 'GET', body, headers: e
 //   'replace' it reports no build (it predates build reporting), or another build and has been ready
 //             for at least minAgeMs;
 //   'busy'    another build, ready for less than minAgeMs: the call is refused as recoverable
-//             (RINGWALL_SERVICE_BUILD_BUSY) and the service is left running.
+//             (SECVELOPE_SERVICE_BUILD_BUSY) and the service is left running.
 // Two installs of different builds calling into one project therefore replace each other at most once
 // per minAgeMs, never on every call, and neither waits on the other's restart. A client restarts the
 // service at most once per call: a fresh service that still reports another build (another client
-// started its own first) refuses the call with RINGWALL_SERVICE_BUILD_MISMATCH instead of looping.
+// started its own first) refuses the call with SECVELOPE_SERVICE_BUILD_MISMATCH instead of looping.
 const REPLACE_MIN_AGE_MS = 2000;
 function replacement(health, own, { minAgeMs = REPLACE_MIN_AGE_MS } = {}) {
   const build = health && typeof health.build === 'string' ? health.build : null;
@@ -819,7 +819,7 @@ async function clearStaleService(project, runtime, { unrecorded = false } = {}) 
     return { bootId: runtime.bootId };
   } catch (_) { return null; }
 }
-// Stops the running service the way `ringwall stop` always has: an authenticated POST /stop, then a
+// Stops the running service the way `secvelope stop` always has: an authenticated POST /stop, then a
 // wait until that boot has removed its runtime.json. A boot whose process exited without removing it
 // (an older CLI generation can) has the record removed here, by its bootId only. With bootId, only
 // that boot is stopped: if runtime.json already names another one, nothing is sent. Once the record is
@@ -836,7 +836,7 @@ async function serviceProven(project, runtime) {
 }
 async function stopService(project, { bootId, deadlineMs = 8000, unrecorded = false } = {}) {
   const before = await readRuntime(project);
-  if (!before) throw failure('RINGWALL_SERVICE_NOT_RUNNING');
+  if (!before) throw failure('SECVELOPE_SERVICE_NOT_RUNNING');
   if (bootId !== undefined && before.bootId !== bootId) return { stopped: false, bootId: before.bootId };
   const state = await loadState(project, { requirePolicy: false });
   // Read while the service still holds its lock, so the wait below can use its identity.
@@ -849,7 +849,7 @@ async function stopService(project, { bootId, deadlineMs = 8000, unrecorded = fa
     // A record whose holder is gone but that stop may not clear (another PID namespace or another
     // host: the strict rule of clearStaleService) is left as it is and reported unavailable, as when
     // its port does not answer; stop never disowns it. Its token was not sent anywhere.
-    if (error.holderGone) throw failure('RINGWALL_SERVICE_UNAVAILABLE');
+    if (error.holderGone) throw failure('SECVELOPE_SERVICE_UNAVAILABLE');
     throw error;
   }
   const deadline = Date.now() + deadlineMs;

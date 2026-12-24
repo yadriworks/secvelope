@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// Test-only. Ringwall reads managed settings from the system locations and no environment variable
+// Test-only. Secvelope reads managed settings from the system locations and no environment variable
 // moves them (packages/cli/lib/managed-settings.cjs). Tests hand it fixture channels at the library
 // boundary instead: in-process through the `sources` option, and for a spawned CLI by preloading this
 // file (node -r test/helpers/managed-fixture.cjs), which passes the fixture channels named in
-// RINGWALL_TEST_MANAGED_SOURCES to injectSources before the CLI runs. Nothing outside test/ loads it.
+// SECVELOPE_TEST_MANAGED_SOURCES to injectSources before the CLI runs. Nothing outside test/ loads it.
 const fs = require('node:fs');
 const path = require('node:path');
 const managedSettings = require('../../packages/cli/lib/managed-settings.cjs');
 
 const PRELOAD = __filename;
-const VARIABLE = 'RINGWALL_TEST_MANAGED_SOURCES';
+const VARIABLE = 'SECVELOPE_TEST_MANAGED_SOURCES';
 // A stand-in for /usr/bin/defaults: `read DOMAIN` prints <dir>/profile.plist when it exists, and
 // otherwise says the domain does not exist (exit 1), as the real command does.
 const FAKE_DEFAULTS = `#!/bin/sh

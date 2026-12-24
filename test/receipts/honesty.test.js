@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// RECEIPT-HONESTY: Ringwall names in the key-id label and glob programs, verify
+// RECEIPT-HONESTY: Secvelope names in the key-id label and glob programs, verify
 // reports that carry only what was checked, and retired signing keys bounded by
 // the stream position where they were retired. RECEIPT-HONESTY-6 lives in
 // test/remote.test.js.
@@ -94,7 +94,7 @@ function nextDay(fileKey) {
   return new Date(Date.parse(`${day}T00:00:00.000Z`) + 86400000).toISOString();
 }
 
-test('RECEIPT-HONESTY-1: the key-id label is versioned; version 1 keeps the legacy bytes, version 2 uses the Ringwall label', () => {
+test('RECEIPT-HONESTY-1: the key-id label is versioned; version 1 keeps the legacy bytes, version 2 uses the Secvelope label', () => {
   const s = Buffer.alloc(32, 0x11);
   assert.equal(primitives.deriveHmacKeyId(s, 2), 'kb64cca272fc0ec01');
   assert.equal(primitives.deriveHmacKeyId(s, 1), 'k950d342515e3e0cc');
@@ -104,7 +104,7 @@ test('RECEIPT-HONESTY-1: the key-id label is versioned; version 1 keeps the lega
   assert.throws(() => primitives.deriveHmacKeyId(s, 3), { code: 'RECEIPT_INPUT_INVALID' });
 });
 
-test('RECEIPT-HONESTY-2: a fresh enrollment writes a version-2 manifest with the Ringwall key id', async t => {
+test('RECEIPT-HONESTY-2: a fresh enrollment writes a version-2 manifest with the Secvelope key id', async t => {
   const { folder, writer } = await enrolled(t, receipts);
   await writer.writeDecision(record('fresh-1'));
   await writer.writeDecision(record('fresh-2'));
@@ -202,9 +202,9 @@ test('RECEIPT-HONESTY-4: manifest versions are checked, never decrease, and unkn
   assert.equal((await open(unchanged)).publicKeys.keys.length, 2);
 });
 
-test('RECEIPT-HONESTY-5: compiled glob programs carry the Ringwall normalization label', () => {
+test('RECEIPT-HONESTY-5: compiled glob programs carry the Secvelope normalization label', () => {
   const program = glob.compileGlobProgram('**/.env');
-  assert.equal(program.normalization, 'ringwall-path-v1');
+  assert.equal(program.normalization, 'secvelope-path-v1');
   assert.equal(program.version, 1);
 });
 
@@ -254,15 +254,15 @@ test('RECEIPT-HONESTY-8: library reports carry no attested flag, valid or invali
   noAttested(badSegment, 'invalid verifySegmentBundle');
 });
 
-test('RECEIPT-HONESTY-9: ringwall verify output carries no attested flag, valid or invalid', async t => {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-honesty-')));
+test('RECEIPT-HONESTY-9: secvelope verify output carries no attested flag, valid or invalid', async t => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-honesty-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   await state.initialize(dir);
   const report = await state.verifySegments(await state.loadState(dir));
   assert.equal(report.valid, true);
   assert.equal(report.recordCount, 3);
-  noAttested(report, 'valid ringwall verify');
-  const folder = path.join(dir, '.ringwall', 'store', 'receipts');
+  noAttested(report, 'valid secvelope verify');
+  const folder = path.join(dir, '.secvelope', 'store', 'receipts');
   const file = path.join(folder, fs.readdirSync(folder).sort().at(0));
   const text = fs.readFileSync(file, 'utf8'), end = text.indexOf('\n');
   const outer = JSON.parse(text.slice(0, end));
@@ -273,7 +273,7 @@ test('RECEIPT-HONESTY-9: ringwall verify output carries no attested flag, valid 
   assert.equal(fs.statSync(file).mode & 0o777, mode);
   const failed = await state.verifySegments(await state.loadState(dir));
   assert.equal(failed.valid, false);
-  noAttested(failed, 'invalid ringwall verify');
+  noAttested(failed, 'invalid secvelope verify');
 });
 
 test('RECEIPT-HONESTY-10: rotation marks the retired key with its retirement position in the public keys document', async t => {
@@ -362,7 +362,7 @@ test('RECEIPT-HONESTY-12: honest history signed before rotation keeps verifying'
   const now = receipts.verifyBundle(await receipts.exportBundle(reopened), { publicKeys: reopened.publicKeys, expectedContext: { streamId: STREAM } });
   assert.equal(now.valid, true); assert.equal(now.recordCount, 4);
 
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-honesty-rotated-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-honesty-rotated-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   await state.initialize(dir);
   const loaded = await state.loadState(dir);

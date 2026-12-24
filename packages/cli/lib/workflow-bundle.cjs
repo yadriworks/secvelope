@@ -10,7 +10,7 @@ const { planAgent } = require('./server-sdk.cjs');
 const state = require('./state.cjs');
 const workflow = require('./workflow.cjs');
 
-const format = 'ringwall-workflow-v1';
+const format = 'secvelope-workflow-v1';
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function invalid() {
   throw Object.assign(new Error('Use a complete bound workflow bundle. Review the owner catalogue or regenerate the bundle.'),

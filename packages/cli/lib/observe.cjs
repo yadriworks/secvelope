@@ -2,15 +2,15 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const privateFs = require('./private-fs.cjs');
-// `ringwall observe`: a live, read-only view of the calls in this project
-// that reach Ringwall. Two sources, both read in the formats their writers
+// `secvelope observe`: a live, read-only view of the calls in this project
+// that reach Secvelope. Two sources, both read in the formats their writers
 // already use, never changed here:
 //   - the gate's signed receipt store (every tool-call decision from the
-//     Claude Code hook, `ringwall check` and SDK integrations), read segment
+//     Claude Code hook, `secvelope check` and SDK integrations), read segment
 //     by segment with the core's lock-free reader (receipts.readSegment),
 //     which verifies every row and never takes the writer lock;
-//   - the run event files .ringwall/runs/<runId>.ndjson that lib/events.cjs
-//     writes for `ringwall run` workloads, followed as they grow.
+//   - the run event files .secvelope/runs/<runId>.ndjson that lib/events.cjs
+//     writes for `secvelope run` workloads, followed as they grow.
 // Receipts record the tool, the decision and the rule, never the path or the
 // command, so a gate line never shows a target: only what the store holds.
 // Run events show no workload output text either (it can be file contents):
@@ -22,14 +22,14 @@ const privateFs = require('./private-fs.cjs');
 // event carries one. Any event type events.cjs does not write today
 // is shown generically, so new kinds (network connections, say) appear as
 // soon as a writer emits them.
-// Mechanism: fs.watch on .ringwall (recursive where the platform has it) plus
+// Mechanism: fs.watch on .secvelope (recursive where the platform has it) plus
 // a stat-only poll as the fallback. The store is read only when its files
 // changed; an idle observe only stats a handful of files. Observe never
-// writes to .ringwall and never takes the gate's writer lock, so the gate
+// writes to .secvelope and never takes the gate's writer lock, so the gate
 // never waits for it.
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 const claudeHook = require('./claude-hook.cjs');
 const runsLib = require('./runs.cjs');
 const standard = require('./standard.cjs');
@@ -39,7 +39,7 @@ const { redactErrorText } = require('./redact-error.cjs');
 const { renderSafe } = require('./render-safe.cjs');
 const decisionClass = require('./decision-class.cjs');
 
-const SCHEMA = 'ringwall.observe/1';
+const SCHEMA = 'secvelope.observe/1';
 const POLL_MS = 250;            // poll interval when fs.watch is unavailable
 const SAFETY_POLL_MS = 1000;    // poll interval behind a working fs.watch
 const SETTLE_MS = 40;           // coalesces a burst of watch events into one read
@@ -51,10 +51,10 @@ const RUN_FILE_RE = /^([0-9a-f]{32})\.(json|ndjson)$/;
 const ID_GRAMMAR = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const LOCK_BUSY_NOTICE_AFTER = 3;
 const HELP = [
-  'ringwall observe [<run or session id prefix>] [--since DURATION|ISO] [--project DIR] [--json]',
-  '  Streams the calls in this project that reach Ringwall, live: each tool-call decision the gate signed',
-  '  (Claude Code hook, ringwall check, SDK integrations; allowed and denied) and each event of a',
-  '  ringwall run workload. Ctrl-C stops it.',
+  'secvelope observe [<run or session id prefix>] [--since DURATION|ISO] [--project DIR] [--json]',
+  '  Streams the calls in this project that reach Secvelope, live: each tool-call decision the gate signed',
+  '  (Claude Code hook, secvelope check, SDK integrations; allowed and denied) and each event of a',
+  '  secvelope run workload. Ctrl-C stops it.',
   '  no id        everything in the project, from now (--since 10m, 2h, 1d or an ISO time replays history first)',
   '  id prefix    one gate session or one run: its history so far, then live; a run exits when it finishes',
   '  --json       one JSON object per event (fields: docs/observe.md)',
@@ -73,7 +73,7 @@ function clean(text, width) {
 }
 // Plain reasons come from the gate's own sentences, worded for this view.
 function neutral(text) {
-  return String(text).replace(/the agent's protections/g, "the agent's Ringwall settings").replace(/protect\w*/gi, 'guard').replace(/\bsecur\w*/gi, 'safe');
+  return String(text).replace(/the agent's protections/g, "the agent's Secvelope settings").replace(/protect\w*/gi, 'guard').replace(/\bsecur\w*/gi, 'safe');
 }
 function pad2(value) { return String(value).padStart(2, '0'); }
 function clock(iso) {
@@ -129,7 +129,7 @@ function reasonFor(code, pattern, info) {
 }
 // One receipt record (already verified) as an observe event.
 // counted: whether the tally counts this decision (decision-class.cjs createCounter): false for
-// Ringwall's own sessions and for an MCP gateway receipt folded into the hook receipt of the same call.
+// Secvelope's own sessions and for an MCP gateway receipt folded into the hook receipt of the same call.
 function gateEvent(record, row, policyView, counted = true) {
   const code = Array.isArray(record.reasonCodes) && record.reasonCodes.length ? String(record.reasonCodes.at(0)) : null;
   const current = Boolean(policyView.digest) && record.policyDigest === policyView.digest;
@@ -432,7 +432,7 @@ function storeFingerprint(storeDir) {
 
 // --------------------------------------------------------------- run files
 
-// The same private-file rule `ringwall runs` applies: a regular file owned by
+// The same private-file rule `secvelope runs` applies: a regular file owned by
 // you, mode 0600, one link, not a symlink. Anything else is reported, never read.
 function privateStat(file) {
   let stat;
@@ -540,13 +540,13 @@ function resolveId(id, { sessionIds, runIds }) {
   if (!candidates.length) {
     const error = codeError('E_RUN_NOT_FOUND');
     error.publicMessage = `No run or gate session matches ${id}.`;
-    error.publicNext = 'List them with ringwall runs; a session appears after its first call.';
+    error.publicNext = 'List them with secvelope runs; a session appears after its first call.';
     throw error;
   }
   const error = codeError('E_OBSERVE_ID_AMBIGUOUS');
   const shown = candidates.slice(0, 10).map(candidate => `${candidate.kind} ${candidate.id}`);
   error.publicMessage = `More than one run or gate session matches ${id}: ${shown.join(', ')}${candidates.length > 10 ? `, and ${candidates.length - 10} more` : ''}.`;
-  error.publicNext = 'Give more of the id; ringwall runs lists the full ids.';
+  error.publicNext = 'Give more of the id; secvelope runs lists the full ids.';
   error.candidates = candidates;
   throw error;
 }
@@ -587,7 +587,7 @@ async function observeStream({ loaded, id, since, json, env = process.env, out =
   if (typeof out.on === 'function') out.on('error', () => finish(0));
   const storeError = error => {
     const code = error && typeof error.code === 'string' && /^[A-Z][A-Z0-9_]{1,80}$/.test(error.code) ? error.code : 'RECEIPT_UNAVAILABLE';
-    write(noticeEvent('observe.error', code, `receipt store unreadable or failed verification (${code}); observe stopped. Run ringwall verify.`));
+    write(noticeEvent('observe.error', code, `receipt store unreadable or failed verification (${code}); observe stopped. Run secvelope verify.`));
     finish(1);
   };
 
@@ -601,7 +601,7 @@ async function observeStream({ loaded, id, since, json, env = process.env, out =
   let replayUndecoded = 0;
   let gateStarted = false;
   if (id) {
-    if (!ID_GRAMMAR.test(id)) { const error = codeError('E_USAGE'); error.publicMessage = 'The id is not a run id prefix or a session id.'; error.publicNext = 'ringwall observe [<run or session id prefix>] [--json]'; throw error; }
+    if (!ID_GRAMMAR.test(id)) { const error = codeError('E_USAGE'); error.publicMessage = 'The id is not a run id prefix or a session id.'; error.publicNext = 'secvelope observe [<run or session id prefix>] [--json]'; throw error; }
     let started = null, gateFailure = null;
     try { started = await gate.start({ history: true }); gateStarted = true; } catch (error) { gateFailure = error; }
     const sessionIds = started ? Array.from(new Set(started.entries.map(entry => entry.record.sessionId))) : [];

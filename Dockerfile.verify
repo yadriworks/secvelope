@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 #
-# Reproducible calibration verification container for Ringwall.
+# Reproducible calibration verification container for Secvelope.
 # Usage:
-#   docker build -f Dockerfile.verify -t ringwall-verify .
-#   docker run --rm ringwall-verify
+#   docker build -f Dockerfile.verify -t secvelope-verify .
+#   docker run --rm secvelope-verify
 #
 # Or via the helper script:
 #   sh scripts/verify-calibration-container.sh
@@ -15,7 +15,7 @@ ENV NODE_ENV=test \
     NO_COLOR=1 \
     CI=1
 
-WORKDIR /ringwall
+WORKDIR /secvelope
 
 # Copy package manifests first for layer caching.
 COPY package.json package-lock.json ./
@@ -30,7 +30,7 @@ COPY policies ./policies
 COPY scripts ./scripts
 COPY test ./test
 
-RUN chown -R node:node /ringwall
+RUN chown -R node:node /secvelope
 
 USER node
 

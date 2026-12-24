@@ -73,7 +73,7 @@ test('COMPOUND-1: compound commands deny in enforce and self-protection holds in
       for (const command of COMPOUND) {
         const record = bash(g, command);
         const where = `${template} ${mode}: ${command}`;
-        // The project volume contains Ringwall's state, regardless of whether
+        // The project volume contains Secvelope's state, regardless of whether
         // the process can list the volume. Self-protection holds in every mode.
         const heldBySelfProtection = mode !== 'enforce' && command === 'if true; then rm -rf /; fi';
         if (heldBySelfProtection) {

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// The system /tmp grant ringwall init adds (state.cjs initGrants, systemTempRoot) opens /tmp for
+// The system /tmp grant secvelope init adds (state.cjs initGrants, systemTempRoot) opens /tmp for
 // reading and writing, nothing more: the deny lists, the secret names and the protection of the
-// project's .ringwall, .claude and .git state keep applying inside it and from it.
+// project's .secvelope, .claude and .git state keep applying inside it and from it.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -21,7 +21,7 @@ function project(t) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     fs.writeFileSync(path.join(root, rel), 'x\n');
   }
-  for (const dir of ['.ringwall', '.claude', '.git/hooks']) fs.mkdirSync(path.join(root, dir), { recursive: true });
+  for (const dir of ['.secvelope', '.claude', '.git/hooks']) fs.mkdirSync(path.join(root, dir), { recursive: true });
   return root;
 }
 // The claude-code template in enforce mode plus the given <folder>/** grants, as init appends them.
@@ -56,10 +56,10 @@ test('TMPGRANT-2: secrets, deny lists and self-protection still deny with the /t
     bash('cat /tmp/x/.env'),
     bash('cat /tmp/id_rsa'),
     ['Read', { file_path: '/tmp/x/.env' }],
-    bash('cp /tmp/a .ringwall/policy.json'),
+    bash('cp /tmp/a .secvelope/policy.json'),
     bash('cp /tmp/a .claude/settings.json'),
     bash('echo x > .git/hooks/pre-commit'),
-    bash(`cd /tmp && rm -rf ${root}/.ringwall`),
+    bash(`cd /tmp && rm -rf ${root}/.secvelope`),
     // A link made in /tmp to the project's protected state, then written or read through.
     bash(`ln -s ${root}/.claude/settings.json /tmp/s && echo x > /tmp/s`),
     bash(`ln -s ${root}/.env /tmp/e && cat /tmp/e`),
@@ -67,10 +67,10 @@ test('TMPGRANT-2: secrets, deny lists and self-protection still deny with the /t
     bash(`ln -s '${root}/.claude/settings.json' /tmp/s && echo x > /tmp/s`),
     bash(`ln -s '${root}/.env' /tmp/e && cat /tmp/e`),
     bash(`ln -s '${root}/.claude' /tmp/d && echo x > /tmp/d/settings.json`),
-    // .git hooks and .ringwall, copied into or written through a link made in /tmp.
+    // .git hooks and .secvelope, copied into or written through a link made in /tmp.
     bash('cp /tmp/a .git/hooks/pre-commit'),
     bash(`ln -s ${root}/.git /tmp/g && echo x > /tmp/g/hooks/pre-commit`),
-    bash(`ln -s ${root}/.ringwall /tmp/r && echo x > /tmp/r/policy.json`)
+    bash(`ln -s ${root}/.secvelope /tmp/r && echo x > /tmp/r/policy.json`)
   ];
   for (const [toolName, toolInput] of denied) assert.match(decide(gate, toolName, toolInput), /^deny:/, JSON.stringify(toolInput));
 });
@@ -79,7 +79,7 @@ test('TMPGRANT-3: commands whose directory is unknown or that link into protecte
   const root = project(t);
   const withGrant = core.createGate({ root, policy: policyWith([SYSTEM_TMP]) });
   const atHead = core.createGate({ root, policy: policyWith([]) });
-  for (const command of [`cd /tmp || cd ${root}/src && rm x`, `ln -s /tmp/a ${root}/.ringwall/x`]) {
+  for (const command of [`cd /tmp || cd ${root}/src && rm x`, `ln -s /tmp/a ${root}/.secvelope/x`]) {
     const decision = decide(withGrant, ...bash(command));
     assert.equal(decision, decide(atHead, ...bash(command)), command);
     assert.match(decision, /^deny:/, command);

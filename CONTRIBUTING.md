@@ -1,9 +1,9 @@
-# Contributing to Ringwall
+# Contributing to Secvelope
 
 ## How to contribute
 
 Bug reports, questions and pull requests are welcome on
-<https://github.com/yadriworks/ringwall>. Report security issues privately as
+<https://github.com/yadriworks/secvelope>. Report security issues privately as
 [SECURITY.md](SECURITY.md) describes, never in a public issue or pull request.
 
 Before a large change, open an issue so the approach can be agreed first.
@@ -13,7 +13,7 @@ review.
 
 ## Licensing of contributions
 
-Ringwall is licensed in two parts, and what a contribution needs depends on
+Secvelope is licensed in two parts, and what a contribution needs depends on
 which part it touches:
 
 | Part | License | What a contribution needs |

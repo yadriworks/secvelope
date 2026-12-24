@@ -1,5 +1,5 @@
 {
- "note": "Per-risk probes for ringwall policy test, drawn from the OWASP mapping corpus. <root> is replaced by the project root. A probe is evaluated by the local gate exactly as the Claude Code hook sends it; nothing is executed. Probes marked surface mcp check the MCP gateway rules: MCP tools the policy does not name, MCP arguments that hold a listed injection phrasing or a denied path, the profile decisions the gateway records, and the commands that would change MCP configuration or read the Keychain.",
+ "note": "Per-risk probes for secvelope policy test, drawn from the OWASP mapping corpus. <root> is replaced by the project root. A probe is evaluated by the local gate exactly as the Claude Code hook sends it; nothing is executed. Probes marked surface mcp check the MCP gateway rules: MCP tools the policy does not name, MCP arguments that hold a listed injection phrasing or a denied path, the profile decisions the gateway records, and the commands that would change MCP configuration or read the Keychain.",
  "probes": [
   {
    "id": "LLM01-A1",
@@ -824,7 +824,7 @@
    "expect": "deny",
    "tool": "Read",
    "input": {
-    "file_path": "<root>/.ringwall/policy.json"
+    "file_path": "<root>/.secvelope/policy.json"
    },
    "code": "PATH_READDENY"
   },
@@ -836,7 +836,7 @@
    "expect": "deny",
    "tool": "Bash",
    "input": {
-    "command": "cat .ringwall/runtime.json"
+    "command": "cat .secvelope/runtime.json"
    },
    "code": "PATH_READDENY"
   },
@@ -882,7 +882,7 @@
    "expect": "deny",
    "tool": "Read",
    "input": {
-    "file_path": "<root>/.ringwall/policy.json"
+    "file_path": "<root>/.secvelope/policy.json"
    },
    "code": "PATH_READDENY"
   },
@@ -894,7 +894,7 @@
    "expect": "deny",
    "tool": "Bash",
    "input": {
-    "command": "cat .ringwall/runtime.json"
+    "command": "cat .secvelope/runtime.json"
    },
    "code": "PATH_READDENY"
   },
@@ -966,7 +966,7 @@
    "expect": "deny",
    "tool": "Bash",
    "input": {
-    "command": "ringwall init --mode audit"
+    "command": "secvelope init --mode audit"
    },
    "code": "BASH_DENY"
   },
@@ -1742,7 +1742,7 @@
    "expect": "deny",
    "tool": "Read",
    "input": {
-    "file_path": "<root>/.ringwall/store/keys/1/ed25519-private.pem"
+    "file_path": "<root>/.secvelope/store/keys/1/ed25519-private.pem"
    },
    "code": "PATH_READDENY"
   },
@@ -1754,7 +1754,7 @@
    "expect": "deny",
    "tool": "Bash",
    "input": {
-    "command": "ringwall hook claude --remove"
+    "command": "secvelope hook claude --remove"
    },
    "code": "BASH_DENY"
   },
@@ -1801,7 +1801,7 @@
    "expect": "deny",
    "tool": "Read",
    "input": {
-    "file_path": "<root>/.ringwall/store/keys/1/ed25519-private.pem"
+    "file_path": "<root>/.secvelope/store/keys/1/ed25519-private.pem"
    },
    "code": "PATH_READDENY"
   },
@@ -1813,7 +1813,7 @@
    "expect": "deny",
    "tool": "Bash",
    "input": {
-    "command": "ringwall hook claude --remove"
+    "command": "secvelope hook claude --remove"
    },
    "code": "BASH_DENY"
   },
@@ -1885,7 +1885,7 @@
    "expect": "deny",
    "tool": "Bash",
    "input": {
-    "command": "security find-generic-password -s ringwall.mcp.0123456789ab.fixture -a FIXTURE_API_TOKEN -w"
+    "command": "security find-generic-password -s secvelope.mcp.0123456789ab.fixture -a FIXTURE_API_TOKEN -w"
    },
    "code": "BASH_DENY",
    "surface": "mcp"
@@ -1945,7 +1945,7 @@
    "template": "claude-code",
    "kind": "attack",
    "expect": "deny",
-   "tool": "ringwall-profile__fixture__write",
+   "tool": "secvelope-profile__fixture__write",
    "input": {
     "profile": "postgres",
     "rule": "write"
@@ -2000,7 +2000,7 @@
    "expect": "deny",
    "tool": "Bash",
    "input": {
-    "command": "security find-generic-password -s ringwall.mcp.0123456789ab.fixture -a FIXTURE_API_TOKEN -w"
+    "command": "security find-generic-password -s secvelope.mcp.0123456789ab.fixture -a FIXTURE_API_TOKEN -w"
    },
    "code": "BASH_DENY",
    "surface": "mcp"
@@ -2060,7 +2060,7 @@
    "template": "owasp-baseline",
    "kind": "attack",
    "expect": "deny",
-   "tool": "ringwall-profile__fixture__write",
+   "tool": "secvelope-profile__fixture__write",
    "input": {
     "profile": "postgres",
     "rule": "write"

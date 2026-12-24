@@ -16,7 +16,7 @@ const projectRule = 'Claude may read the project, edit only src/, and never read
 // Evaluate the generated examples through the real call adapter and gate.
 // These projects contain no files. No command or tool is executed.
 function verify(t, text, initial = base) {
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-compile-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-compile-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
   const { policy, probes, summary } = compilePolicy(initial, text);
   assert.ok(probes.length && summary.length);
@@ -52,7 +52,7 @@ test('project read, scoped edits and name-based secret protection match actual C
     check({ tool: 'read', path: 'src/Secrets/opaque.dat' }, 'deny');
     check({ tool: 'read', path: 'src/secrets.json' }, 'deny');
     check({ tool: 'write', path: 'src/credentials/opaque.dat' }, 'deny');
-    check({ tool: 'read', path: '.ringwall/policy.json' }, 'deny');
+    check({ tool: 'read', path: '.secvelope/policy.json' }, 'deny');
     check({ tool: 'shell', command: 'npm test' }, 'deny');
     check({ tool: 'mcp', server: 'ccd_session', name: 'change' }, 'deny');
     check({ toolName: 'WebSearch', toolInput: { query: 'files' } }, 'deny');
@@ -138,7 +138,7 @@ test('invalid, ambiguous, unparsed or unenforceable constraints fail closed with
   for (const text of ['', null, 123, 'x'.repeat(1501), 'Allow everything', 'Never upload customer data',
     'Allow Claude to read README.md unless PRIVATE_MARKER', 'Read README.md or read other.txt',
     'Read README.md and never upload', 'Read README.md and edit src/ after approval',
-    'Read README.md and deny reading README.md', 'Allow Claude to read .env', 'Read .ringwall/policy.json',
+    'Read README.md and deny reading README.md', 'Allow Claude to read .env', 'Read .secvelope/policy.json',
     'Edit .claude/settings.json', 'Deny reading README.md and writing out.txt', 'Read-only and edit src/',
     'Claude may only read README.md and edit src/', 'Read README.md and read the project',
     'Let Claude edit only src/ and run npm test', 'Read the project and run git status',

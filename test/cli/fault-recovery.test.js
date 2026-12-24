@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // A clock step, a full disk or a dead lock owner must not lock the gate, while a
-// live owner, an unsafe file and an owner Ringwall cannot prove gone are still
+// live owner, an unsafe file and an owner Secvelope cannot prove gone are still
 // refused by name. Every project lives under os.tmpdir(); every service a test
 // starts is stopped, and every process it spawns is killed, in t.after.
 const test = require('node:test');
@@ -20,7 +20,7 @@ const state = require('../../packages/cli/lib/state.cjs');
 const { describeError } = require('../../packages/cli/lib/messages.cjs');
 const { buildId } = require('../../packages/cli/lib/build-id.cjs');
 const root = path.resolve(__dirname, '../..');
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 const SKEW = path.resolve(__dirname, '../fixtures/clock-skew.cjs');
 const READ = JSON.stringify({ tool: 'read', path: 'README.md' });
 
@@ -33,7 +33,7 @@ const loosens = args => args.includes('disconnect') || args.includes('--remove')
 function run(args, { input = '', env = {}, timeoutMs = 60000 } = {}) {
   const human = loosens(args) ? ['--require', HUMAN_PRESENT] : [];
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [...human, cli, ...args], { env: { ...process.env, RINGWALL_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [...human, cli, ...args], { env: { ...process.env, SECVELOPE_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, timeoutMs);
     child.stdout.on('data', data => { stdout += data; });
@@ -51,7 +51,7 @@ async function check(project, env = {}) {
 }
 // A project initialized through the CLI (enforce, claude-code template, service started).
 async function initProject(t) {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fault-')));
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-fault-')));
   t.after(async () => {
     await run(['stop', '--project', project, '--json']).catch(() => {});
     fs.rmSync(project, { recursive: true, force: true });
@@ -71,26 +71,26 @@ async function recordCount(project) {
 test('FAULT-6: a service whose clock ran two days ahead, then a corrected clock, keeps allowing and verifying', async t => {
   const project = await initProject(t);
   assert.equal((await run(['stop', '--project', project, '--json'])).code, 0);
-  const ahead = await check(project, { NODE_OPTIONS: `--require "${SKEW.split(path.sep).join('/')}"`, RINGWALL_TEST_CLOCK_SKEW_MS: '172800000' });
+  const ahead = await check(project, { NODE_OPTIONS: `--require "${SKEW.split(path.sep).join('/')}"`, SECVELOPE_TEST_CLOCK_SKEW_MS: '172800000' });
   assert.equal(ahead.decision, 'allow', JSON.stringify(ahead));
   assert.equal((await run(['stop', '--project', project, '--json'])).code, 0);
-  const days = fs.readdirSync(path.join(project, '.ringwall', 'store', 'receipts')).sort();
+  const days = fs.readdirSync(path.join(project, '.secvelope', 'store', 'receipts')).sort();
   assert.equal(days.length, 2, days.join(','));
   const before = await recordCount(project);
   for (let index = 0; index < 2; index += 1) {
     const corrected = await check(project);
     assert.equal(corrected.decision, 'allow', JSON.stringify(corrected));
   }
-  assert.deepEqual(fs.readdirSync(path.join(project, '.ringwall', 'store', 'receipts')).sort(), days);
+  assert.deepEqual(fs.readdirSync(path.join(project, '.secvelope', 'store', 'receipts')).sort(), days);
   assert.equal(await recordCount(project), before + 2);
 });
 
 // ---------------------------------------------------------------- service lock and runtime
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-const stateFile = (project, name) => path.join(project, '.ringwall', name);
+const stateFile = (project, name) => path.join(project, '.secvelope', name);
 const readState = (project, name) => JSON.parse(fs.readFileSync(stateFile(project, name), 'utf8'));
-// Replaces a state file with these bytes, private to this user as Ringwall writes it.
+// Replaces a state file with these bytes, private to this user as Secvelope writes it.
 function plant(project, name, value) {
   fs.rmSync(stateFile(project, name), { force: true });
   fs.writeFileSync(stateFile(project, name), typeof value === 'string' ? value : `${JSON.stringify(value)}\n`, { mode: 0o600, flag: 'wx' });
@@ -161,9 +161,9 @@ async function closedPort() {
 // a closed port, and the given holder fields in the lock.
 async function plantService(project, pid, holder = {}) {
   const enrollmentId = readState(project, 'config.json').enrollmentId, bootId = crypto.randomUUID();
-  plant(project, 'runtime.json', { version: 2, owner: 'ringwall-cli', enrollmentId, build: buildId(), port: await closedPort(), pid, bootId,
+  plant(project, 'runtime.json', { version: 2, owner: 'secvelope-cli', enrollmentId, build: buildId(), port: await closedPort(), pid, bootId,
     token: crypto.randomBytes(32).toString('hex') });
-  plant(project, 'service.lock', { version: 1, owner: 'ringwall-cli', enrollmentId, bootId, pid, ...holder });
+  plant(project, 'service.lock', { version: 1, owner: 'secvelope-cli', enrollmentId, bootId, pid, ...holder });
   return { bootId, runtime: fs.readFileSync(stateFile(project, 'runtime.json')), lock: fs.readFileSync(stateFile(project, 'service.lock')) };
 }
 async function stoppedProject(t) {
@@ -202,7 +202,7 @@ test('FAULT-7: a killed service whose PID now names another process is replaced 
   assert.equal(alive(pid), true);
 });
 
-test('FAULT-7: ringwall stop clears a killed service whose PID now names another process, and init starts a new one', { skip: NEEDS_IDENTITY }, async t => {
+test('FAULT-7: secvelope stop clears a killed service whose PID now names another process, and init starts a new one', { skip: NEEDS_IDENTITY }, async t => {
   const project = await initProject(t), pid = await sleeper(t);
   const runtime = readState(project, 'runtime.json'), lock = readState(project, 'service.lock');
   process.kill(runtime.pid, 'SIGKILL');
@@ -233,9 +233,9 @@ test('FAULT-7m: without a process identity, a killed service whose PID now names
   const planted = [fs.readFileSync(stateFile(project, 'runtime.json')), fs.readFileSync(stateFile(project, 'service.lock'))];
   // Nothing tells the PID's new process from the service: it is never reclaimed, signalled or cleared.
   const denied = await check(project);
-  assert.equal(denied.decision, 'deny'); assert.equal(denied.code, 'RINGWALL_GATE_UNAVAILABLE');
+  assert.equal(denied.decision, 'deny'); assert.equal(denied.code, 'SECVELOPE_GATE_UNAVAILABLE');
   const stop = await run(['stop', '--project', project, '--json']);
-  assert.equal(stop.code, 1); assert.equal(refusal(stop), 'RINGWALL_SERVICE_UNAVAILABLE');
+  assert.equal(stop.code, 1); assert.equal(refusal(stop), 'SECVELOPE_SERVICE_UNAVAILABLE');
   assert.deepEqual([fs.readFileSync(stateFile(project, 'runtime.json')), fs.readFileSync(stateFile(project, 'service.lock'))], planted);
   assert.equal(alive(pid), true);
   // The process this test owns ends: the PID rule now proves the holder gone, and the next call replaces it.
@@ -268,7 +268,7 @@ test('FAULT-8m: without a process identity, a legacy lock naming a zombie is hon
   const planted = await plantService(project, pid);
   // A PID that still exists is never shown gone without /proc: the gate keeps refusing.
   const denied = await check(project);
-  assert.equal(denied.decision, 'deny'); assert.equal(denied.code, 'RINGWALL_GATE_UNAVAILABLE');
+  assert.equal(denied.decision, 'deny'); assert.equal(denied.code, 'SECVELOPE_GATE_UNAVAILABLE');
   assert.deepEqual(fs.readFileSync(stateFile(project, 'service.lock')), planted.lock);
   // Its parent, which this test owns, ends; the zombie is reaped and the next call reclaims the lock.
   parent.kill('SIGKILL');
@@ -286,11 +286,11 @@ test('FAULT-8: EPERM never escapes; only a recorded identity can prove an unsign
   });
   // A legacy lock records no identity: EPERM leaves the holder unknown, so it is honoured.
   await plantService(project, pid);
-  await assert.rejects(startService(project), error => error.code === 'RINGWALL_SERVICE_ALREADY_RUNNING');
+  await assert.rejects(startService(project), error => error.code === 'SECVELOPE_SERVICE_ALREADY_RUNNING');
   await plantService(project, pid, { host: os.hostname(), process: identityOf(pid, { start }) });
   if (OWN_IDENTITY === null) {
     // This host cannot compare a recorded identity, so the PID rule decides and EPERM leaves it unknown.
-    await assert.rejects(startService(project), error => error.code === 'RINGWALL_SERVICE_ALREADY_RUNNING');
+    await assert.rejects(startService(project), error => error.code === 'SECVELOPE_SERVICE_ALREADY_RUNNING');
     assert.ok(mock.mock.calls.some(call => call.arguments.at(0) === pid));
     mock.mock.restore();
     assert.equal(alive(pid), true);
@@ -305,7 +305,7 @@ test('FAULT-8: EPERM never escapes; only a recorded identity can prove an unsign
 
 test('FAULT-9: a live service is never reclaimed and a plain stop is not reported stale', async t => {
   const project = await initProject(t);
-  assert.equal(await serveOnce(project), 'RINGWALL_SERVICE_ALREADY_RUNNING');
+  assert.equal(await serveOnce(project), 'SECVELOPE_SERVICE_ALREADY_RUNNING');
   const bootId = readState(project, 'runtime.json').bootId;
   const stop = await run(['stop', '--project', project, '--json']);
   assert.equal(stop.code, 0, stop.stderr);
@@ -317,11 +317,11 @@ test('FAULT-9: a live holder with its true identity is honoured by stop and by t
   const planted = await plantService(project, pid, { host: os.hostname(), process: identityOf(pid) });
   t.after(() => { fs.rmSync(stateFile(project, 'runtime.json'), { force: true }); fs.rmSync(stateFile(project, 'service.lock'), { force: true }); });
   const stop = await run(['stop', '--project', project, '--json']);
-  assert.equal(stop.code, 1); assert.equal(refusal(stop), 'RINGWALL_SERVICE_UNAVAILABLE');
+  assert.equal(stop.code, 1); assert.equal(refusal(stop), 'SECVELOPE_SERVICE_UNAVAILABLE');
   assert.deepEqual(fs.readFileSync(stateFile(project, 'runtime.json')), planted.runtime);
   assert.deepEqual(fs.readFileSync(stateFile(project, 'service.lock')), planted.lock);
   const decision = await check(project);
-  assert.equal(decision.decision, 'deny'); assert.equal(decision.code, 'RINGWALL_GATE_UNAVAILABLE');
+  assert.equal(decision.decision, 'deny'); assert.equal(decision.code, 'SECVELOPE_GATE_UNAVAILABLE');
   assert.deepEqual(fs.readFileSync(stateFile(project, 'service.lock')), planted.lock);
   assert.equal(alive(pid), true);
 });
@@ -333,11 +333,11 @@ test('FAULT-9: another namespace or another host keeps the PID rule: stop never 
       { host: 'other-host', process: identityOf(target) };
     const live = await plantService(project, pid, holder(pid));
     const denied = await check(project);
-    assert.equal(denied.decision, 'deny', kind); assert.equal(denied.code, 'RINGWALL_GATE_UNAVAILABLE', kind);
+    assert.equal(denied.decision, 'deny', kind); assert.equal(denied.code, 'SECVELOPE_GATE_UNAVAILABLE', kind);
     assert.deepEqual(fs.readFileSync(stateFile(project, 'service.lock')), live.lock, kind);
     const gone = await plantService(project, dead, holder(pid));
     const stop = await run(['stop', '--project', project, '--json']);
-    assert.equal(stop.code, 1, kind); assert.equal(refusal(stop), 'RINGWALL_SERVICE_UNAVAILABLE', kind);
+    assert.equal(stop.code, 1, kind); assert.equal(refusal(stop), 'SECVELOPE_SERVICE_UNAVAILABLE', kind);
     assert.deepEqual(fs.readFileSync(stateFile(project, 'runtime.json')), gone.runtime, kind);
     assert.deepEqual(fs.readFileSync(stateFile(project, 'service.lock')), gone.lock, kind);
     const allowed = await check(project);
@@ -355,7 +355,7 @@ test('FAULT-9: a service.lock owned by another user is refused by name, never re
   // file to another user; otherwise this process's lstat of it reports another owner instead.
   if (process.getuid() === 0) {
     fs.chownSync(lock, 1, 1);
-    assert.equal(await serveOnce(project), 'RINGWALL_STATE_UNSAFE');
+    assert.equal(await serveOnce(project), 'SECVELOPE_STATE_UNSAFE');
     assert.equal(fs.statSync(lock).uid, 1);
     fs.chownSync(lock, process.getuid(), process.getgid());
   } else {
@@ -365,7 +365,7 @@ test('FAULT-9: a service.lock owned by another user is refused by name, never re
       if (file === lock) stat.uid = process.getuid() + 1;
       return stat;
     });
-    await assert.rejects(startService(project), { code: 'RINGWALL_STATE_UNSAFE' });
+    await assert.rejects(startService(project), { code: 'SECVELOPE_STATE_UNSAFE' });
     assert.ok(foreign.mock.calls.some(call => call.arguments.at(0) === lock));
     foreign.mock.restore();
   }
@@ -383,7 +383,7 @@ test('FAULT-9: a service.lock owned by another user is refused by name, never re
     if (refused && file === lock) stat.uid = 1;
     return stat;
   });
-  await assert.rejects(startService(project), { code: 'RINGWALL_SERVICE_LOCK_UNSAFE' });
+  await assert.rejects(startService(project), { code: 'SECVELOPE_SERVICE_LOCK_UNSAFE' });
   t.mock.restoreAll();
   assert.equal(refused, true); assert.equal(fs.existsSync(lock), true);
 });
@@ -409,7 +409,7 @@ function failWriteFile(t, pick, written) {
   return { fired: () => fired, restore: () => mock.mock.restore() };
 }
 const halfOf = length => Math.floor(length / 2);
-const runtimeTemps = project => fs.readdirSync(path.join(project, '.ringwall')).filter(name => /^runtime\.json\..+\.tmp$/.test(name));
+const runtimeTemps = project => fs.readdirSync(path.join(project, '.secvelope')).filter(name => /^runtime\.json\..+\.tmp$/.test(name));
 
 test('FAULT-11: a full disk while writing service.lock leaves no lock behind', async t => {
   for (const written of [halfOf, () => 0]) {
@@ -425,7 +425,7 @@ test('FAULT-11: a full disk while writing service.lock leaves no lock behind', a
 test('FAULT-11: a full disk on the first runtime.json write leaves neither runtime.json nor a temporary', async t => {
   for (const written of [halfOf, () => 0]) {
     const project = await stoppedProject(t);
-    const fault = failWriteFile(t, () => { const name = runtimeTemps(project).at(0); return name ? path.join(project, '.ringwall', name) : null; }, written);
+    const fault = failWriteFile(t, () => { const name = runtimeTemps(project).at(0); return name ? path.join(project, '.secvelope', name) : null; }, written);
     await assert.rejects(startService(project), { code: 'ENOSPC' });
     assert.equal(fault.fired(), true); fault.restore();
     assert.equal(fs.existsSync(stateFile(project, 'runtime.json')), false);
@@ -440,10 +440,10 @@ test('FAULT-11: an empty or torn service.lock is a named refusal with a next ste
   for (const bytes of ['', '{']) {
     const project = await stoppedProject(t);
     plant(project, 'service.lock', bytes);
-    assert.equal(await serveOnce(project), 'RINGWALL_SERVICE_LOCK_UNSAFE');
+    assert.equal(await serveOnce(project), 'SECVELOPE_SERVICE_LOCK_UNSAFE');
     const denied = await check(project);
-    assert.equal(denied.decision, 'deny'); assert.equal(denied.code, 'RINGWALL_GATE_UNAVAILABLE');
-    assert.ok(fs.readFileSync(stateFile(project, 'service.log'), 'utf8').includes('RINGWALL_SERVICE_LOCK_UNSAFE'));
+    assert.equal(denied.decision, 'deny'); assert.equal(denied.code, 'SECVELOPE_GATE_UNAVAILABLE');
+    assert.ok(fs.readFileSync(stateFile(project, 'service.log'), 'utf8').includes('SECVELOPE_SERVICE_LOCK_UNSAFE'));
     assert.equal(fs.readFileSync(stateFile(project, 'service.lock'), 'utf8'), bytes);
     fs.rmSync(stateFile(project, 'service.lock'));
     const allowed = await check(project);
@@ -453,8 +453,8 @@ test('FAULT-11: an empty or torn service.lock is a named refusal with a next ste
 
 // ---------------------------------------------------------------- policy lock
 
-const POLICY_LOCK_MESSAGE = /^Another ringwall command (\(process \d+\) )?is changing the policy right now, so nothing was changed\.$/;
-// One policy change: `ringwall init --mode audit` (from enforce), `ringwall enforce` (from audit),
+const POLICY_LOCK_MESSAGE = /^Another secvelope command (\(process \d+\) )?is changing the policy right now, so nothing was changed\.$/;
+// One policy change: `secvelope init --mode audit` (from enforce), `secvelope enforce` (from audit),
 // or state.acceptPolicy in this process.
 async function changePolicy(project, how) {
   if (how === 'accept') {
@@ -472,14 +472,14 @@ const policyMode = project => readState(project, 'policy.json').mode;
 test('FAULT-10: a policy.lock whose holder is gone is reclaimed by enforce, init --mode audit and policy accept', async t => {
   const project = await initProject(t), pid = await sleeper(t), dead = await reapedPid(), host = os.hostname();
   const locks = [
-    ['legacy-dead', () => ({ owner: 'ringwall-cli', pid: dead })],
-    ['no-identity-dead', () => ({ owner: 'ringwall-cli', pid: dead, host, process: null })],
+    ['legacy-dead', () => ({ owner: 'secvelope-cli', pid: dead })],
+    ['no-identity-dead', () => ({ owner: 'secvelope-cli', pid: dead, host, process: null })],
   ];
   // A reused PID and a zombie are proven gone only through /proc (see FAULT-10m for a host without it).
   if (OWN_IDENTITY !== null) {
     const defunct = await zombie(t);
-    locks.push(['reused-pid', () => ({ owner: 'ringwall-cli', pid, host, process: identityOf(pid, { start: otherStart(pid) }) })],
-      ['zombie', () => ({ owner: 'ringwall-cli', pid: defunct })]);
+    locks.push(['reused-pid', () => ({ owner: 'secvelope-cli', pid, host, process: identityOf(pid, { start: otherStart(pid) }) })],
+      ['zombie', () => ({ owner: 'secvelope-cli', pid: defunct })]);
   }
   for (const [name, lock] of locks) {
     for (const [how, mode] of [['audit', 'audit'], ['enforce', 'enforce'], ['accept', 'enforce']]) {
@@ -496,11 +496,11 @@ test('FAULT-10: a policy.lock whose holder is gone is reclaimed by enforce, init
 test('FAULT-10m: without a process identity, a policy.lock naming a reused PID is refused by name and nothing changes', { skip: NEEDS_NO_IDENTITY }, async t => {
   const project = await initProject(t), pid = await sleeper(t), host = os.hostname();
   const policy = fs.readFileSync(stateFile(project, 'policy.json'));
-  for (const lock of [{ owner: 'ringwall-cli', pid, host, process: null }, { owner: 'ringwall-cli', pid, host, process: identityOf(pid, { start: otherStart(pid) }) }]) {
+  for (const lock of [{ owner: 'secvelope-cli', pid, host, process: null }, { owner: 'secvelope-cli', pid, host, process: identityOf(pid, { start: otherStart(pid) }) }]) {
     plant(project, 'policy.lock', lock);
     for (const how of ['enforce', 'audit', 'accept']) {
       const result = await changePolicy(project, how);
-      assert.equal(result.error, 'RINGWALL_POLICY_LOCK_BUSY', `${how}: ${JSON.stringify(result)}`);
+      assert.equal(result.error, 'SECVELOPE_POLICY_LOCK_BUSY', `${how}: ${JSON.stringify(result)}`);
       assert.ok(result.message.includes(`(process ${pid})`), result.message);
       assert.deepEqual(fs.readFileSync(stateFile(project, 'policy.json')), policy);
     }
@@ -512,12 +512,12 @@ test('FAULT-10m: without a process identity, a policy.lock naming a reused PID i
 test('FAULT-10: a held, unreadable or foreign policy.lock is refused by name and nothing changes', async t => {
   const project = await initProject(t), pid = await sleeper(t), host = os.hostname();
   const locks = [
-    ['live-identity', { owner: 'ringwall-cli', pid, host, process: identityOf(pid) }, pid],
-    ['legacy-live', { owner: 'ringwall-cli', pid }, pid],
+    ['live-identity', { owner: 'secvelope-cli', pid, host, process: identityOf(pid) }, pid],
+    ['legacy-live', { owner: 'secvelope-cli', pid }, pid],
     ['empty', ''],
     ['invalid-json', '{'],
     ['other-owner', { owner: 'someone-else', pid: await reapedPid() }],
-    ['process-without-host', { owner: 'ringwall-cli', pid: await reapedPid(), process: identityOf(pid) }],
+    ['process-without-host', { owner: 'secvelope-cli', pid: await reapedPid(), process: identityOf(pid) }],
   ];
   const policy = fs.readFileSync(stateFile(project, 'policy.json')), accepted = fs.readFileSync(stateFile(project, 'policy-accepted.json'));
   for (const [name, lock, named] of locks) {
@@ -526,7 +526,7 @@ test('FAULT-10: a held, unreadable or foreign policy.lock is refused by name and
     for (const how of ['enforce', 'audit', 'accept']) {
       const result = await changePolicy(project, how);
       assert.equal(result.code, 1, `${name} ${how}`);
-      assert.equal(result.error, 'RINGWALL_POLICY_LOCK_BUSY', `${name} ${how}: ${JSON.stringify(result)}`);
+      assert.equal(result.error, 'SECVELOPE_POLICY_LOCK_BUSY', `${name} ${how}: ${JSON.stringify(result)}`);
       assert.match(result.message, POLICY_LOCK_MESSAGE);
       assert.equal(result.message.includes(`(process ${named})`), named !== undefined, `${name} ${how}: ${result.message}`);
       assert.deepEqual(fs.readFileSync(stateFile(project, 'policy.lock')), bytes, `${name} ${how}`);
@@ -534,11 +534,11 @@ test('FAULT-10: a held, unreadable or foreign policy.lock is refused by name and
       assert.deepEqual(fs.readFileSync(stateFile(project, 'policy-accepted.json')), accepted, `${name} ${how}`);
     }
   }
-  plant(project, 'policy.lock', { owner: 'ringwall-cli', pid: await reapedPid() });
+  plant(project, 'policy.lock', { owner: 'secvelope-cli', pid: await reapedPid() });
   if (process.platform === 'win32') fs.linkSync(stateFile(project, 'policy.lock'), path.join(project, 'linked-policy-lock'));
   else fs.chmodSync(stateFile(project, 'policy.lock'), 0o644);
-  assert.equal((await changePolicy(project, 'enforce')).error, 'RINGWALL_STATE_UNSAFE');
-  await assert.rejects(state.acceptPolicy(project), { code: 'RINGWALL_STATE_UNSAFE' });
+  assert.equal((await changePolicy(project, 'enforce')).error, 'SECVELOPE_STATE_UNSAFE');
+  await assert.rejects(state.acceptPolicy(project), { code: 'SECVELOPE_STATE_UNSAFE' });
   assert.equal(fs.existsSync(stateFile(project, 'policy.lock')), true);
   fs.rmSync(stateFile(project, 'policy.lock'));
   assert.equal(alive(pid), true);
@@ -546,11 +546,11 @@ test('FAULT-10: a held, unreadable or foreign policy.lock is refused by name and
 
 test('FAULT-10: the busy policy lock message names the holder when known and passes the message rules', () => {
   for (const detail of [{ pid: 42 }, undefined, {}, { pid: 'x' }]) {
-    const { message, next } = describeError('RINGWALL_POLICY_LOCK_BUSY', detail);
+    const { message, next } = describeError('SECVELOPE_POLICY_LOCK_BUSY', detail);
     assert.match(message, POLICY_LOCK_MESSAGE);
     assert.ok(message.length > 20); assert.match(message, /[.!]$/); assert.ok(next.length > 10);
     assert.equal(message.includes('(process 42)'), Boolean(detail && detail.pid === 42));
-    assert.match(next, /delete \.ringwall\/policy\.lock and retry\.$/);
+    assert.match(next, /delete \.secvelope\/policy\.lock and retry\.$/);
   }
 });
 

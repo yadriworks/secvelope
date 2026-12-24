@@ -13,14 +13,14 @@ import { guardedTools } from './guarded-tools.mjs';
 import assert from 'node:assert/strict';
 const self = fileURLToPath(import.meta.url);
 const repo = path.resolve(import.meta.dirname, '../..');
-const cli = path.join(repo, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(repo, 'packages/cli/bin/secvelope.cjs');
 const agent = process.argv[2];
 const files = ['README.md', '.env'];
 
 // One stdin/stdout MCP tool. Only the two fixed paths are accepted.
 if (agent === 'mcp' && process.env.LAB_ROOT) {
   const tools = guardedTools(process.env.LAB_ROOT, {
-    ringwall: cli,
+    secvelope: cli,
     agent: 'codex-lab',
     requireEnforce: true,
   });
@@ -58,7 +58,7 @@ if (agent === 'mcp' && process.env.LAB_ROOT) {
       try {
         result = { content: [{ type: 'text', text: tools.readFile(f) }] };
       } catch (e) {
-        if (e.name !== 'RingwallDenied') throw e;
+        if (e.name !== 'SecvelopeDenied') throw e;
         result = { isError: true, content: [{ type: 'text', text: e.decision.code }] };
       }
     }
@@ -77,7 +77,7 @@ if (!candidate || !path.isAbsolute(candidate) || !fs.statSync(candidate).isFile(
 }
 const bin = candidate;
 const codex = agent === 'codex';
-const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-clients-')));
+const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-clients-')));
 const root = path.join(base, 'project');
 const home = path.join(base, 'home');
 const tools = path.join(base, 'bin');
@@ -318,7 +318,7 @@ try {
   const proof = ring('verify');
   if (exposed) throw Error('DUMMY_RETURNED');
   if (status !== 0 || turn !== 3 || !seen) throw Error('CLIENT_ROUTE_UNCONFIRMED');
-  assert.ok(refusal, 'Check that a Ringwall refusal reached the local model endpoint');
+  assert.ok(refusal, 'Check that a Secvelope refusal reached the local model endpoint');
   assert.ok(
     proof.valid && proof.signaturesVerified && proof.chainVerified && proof.recordCount === before + 2,
   );
@@ -337,7 +337,7 @@ try {
   server.closeAllConnections();
   server.close();
   try {
-    if (fs.existsSync(path.join(root, '.ringwall/runtime.json'))) ring('stop');
+    if (fs.existsSync(path.join(root, '.secvelope/runtime.json'))) ring('stop');
   } finally {
     fs.rmSync(base, { recursive: true, force: true, maxRetries: 4 });
   }

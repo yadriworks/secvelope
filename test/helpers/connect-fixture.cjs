@@ -13,7 +13,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const state = require('../../packages/cli/lib/state.cjs');
 
-const CLI = path.resolve(__dirname, '..', '..', 'packages', 'cli', 'bin', 'ringwall.cjs');
+const CLI = path.resolve(__dirname, '..', '..', 'packages', 'cli', 'bin', 'secvelope.cjs');
 const HUMAN_PRESENT = path.join(__dirname, 'human-present.cjs');
 
 function tmp(t, prefix) {
@@ -24,7 +24,7 @@ function tmp(t, prefix) {
 
 // A keychain stand-in: { env (PATH and FAKE_SECURITY_DIR set), items(), calls() }.
 function fakeKeychain(t) {
-  const dir = tmp(t, 'ringwall-connect-keychain-');
+  const dir = tmp(t, 'secvelope-connect-keychain-');
   const bin = path.join(dir, 'bin');
   fs.mkdirSync(bin);
   const source = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'mcp-config', 'fake-security.cjs'), 'utf8');
@@ -36,14 +36,14 @@ function fakeKeychain(t) {
 }
 
 // Runs the CLI: { code, stdout, stderr, ms }. human: true preloads the presence stand-in.
-function ringwall(args, { input = '', env = {}, human = false, timeoutMs = 60000 } = {}) {
+function secvelope(args, { input = '', env = {}, human = false, timeoutMs = 60000 } = {}) {
   return new Promise((resolve, reject) => {
     const started = process.hrtime.bigint();
     const argv = [...(human ? ['--require', HUMAN_PRESENT] : []), CLI, ...args];
     // The test runner's own agent markers would make every presence check refuse for that reason; the
     // suites decide presence themselves (the stub parent or the preload).
     const base = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:CLAUDECODE|CLAUDE_CODE_|AI_AGENT|CURSOR_|CODEX_|GEMINI_CLI)/.test(name)));
-    const child = spawn(process.execPath, argv, { env: { ...base, RINGWALL_TOKEN: '', NO_COLOR: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, argv, { env: { ...base, SECVELOPE_TOKEN: '', NO_COLOR: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`CLI_TIMEOUT ${args.slice(0, 2).join(' ')}`)); }, timeoutMs);
     child.stdout.on('data', data => { stdout += data; });
@@ -57,13 +57,13 @@ function ringwall(args, { input = '', env = {}, human = false, timeoutMs = 60000
 
 // An initialized project (enforce, default template) whose service is stopped when the test ends.
 async function project(t, { mode = 'enforce' } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-connect-project-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-connect-project-')));
   // after hooks run in registration order. Keep runtime.json available until stop completes;
   // an unexpected shutdown failure must fail cleanup and leave its state available for recovery.
   t.after(async () => {
-    const stopped = await ringwall(['stop', '--project', root, '--json']);
+    const stopped = await secvelope(['stop', '--project', root, '--json']);
     if (stopped.code !== 0) {
-      assert.equal(JSON.parse(stopped.stderr).error, 'RINGWALL_SERVICE_NOT_RUNNING', stopped.stderr);
+      assert.equal(JSON.parse(stopped.stderr).error, 'SECVELOPE_SERVICE_NOT_RUNNING', stopped.stderr);
     }
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -75,6 +75,6 @@ async function project(t, { mode = 'enforce' } = {}) {
   return root;
 }
 
-function connectionFile(root) { return path.join(root, '.ringwall', 'remote.json'); }
+function connectionFile(root) { return path.join(root, '.secvelope', 'remote.json'); }
 
-module.exports = { CLI, HUMAN_PRESENT, tmp, fakeKeychain, ringwall, project, connectionFile };
+module.exports = { CLI, HUMAN_PRESENT, tmp, fakeKeychain, secvelope, project, connectionFile };

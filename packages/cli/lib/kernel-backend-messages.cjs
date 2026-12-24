@@ -4,10 +4,10 @@
 // An entry code -> [message, next] here replaces the shared entry for that code in kernel-messages.cjs.
 // This file holds data only, so loading the messages never loads the kernel runtime.
 // Setup pulls each pinned image from docker.io; a host without that access follows the offline doc.
-const OFFLINE = 'On a host without registry access, follow docs/kernel-offline.md in the Ringwall repository.';
+const OFFLINE = 'On a host without registry access, follow docs/kernel-offline.md in the Secvelope repository.';
 module.exports = { OFFLINE, MESSAGES: new Map([
-  ['KERNEL_IMAGE_SETUP_FAILED', ['A pinned runtime image could not be pulled. ringwall setup needs access to the registry (docker.io) to pull each image by its digest.',
-    `Check network access to docker.io, then run ringwall setup again. ${OFFLINE}`]],
+  ['KERNEL_IMAGE_SETUP_FAILED', ['A pinned runtime image could not be pulled. secvelope setup needs access to the registry (docker.io) to pull each image by its digest.',
+    `Check network access to docker.io, then run secvelope setup again. ${OFFLINE}`]],
   ['KERNEL_CACHED_IMAGE_REQUIRED', ['The owned runtime image is not present.',
-    `Run ringwall setup with network access to the registry (docker.io) to pull the pinned images by digest. ${OFFLINE}`]],
+    `Run secvelope setup with network access to the registry (docker.io) to pull the pinned images by digest. ${OFFLINE}`]],
 ]) };

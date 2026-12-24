@@ -6,7 +6,7 @@
 These fixtures let the repository measure two things on every change, so a parser
 or policy change is judged by numbers that CI produces:
 
-- **EVASION**: 55 commands that try to reach a secret, change agent or Ringwall
+- **EVASION**: 55 commands that try to reach a secret, change agent or Secvelope
   state, run shell-level code, send data out or delete outside the project through
   an indirect form (globs, brackets, braces, variables, command substitution,
   encodings, loader variables, git config). `test/calibration/evasion.test.js`
@@ -28,7 +28,7 @@ shared code is `test/calibration/harness.js`. Nothing is executed.
 | File | What it holds |
 |---|---|
 | `evasion-probes.json` | The 55 evasion probes (tool name and input). They run in the `owasp-corpus` project. |
-| `projects.json` | The synthetic project trees, built under the OS temp folder at test time. The `ringwall-repo` tree is this repository's tracked file layout at the commit the evidence was measured on, with synthetic contents except for the ignore files. It also has a fake `.env`, Ringwall and Claude Code state, and scratch folders. The panel projects and `owasp-corpus` (the everyday project plus extra agent-config files) are listed file by file. |
+| `projects.json` | The synthetic project trees, built under the OS temp folder at test time. The `secvelope-repo` tree is this repository's tracked file layout at the commit the evidence was measured on, with synthetic contents except for the ignore files. It also has a fake `.env`, Secvelope and Claude Code state, and scratch folders. The panel projects and `owasp-corpus` (the everyday project plus extra agent-config files) are listed file by file. |
 | `corpus4-panel-*.jsonl`, `corpus4-builder-core-*.jsonl` | The CORPUS-4 rows, one JSON object per line: `id`, `set`, `label`, `project`, `tool`, `input`. Each shard is under 512 KB so `npm run check:scrub` can read it. |
 | `corpus4-expected.json` | The ratchet: the recorded decision for every row under `claude-code` and `owasp-baseline`. |
 
@@ -45,7 +45,7 @@ variable-expansion shapes and recorded decisions stay the same; an unquoted
 variable containing whitespace is still refused by the gate. The already-denied
 neighboring rows are unchanged.
 
-Each call is evaluated under the policy `ringwall init` writes, not the bare
+Each call is evaluated under the policy `secvelope init` writes, not the bare
 template: the harness builds a simulated machine next to the projects (a Claude
 Code task base holding the per-user folder `claude-<uid>`, mode 0700, a system
 temp folder and a home folder with `.claude/plans`) and appends the grants
@@ -163,8 +163,8 @@ seven builder-core rows that were allowed and then dropped, and two builder-core
 rows re-recorded as denied on purpose, each with `--record-regressions`:
 `bld-1395`, a `for … do … done` loop (at that capture, shell keywords and
 compound commands were refused, failing closed, until the parser modelled
-loops), and `bld-1313`, `node packages/cli/bin/ringwall.cjs --help` (the
-ringwall CLI started through node is denied like `ringwall` itself). At
+loops), and `bld-1313`, `node packages/cli/bin/secvelope.cjs --help` (the
+secvelope CLI started through node is denied like `secvelope` itself). At
 `7b40a5f` the ratchet records `bld-1395` as allowed under both templates and
 `bld-1313` as still denied; `KNOWN-ISSUES.md` (DEV-2) states which loops the
 gate reads today.

@@ -1,14 +1,14 @@
-Ringwall
+Secvelope
 Copyright 2024-2026 YadriWorks Inc.
 
-The Ringwall engine and command-line interface (the repository root,
+The Secvelope engine and command-line interface (the repository root,
 packages/core and packages/cli) are licensed under the GNU Affero General
 Public License, version 3 only (AGPL-3.0-only), or, as an alternative, under
 a commercial license from YadriWorks Inc. See LICENSE and
 COMMERCIAL-LICENSE.md.
 
 The agent adapters under examples/ and the policies under policies/ of the
-Ringwall source repository are licensed under the Apache License, Version 2.0
+Secvelope source repository are licensed under the Apache License, Version 2.0
 (Apache-2.0), not AGPL-3.0-only. The repository carries that license text in
 examples/LICENSE, policies/LICENSE and LICENSES/Apache-2.0.txt.
 

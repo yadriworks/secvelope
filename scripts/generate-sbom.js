@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// Generates a CycloneDX 1.5 JSON SBOM for @yadriworks/ringwall-cli and its bundled @yadriworks/ringwall-core.
+// Generates a CycloneDX 1.5 JSON SBOM for @yadriworks/secvelope-cli and its bundled @yadriworks/secvelope-core.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -19,8 +19,8 @@ function readJson(filePath) {
 function generateSbom({ root = ROOT, outPath = null, tarballPath = null, timestamp = new Date().toISOString() } = {}) {
   const cliPkg = readJson(path.join(root, 'packages', 'cli', 'package.json'));
   const corePkg = readJson(path.join(root, 'packages', 'core', 'package.json'));
-  const cliPurl = `pkg:npm/%40yadriworks/ringwall-cli@${cliPkg.version}`;
-  const corePurl = `pkg:npm/%40yadriworks/ringwall-core@${corePkg.version}`;
+  const cliPurl = `pkg:npm/%40yadriworks/secvelope-cli@${cliPkg.version}`;
+  const corePurl = `pkg:npm/%40yadriworks/secvelope-core@${corePkg.version}`;
 
   const mainHashes = [];
   if (tarballPath && fs.existsSync(tarballPath)) {
@@ -38,7 +38,7 @@ function generateSbom({ root = ROOT, outPath = null, tarballPath = null, timesta
         components: [
           {
             type: 'application',
-            name: 'ringwall-generate-sbom',
+            name: 'secvelope-generate-sbom',
             version: cliPkg.version,
             publisher: 'YadriWorks Inc.',
           },
@@ -46,22 +46,22 @@ function generateSbom({ root = ROOT, outPath = null, tarballPath = null, timesta
       },
       supplier: {
         name: 'YadriWorks Inc.',
-        url: ['https://github.com/yadriworks/ringwall'],
+        url: ['https://github.com/yadriworks/secvelope'],
       },
       component: {
         type: 'application',
         'bom-ref': cliPurl,
         group: '@yadriworks',
-        name: 'ringwall-cli',
+        name: 'secvelope-cli',
         version: cliPkg.version,
         description: cliPkg.description,
         purl: cliPurl,
         licenses: [{ license: { id: cliPkg.license } }],
         ...(mainHashes.length ? { hashes: mainHashes } : {}),
         externalReferences: [
-          { type: 'vcs', url: 'https://github.com/yadriworks/ringwall' },
-          { type: 'website', url: 'https://github.com/yadriworks/ringwall#readme' },
-          { type: 'issue-tracker', url: 'https://github.com/yadriworks/ringwall/issues' },
+          { type: 'vcs', url: 'https://github.com/yadriworks/secvelope' },
+          { type: 'website', url: 'https://github.com/yadriworks/secvelope#readme' },
+          { type: 'issue-tracker', url: 'https://github.com/yadriworks/secvelope/issues' },
         ],
       },
     },
@@ -70,15 +70,15 @@ function generateSbom({ root = ROOT, outPath = null, tarballPath = null, timesta
         type: 'library',
         'bom-ref': corePurl,
         group: '@yadriworks',
-        name: 'ringwall-core',
+        name: 'secvelope-core',
         version: corePkg.version,
         description: corePkg.description,
         purl: corePurl,
         scope: 'required',
         licenses: [{ license: { id: corePkg.license } }],
         properties: [
-          { name: 'ringwall:bundled', value: 'true' },
-          { name: 'ringwall:runtime-dependencies', value: '0' },
+          { name: 'secvelope:bundled', value: 'true' },
+          { name: 'secvelope:runtime-dependencies', value: '0' },
         ],
       },
     ],
@@ -93,8 +93,8 @@ function generateSbom({ root = ROOT, outPath = null, tarballPath = null, timesta
       },
     ],
     properties: [
-      { name: 'ringwall:engines:node', value: cliPkg.engines.node },
-      { name: 'ringwall:zero-third-party-runtime-deps', value: 'true' },
+      { name: 'secvelope:engines:node', value: cliPkg.engines.node },
+      { name: 'secvelope:zero-third-party-runtime-deps', value: 'true' },
     ],
   };
 

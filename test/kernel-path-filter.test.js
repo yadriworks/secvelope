@@ -11,7 +11,7 @@ const char = code => String.fromCharCode(code);
 const SEPARATORS = [0x2028, 0x2029];
 
 function project(t, extra = []) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-path-filter-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-path-filter-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const dir of ['docs', 'drafts']) fs.mkdirSync(path.join(root, dir));
   for (const rel of ['docs/allowed.txt', 'drafts/existing.txt', ...extra]) {

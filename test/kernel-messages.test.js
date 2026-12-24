@@ -68,8 +68,8 @@ test('the unsupported-control next step says what is true about the gate and the
   assert.match(d.next, /cannot apply this control in the kernel/);
   assert.match(d.next, /gate enforces it for agent tool calls/);
   assert.match(d.next, /also removes it from the gate/);
-  assert.match(d.next, /run this workload under the gate instead of ringwall run/);
-  assert.doesNotMatch(d.next, /still enforces|policy used for ringwall run/);
+  assert.match(d.next, /run this workload under the gate instead of secvelope run/);
+  assert.doesNotMatch(d.next, /still enforces|policy used for secvelope run/);
 });
 
 test('refusals with detail name the real cause and a working next step', () => {
@@ -78,7 +78,7 @@ test('refusals with detail name the real cause and a working next step', () => {
   assert.match(link.message, /Links that stay inside the project are followed/);
   assert.match(link.next, /Make "src\/up" relative/);
   const venv = describeKernelError('KERNEL_SYMLINK_OUTSIDE_PROJECT', { link: '.venv/bin/python', target: '/opt/homebrew/bin/python3.12' });
-  assert.match(venv.next, /create it inside ringwall run/);
+  assert.match(venv.next, /create it inside secvelope run/);
   assert.equal(describeKernelError('KERNEL_SYMLINK_UNSUPPORTED'), null, 'in-project links are followed; no code refuses every link');
   const crossing = describeKernelError('KERNEL_MOUNT_CROSSING_UNSUPPORTED', { path: 'vendor' });
   assert.match(crossing.message, /"vendor"/);
@@ -91,12 +91,12 @@ test('refusals with detail name the real cause and a working next step', () => {
   assert.match(runtime.message, /"pytest" is not a runtime/);
   assert.doesNotMatch(runtime.next, /sh -c/);
   assert.doesNotMatch(runtime.next, /pytest \.\.\./);
-  assert.match(runtime.next, /ringwall run -- python3 -m unittest/);
+  assert.match(runtime.next, /secvelope run -- python3 -m unittest/);
   assert.match(runtime.message, /node:22-alpine/);
   assert.match(runtime.message, /python:3\.12-alpine \(standard library only\)/);
   assert.match(runtime.message, /no network/);
   const jest = describeKernelError('KERNEL_NAMED_RUNTIME_REQUIRED', { command: 'jest' });
-  assert.match(jest.next, /ringwall run -- npm test/);
+  assert.match(jest.next, /secvelope run -- npm test/);
   const grep = describeKernelError('KERNEL_NAMED_RUNTIME_REQUIRED', { command: 'grep' });
   assert.match(grep.next, /sh -c "grep \.\.\."/);
   const cargo = describeKernelError('KERNEL_NAMED_RUNTIME_REQUIRED', { command: 'cargo' });
@@ -109,19 +109,19 @@ test('refusals with detail name the real cause and a working next step', () => {
   assert.match(label.message, /more writable mounts/);
   assert.match(label.message, /runtime exit 1/);
   assert.match(label.next, /allowCreate/);
-  assert.doesNotMatch(label.next, /ringwall doctor/);
+  assert.doesNotMatch(label.next, /secvelope doctor/);
   const mount = describeKernelError('KERNEL_ENFORCEMENT_NOT_ESTABLISHED', { exitCode: 125, runtimeError: 'failed to mount /x: no such file or directory' });
   assert.match(mount.message, /could not set up the project's mounts \(runtime exit 125\)/);
   const vm = describeKernelError('KERNEL_VM_UNAVAILABLE');
   assert.match(vm.message, /not running/);
-  assert.doesNotMatch(vm.next, /ringwall doctor/);
-  if (process.platform === 'darwin') assert.match(vm.next, /colima start ringwall/);
-  const saved = process.env.RINGWALL_VM_PROFILE;
-  process.env.RINGWALL_VM_PROFILE = 'team-vm';
+  assert.doesNotMatch(vm.next, /secvelope doctor/);
+  if (process.platform === 'darwin') assert.match(vm.next, /colima start secvelope/);
+  const saved = process.env.SECVELOPE_VM_PROFILE;
+  process.env.SECVELOPE_VM_PROFILE = 'team-vm';
   try {
     const custom = describeKernelError('KERNEL_VM_UNAVAILABLE');
-    if (process.platform === 'darwin') { assert.match(custom.message, /"team-vm"/); assert.match(custom.next, /colima start team-vm, or unset RINGWALL_VM_PROFILE/); }
-  } finally { if (saved === undefined) delete process.env.RINGWALL_VM_PROFILE; else process.env.RINGWALL_VM_PROFILE = saved; }
+    if (process.platform === 'darwin') { assert.match(custom.message, /"team-vm"/); assert.match(custom.next, /colima start team-vm, or unset SECVELOPE_VM_PROFILE/); }
+  } finally { if (saved === undefined) delete process.env.SECVELOPE_VM_PROFILE; else process.env.SECVELOPE_VM_PROFILE = saved; }
   for (const d of [link, runtime, outside, label, mount, vm]) assert.ok(/[.!)]$/.test(d.message.trim()) || d.message.includes('Runtime said'), d.message);
 });
 
@@ -131,11 +131,11 @@ test('refusals with detail name the real cause and a working next step', () => {
 function bareNpx(text) { return /\bnpx\s+(?!runs\b|works\b)[<@\w]/i.test(text.replace(/sh -c "npx [^"]*"/g, '')); }
 test('a refused npx or node tool is pointed at sh -c "npx ...", never a bare npx', () => {
   const npx = describeKernelError('KERNEL_NAMED_RUNTIME_REQUIRED', { command: 'npx' });
-  assert.match(npx.next, /ringwall run -- sh -c "npx /);
+  assert.match(npx.next, /secvelope run -- sh -c "npx /);
   assert.doesNotMatch(npx.next, /npx npx/);
   assert.equal(bareNpx(npx.next), false, npx.next);
   const withTool = describeKernelError('KERNEL_NAMED_RUNTIME_REQUIRED', { command: 'npx', tool: 'vitest' });
-  assert.match(withTool.next, /ringwall run -- sh -c "npx vitest \.\.\."/);
+  assert.match(withTool.next, /secvelope run -- sh -c "npx vitest \.\.\."/);
   const unsafeTool = describeKernelError('KERNEL_NAMED_RUNTIME_REQUIRED', { command: 'npx', tool: 'x"; rm -rf /' });
   assert.match(unsafeTool.next, /sh -c "npx <tool> \.\.\."/);
   const npxPath = describeKernelError('KERNEL_NAMED_RUNTIME_REQUIRED', { command: '/usr/local/bin/npx' });
@@ -143,12 +143,12 @@ test('a refused npx or node tool is pointed at sh -c "npx ...", never a bare npx
   for (const tool of ['jest', 'vitest', 'mocha', 'tsc', 'eslint']) {
     const d = describeKernelError('KERNEL_NAMED_RUNTIME_REQUIRED', { command: tool });
     assert.equal(bareNpx(d.next), false, d.next);
-    assert.match(d.next, new RegExp(`ringwall run -- sh -c "npx ${tool} \\.\\.\\."`));
-    assert.match(d.next, /ringwall run -- npm test/);
+    assert.match(d.next, new RegExp(`secvelope run -- sh -c "npx ${tool} \\.\\.\\."`));
+    assert.match(d.next, /secvelope run -- npm test/);
   }
   // The earlier next step, and one a regression could bring back.
   assert.equal(bareNpx('Run it through npm (or npx jest if the project installs it).'), true);
-  assert.equal(bareNpx('ringwall run -- npx jest'), true);
+  assert.equal(bareNpx('secvelope run -- npx jest'), true);
   const cargo = describeKernelError('KERNEL_NAMED_RUNTIME_REQUIRED', { command: 'cargo' });
   assert.match(cargo.next, /npx runs through sh -c/);
   assert.equal(bareNpx(cargo.next), false, cargo.next);
@@ -159,7 +159,7 @@ test('a refused npx or node tool is pointed at sh -c "npx ...", never a bare npx
 test('a refused python or pip names python3 and the network, never a missing tool', () => {
   const python = describeKernelError('KERNEL_NAMED_RUNTIME_REQUIRED', { command: 'python' });
   assert.match(python.next, /use python3/);
-  assert.match(python.next, /ringwall run -- python3/);
+  assert.match(python.next, /secvelope run -- python3/);
   assert.doesNotMatch(python.next, /not in the kernel runtime images/);
   assert.doesNotMatch(python.next, /unittest/);
   for (const pip of ['pip', 'pip3']) {
@@ -224,7 +224,7 @@ test('missing image advice mentions the offline doc', () => {
   const { IMAGES } = require('../packages/cli/lib/kernel-backend.cjs');
   for (const code of ['KERNEL_CACHED_IMAGE_REQUIRED', 'KERNEL_IMAGE_SETUP_FAILED']) {
     const d = describeKernelError(code);
-    assert.match(d.next, /ringwall setup/, code);
+    assert.match(d.next, /secvelope setup/, code);
     assert.match(d.next, /without registry access, follow docs\/kernel-offline\.md/, code);
   }
   const absent = describeKernelError('KERNEL_CACHED_IMAGE_REQUIRED', { image: IMAGES.python.tag, ref: IMAGES.python.ref, pinned: Object.values(IMAGES).map(image => image.ref) });
@@ -236,7 +236,7 @@ test('missing image advice mentions the offline doc', () => {
   // The doc keeps the digest pin: a mirror is the supported route, load drops the digest, and --from does not exist yet.
   assert.match(doc, /registry mirror/);
   assert.match(doc, /`docker load`[^]*has no `RepoDigests`[^]*KERNEL_IMAGE_ID_INVALID/);
-  assert.match(doc, /`ringwall setup --from DIR`[^]*does not exist/);
+  assert.match(doc, /`secvelope setup --from DIR`[^]*does not exist/);
   // A detail that is not a pinned reference falls back to the generic advice.
   assert.equal(describeKernelError('KERNEL_CACHED_IMAGE_REQUIRED', { image: 'node:22-alpine', ref: 'node:latest' }).message, 'The owned runtime image is not present.');
 });

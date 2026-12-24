@@ -46,7 +46,7 @@ function buildIdentity() {
 }
 function versionReport() { return {name:cliPackage.name,version:cliPackage.version,...buildIdentity()}; }
 function versionLine(report) {
-  if(!report.commit)return `ringwall ${report.version}`;
-  return `ringwall ${report.version} (commit ${report.commit.slice(0,12)}${report.dirty?', plus uncommitted changes':''})`;
+  if(!report.commit)return `secvelope ${report.version}`;
+  return `secvelope ${report.version} (commit ${report.commit.slice(0,12)}${report.dirty?', plus uncommitted changes':''})`;
 }
 module.exports = { versionReport, versionLine, MIN_NODE_VERSION, parseNodeVersion, isSupportedNode, assertSupportedNode };

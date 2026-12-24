@@ -6,25 +6,25 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 const { record, root, files } = require('./fixtures');
 const { runtimeCopy, replaceOnce, child, until } = require('./process-fixtures');
 const { inventory, copyOwnedTree, canonical, ownedSigner } = require('./storage-fixtures');
 const { fixture, position } = require('./verification-fixtures');
 
 const FIXED_CLOCK = "const intrinsicNow = () => Date.parse('2026-01-02T12:00:00.000Z');";
-const DAILY_CLOCK = "const intrinsicNow = () => { process.ringwallDay = (process.ringwallDay || 0) + 1; return Date.parse('2026-01-01T12:00:00.000Z') + process.ringwallDay * 86400000; };";
-const COUNT_ROWS = 'rows.push(row); process.ringwallRowsInspected = (process.ringwallRowsInspected || 0) + 1;';
+const DAILY_CLOCK = "const intrinsicNow = () => { process.secvelopeDay = (process.secvelopeDay || 0) + 1; return Date.parse('2026-01-01T12:00:00.000Z') + process.secvelopeDay * 86400000; };";
+const COUNT_ROWS = 'rows.push(row); process.secvelopeRowsInspected = (process.secvelopeRowsInspected || 0) + 1;';
 const WRITE_MANY = `
 const spec=JSON.parse(process.argv.at(2));if(spec.noFsync)require('node:fs').fsyncSync=()=>{};
-const {receipts}=require('@yadriworks/ringwall-core');
+const {receipts}=require('@yadriworks/secvelope-core');
 (async()=>{const a=await receipts.keys.open({root:process.argv.at(1),streamId:'stream-1'}),w=receipts.createWriter(a);
 const out={committed:0,errors:[],acks:[],maxRows:0,last:null};
-for(let i=0;i<spec.count;i++){process.ringwallRowsInspected=0;
+for(let i=0;i<spec.count;i++){process.secvelopeRowsInspected=0;
  try{const ack=await w.writeDecision({...spec.base,decisionId:spec.prefix+String(i).padStart(5,'0')});
   if(ack.committed&&!ack.duplicate)out.committed+=1;out.last=ack;if(spec.keepAcks)out.acks.push(ack);}
  catch(e){out.errors.push(e.code||'fixture-error');}
- out.maxRows=Math.max(out.maxRows,process.ringwallRowsInspected||0);}
+ out.maxRows=Math.max(out.maxRows,process.secvelopeRowsInspected||0);}
 await w.close();process.stdout.write(JSON.stringify(out));})().catch(e=>{process.stderr.write(e.code||'fixture-error');process.exitCode=1;});`;
 
 function cappedCopy(t, { records, files: maxFiles, bytes, clock, countRows } = {}) {
@@ -294,7 +294,7 @@ test('SEGMENT-10: a trusted anchor past ordinal 9,999 in one UTC day verifies', 
 });
 
 const RACE_CHILD = `
-const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/ringwall-core');
+const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/secvelope-core');
 (async()=>{const folder=process.argv.at(1),control=process.argv.at(2),id=process.argv.at(3),decision=JSON.parse(process.argv.at(4));
 const a=await receipts.keys.open({root:folder,streamId:'stream-1'}),w=receipts.createWriter(a);
 fs.writeFileSync(path.join(control,'ready-'+id),'ready');const deadline=Date.now()+10000;

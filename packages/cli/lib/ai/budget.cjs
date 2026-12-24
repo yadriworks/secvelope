@@ -24,7 +24,7 @@ const THROTTLED_STATES = new Set(['THROTTLE', 'CRITICAL', 'EXHAUSTED']);
 const DEFAULT_LIMITS = Object.freeze({ callsPerMinute: 20, callsPerMinuteThrottled: 2, callsPerSession: 300, allowsPerHour: 30, maxSessions: 10000 });
 const DETAILS = new Map([
   ['AI_SESSION_REQUIRED', 'An AI call needs a session id of 1 to 256 characters; the policy answer stands.'],
-  ['AI_RISK_STATE_INVALID', 'The session risk state is not one Ringwall knows; the policy answer stands.'],
+  ['AI_RISK_STATE_INVALID', 'The session risk state is not one Secvelope knows; the policy answer stands.'],
   ['AI_RATE_SESSION', 'This session has used all of its AI calls; the policy answer stands.'],
   ['AI_RATE_MINUTE', 'This session has reached its AI calls for the last minute; the policy answer stands.'],
   ['AI_SESSION_TABLE_FULL', 'Too many sessions are already tracked for AI calls; the policy answer stands.'],

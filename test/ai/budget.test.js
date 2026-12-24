@@ -26,7 +26,7 @@ function tempDir(t) {
 function seedLedger(dir, at, fields) {
   const iso = new Date(at).toISOString();
   fs.mkdirSync(dir, { mode: 0o700 });
-  const ledger = { version: 1, owner: 'ringwall-cli', month: iso.slice(0, 7), day: iso.slice(0, 10),
+  const ledger = { version: 1, owner: 'secvelope-cli', month: iso.slice(0, 7), day: iso.slice(0, 10),
     monthUsdMicros: 0, dayUsdMicros: 0, calls: 0, reservations: [], ...fields };
   fs.writeFileSync(path.join(dir, 'cost.json'), `${JSON.stringify(ledger)}\n`, { mode: 0o600 });
   return ledger;

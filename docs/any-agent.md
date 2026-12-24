@@ -1,30 +1,30 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 
-# Any agent: `ringwall check`
+# Any agent: `secvelope check`
 
 Claude Code is wired natively (a PreToolUse hook, see [claude-code.md](claude-code.md)).
 Every other agent uses one generic contract: before it runs a tool call, the agent
-pipes that call as JSON to `ringwall check`, and runs the call only when the answer
+pipes that call as JSON to `secvelope check`, and runs the call only when the answer
 is allow. The call is evaluated by the project's local gate exactly as a Claude Code
-hook call is: the same policy (`.ringwall/policy.json`), the same rules, the same
+hook call is: the same policy (`.secvelope/policy.json`), the same rules, the same
 signed receipts.
 
 ```sh
-ringwall init --template claude-code  # once per project: policy, keys, local gate (claude-code template on any machine)
-echo '{"tool":"read","path":"src/app.py"}' | ringwall check    # exit 0: allowed
-echo '{"tool":"read","path":".env"}' | ringwall check          # exit 2: denied
-# ringwall denied read .env: secret files are off-limits to agents (PATH_READDENY, rule R-readDeny-…, receipt 1f2e3d4c). This is final; tell the user.
+secvelope init --template claude-code  # once per project: policy, keys, local gate (claude-code template on any machine)
+echo '{"tool":"read","path":"src/app.py"}' | secvelope check    # exit 0: allowed
+echo '{"tool":"read","path":".env"}' | secvelope check          # exit 2: denied
+# secvelope denied read .env: secret files are off-limits to agents (PATH_READDENY, rule R-readDeny-…, receipt 1f2e3d4c). This is final; tell the user.
 ```
 
 ## Scope: a cooperative gate
 
-`ringwall check` only sees the calls the agent routes through it. An agent (or a
+`secvelope check` only sees the calls the agent routes through it. An agent (or a
 tool implementation) that acts without asking is not checked, and nothing stops it.
 Use it inside the tool executor you control, as the examples below do, so every
 tool call passes through one function that asks first. For commands whose file
 access must be contained regardless of the agent, use kernel confinement
-(`ringwall run -- COMMAND`, see [kernel.md](kernel.md)).
+(`secvelope run -- COMMAND`, see [kernel.md](kernel.md)).
 
 For a local stdio MCP server in Claude Code, the [MCP proxy](mcp.md) checks calls
 routed through that server. Other built-in client tools require a separate integration.
@@ -36,21 +36,21 @@ you control, use the contract below. For a long-running service see the
 
 Cursor loads a project's Claude Code hooks (`.claude/settings*.json`) and sends them
 its own events (`preToolUse`, `beforeShellExecution`, `beforeReadFile`, …). The
-Ringwall hook handles Claude Code's events only, so it blocks every Cursor tool call
+Secvelope hook handles Claude Code's events only, so it blocks every Cursor tool call
 in a project where it is wired: exit 2, with Cursor's deny JSON
 (`{"permission":"deny","agent_message":…,"user_message":…}`) and the code
-`RINGWALL_HOOK_EVENT_UNSUPPORTED`. A Cursor call is refused, never let through
+`SECVELOPE_HOOK_EVENT_UNSUPPORTED`. A Cursor call is refused, never let through
 unchecked.
 
 When a `.cursor/` folder exists in the project or its git root and the Claude hook is
-wired, `ringwall init` and `ringwall status` say so:
+wired, `secvelope init` and `secvelope status` say so:
 
 ```
-! cursor  Cursor loads this project's Claude hooks and Ringwall blocks every Cursor tool call here (not supported yet)
+! cursor  Cursor loads this project's Claude hooks and Secvelope blocks every Cursor tool call here (not supported yet)
 ```
 
 and the `next:` line points to Claude Code, or to routing Cursor's tool calls through
-`ringwall check` as described here. `--json` carries
+`secvelope check` as described here. `--json` carries
 `"cursor": {"present": true, "dirs": [...]}`.
 
 ## The call shape
@@ -108,33 +108,33 @@ fields listed, and any other field is refused.
   `readDeny`/`writeDeny` and `unknownTools` all match the gate tool names above.
 - `shell` `cwd`: as with the Claude Code hook, a working directory is never
   authority for a path. Outside the project it is refused
-  (`RINGWALL_CHECK_CWD_OUTSIDE`); a folder inside the project other than the root
-  cannot be checked (`RINGWALL_CHECK_CWD_MOVED`), so run the command from the root.
+  (`SECVELOPE_CHECK_CWD_OUTSIDE`); a folder inside the project other than the root
+  cannot be checked (`SECVELOPE_CHECK_CWD_MOVED`), so run the command from the root.
 - `fetch` is checked as a read of the URL. A method that sends data (`POST`, `PUT`,
-  …) cannot be checked and is refused (`RINGWALL_CHECK_INPUT_UNSUPPORTED`).
+  …) cannot be checked and is refused (`SECVELOPE_CHECK_INPUT_UNSUPPORTED`).
 - `mcp` server and tool names are letters, digits, `_` and `-` (no `__`).
-- An unknown `tool` is denied (`RINGWALL_CHECK_TOOL_UNKNOWN`).
+- An unknown `tool` is denied (`SECVELOPE_CHECK_TOOL_UNKNOWN`).
 
 ## Options and exit codes
 
 ```
-ringwall check [--project DIR] [--session ID] [--agent NAME] [--json]
+secvelope check [--project DIR] [--session ID] [--agent NAME] [--json]
 ```
 
-- `--project DIR` (default: the current directory) is a folder where `ringwall
+- `--project DIR` (default: the current directory) is a folder where `secvelope
   init` has run.
-- `--agent NAME` (or `RINGWALL_AGENT`, default `agent`) labels the session.
-- `--session ID` (or `RINGWALL_SESSION`) names the session. The default is
+- `--agent NAME` (or `SECVELOPE_AGENT`, default `agent`) labels the session.
+- `--session ID` (or `SECVELOPE_SESSION`) names the session. The default is
   `<agent>-<12 hex>`, stable per agent label and project, so every call of one
   agent in one project lands in one session.
-- `RINGWALL_CHECK_DEADLINE_MS` (1000 to 10000, default 10000) bounds the whole check.
+- `SECVELOPE_CHECK_DEADLINE_MS` (1000 to 10000, default 10000) bounds the whole check.
 
 | exit | meaning | stdout | stderr |
 |---|---|---|---|
-| 0 | allow | nothing (with `--json`: the decision object) | nothing, or one `ringwall audit: would deny …` line in audit mode |
+| 0 | allow | nothing (with `--json`: the decision object) | nothing, or one `secvelope audit: would deny …` line in audit mode |
 | 2 | deny, or the call could not be checked | nothing (with `--json`: the decision object) | one sentence |
 
-Anything else (for example the `ringwall` executable missing) must also be
+Anything else (for example the `secvelope` executable missing) must also be
 treated as a deny by the caller.
 
 Act only when both hold: the exit status is 0 **and**, with `--json`, stdout is
@@ -143,10 +143,10 @@ empty or malformed answer, an array, `null`, a missing or unknown `decision`, or
 `deny` with exit 0 is a deny. A nonzero exit is a deny even when its body says
 `allow`. The examples do exactly that: they keep a genuine deny object as it is, and
 for an unusable answer they raise their own deny with a stable code
-(`RINGWALL_CHECK_NOT_RUN` when `ringwall` could not run,
-`RINGWALL_CHECK_ANSWER_INVALID` for exit 0 without one allow object,
-`RINGWALL_CHECK_ANSWER_CONTRADICTORY` when the exit status and the decision disagree,
-`RINGWALL_CHECK_FAILED` for a nonzero exit without a decision); that deny never
+(`SECVELOPE_CHECK_NOT_RUN` when `secvelope` could not run,
+`SECVELOPE_CHECK_ANSWER_INVALID` for exit 0 without one allow object,
+`SECVELOPE_CHECK_ANSWER_CONTRADICTORY` when the exit status and the decision disagree,
+`SECVELOPE_CHECK_FAILED` for a nonzero exit without a decision); that deny never
 repeats the check's stdout or stderr, and it has `"receipt": null` because no
 decision was recorded.
 
@@ -159,12 +159,12 @@ blocked). Use `--mode enforce` where a deny must stop the call.
 One line, at most 600 characters, written for the agent to read and relay:
 
 - A policy deny is final:
-  `ringwall denied <tool> <target>: <reason> (<code>, rule <ruleId>, receipt <8 hex>). This is final; tell the user.`
+  `secvelope denied <tool> <target>: <reason> (<code>, rule <ruleId>, receipt <8 hex>). This is final; tell the user.`
 - A call the gate could not parse in this form is recoverable with a simpler form:
-  `ringwall couldn't check <tool> <target>: <why> (<code>, receipt <8 hex>). Tell the user, or use a simpler form.`
+  `secvelope couldn't check <tool> <target>: <why> (<code>, receipt <8 hex>). Tell the user, or use a simpler form.`
 - A failure of the check itself (no project state, a gate that cannot start, the
   deadline, malformed input) is a deny too, with its own code:
-  `ringwall blocked <tool> <target>: <what failed> (<code>). Tell the user to run ringwall status.`
+  `secvelope blocked <tool> <target>: <what failed> (<code>). Tell the user to run secvelope status.`
 
 ### `--json` decision object
 
@@ -173,7 +173,7 @@ One JSON line on stdout, for allow and deny alike:
 | field | value |
 |---|---|
 | `decision` | `allow` or `deny` |
-| `code` | the reason code (`PATH_READDENY`, `API_NOT_ALLOWED`, `RINGWALL_CHECK_INPUT_INVALID`, …); `null` on a plain allow; an advisory code such as `UNKNOWN_TOOL_AUDIT` on an allow that was recorded as advisory |
+| `code` | the reason code (`PATH_READDENY`, `API_NOT_ALLOWED`, `SECVELOPE_CHECK_INPUT_INVALID`, …); `null` on a plain allow; an advisory code such as `UNKNOWN_TOOL_AUDIT` on an allow that was recorded as advisory |
 | `ruleId` | the policy rule that matched, or `null` |
 | `reason` | the deny sentence (also on stderr); `null` on an allow |
 | `receipt` | the signed receipt's hash (64 hex), or `null` when no decision was recorded |
@@ -188,49 +188,49 @@ One JSON line on stdout, for allow and deny alike:
 
 | code | when |
 |---|---|
-| `RINGWALL_CHECK_INPUT_INVALID` | stdin is not one JSON object in the shape above |
-| `RINGWALL_CHECK_INPUT_TOO_LARGE` | over the size limits |
-| `RINGWALL_CHECK_INPUT_UNSUPPORTED` | a `fetch` method other than GET/HEAD |
-| `RINGWALL_CHECK_TOOL_UNKNOWN` | a `tool` kind not in the table |
-| `RINGWALL_CHECK_ARGS_INVALID` | an unknown option, or an invalid `--session`/`--agent` |
-| `RINGWALL_CHECK_PROJECT_MISSING` | the project has no Ringwall state (run `ringwall init`) |
-| `RINGWALL_PROJECT_MOVED` | the project's state was set up for another folder: it was moved, renamed or copied (after a move, run `ringwall relocate`; a copy needs its own `ringwall init`) |
-| `RINGWALL_CHECK_CWD_OUTSIDE`, `RINGWALL_CHECK_CWD_MOVED` | a `shell` `cwd` outside the project, or not its root |
-| `RINGWALL_GATE_UNAVAILABLE` | the local gate was not running and did not start within the deadline |
-| `RINGWALL_CHECK_DEADLINE` | the check did not finish within the deadline |
-| `RINGWALL_GATE_RESPONSE_INVALID` | the gate's answer did not match the call |
+| `SECVELOPE_CHECK_INPUT_INVALID` | stdin is not one JSON object in the shape above |
+| `SECVELOPE_CHECK_INPUT_TOO_LARGE` | over the size limits |
+| `SECVELOPE_CHECK_INPUT_UNSUPPORTED` | a `fetch` method other than GET/HEAD |
+| `SECVELOPE_CHECK_TOOL_UNKNOWN` | a `tool` kind not in the table |
+| `SECVELOPE_CHECK_ARGS_INVALID` | an unknown option, or an invalid `--session`/`--agent` |
+| `SECVELOPE_CHECK_PROJECT_MISSING` | the project has no Secvelope state (run `secvelope init`) |
+| `SECVELOPE_PROJECT_MOVED` | the project's state was set up for another folder: it was moved, renamed or copied (after a move, run `secvelope relocate`; a copy needs its own `secvelope init`) |
+| `SECVELOPE_CHECK_CWD_OUTSIDE`, `SECVELOPE_CHECK_CWD_MOVED` | a `shell` `cwd` outside the project, or not its root |
+| `SECVELOPE_GATE_UNAVAILABLE` | the local gate was not running and did not start within the deadline |
+| `SECVELOPE_CHECK_DEADLINE` | the check did not finish within the deadline |
+| `SECVELOPE_GATE_RESPONSE_INVALID` | the gate's answer did not match the call |
 
 A stopped gate is started automatically within the deadline, as for the hook.
 
-## Sessions, receipts and `ringwall runs`
+## Sessions, receipts and `secvelope runs`
 
 Every checked call, allowed or denied, is a signed receipt carrying its session id.
 A receipt records the gate's decision, not what happened next: a permitted command
 that then fails still has a valid allow receipt. A call that could not be checked
 (no project state, an unknown tool kind) may have no receipt: the check's own deny
-then has `"receipt": null`. When `ringwall` could not run or gave no usable answer,
+then has `"receipt": null`. When `secvelope` could not run or gave no usable answer,
 the examples' own deny also has `"receipt": null`. A genuine gate deny keeps the
 receipt the gate gave it.
 
 ```sh
-ringwall runs                 # kernel runs, then one line per gate session: decisions, blocked, agent
-ringwall runs show SESSION    # one session, decision by decision
-ringwall runs --json
-ringwall verify               # checks the receipts' signatures and chain
+secvelope runs                 # kernel runs, then one line per gate session: decisions, blocked, agent
+secvelope runs show SESSION    # one session, decision by decision
+secvelope runs --json
+secvelope verify               # checks the receipts' signatures and chain
 ```
 
-`ringwall verify` checks tool-decision receipts (`scope: tool-decision-receipts`); it
+`secvelope verify` checks tool-decision receipts (`scope: tool-decision-receipts`); it
 does not verify kernel run reports (`kernelRunReportsVerified: false`).
 
-`ringwall runs` lists the gate sessions from the verified signed receipts, newest
+`secvelope runs` lists the gate sessions from the verified signed receipts, newest
 first, next to the kernel runs. A default session (`<agent>-<12 hex>`) shows its
 agent label, for example `(agent demo)`; a session passed with `--session`, and a
-Claude Code session, show their id only; Ringwall's own self-test sessions are
+Claude Code session, show their id only; Secvelope's own self-test sessions are
 labelled `(self-test)`. With `--json` each session carries `agent` (or `null`).
 
 ## Templates
 
-`ringwall init` picks the `claude-code` template when Claude Code is found and the
+`secvelope init` picks the `claude-code` template when Claude Code is found and the
 `default` template otherwise. The same generic call can get different answers:
 
 | call | `claude-code` | `default` |
@@ -239,17 +239,17 @@ labelled `(self-test)`. With `--json` each session carries `agent` (or `null`).
 | `read .env`, `shell cat .env`, `write .env` | denied | denied |
 | `shell git status` | allowed | denied (only `cat`, `ls`, `pwd`) |
 | `fetch http://…` | denied (`API_NOT_ALLOWED`: only `https://*`, plus `http://localhost` and `http://127.0.0.1` for a local dev server) | denied (no URL allowed) |
-| `read` or `write` in the OS temp folder | allowed when `ringwall init` wrote its grant into the policy (the deny lists still apply) | denied (`PATH_OUTSIDE_SCOPE`) |
+| `read` or `write` in the OS temp folder | allowed when `secvelope init` wrote its grant into the policy (the deny lists still apply) | denied (`PATH_OUTSIDE_SCOPE`) |
 | `mcp` tool not listed | recorded, not blocked (`unknownTools: audit`) | denied (`unknownTools: deny`) |
 
-Review and edit `.ringwall/policy.json` for your agent; `ringwall policy check`
+Review and edit `.secvelope/policy.json` for your agent; `secvelope policy check`
 validates it.
 
 ## The same policy on the Sentinel control plane
 
-`ringwall policy export --sentinel` converts the accepted policy into a Sentinel policy
+`secvelope policy export --sentinel` converts the accepted policy into a Sentinel policy
 definition for `POST /v1/deploy`, so the agent can ask the central `POST /v1/evaluate` as
-well as `ringwall check`. Sentinel enforces only what it can express; the rules it cannot
+well as `secvelope check`. Sentinel enforces only what it can express; the rules it cannot
 (content guardrails, URL lists, `unknownTools` and others) are listed by the export and
 stay enforced locally. See [sentinel-export.md](sentinel-export.md).
 
@@ -267,24 +267,24 @@ examples:
 - JavaScript: [`examples/node/guarded-tools.mjs`](../examples/node/guarded-tools.mjs),
   the same as `guardedTools(project)`.
 - In both, `fetch` never follows a redirect on its own: it checks every redirect
-  hop with `ringwall check` before requesting it, and stops with a deny after 5 hops.
+  hop with `secvelope check` before requesting it, and stops with a deny after 5 hops.
 - A permitted shell command that exits nonzero is a tool failure, not a deny and not
   a result: the Node `runShell` throws `execSync`'s error (its `status` is the exit
   status) and the Python `run_shell` raises `subprocess.CalledProcessError` (its
-  `returncode`). Neither is `RingwallDenied`.
-- Shell: [`examples/shell/ringwall-guard.sh`](../examples/shell/ringwall-guard.sh)
+  `returncode`). Neither is `SecvelopeDenied`.
+- Shell: [`examples/shell/secvelope-guard.sh`](../examples/shell/secvelope-guard.sh)
   `[--project DIR] -- COMMAND [ARGS...]` checks the command, then runs it.
 - [mac-pilot.md](mac-pilot.md) runs the Node and Python examples against an
   installed CLI tarball in two synthetic projects on a Mac, and states the limits of
   such a same-user local demonstration.
 
 ```python
-from guarded_tools import GuardedTools, RingwallDenied
+from guarded_tools import GuardedTools, SecvelopeDenied
 
 tools = GuardedTools("/path/to/project", agent="my-agent")
 try:
     text = tools.read_file(".env")
-except RingwallDenied as denied:
+except SecvelopeDenied as denied:
     tool_result = str(denied)   # hand the sentence back to the model as the tool result
 ```
 
@@ -296,21 +296,21 @@ final and to tell the user, so the model does not retry the same action another 
 [`examples/openai-agents/guarded_agent.py`](../examples/openai-agents/guarded_agent.py)
 is an Agents SDK agent (`openai-agents` 0.22.1 or later) whose `list_dir`,
 `read_file`, `write_file` and `run_shell` function tools each ask
-`ringwall check --agent openai-agents` first and, on a deny, return the sentence as
-the tool result instead of acting. `ringwall_mcp_guardrail` adds the same check to
+`secvelope check --agent openai-agents` first and, on a deny, return the sentence as
+the tool result instead of acting. `secvelope_mcp_guardrail` adds the same check to
 an MCP server's `tool_input_guardrails`. `--selftest` runs the four tools against
 the project without the SDK, a model or an API key; the demo run reads
-`OPENAI_API_KEY` from your environment and ends with `ringwall runs show`. Because
+`OPENAI_API_KEY` from your environment and ends with `secvelope runs show`. Because
 other processes of the same user can read a process's start-up environment, the
 demo re-executes itself with an environment that has no `OPENAI_` variable and
 hands the new process the key over an inherited pipe; the SDK gets it in memory.
-Every `OPENAI_` variable is also removed from the environment of `ringwall check`,
-of `ringwall runs show` and of every command `run_shell` starts. So once the agent
+Every `OPENAI_` variable is also removed from the environment of `secvelope check`,
+of `secvelope runs show` and of every command `run_shell` starts. So once the agent
 runs, the key is in the environment of no process this script runs as or starts,
 and the script never writes or logs it. Not guaranteed: tool commands still run as
 your user and can read anything your user can read, such as a file that holds the
 key; reading other processes' memory is out of scope here. The agent itself is not
-kernel-confined today: `ringwall run` has no network and starts only node, npm,
+kernel-confined today: `secvelope run` has no network and starts only node, npm,
 python3 and sh, so it cannot host an agent that calls a hosted model, and
 `run_shell` starts its commands directly, as your user. See its
 [README](../examples/openai-agents/README.md).
@@ -325,7 +325,7 @@ refuses to start with any of them.
 
 - **HTTP methods (`fetch`)**: `GET` and `HEAD` are permitted by default when the URL matches `toolActions.api.allow`. Other methods (`POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`) are denied with `API_METHOD_NOT_ALLOWED` unless explicitly permitted by `toolActions.api.allowedMethods` or a method-prefixed rule such as `"POST https://api.example.com/*"` in `toolActions.api.allow` (with optional `allowedDomains` / `deniedDomains`).
 - **Typed argument rules**: Add `toolActions.argumentRules` to constrain numeric bounds (`maxAmount`, `min`, `max`), `allowlist` / `denylist`, `allowedDomains` / `deniedDomains`, `allowedRecordIds`, and regex `pattern` / `denyPattern` on any tool or MCP call argument.
-- **Human approvals (`approval-required`)**: Rules with `"action": "approval-required"` (or top-level `approvals.rules`) exit `3` with `"decision": "approval-required"`, a signed receipt, and an `approvalId`. Approve with `ringwall approve <approvalId>` and re-run `ringwall check --approval-token <token>` (single-use, TTL-bounded).
-- **Subfolder discovery**: When `--project` is omitted, `ringwall check`, `ringwall status`, `ringwall verify`, and other project commands automatically walk up parent directories until `.ringwall/` is found, stopping strictly before `$HOME` and `/`.
+- **Human approvals (`approval-required`)**: Rules with `"action": "approval-required"` (or top-level `approvals.rules`) exit `3` with `"decision": "approval-required"`, a signed receipt, and an `approvalId`. Approve with `secvelope approve <approvalId>` and re-run `secvelope check --approval-token <token>` (single-use, TTL-bounded).
+- **Subfolder discovery**: When `--project` is omitted, `secvelope check`, `secvelope status`, `secvelope verify`, and other project commands automatically walk up parent directories until `.secvelope/` is found, stopping strictly before `$HOME` and `/`.
 
 Setup for each kind of agent, including Claude Code, other coding agents, local general-purpose agents and backend sidecars: [setup-guides.md](setup-guides.md).

@@ -8,9 +8,9 @@ const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { refuse, insistSuccess } = require('./kernel-common.cjs');
-function profile() { const value = process.env.RINGWALL_VM_PROFILE || 'ringwall'; if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(value)) refuse('KERNEL_PROFILE_INVALID'); return value; }
-function namespace() { const value = process.env.RINGWALL_CONTAINER_NAMESPACE || 'default'; if (!/^[a-z0-9][a-z0-9_.-]{0,62}$/.test(value)) refuse('KERNEL_NAMESPACE_INVALID'); return value; }
-// Every image Ringwall pulls or runs, pinned by the digest of its multi-platform
+function profile() { const value = process.env.SECVELOPE_VM_PROFILE || 'secvelope'; if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(value)) refuse('KERNEL_PROFILE_INVALID'); return value; }
+function namespace() { const value = process.env.SECVELOPE_CONTAINER_NAMESPACE || 'default'; if (!/^[a-z0-9][a-z0-9_.-]{0,62}$/.test(value)) refuse('KERNEL_NAMESPACE_INVALID'); return value; }
+// Every image Secvelope pulls or runs, pinned by the digest of its multi-platform
 // image index. Only `ref` is ever pulled, inspected or run; `tag` names the
 // upstream tag the digest was taken from, for people and messages. To move a
 // pin, follow "Updating the pinned images" in docs/kernel.md.
@@ -163,27 +163,27 @@ async function imageIdentity(image) {
 // The macOS VM (owned Colima profile) or the Linux check, before any image is pulled.
 async function setupBackend() {
   if (process.platform === 'darwin') {
-    if (profile() !== 'ringwall') refuse('KERNEL_SETUP_ONLY_OWNED_PROFILE');
-    const ownerDirectory = path.join(os.homedir(),'.ringwall');
+    if (profile() !== 'secvelope') refuse('KERNEL_SETUP_ONLY_OWNED_PROFILE');
+    const ownerDirectory = path.join(os.homedir(),'.secvelope');
     try { fs.mkdirSync(ownerDirectory,{mode:0o700}); } catch(error) { if(error.code!=='EEXIST') throw error; }
     const directory = fs.lstatSync(ownerDirectory);
     if (!directory.isDirectory() || directory.isSymbolicLink() || directory.uid !== process.getuid() || (directory.mode & 0o777)!==0o700)
       refuse('KERNEL_CACHE_OWNER_REQUIRED');
     const marker = path.join(ownerDirectory,'kernel-vm-owner.json');
     const observed = insistSuccess(await execute('colima',['list','--json'],{timeoutMs:10000}),'KERNEL_VM_DISCOVERY_FAILED');
-    const existing = observed.split('\n').filter(Boolean).map(line=>JSON.parse(line)).some(item=>item.name==='ringwall');
+    const existing = observed.split('\n').filter(Boolean).map(line=>JSON.parse(line)).some(item=>item.name==='secvelope');
     if (fs.existsSync(marker)) {
       const stat = fs.lstatSync(marker);
       if (!stat.isFile() || stat.isSymbolicLink() || stat.uid!==process.getuid() || (stat.mode&0o777)!==0o600 || stat.size>1024)
         refuse('KERNEL_VM_OWNERSHIP_INVALID');
       const ownership=JSON.parse(fs.readFileSync(marker,'utf8'));
-      if (ownership.owner!=='ringwall-local-kernel-v1' || ownership.profile!=='ringwall' || ownership.uid!==process.getuid())
+      if (ownership.owner!=='secvelope-local-kernel-v1' || ownership.profile!=='secvelope' || ownership.uid!==process.getuid())
         refuse('KERNEL_VM_OWNERSHIP_INVALID');
     } else {
       if (existing) refuse('KERNEL_VM_ALREADY_EXISTS_NOT_OWNED');
-      fs.writeFileSync(marker,JSON.stringify({owner:'ringwall-local-kernel-v1',profile:'ringwall',uid:process.getuid()}),{flag:'wx',mode:0o600});
+      fs.writeFileSync(marker,JSON.stringify({owner:'secvelope-local-kernel-v1',profile:'secvelope',uid:process.getuid()}),{flag:'wx',mode:0o600});
     }
-    const startArguments = existing ? ['start','--profile','ringwall'] : ['start','--profile','ringwall','--cpu','2','--memory','4','--disk','20',
+    const startArguments = existing ? ['start','--profile','secvelope'] : ['start','--profile','secvelope','--cpu','2','--memory','4','--disk','20',
       '--runtime','containerd','--mount',`${os.homedir()}:w`];
     const started = await execute('colima',startArguments,{timeoutMs:300000});
     insistSuccess(started,'KERNEL_VM_SETUP_FAILED');

@@ -14,28 +14,28 @@ const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
-const { createGate, loadPolicy } = require('@yadriworks/ringwall-core');
+const { createGate, loadPolicy } = require('@yadriworks/secvelope-core');
 const remote = require('../packages/cli/lib/remote.cjs');
 const { policyDigest } = require('../packages/cli/lib/policy-digest.cjs');
 const state = require('../packages/cli/lib/state.cjs');
 const keychain = require('../packages/cli/lib/mcp-keychain.cjs');
 const { HUMAN_PRESENT } = require('./helpers/connect-fixture.cjs');
 
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 // The control plane's header names, assembled so no tracked file spells the internal codename.
 const PREFIX = `x-${['s', 'o', 'e'].join('')}-`;
 const API_KEY = `${PREFIX}api-key`, TENANT = `${PREFIX}tenant-id`;
 const TOKEN = 'fixture-agent-credential';
 // The CLI keeps the credential in the macOS Keychain: these tests put a fake security tool first on PATH
 // (test/fixtures/mcp-config/fake-security.cjs), one store for the whole file, and run the CLI tests on macOS only.
-const KEYCHAIN = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-remote-keychain-')));
+const KEYCHAIN = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-remote-keychain-')));
 fs.mkdirSync(path.join(KEYCHAIN, 'bin'));
 fs.writeFileSync(path.join(KEYCHAIN, 'bin', 'security'), `#!${process.execPath}\n${fs.readFileSync(path.join(__dirname, 'fixtures', 'mcp-config', 'fake-security.cjs'), 'utf8')}`, { mode: 0o755 });
 const KEYCHAIN_ENV = { PATH: `${path.join(KEYCHAIN, 'bin')}${path.delimiter}${process.env.PATH}`, FAKE_SECURITY_DIR: KEYCHAIN };
 const keychainOptions = { env: { ...process.env, ...KEYCHAIN_ENV }, platform: 'darwin' };
 test.after(() => fs.rmSync(KEYCHAIN, { recursive: true, force: true }));
 const keychainItems = () => fs.existsSync(path.join(KEYCHAIN, 'items.json')) ? JSON.parse(fs.readFileSync(path.join(KEYCHAIN, 'items.json'), 'utf8')) : {};
-const darwin = { skip: process.platform !== 'darwin' && 'ringwall connect keeps the credential in the macOS Keychain; the CLI tests run on macOS only' };
+const darwin = { skip: process.platform !== 'darwin' && 'secvelope connect keeps the credential in the macOS Keychain; the CLI tests run on macOS only' };
 
 function policy() {
   return { agentId: 'test-agent', version: '1.0.0', mode: 'enforce',
@@ -45,7 +45,7 @@ function policy() {
     toolActions: { allowed: ['Read', 'Write'], denied: [], bash: { allow: [], deny: ['rm -rf *', 'sudo *'] } } };
 }
 
-function tmp(t, prefix = 'ringwall-remote-') {
+function tmp(t, prefix = 'secvelope-remote-') {
   const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   return directory;
@@ -105,13 +105,13 @@ function event(overrides = {}) {
     timestamp: '2026-10-12T10:00:00.000Z', toolInput: remote.encodeToolInput({ k: 'decision', od: 'deny', ed: 'deny' }), ...overrides };
 }
 
-function ringwall(root, args, { input = '', env = {} } = {}) {
+function secvelope(root, args, { input = '', env = {} } = {}) {
   return new Promise((resolve, reject) => {
     // connect and disconnect run with the presence stand-in: their presence gate is tested in
     // test/cli/connect-lock.test.js. It prints the review a terminal would show to stdout first.
     const human = ['connect', 'disconnect'].includes(args.at(0)) && !args.includes('--no-human') ? ['--require', HUMAN_PRESENT] : [];
     const child = spawn(process.execPath, [...human, cli, args.at(0), '--project', root, ...args.slice(1).filter(arg => arg !== '--no-human')], {
-      env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1', ...KEYCHAIN_ENV, ...env }, stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1', ...KEYCHAIN_ENV, ...env }, stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_COMMAND_TIMEOUT')); }, 60000);
@@ -125,7 +125,7 @@ function ringwall(root, args, { input = '', env = {} } = {}) {
 }
 
 async function project(t) {
-  const root = tmp(t, 'ringwall-remote-cli-');
+  const root = tmp(t, 'secvelope-remote-cli-');
   await state.initialize(root);
   return root;
 }
@@ -149,7 +149,7 @@ test('audit upload posts one batch with the control plane headers and only the s
   assert.equal(headers.get(TENANT), 'test-tenant');
   assert.match(request.headers['content-type'], /^application\/json/);
   assert.equal(Object.hasOwn(request.headers, 'authorization'), false);
-  assert.deepEqual(Object.keys(request.headers).filter(name => name.startsWith('x-ringwall-')), []);
+  assert.deepEqual(Object.keys(request.headers).filter(name => name.startsWith('x-secvelope-')), []);
   const body = JSON.parse(request.body);
   assert.deepEqual(Object.keys(body), ['events']);
   assert.deepEqual(Object.keys(body.events[0]), ['eventId', 'agentId', 'toolName', 'decision', 'sessionId', 'timestamp', 'toolInput']);
@@ -312,8 +312,8 @@ test('toolInput is compact v1 JSON in the contract key order, absent fields omit
   }
   const conn = remote.connection({ url: 'https://example.test', token: TOKEN, tenant: 't', agentId: 'a1', developer: 'dev-a', device: 'device-b', project: 'project-c' });
   const lifecycle = remote.lifecycleEvent(conn, 'connected', { policyDigest: 'f'.repeat(64), at: new Date('2026-10-12T00:00:00Z') });
-  assert.match(lifecycle.eventId, /^ringwall:lifecycle:connected:[0-9a-f]{24}$/);
-  assert.equal(lifecycle.toolName, 'ringwall.session');
+  assert.match(lifecycle.eventId, /^secvelope:lifecycle:connected:[0-9a-f]{24}$/);
+  assert.equal(lifecycle.toolName, 'secvelope.session');
   assert.equal(lifecycle.decision, 'lifecycle');
   assert.equal(lifecycle.agentId, 'a1');
   assert.equal(lifecycle.timestamp, '2026-10-12T00:00:00.000Z');
@@ -333,12 +333,12 @@ test('default labels: a random alias kept across reconnects, and hashes of the h
 
 test('the saved connection is a private file without the credential; the credential is in the Keychain and never enumerable', t => {
   const root = tmp(t);
-  fs.mkdirSync(path.join(root, '.ringwall'), { mode: 0o700 });
+  fs.mkdirSync(path.join(root, '.secvelope'), { mode: 0o700 });
   assert.equal(remote.loadConnection(root, { keychain: keychainOptions }), null);
   assert.equal(remote.loadConnectionFile(root), null);
   const conn = remote.connection({ url: 'https://example.test', token: TOKEN, tenant: 't', agentId: 'a1', developer: 'dev-a', device: 'device-b', project: 'project-c' });
   const saved = remote.saveConnection(root, conn, { connectedAt: '2026-10-12T00:00:00.000Z', keychain: keychainOptions });
-  const file = path.join(root, '.ringwall', 'remote.json');
+  const file = path.join(root, '.secvelope', 'remote.json');
   assertPrivatePath(file, 0o600);
   const text = fs.readFileSync(file, 'utf8');
   assert.equal(text.includes(TOKEN), false, 'remote.json keeps no token');
@@ -346,7 +346,7 @@ test('the saved connection is a private file without the credential; the credent
     developer: 'dev-a', device: 'device-b', project: 'project-c', connectedAt: '2026-10-12T00:00:00.000Z', credential: 'keychain' });
   const location = remote.credentialLocation(root, saved);
   assert.equal(location.service, keychain.remoteServiceName(root));
-  assert.match(location.service, /^ringwall\.remote\.[0-9a-f]{12}$/);
+  assert.match(location.service, /^secvelope\.remote\.[0-9a-f]{12}$/);
   assert.match(location.account, /^connection_[0-9a-f]{24}$/);
   assert.equal(new Map(Object.entries(keychainItems())).get(`${location.service}|${location.account}`), TOKEN);
   assert.equal(saved.token, TOKEN);
@@ -380,13 +380,13 @@ test('the saved connection is a private file without the credential; the credent
   assert.deepEqual({ ...remote.removeConnection(root, { keychain: keychainOptions }) }, { removed: true, credential: 'deleted' });
   assert.equal(new Map(Object.entries(keychainItems())).has(`${location.service}|${location.account}`), false);
   if (process.platform !== 'win32') {
-    fs.chmodSync(path.join(root, '.ringwall'), 0o755);
+    fs.chmodSync(path.join(root, '.secvelope'), 0o755);
     assert.throws(() => remote.saveConnection(root, conn, { keychain: keychainOptions }), { code: 'REMOTE_STATE_DIRECTORY_INVALID' });
   }
 });
 
 test('the policy digest lives in its own module and matches the real core gate decision record', t => {
-  const root = tmp(t, 'ringwall-policy-digest-');
+  const root = tmp(t, 'secvelope-policy-digest-');
   const normalized = loadPolicy(policy());
   const gate = createGate({ root, policy: normalized });
   const decision = gate.evaluate({ decisionId: 'digest-proof', sessionId: 'digest-session',
@@ -399,19 +399,19 @@ test('the policy digest lives in its own module and matches the real core gate d
   assert.equal(Object.hasOwn(remote, 'fetchPolicy'), false);
 });
 
-test('ringwall connect saves the connection only after the "connected" lifecycle event is committed', darwin, async t => {
+test('secvelope connect saves the connection only after the "connected" lifecycle event is committed', darwin, async t => {
   const root = await project(t);
-  const file = path.join(root, '.ringwall', 'remote.json');
+  const file = path.join(root, '.secvelope', 'remote.json');
   const seenBeforeCommit = [];
   const server = await fixture(t, { audit: (events, response) => { seenBeforeCommit.push(fs.existsSync(file)); json(response, commitAll(events)); } });
-  const result = await ringwall(root, connectArgs(server, ['--developer', 'dev-alex']), { input: TOKEN });
+  const result = await secvelope(root, connectArgs(server, ['--developer', 'dev-alex']), { input: TOKEN });
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(server.requests.map(request => `${request.method} ${request.url}`), ['GET /v1/health', 'POST /v1/audit']);
   assert.deepEqual(seenBeforeCommit, [false]);
   const [lifecycle] = server.requests[1].events;
   assert.equal(server.requests[1].events.length, 1);
   assert.equal(lifecycle.decision, 'lifecycle');
-  assert.equal(lifecycle.toolName, 'ringwall.session');
+  assert.equal(lifecycle.toolName, 'secvelope.session');
   assert.equal(lifecycle.agentId, 'test-agent');
   const input = JSON.parse(lifecycle.toolInput);
   assert.deepEqual(Object.keys(input), ['v', 'k', 'pd', 'dev', 'dvc', 'prj', 't']);
@@ -421,7 +421,7 @@ test('ringwall connect saves the connection only after the "connected" lifecycle
   assert.match(input.dvc, /^device-[0-9a-f]{8}$/);
   assert.match(input.prj, /^project-[0-9a-f]{8}$/);
   assert.equal(lifecycle.toolInput.includes(root), false);
-  assert.deepEqual(Object.keys(server.requests[1].headers).filter(name => name.startsWith('x-ringwall-')), []);
+  assert.deepEqual(Object.keys(server.requests[1].headers).filter(name => name.startsWith('x-secvelope-')), []);
   assertPrivatePath(file, 0o600);
   assert.equal(fs.readFileSync(file, 'utf8').includes(TOKEN), false, 'remote.json keeps no token');
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).credential, 'keychain');
@@ -429,7 +429,7 @@ test('ringwall connect saves the connection only after the "connected" lifecycle
   assert.match(result.stdout, /^ok connected {3}127\.0\.0\.1:\d+ · tenant test-tenant · agent test-agent$/m);
   assert.match(result.stdout, /^ok server {6}127\.0\.0\.1:\d+ answered \/v1\/health$/m);
   assert.match(result.stdout, /^ok upload {6}the "connected" event was committed/m);
-  assert.match(result.stdout, /^ok saved {7}\.ringwall\/remote\.json \(mode 0600/m);
+  assert.match(result.stdout, /^ok saved {7}\.secvelope\/remote\.json \(mode 0600/m);
   assert.match(result.stdout, new RegExp(`^labels +developer dev-alex · device ${input.dvc} · project ${input.prj}`, 'm'));
   assert.match(result.stdout, /^uploads +deny, would-deny, refused, policy-change and lifecycle events/m);
   assert.match(result.stdout, /^never +tool arguments, commands, file paths, URLs, file contents, reason text, input digests$/m);
@@ -437,15 +437,15 @@ test('ringwall connect saves the connection only after the "connected" lifecycle
   assert.equal(result.stdout.includes('\u001b['), false);
 });
 
-test('ringwall connect does not save when the event is not committed, and says why on an x line with next:', darwin, async t => {
+test('secvelope connect does not save when the event is not committed, and says why on an x line with next:', darwin, async t => {
   const root = await project(t);
   const server = await fixture(t, { audit: (events, response) => json(response, { accepted: 0, total: 1, receipts: [],
     errors: [{ index: 0, eventId: events[0].eventId, error: 'ledger unavailable', retryable: true }] }) });
-  const result = await ringwall(root, connectArgs(server), { input: TOKEN });
+  const result = await secvelope(root, connectArgs(server), { input: TOKEN });
   assert.equal(result.code, 1);
   assert.match(result.stderr, /^x upload {7}The control plane did not record the "connected" event: ledger unavailable \(it may succeed if retried\)\.$/m);
   assert.match(result.stderr, /^next: \S/m);
-  assert.equal(fs.existsSync(path.join(root, '.ringwall', 'remote.json')), false);
+  assert.equal(fs.existsSync(path.join(root, '.secvelope', 'remote.json')), false);
 });
 
 test('a control plane that echoes the credential in a per-event error never gets it printed', darwin, async t => {
@@ -453,7 +453,7 @@ test('a control plane that echoes the credential in a per-event error never gets
   const server = await fixture(t, { audit: (events, response) => json(response, { accepted: 0, total: 1, receipts: [],
     errors: [{ index: 0, eventId: events[0].eventId, error: `key ${TOKEN} not allowed`, retryable: false }] }) });
   for (const extra of [[], ['--json']]) {
-    const result = await ringwall(root, connectArgs(server, extra), { input: TOKEN });
+    const result = await secvelope(root, connectArgs(server, extra), { input: TOKEN });
     assert.equal(result.code, 1);
     assert.match(result.stderr, /key \[credential\] not allowed/);
     assert.equal((result.stdout + result.stderr).includes(TOKEN), false);
@@ -463,43 +463,43 @@ test('a control plane that echoes the credential in a per-event error never gets
 test('a bad token is an x line with next:, saves nothing and never echoes the credential', darwin, async t => {
   const root = await project(t);
   const server = await fixture(t, { audit: (_events, response) => json(response, { error: 'invalid api key' }, 401) });
-  const result = await ringwall(root, connectArgs(server), { input: 'wrong-credential' });
+  const result = await secvelope(root, connectArgs(server), { input: 'wrong-credential' });
   assert.equal(result.code, 1);
   assert.match(result.stdout, /^ok server /m);
   assert.match(result.stderr, /^x upload {7}The control plane rejected the credential \(HTTP 401 or 403\)\.$/m);
   assert.match(result.stderr, /^next: Check that the credential is an agent credential/m);
   assert.equal((result.stdout + result.stderr).includes('wrong-credential'), false);
-  assert.equal(fs.existsSync(path.join(root, '.ringwall', 'remote.json')), false);
-  const machine = await ringwall(root, connectArgs(server, ['--json']), { input: 'wrong-credential' });
+  assert.equal(fs.existsSync(path.join(root, '.secvelope', 'remote.json')), false);
+  const machine = await secvelope(root, connectArgs(server, ['--json']), { input: 'wrong-credential' });
   assert.equal(machine.code, 1);
   assert.deepEqual(JSON.parse(machine.stderr), { error: 'REMOTE_AUTH_REJECTED', message: 'The control plane rejected the credential (HTTP 401 or 403).',
-    next: 'Check that the credential is an agent credential for --tenant and --agent and has not been revoked, then run ringwall connect again.' });
+    next: 'Check that the credential is an agent credential for --tenant and --agent and has not been revoked, then run secvelope connect again.' });
 });
 
-test('ringwall connect refuses a tenant key and an unreachable control plane before saving', darwin, async t => {
+test('secvelope connect refuses a tenant key and an unreachable control plane before saving', darwin, async t => {
   const root = await project(t);
   const server = await fixture(t, { healthStatus: 503 });
-  const tenantKey = await ringwall(root, connectArgs(server), { input: 'sok_editor-role-tenant-key' });
+  const tenantKey = await secvelope(root, connectArgs(server), { input: 'sok_editor-role-tenant-key' });
   assert.equal(tenantKey.code, 1);
   assert.match(tenantKey.stderr, /^x settings {5}The credential is a tenant key/m);
   assert.equal(server.requests.length, 0);
-  const down = await ringwall(root, connectArgs(server), { input: TOKEN });
+  const down = await secvelope(root, connectArgs(server), { input: TOKEN });
   assert.match(down.stderr, /^x server {7}The control plane could not be reached/m);
   assert.deepEqual(server.requests.map(request => request.url), ['/v1/health']);
-  const label = await ringwall(root, connectArgs(server, ['--device', 'my laptop']), { input: TOKEN });
+  const label = await secvelope(root, connectArgs(server, ['--device', 'my laptop']), { input: TOKEN });
   assert.equal(JSON.parse(label.stderr).error, 'E_USAGE');
   assert.equal(label.stderr.includes('my laptop'), false);
-  assert.equal(fs.existsSync(path.join(root, '.ringwall', 'remote.json')), false);
+  assert.equal(fs.existsSync(path.join(root, '.secvelope', 'remote.json')), false);
 });
 
-test('ringwall connect --json reports the connection without the credential; status shows the connection row', darwin, async t => {
+test('secvelope connect --json reports the connection without the credential; status shows the connection row', darwin, async t => {
   const root = await project(t);
-  const local = await ringwall(root, ['status']);
+  const local = await secvelope(root, ['status']);
   assert.equal(local.code, 0, local.stderr);
   assert.match(local.stdout, /^  connection  local \(not connected\)$/m);
-  assert.equal(JSON.parse((await ringwall(root, ['status', '--json'])).stdout).connection.mode, 'local');
+  assert.equal(JSON.parse((await secvelope(root, ['status', '--json'])).stdout).connection.mode, 'local');
   const server = await fixture(t);
-  const result = await ringwall(root, connectArgs(server, ['--json']), { input: TOKEN });
+  const result = await secvelope(root, connectArgs(server, ['--json']), { input: TOKEN });
   assert.equal(result.code, 0, result.stderr);
   const body = JSON.parse(result.stdout.trim().split('\n').at(-1));
   assert.equal(body.connected, true);
@@ -509,7 +509,7 @@ test('ringwall connect --json reports the connection without the credential; sta
   assert.equal(body.lifecycle.committed, true);
   assert.ok(body.neverUploaded.includes('tool arguments'));
   assert.equal(result.stdout.includes(TOKEN), false);
-  const status = await ringwall(root, ['status', '--json']);
+  const status = await secvelope(root, ['status', '--json']);
   assert.equal(status.code, 0, status.stderr);
   const connection = JSON.parse(status.stdout).connection;
   assert.equal(connection.mode, 'remote');
@@ -520,24 +520,24 @@ test('ringwall connect --json reports the connection without the credential; sta
   assert.deepEqual([connection.upload.staged, connection.upload.lastUploadAt, connection.upload.parked], [0, null, 0]);
   assert.ok(Number.isSafeInteger(connection.upload.unread) && connection.upload.pending === connection.upload.unread);
   assert.equal(status.stdout.includes(TOKEN), false);
-  const human = await ringwall(root, ['status']);
+  const human = await secvelope(root, ['status']);
   assert.equal(human.code, 0, human.stderr);
   assert.match(human.stdout, new RegExp(`^  connection  connected ${new URL(server.url).host.replace(/\./g, '\\.')} · ${connection.upload.pending} pending · last upload never · parked 0$`, 'm'));
   assert.doesNotMatch(human.stdout, /fetches that policy|connected policy/);
 });
 
-test('ringwall run no longer fetches a policy from the connection', darwin, async t => {
+test('secvelope run no longer fetches a policy from the connection', darwin, async t => {
   const root = await project(t);
   const server = await fixture(t);
-  assert.equal((await ringwall(root, connectArgs(server), { input: TOKEN })).code, 0);
+  assert.equal((await secvelope(root, connectArgs(server), { input: TOKEN })).code, 0);
   const before = server.requests.length;
-  const result = await ringwall(root, ['run', '--json', '--', 'sh', '-c', 'true']);
+  const result = await secvelope(root, ['run', '--json', '--', 'sh', '-c', 'true']);
   assert.equal(result.code, 1);
   const refusal = JSON.parse(result.stderr);
   assert.equal(refusal.error, 'E_AUDIT_MODE');
-  assert.equal(refusal.message, 'The policy is in audit mode; ringwall run launches only in enforce mode.');
+  assert.equal(refusal.message, 'The policy is in audit mode; secvelope run launches only in enforce mode.');
   assert.equal(server.requests.length, before);
-  const runs = path.join(root, '.ringwall', 'runs');
+  const runs = path.join(root, '.secvelope', 'runs');
   const [report] = fs.readdirSync(runs).filter(name => name.endsWith('.json')).map(name => JSON.parse(fs.readFileSync(path.join(runs, name), 'utf8')));
   assert.equal(report.policySource, 'local');
   assert.match(report.policySha256, /^[0-9a-f]{64}$/);
@@ -545,13 +545,13 @@ test('ringwall run no longer fetches a policy from the connection', darwin, asyn
   assert.equal(/fetchPolicy|policySource\s*=\s*'remote'/.test(source), false);
 });
 
-test('ringwall disconnect refuses without a terminal and leaves the connection in place', darwin, async t => {
+test('secvelope disconnect refuses without a terminal and leaves the connection in place', darwin, async t => {
   const root = await project(t);
   const server = await fixture(t);
-  assert.equal((await ringwall(root, connectArgs(server), { input: TOKEN })).code, 0);
+  assert.equal((await secvelope(root, connectArgs(server), { input: TOKEN })).code, 0);
   const before = server.requests.length;
   for (const args of [['disconnect', '--no-human'], ['disconnect', '--json', '--no-human']]) {
-    const result = await ringwall(root, args);
+    const result = await secvelope(root, args);
     assert.equal(result.code, 3);
     const refusal = args.includes('--json') ? JSON.parse(result.stderr) : null;
     if (refusal) {
@@ -560,5 +560,5 @@ test('ringwall disconnect refuses without a terminal and leaves the connection i
     } else assert.match(result.stderr, /^x .*person typing at a terminal/m);
   }
   assert.equal(server.requests.length, before);
-  assert.equal(fs.existsSync(path.join(root, '.ringwall', 'remote.json')), true);
+  assert.equal(fs.existsSync(path.join(root, '.secvelope', 'remote.json')), true);
 });

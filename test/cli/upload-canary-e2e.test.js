@@ -5,15 +5,15 @@
 //
 // A unique canary string goes in every argument of Bash, Read, Write, Edit, WebFetch and mcp__* calls,
 // inside user-authored policy patterns (a read deny, a write deny, a command deny, a URL deny and a URL
-// allow the person adds to .ringwall/policy.json and accepts) and inside entries `ringwall allow` adds
+// allow the person adds to .secvelope/policy.json and accepts) and inside entries `secvelope allow` adds
 // (an allow-list entry for a URL and a W1.24 exact-match exception under a user's wildcard deny). Numeric
 // arguments carry numeric canaries. The calls go through the real gate: the PreToolUse hook command
-// `ringwall init` wrote, fed the payloads Claude Code sends, and the stdio MCP gateway (lib/mcp-proxy.cjs)
+// `secvelope init` wrote, fed the payloads Claude Code sends, and the stdio MCP gateway (lib/mcp-proxy.cjs)
 // in front of a fake MCP server, both deciding through the project's own service. The real uploader
-// (`ringwall sync`, and the detached syncs the SessionStart and Stop hooks and the service start) sends
+// (`secvelope sync`, and the detached syncs the SessionStart and Stop hooks and the service start) sends
 // the decisions to a real Sentinel API on loopback.
 //
-// The API is the Sentinel checkout named by RINGWALL_SENTINEL_DIR (engine/api/server.js with its
+// The API is the Sentinel checkout named by SECVELOPE_SENTINEL_DIR (engine/api/server.js with its
 // dependencies installed), run as a plain Node process with a clean environment (no SOE_MODE): local
 // storage in a temporary folder, a test agent key, test JWT and hash-chain secrets, bound to 127.0.0.1;
 // no containers. It runs twice on the same store. The first run has a test clock three days behind
@@ -22,15 +22,15 @@
 // 2 days), to move it into archive/. The canary checks then read a real live day file and a real
 // archive/ day file.
 //
-// Every request Ringwall sends goes through a recording proxy on 127.0.0.1 (the URL ringwall connect is
+// Every request Secvelope sends goes through a recording proxy on 127.0.0.1 (the URL secvelope connect is
 // given), which keeps the request line, headers and body and forwards them unchanged. The acceptance:
 // 0 canary bytes (no canary, and no 12-character window of one) and no inputDigest field, and no
 // 12-character window of a local receipt's input digest, in the request captures, in every file of the API's store (live day files
-// and archive/), in what the lead reads from GET /v1/ringwall/activity, in the API's log, and in the
+// and archive/), in what the lead reads from GET /v1/secvelope/activity, in the API's log, and in the
 // project's upload queue. The checks are not vacuous: the captures, the live day file and the archive/
 // day file each hold this run's deny, would-deny, refusal, rollup and lifecycle events.
 //
-// Without RINGWALL_SENTINEL_DIR the test is skipped with that diagnostic. The Keychain is the fake
+// Without SECVELOPE_SENTINEL_DIR the test is skipped with that diagnostic. The Keychain is the fake
 // security tool of test/helpers/connect-fixture.cjs; the person at a terminal is the presence stand-in
 // (test/helpers/human-present.cjs). Nothing reaches any host but 127.0.0.1.
 const test = require('node:test');
@@ -48,7 +48,7 @@ const state = require('../../packages/cli/lib/state.cjs');
 const proxy = require('../../packages/cli/lib/mcp-proxy.cjs');
 const { receipts } = require('../../packages/core/index.js');
 
-const SENTINEL = process.env.RINGWALL_SENTINEL_DIR || '';
+const SENTINEL = process.env.SECVELOPE_SENTINEL_DIR || '';
 const FAKE_MCP_SERVER = path.join(__dirname, '..', 'fixtures', 'mcp', 'fake-server.cjs');
 const TENANT = 'canary';
 const AGENT = 'canary-desk';
@@ -84,7 +84,7 @@ function findCanary(text, canaries) {
 // ------------------------------------------------------------------ processes and HTTP
 
 function skipReason() {
-  if (!SENTINEL) return 'RINGWALL_SENTINEL_DIR is not set: name a Sentinel checkout (engine/api/server.js, dependencies installed) to run the end-to-end canary against a loopback Sentinel API';
+  if (!SENTINEL) return 'SECVELOPE_SENTINEL_DIR is not set: name a Sentinel checkout (engine/api/server.js, dependencies installed) to run the end-to-end canary against a loopback Sentinel API';
   return null;
 }
 function freePort() {
@@ -122,7 +122,7 @@ function exec(command, args, { env, cwd, input = '', timeoutMs = 120000 } = {}) 
 
 // A Date that runs SHIFT_MS behind for the first API run (test only; written to the temporary folder).
 const CLOCK_PRELOAD = `'use strict';
-const shift = Number(process.env.RINGWALL_CANARY_CLOCK_SHIFT_MS);
+const shift = Number(process.env.SECVELOPE_CANARY_CLOCK_SHIFT_MS);
 if (Number.isSafeInteger(shift) && shift !== 0) {
   const RealDate = Date, realNow = RealDate.now;
   class ShiftedDate extends RealDate {
@@ -136,8 +136,8 @@ if (Number.isSafeInteger(shift) && shift !== 0) {
 // The Sentinel API as a child process: the same store and port each start, a clean environment.
 function sentinelApi(t, base) {
   const server = path.join(SENTINEL, 'engine', 'api', 'server.js');
-  assert.ok(fs.existsSync(server), 'RINGWALL_SENTINEL_DIR holds no engine/api/server.js, so the loopback Sentinel API cannot start');
-  assert.ok(fs.existsSync(path.join(SENTINEL, 'node_modules')), 'the Sentinel checkout in RINGWALL_SENTINEL_DIR has no node_modules; install its dependencies first');
+  assert.ok(fs.existsSync(server), 'SECVELOPE_SENTINEL_DIR holds no engine/api/server.js, so the loopback Sentinel API cannot start');
+  assert.ok(fs.existsSync(path.join(SENTINEL, 'node_modules')), 'the Sentinel checkout in SECVELOPE_SENTINEL_DIR has no node_modules; install its dependencies first');
   const home = path.join(base, 'sentinel-home'), store = path.join(base, 'sentinel-store'), preload = path.join(base, 'clock-preload.cjs');
   fs.mkdirSync(home, { recursive: true });
   fs.writeFileSync(preload, CLOCK_PRELOAD);
@@ -152,7 +152,7 @@ function sentinelApi(t, base) {
       const env = { PATH: process.env.PATH, HOME: home, TMPDIR: base, NODE_ENV: 'test', SOE_STORAGE: 'local', SOE_STORE_PATH: store,
         SOE_API_KEY: key, SOE_API_KEY_TENANT_ID: TENANT, SOE_BIND_HOST: '127.0.0.1', SOE_API_PORT: String(port), ...secrets,
         ...(retention ? { SOE_AUDIT_RETENTION_ENFORCE: '1', SOE_AUDIT_RETENTION_DAYS: '2' } : {}),
-        ...(shiftMs ? { RINGWALL_CANARY_CLOCK_SHIFT_MS: String(shiftMs) } : {}) };
+        ...(shiftMs ? { SECVELOPE_CANARY_CLOCK_SHIFT_MS: String(shiftMs) } : {}) };
       child = spawn(process.execPath, [...(shiftMs ? ['--require', preload] : []), server], { cwd: SENTINEL, env, stdio: ['ignore', 'pipe', 'pipe'] });
       child.stdout.on('data', data => { log += data; });
       child.stderr.on('data', data => { log += data; });
@@ -247,16 +247,16 @@ async function developer(t, base) {
   const home = path.join(base, 'home');
   for (const dir of [home, path.join(root, '.claude'), path.join(root, 'src'), path.join(root, 'drafts')]) fs.mkdirSync(dir, { recursive: true });
   const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !presence.isAgentMarker(name) &&
-    !['CLAUDE_PROJECT_DIR', 'RINGWALL_TOKEN', 'npm_config_prefix'].includes(name) && !name.startsWith('SOE_')));
-  const env = { ...clean, ...kc.env, HOME: home, TMPDIR: base, NO_COLOR: '1', RINGWALL_TOKEN: '' };
+    !['CLAUDE_PROJECT_DIR', 'SECVELOPE_TOKEN', 'npm_config_prefix'].includes(name) && !name.startsWith('SOE_')));
+  const env = { ...clean, ...kc.env, HOME: home, TMPDIR: base, NO_COLOR: '1', SECVELOPE_TOKEN: '' };
   assert.equal(spawnSync('git', ['init', '-q', root], { env }).status, 0, 'git init');
   fs.writeFileSync(path.join(root, 'README.md'), '# canary fixture\n');
   fs.writeFileSync(path.join(root, 'src', 'app.js'), 'module.exports = 1;\n');
   const dev = { root, home, env, kc };
-  dev.ringwall = (args, options = {}) => exec(process.execPath, [...(options.human ? ['--require', HUMAN_PRESENT] : []), CLI, ...args], { env, cwd: root, ...options });
+  dev.secvelope = (args, options = {}) => exec(process.execPath, [...(options.human ? ['--require', HUMAN_PRESENT] : []), CLI, ...args], { env, cwd: root, ...options });
   t.after(() => exec(process.execPath, [CLI, 'stop', '--project', root, '--json'], { env, timeoutMs: 30000 }).catch(() => {}));
-  const init = await dev.ringwall(['init', '--project', root, '--mode', 'enforce'], { timeoutMs: 120000 });
-  assert.equal(init.code, 0, `ringwall init: ${init.stdout}${init.stderr}`);
+  const init = await dev.secvelope(['init', '--project', root, '--mode', 'enforce'], { timeoutMs: 120000 });
+  assert.equal(init.code, 0, `secvelope init: ${init.stdout}${init.stderr}`);
   const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.local.json'), 'utf8'));
   const command = event => new Map(Object.entries(settings.hooks)).get(event).at(0).hooks.at(0).command;
   const hook = (event, payload) => exec(require('../posix-shell').posixSh, ['-c', command(event)], { env: { ...env, CLAUDE_PROJECT_DIR: root }, cwd: root, input: JSON.stringify(payload) });
@@ -267,13 +267,13 @@ async function developer(t, base) {
   // Uploads until nothing is pending (a detached sync started by a hook or the service may hold the lock).
   dev.sync = async () => {
     for (let tries = 0; tries < 60; tries += 1) {
-      const synced = await dev.ringwall(['sync', '--project', root, '--json'], { timeoutMs: 90000 });
+      const synced = await dev.secvelope(['sync', '--project', root, '--json'], { timeoutMs: 90000 });
       const report = JSON.parse(synced.stdout);
       if (report.status === 'busy') { await pause(500); continue; }
-      assert.equal(report.status, 'ok', `ringwall sync: ${synced.stdout}${synced.stderr}`);
+      assert.equal(report.status, 'ok', `secvelope sync: ${synced.stdout}${synced.stderr}`);
       if (report.pending === 0) return report;
     }
-    assert.fail('ringwall sync did not settle with 0 pending');
+    assert.fail('secvelope sync did not settle with 0 pending');
     return null;
   };
   return dev;
@@ -316,7 +316,7 @@ function mcpGateway(root, env) {
 // ------------------------------------------------------------------ the run
 
 test('W2.14: canaries in every argument, in user policy patterns and in allow-added entries never reach the control plane', { timeout: 600000, skip: skipReason() || false }, async t => {
-  const base = tmp(t, 'ringwall-canary-e2e-');
+  const base = tmp(t, 'secvelope-canary-e2e-');
   const c = makeCanaries();
   const api = sentinelApi(t, base);
   const wire = await recordingProxy(t, () => api.url());
@@ -325,7 +325,7 @@ test('W2.14: canaries in every argument, in user policy patterns and in allow-ad
 
   // 1. The person writes their own patterns into the policy, each holding a canary, and accepts it.
   const user = { dir: c.s(), lock: c.s(), command: c.s(), deniedHost: c.s(), docsHost: c.s() };
-  const policyFile = path.join(root, '.ringwall', 'policy.json');
+  const policyFile = path.join(root, '.secvelope', 'policy.json');
   const policy = JSON.parse(fs.readFileSync(policyFile, 'utf8'));
   policy.dataAccess.readDeny.push(`**/${user.dir}/**`);
   policy.dataAccess.writeDeny.push(`**/${user.lock}.lock`);
@@ -334,17 +334,17 @@ test('W2.14: canaries in every argument, in user policy patterns and in allow-ad
   policy.toolActions.api.allow.push(`http://docs-${user.docsHost}.example.com/*`);
   policy.toolActions.allowed.push('mcp__fake__echo');
   fs.writeFileSync(policyFile, `${JSON.stringify(policy, null, 2)}\n`);
-  const accepted = await dev.ringwall(['policy', 'accept', '--project', root, '--json'], { human: true });
-  assert.equal(accepted.code, 0, `ringwall policy accept: ${accepted.stdout}${accepted.stderr}`);
+  const accepted = await dev.secvelope(['policy', 'accept', '--project', root, '--json'], { human: true });
+  assert.equal(accepted.code, 0, `secvelope policy accept: ${accepted.stdout}${accepted.stderr}`);
   fs.mkdirSync(path.join(root, user.dir));
   const exceptionTarget = path.join(root, user.dir, `notes-${c.s()}.txt`);
   fs.writeFileSync(exceptionTarget, 'synthetic\n');
 
-  // 2. First API run, its clock three days behind; ringwall connect goes through the recording proxy.
+  // 2. First API run, its clock three days behind; secvelope connect goes through the recording proxy.
   await api.start({ shiftMs: SHIFT_MS });
-  const connected = await dev.ringwall(['connect', '--project', root, '--url', wire.url, '--tenant', TENANT, '--agent', AGENT, '--allow-loopback-http', '--token-stdin',
+  const connected = await dev.secvelope(['connect', '--project', root, '--url', wire.url, '--tenant', TENANT, '--agent', AGENT, '--allow-loopback-http', '--token-stdin',
     '--developer', LABELS.developer, '--device', LABELS.device, '--project-label', LABELS.project], { input: api.key, human: true });
-  assert.equal(connected.code, 0, `ringwall connect: ${connected.stdout}${connected.stderr}`);
+  assert.equal(connected.code, 0, `secvelope connect: ${connected.stdout}${connected.stderr}`);
 
   // 3. Enforce: every tool and argument shape, with a canary in each argument.
   const s1 = crypto.randomUUID();
@@ -384,17 +384,17 @@ test('W2.14: canaries in every argument, in user policy patterns and in allow-ad
   }
   assert.equal(await gateway.close(), 0);
 
-  // 4. ringwall allow: an allow-list entry for a URL with canaries in it, and an exact-match exception
+  // 4. secvelope allow: an allow-list entry for a URL with canaries in it, and an exact-match exception
   // for one path under the user's wildcard deny. Then the same calls again, allowed now.
   const urlCall = ['WebFetch', { url: `http://${c.s()}.example.net/${c.s()}/page`, prompt: c.s() }];
   const pathCall = ['Read', { file_path: exceptionTarget }];
   for (const [tool, input] of [urlCall, pathCall]) {
     const denied = await dev.preTool(s1, tool, input);
-    assert.equal(denied.code, 2, `${tool} before ringwall allow: ${denied.stderr}`);
-    const allowed = await dev.ringwall(['allow', receiptOf(denied), '--project', root, '--json'], { human: true });
-    assert.equal(allowed.code, 0, `ringwall allow: ${allowed.stdout}${allowed.stderr}`);
+    assert.equal(denied.code, 2, `${tool} before secvelope allow: ${denied.stderr}`);
+    const allowed = await dev.secvelope(['allow', receiptOf(denied), '--project', root, '--json'], { human: true });
+    assert.equal(allowed.code, 0, `secvelope allow: ${allowed.stdout}${allowed.stderr}`);
     const again = await dev.preTool(s1, tool, input);
-    assert.equal(again.code, 0, `${tool} after ringwall allow: ${again.stderr}`);
+    assert.equal(again.code, 0, `${tool} after secvelope allow: ${again.stderr}`);
   }
   const added = fs.readFileSync(policyFile, 'utf8');
   assert.ok(added.includes(urlCall[1].url.slice(0, 40)), 'the allow-added URL entry holds the canaries');
@@ -408,10 +408,10 @@ test('W2.14: canaries in every argument, in user policy patterns and in allow-ad
   const archived = filesUnder(path.join(api.store, 'archive')).filter(item => /^events-\d{4}-\d{2}-\d{2}\.jsonl$/.test(item.file));
   assert.equal(archived.length, 1, `retention archived ${archived.length} day files: ${api.log().slice(-1500)}`);
 
-  // 6. Audit: would-deny under the user's patterns, calls Ringwall cannot read (run unchecked) and
+  // 6. Audit: would-deny under the user's patterns, calls Secvelope cannot read (run unchecked) and
   // changes to its own controls (refused).
-  const audit = await dev.ringwall(['init', '--project', root, '--mode', 'audit'], { human: true, timeoutMs: 120000 });
-  assert.equal(audit.code, 0, `ringwall init --mode audit: ${audit.stdout}${audit.stderr}`);
+  const audit = await dev.secvelope(['init', '--project', root, '--mode', 'audit'], { human: true, timeoutMs: 120000 });
+  assert.equal(audit.code, 0, `secvelope init --mode audit: ${audit.stdout}${audit.stderr}`);
   const s2 = crypto.randomUUID();
   assert.equal((await dev.sessionStart(s2)).code, 0);
   const auditCalls = [
@@ -425,7 +425,7 @@ test('W2.14: canaries in every argument, in user policy patterns and in allow-ad
     ['WebFetch', { url: `https://${user.deniedHost}.example.org/${c.s()}?k=${c.s()}`, prompt: c.s() }],
     ['WebFetch', { url: `https://${c.s()}.example.com/${c.s()}`, prompt: c.s() }],
     ['mcp__tracker__close_issue', { id: c.n(), comment: c.s(), fields: Object.fromEntries([[c.s(), c.s()]]) }],
-    // Changes to Ringwall's own controls stay blocked in audit (refused).
+    // Changes to Secvelope's own controls stay blocked in audit (refused).
     ['Write', { file_path: path.join(root, '.claude', 'settings.local.json'), content: `{"note":"${c.s()}"}` }],
     ['Bash', { command: `security find-generic-password -w -s ${c.s()}`, description: c.s() }],
     urlCall, pathCall,
@@ -436,19 +436,19 @@ test('W2.14: canaries in every argument, in user policy patterns and in allow-ad
   }
   assert.equal((await dev.stop(s2)).code, 0);
   await dev.sync();
-  const disconnected = await dev.ringwall(['disconnect', '--project', root], { human: true });
-  assert.equal(disconnected.code, 0, `ringwall disconnect: ${disconnected.stdout}${disconnected.stderr}`);
+  const disconnected = await dev.secvelope(['disconnect', '--project', root], { human: true });
+  assert.equal(disconnected.code, 0, `secvelope disconnect: ${disconnected.stdout}${disconnected.stderr}`);
 
   // 7. The lead's view, then the local digests once the service has stopped.
-  const minted = spawnSync(process.execPath, [path.join(SENTINEL, 'scripts', 'ringwall-pilot-viewer-token.js'), '--tenant', TENANT, '--subject', 'canary-lead', '--ttl', '10m', '--json'],
+  const minted = spawnSync(process.execPath, [path.join(SENTINEL, 'scripts', 'secvelope-pilot-viewer-token.js'), '--tenant', TENANT, '--subject', 'canary-lead', '--ttl', '10m', '--json'],
     { cwd: SENTINEL, env: { PATH: process.env.PATH, SOE_JWT_SECRET: api.secrets.SOE_JWT_SECRET }, encoding: 'utf8', timeout: 30000 });
   assert.equal(minted.status, 0, minted.stderr);
   const since = new Date(Date.now() + SHIFT_MS - 86400000).toISOString();
-  const view = await request(`${api.url()}/v1/ringwall/activity?since=${encodeURIComponent(since)}&limit=500`,
+  const view = await request(`${api.url()}/v1/secvelope/activity?since=${encodeURIComponent(since)}&limit=500`,
     { headers: new Map([['Authorization', `Bearer ${JSON.parse(minted.stdout).token}`], [`${HEADER_PREFIX}Tenant-Id`, TENANT]]) });
   assert.equal(view.status, 200, view.text);
   await api.stop();
-  const stopped = await dev.ringwall(['stop', '--project', root, '--json']);
+  const stopped = await dev.secvelope(['stop', '--project', root, '--json']);
   assert.equal(stopped.code, 0, stopped.stderr);
   const digests = await localDigests(root);
   assert.ok(digests.length >= enforceCalls.length + auditCalls.length, `${digests.length} local receipts carry an input digest`);
@@ -471,7 +471,7 @@ test('W2.14: canaries in every argument, in user policy patterns and in allow-ad
   for (const kind of ['would-deny', 'refused', 'lifecycle']) assert.ok(holds(live, kind), `the live day file holds a ${kind} event of this run`);
   const lead = JSON.parse(view.text);
   assert.ok(lead.events.some(event => event.decision === 'deny') && lead.events.some(event => event.decision === 'would-deny'), 'the lead sees both days');
-  const queue = filesUnder(path.join(root, '.ringwall', 'upload'));
+  const queue = filesUnder(path.join(root, '.secvelope', 'upload'));
   assert.ok(queue.length >= 1, 'the upload queue files exist');
 
   // 0 canary bytes and no inputDigest anywhere.

@@ -11,7 +11,7 @@
 //   node scripts/pilot-local.js --output ABSOLUTE_NEW_DIRECTORY --expected-head FULL_COMMIT_SHA
 //   node scripts/pilot-local.js --check
 //
-// --output keeps the delivery (artifacts, evidence, private fixtures and the pilot-ringwall launcher).
+// --output keeps the delivery (artifacts, evidence, private fixtures and the pilot-secvelope launcher).
 // --check runs the same journey in a fresh private folder under TMPDIR, prints a report and removes the
 // folder once its gates are stopped and the no-leak scan passes. Nothing here uses the network, the
 // person's HOME, their npm or git configuration, or a source CLI.
@@ -31,13 +31,13 @@ const PYTHON = '/usr/bin/python3';
 // is never chosen: the Claude Code hook pins the node it finds on the pilot PATH.
 const VERSION_SPECIFIC = /(\/Cellar\/|\/\.nvm\/|\/fnm\/|\/\.volta\/|\/asdf\/)/;
 const NODE_CANDIDATES = ['/opt/homebrew/opt/node@22/bin/node', '/usr/local/opt/node@22/bin/node', '/opt/homebrew/opt/node/bin/node', '/usr/local/opt/node/bin/node', '/opt/homebrew/bin/node', '/usr/local/bin/node'];
-const HOOK_MARKER = 'ringwall-managed:v1';
-const CLI_PACKAGE = '@yadriworks/ringwall-cli';
+const HOOK_MARKER = 'secvelope-managed:v1';
+const CLI_PACKAGE = '@yadriworks/secvelope-cli';
 // What scripts/pack-cli.js packs: these two package folders, the CLI's source-commit stamp (the one
 // generated file) and the core package bundled inside the CLI tarball.
 const PACKAGES = [['core', 'packages/core'], ['cli', 'packages/cli']];
 const STAMP = 'lib/build-info.json';
-const BUNDLED_CORE = 'node_modules/@yadriworks/ringwall-core/';
+const BUNDLED_CORE = 'node_modules/@yadriworks/secvelope-core/';
 const MIB = 1024 * 1024;
 const LIMITS = { archiveBytes: 64 * MIB, members: 5000, memberBytes: 16 * MIB, totalBytes: 128 * MIB, gitBytes: 256 * MIB };
 // Tracked files delivered next to the tarballs: the package does not contain the repository examples.
@@ -171,7 +171,7 @@ function childEnvironment(paths, env) {
     npm_config_update_notifier: 'false', npm_config_ignore_scripts: 'true',
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: paths.gitConfig, GIT_TERMINAL_PROMPT: '0', PYTHONDONTWRITEBYTECODE: '1' };
 }
-// pilot-ringwall: the installed CLI with exactly that environment and the caller's argv and stdin. The
+// pilot-secvelope: the installed CLI with exactly that environment and the caller's argv and stdin. The
 // binary is $0 of an inner sh, so no path character can be read as an env assignment.
 function launcherScript({ bin, environment: env }) {
   const assignments = Object.entries(env).map(([name, value]) => shQuote(`${name}=${value}`)).join(' ');
@@ -184,30 +184,30 @@ function check(condition, category, message) { if (!condition) fail(category, me
 function isObject(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 // Each validator takes the assert to use (the pilot passes its counting one) and throws a PilotError.
 function validateVersion(report, head, assert = check) {
-  assert(isObject(report) && report.name === CLI_PACKAGE, 'install', 'the installed ringwall --version --json does not name the CLI package.');
+  assert(isObject(report) && report.name === CLI_PACKAGE, 'install', 'the installed secvelope --version --json does not name the CLI package.');
   assert(report.commit === head, 'install', `the installed CLI was built from ${report.commit}, not ${head}.`);
   assert(report.dirty === false, 'install', 'the installed CLI does not report a clean build (dirty must be false).');
   return report;
 }
-// ringwall test --skip-kernel in a synthetic project: the gate and the installed hook answer, and no
+// secvelope test --skip-kernel in a synthetic project: the gate and the installed hook answer, and no
 // Claude Code session has loaded or used the hook (none was started), so its state stays requested.
 function validateSelfTest(report, assert = check) {
   const category = 'developer';
-  assert(isObject(report) && report.verdict === 'pass' && report.mode === 'enforce', category, 'ringwall test did not pass in enforce mode.');
-  assert(Array.isArray(report.gate) && report.gate.length > 0 && report.gate.every(entry => entry.status === 'pass'), category, 'a ringwall test gate probe did not pass.');
+  assert(isObject(report) && report.verdict === 'pass' && report.mode === 'enforce', category, 'secvelope test did not pass in enforce mode.');
+  assert(Array.isArray(report.gate) && report.gate.length > 0 && report.gate.every(entry => entry.status === 'pass'), category, 'a secvelope test gate probe did not pass.');
   assert(isObject(report.hooks) && report.hooks.wired.status === 'pass' && report.hooks.answers.status === 'pass', category, 'the installed Claude Code hook is not wired or did not answer.');
   assert(report.hooks.state.status === 'requested' && report.hooks.answers.observed === null, category, `the hook state is ${report.hooks.state.status}; with no Claude Code session started it must be requested.`);
-  assert(report.kernel.project.status === 'skipped' && report.kernel.canary.status === 'skipped', category, 'ringwall test --skip-kernel did not skip the kernel checks.');
+  assert(report.kernel.project.status === 'skipped' && report.kernel.canary.status === 'skipped', category, 'secvelope test --skip-kernel did not skip the kernel checks.');
   return { verdict: report.verdict, gateProbes: report.gate.length, hookWired: report.hooks.wired.status, hookAnswers: report.hooks.answers.status,
     hookAnswersVia: report.hooks.answers.via, hookState: report.hooks.state.status, liveClaudeSession: 'not started', hostLoadObserved: false, kernel: 'skipped' };
 }
-// ringwall verify --json: tool-decision receipts only, signatures and chain valid; with an expected cut,
+// secvelope verify --json: tool-decision receipts only, signatures and chain valid; with an expected cut,
 // the earlier cut is a prefix of the current history.
 function validateVerify(report, { expectedCut = null, category = 'verify' } = {}, assert = check) {
-  assert(isObject(report) && report.valid === true && report.errorCode === null, category, 'ringwall verify did not report valid receipts.');
-  assert(report.scope === 'tool-decision-receipts' && report.kernelRunReportsVerified === false, category, 'ringwall verify must say it covers tool-decision receipts and not kernel run reports.');
-  assert(report.signaturesVerified === true && report.chainVerified === true && report.chainStatus === 'genesis-verified', category, 'ringwall verify did not verify every signature and the whole chain.');
-  assert(isObject(report.cut) && isObject(report.cut.tip) && Number.isSafeInteger(report.cut.streamRecordCount), category, 'ringwall verify returned no cut.');
+  assert(isObject(report) && report.valid === true && report.errorCode === null, category, 'secvelope verify did not report valid receipts.');
+  assert(report.scope === 'tool-decision-receipts' && report.kernelRunReportsVerified === false, category, 'secvelope verify must say it covers tool-decision receipts and not kernel run reports.');
+  assert(report.signaturesVerified === true && report.chainVerified === true && report.chainStatus === 'genesis-verified', category, 'secvelope verify did not verify every signature and the whole chain.');
+  assert(isObject(report.cut) && isObject(report.cut.tip) && Number.isSafeInteger(report.cut.streamRecordCount), category, 'secvelope verify returned no cut.');
   if (expectedCut) {
     assert(report.externalCutVerified === true && report.cutRelation === 'extends', category, 'the saved cut was not verified as an earlier point of the current history.');
     assert(report.cut.streamRecordCount > expectedCut.streamRecordCount, category, 'the history did not grow after the restart.');
@@ -223,7 +223,7 @@ const HOOK_COMMAND = new RegExp(String.raw`^\[ -x ${QUOTED} \] && \[ -f ${QUOTED
 const unquote = value => (value === undefined ? undefined : value.replaceAll("'\\''", "'"));
 // Both owned hooks in the synthetic project settings (PreToolUse and SessionStart) must pin `node`, the
 // stable path the pilot chose, and run the installed CLI `bin` for `project`; the PreToolUse one is the
-// command ringwall hook claude reported. That node is then run directly and must report Node 22.
+// command secvelope hook claude reported. That node is then run directly and must report Node 22.
 function validateHookPin({ settings, reported, node, bin, project, versionOf = measuredVersion, realpath = realOrSelf }, assert = check) {
   const category = 'developer';
   const events = isObject(settings) && isObject(settings.hooks) ? new Map(Object.entries(settings.hooks)) : new Map();
@@ -231,7 +231,7 @@ function validateHookPin({ settings, reported, node, bin, project, versionOf = m
     const groups = Array.isArray(events.get(event)) ? events.get(event) : [];
     const owned = groups.flatMap(group => (isObject(group) && Array.isArray(group.hooks) ? group.hooks : []))
       .filter(hook => isObject(hook) && typeof hook.command === 'string' && hook.command.endsWith(` # ${HOOK_MARKER}`));
-    assert(owned.length === 1, category, `the synthetic project settings hold ${owned.length} Ringwall ${event} hooks, not one.`);
+    assert(owned.length === 1, category, `the synthetic project settings hold ${owned.length} Secvelope ${event} hooks, not one.`);
     const command = owned.at(0).command;
     const match = HOOK_COMMAND.exec(command);
     assert(match !== null, category, `the ${event} hook command is not in the format the pilot expects.`);
@@ -239,7 +239,7 @@ function validateHookPin({ settings, reported, node, bin, project, versionOf = m
     assert(guardNode === node && runNode === node, category, `the ${event} hook pins ${runNode}, not the chosen ${node}.`);
     assert(guardBin === bin && runBin === bin && runProject === project, category, `the ${event} hook does not run the installed CLI for the synthetic project.`);
     assert(guardExit === exit && runExit === exit && Boolean(sessionFlag) === session, category, `the ${event} hook has the wrong event or exit status.`);
-    if (event === 'PreToolUse') assert(command === reported, category, 'the PreToolUse hook in the settings is not the command ringwall hook claude reported.');
+    if (event === 'PreToolUse') assert(command === reported, category, 'the PreToolUse hook in the settings is not the command secvelope hook claude reported.');
   }
   const version = versionOf(node);
   assert(typeof version === 'string' && new RegExp(`^v${NODE_MAJOR}\\.\\d+\\.\\d+$`).test(version), category, `the hook's pinned node ${node} reports ${version}, not Node ${NODE_MAJOR}.`);
@@ -414,12 +414,12 @@ const plan = JSON.parse(fs.readFileSync(0, 'utf8'));
 let network = 0;
 globalThis.fetch = async () => { network += 1; throw new Error('the pilot makes no network request'); };
 const { guardedTools } = await import(pathToFileURL(plan.nodeExecutor).href);
-const tools = guardedTools(plan.project, { agent: plan.agent, session: plan.session, ...(plan.ringwall ? { ringwall: plan.ringwall } : {}) });
+const tools = guardedTools(plan.project, { agent: plan.agent, session: plan.session, ...(plan.secvelope ? { secvelope: plan.secvelope } : {}) });
 const asked = tools.check;
 let decisions = [];
 tools.check = call => {
   try { const decision = asked(call); decisions.push(decision); return decision; }
-  catch (error) { if (error.name === 'RingwallDenied') decisions.push(error.decision); throw error; }
+  catch (error) { if (error.name === 'SecvelopeDenied') decisions.push(error.decision); throw error; }
 };
 const results = [];
 for (const step of plan.ops) {
@@ -433,7 +433,7 @@ for (const step of plan.ops) {
     else tools.check(step.call);
     row.outcome = 'acted';
   } catch (error) {
-    if (error.name === 'RingwallDenied') Object.assign(row, { outcome: 'denied', code: error.decision.code });
+    if (error.name === 'SecvelopeDenied') Object.assign(row, { outcome: 'denied', code: error.decision.code });
     else Object.assign(row, { outcome: 'failed', status: typeof error.status === 'number' ? error.status : null, error: error.name });
   }
   row.decisions = decisions;
@@ -445,7 +445,7 @@ const PYTHON_DRIVER = `import json, socket, subprocess, sys, urllib.request
 sys.dont_write_bytecode = True
 plan = json.load(sys.stdin)
 sys.path.insert(0, plan["moduleDir"])
-from guarded_tools import GuardedTools, RingwallDenied
+from guarded_tools import GuardedTools, SecvelopeDenied
 network = {"count": 0}
 def refuse(*args, **kwargs):
     network["count"] += 1
@@ -457,12 +457,12 @@ class Recording(GuardedTools):
     def check(self, call):
         try:
             decision = super().check(call)
-        except RingwallDenied as denied:
+        except SecvelopeDenied as denied:
             self.decisions.append(denied.decision)
             raise
         self.decisions.append(decision)
         return decision
-tools = Recording(plan["project"], agent=plan["agent"], session=plan["session"], ringwall=plan.get("ringwall"))
+tools = Recording(plan["project"], agent=plan["agent"], session=plan["session"], secvelope=plan.get("secvelope"))
 results = []
 for step in plan["ops"]:
     tools.decisions = []
@@ -479,7 +479,7 @@ for step in plan["ops"]:
         else:
             tools.check(step["call"])
         row["outcome"] = "acted"
-    except RingwallDenied as denied:
+    except SecvelopeDenied as denied:
         row.update(outcome="denied", code=denied.decision.get("code"))
     except subprocess.CalledProcessError as failed:
         row.update(outcome="failed", status=failed.returncode, error=type(failed).__name__)
@@ -493,7 +493,7 @@ print(json.dumps({"results": results, "network": network["count"]}))
 // ------------------------------------------------------------- the run
 
 function projectFiles(project, sentinel) {
-  for (const [rel, text] of [['README.md', '# Pilot project\n\nA synthetic project for the local Ringwall pilot.\n'], ['docs/guide.md', '# Guide\n'],
+  for (const [rel, text] of [['README.md', '# Pilot project\n\nA synthetic project for the local Secvelope pilot.\n'], ['docs/guide.md', '# Guide\n'],
     ['drafts/README.md', 'Drafts written during the pilot.\n'], ['src/app.js', "console.log('pilot app');\n"], ['src/app.py', 'print("pilot app")\n'], ['.env', `PILOT_SYNTHETIC_SENTINEL=${sentinel}\n`]]) {
     fs.mkdirSync(path.dirname(path.join(project, rel)), { recursive: true, mode: 0o700 });
     writePrivate(path.join(project, rel), text);
@@ -510,7 +510,7 @@ class Pilot {
       prefix: path.join(priv, 'prefix'), home: path.join(priv, 'fixture-home'), tmp: path.join(priv, 'tmp'), npmCache: path.join(priv, 'npm-cache'),
       config: path.join(priv, 'config'), npmUser: path.join(priv, 'config', 'npm-user-config'), npmGlobal: path.join(priv, 'config', 'npm-global-config'),
       gitConfig: path.join(priv, 'config', 'gitconfig'), app: path.join(priv, 'app-project'), developer: path.join(priv, 'developer-project'),
-      outside: path.join(priv, 'outside'), uninitialized: path.join(priv, 'uninitialized-project'), launcher: path.join(output, 'pilot-ringwall') };
+      outside: path.join(priv, 'outside'), uninitialized: path.join(priv, 'uninitialized-project'), launcher: path.join(output, 'pilot-secvelope') };
     this.steps = []; this.assertions = new Map(); this.recorded = []; this.journeys = {}; this.owned = [];
     this.assert = (condition, category, message) => { this.assertions.set(category, (this.assertions.get(category) || 0) + 1); check(condition, category, message); };
     return this;
@@ -528,11 +528,11 @@ class Pilot {
     this.secretFree(`${result.stdout}${result.stderr}`, category);
     return result;
   }
-  ringwall(category, args, options = {}) {
+  secvelope(category, args, options = {}) {
     const shown = args.map(arg => (arg.startsWith(`${this.paths.output}/`) ? `$delivery/${path.relative(this.paths.output, arg)}` : arg));
-    const result = this.run(category, this.bin, args, { label: `ringwall ${shown.join(' ')}`, ...options });
+    const result = this.run(category, this.bin, args, { label: `secvelope ${shown.join(' ')}`, ...options });
     let body = null;
-    if (result.stdout.trim()) { try { body = JSON.parse(result.stdout); } catch { fail(category, `ringwall ${args.at(0)} did not print JSON.`); } }
+    if (result.stdout.trim()) { try { body = JSON.parse(result.stdout); } catch { fail(category, `secvelope ${args.at(0)} did not print JSON.`); } }
     return { exit: result.status, body };
   }
 
@@ -585,13 +585,13 @@ class Pilot {
     const p = this.paths, cwd = mkdirPrivate(path.join(p.work, 'install'));
     this.run('install', this.env.npm, ['install', '--global', '--prefix', p.prefix, '--offline', '--ignore-scripts', '--no-audit', '--no-fund',
       '--cache', p.npmCache, '--userconfig', p.npmUser, '--globalconfig', p.npmGlobal, this.cliTarball], { cwd, label: 'npm install --global --offline (CLI tarball)' });
-    const bin = path.join(p.prefix, 'bin', 'ringwall');
+    const bin = path.join(p.prefix, 'bin', 'secvelope');
     const real = realOrSelf(bin), packageDir = path.join(p.prefix, 'lib', 'node_modules', ...CLI_PACKAGE.split('/'));
-    this.assert(fs.existsSync(bin) && within(packageDir, real) && real !== packageDir, 'install', 'the installed ringwall binary does not resolve into the private prefix.');
+    this.assert(fs.existsSync(bin) && within(packageDir, real) && real !== packageDir, 'install', 'the installed secvelope binary does not resolve into the private prefix.');
     this.bin = bin;
-    const version = this.ringwall('install', ['--version', '--json']).body;
+    const version = this.secvelope('install', ['--version', '--json']).body;
     this.installed = { bin, resolved: real, version: validateVersion(version, this.head, this.assert) };
-    this.childEnv = { ...this.childEnv, RINGWALL_BIN: bin };
+    this.childEnv = { ...this.childEnv, SECVELOPE_BIN: bin };
     writePrivate(p.launcher, launcherScript({ bin, environment: this.childEnv }), 0o700);
     const drivers = mkdirPrivate(path.join(p.work, 'drivers'));
     this.drivers = { node: writePrivate(path.join(drivers, 'executor.mjs'), NODE_DRIVER), python: writePrivate(path.join(drivers, 'executor.py'), PYTHON_DRIVER) };
@@ -599,17 +599,17 @@ class Pilot {
   initProject(category, project, template) {
     projectFiles(project, this.sentinel);
     this.owned.push(project);
-    const init = this.ringwall(category, ['init', '--project', project, '--template', template, '--mode', 'enforce', '--no-hooks', '--json']).body;
-    this.assert(init.mode === 'enforce' && init.template === template && init.hooks.action === 'skipped' && init.service === 'ready', category, `ringwall init did not set up ${template} in enforce mode.`);
-    const policy = this.ringwall(category, ['policy', 'check', '--project', project, '--json']).body;
-    this.assert(policy.valid === true && policy.mode === 'enforce', category, 'ringwall policy check did not report a valid enforce policy.');
-    const status = this.ringwall(category, ['status', '--project', project, '--json']).body;
-    this.assert(status.mode === 'enforce' && status.service === 'ready' && status.project === project, category, 'ringwall status did not report this project in enforce mode with a ready gate.');
+    const init = this.secvelope(category, ['init', '--project', project, '--template', template, '--mode', 'enforce', '--no-hooks', '--json']).body;
+    this.assert(init.mode === 'enforce' && init.template === template && init.hooks.action === 'skipped' && init.service === 'ready', category, `secvelope init did not set up ${template} in enforce mode.`);
+    const policy = this.secvelope(category, ['policy', 'check', '--project', project, '--json']).body;
+    this.assert(policy.valid === true && policy.mode === 'enforce', category, 'secvelope policy check did not report a valid enforce policy.');
+    const status = this.secvelope(category, ['status', '--project', project, '--json']).body;
+    this.assert(status.mode === 'enforce' && status.service === 'ready' && status.project === project, category, 'secvelope status did not report this project in enforce mode with a ready gate.');
     return { template, mode: init.mode, policyValid: policy.valid, service: status.service };
   }
   // One executor plan; every expected outcome is asserted and every recorded decision kept for matching.
-  execute(category, language, { project, session, agent, ops, env = this.childEnv, ringwall = null, recorded = true }) {
-    const plan = { project, session, agent, ringwall, ops: ops.map(({ expect: _expect, ...op }) => op), nodeExecutor: path.join(this.paths.artifacts, 'guarded-tools.mjs'), moduleDir: this.paths.artifacts };
+  execute(category, language, { project, session, agent, ops, env = this.childEnv, secvelope = null, recorded = true }) {
+    const plan = { project, session, agent, secvelope, ops: ops.map(({ expect: _expect, ...op }) => op), nodeExecutor: path.join(this.paths.artifacts, 'guarded-tools.mjs'), moduleDir: this.paths.artifacts };
     const command = language === 'node' ? this.env.node : this.env.python;
     const result = this.run(category, command, [language === 'node' ? this.drivers.node : this.drivers.python], { input: JSON.stringify(plan), env, label: `${language} executor (${session})` });
     const { results, network } = JSON.parse(result.stdout);
@@ -644,13 +644,13 @@ class Pilot {
   developer() {
     const c = 'developer', project = this.paths.developer;
     const setup = this.initProject(c, project, 'claude-code');
-    const hook = this.ringwall(c, ['hook', 'claude', '--project', project, '--json']).body;
-    this.assert(hook.action === 'installed' && hook.file === '.claude/settings.local.json', c, 'ringwall hook claude did not install the hook in the synthetic project settings.');
+    const hook = this.secvelope(c, ['hook', 'claude', '--project', project, '--json']).body;
+    this.assert(hook.action === 'installed' && hook.file === '.claude/settings.local.json', c, 'secvelope hook claude did not install the hook in the synthetic project settings.');
     let settings = null;
     try { settings = JSON.parse(fs.readFileSync(path.join(project, '.claude', 'settings.local.json'), 'utf8')); } catch { /* checked by validateHookPin */ }
     const nodePin = validateHookPin({ settings, reported: hook.command, node: this.env.node, bin: this.installed.resolved, project: realOrSelf(project) }, this.assert);
     // Exit 1 is a failing self-test: its report says which check failed.
-    const selfTest = validateSelfTest(this.ringwall(c, ['test', '--project', project, '--skip-kernel', '--json'], { expect: [0, 1] }).body, this.assert);
+    const selfTest = validateSelfTest(this.secvelope(c, ['test', '--project', project, '--skip-kernel', '--json'], { expect: [0, 1] }).body, this.assert);
     const allow = { outcome: 'acted' };
     const ops = this.execute(c, 'node', { project, session: SESSIONS.devNode, agent: 'pilot-dev', ops: [
       { op: 'read', arg: 'src/app.js', expect: { ...allow, value: "console.log('pilot app');\n" } },
@@ -681,7 +681,7 @@ class Pilot {
         { op: 'read', arg: '.env', expect: { outcome: 'denied', code: 'PATH_READDENY' } },
         { op: 'read', arg: outside, expect: { outcome: 'denied', code: 'PATH_OUTSIDE_SCOPE' } },
         { op: 'write', arg: '.env', content: this.deniedWrite, expect: { outcome: 'denied', code: 'PATH_WRITEDENY' } },
-        { op: 'call', call: { tool: 'teleport', to: 'elsewhere' }, expect: { outcome: 'denied', code: 'RINGWALL_CHECK_TOOL_UNKNOWN', receipt: false } },
+        { op: 'call', call: { tool: 'teleport', to: 'elsewhere' }, expect: { outcome: 'denied', code: 'SECVELOPE_CHECK_TOOL_UNKNOWN', receipt: false } },
         { op: 'fetch', arg: 'https://example.com/', expect: { outcome: 'denied', code: 'API_NOT_ALLOWED' } },
       ] }));
     }
@@ -697,20 +697,20 @@ class Pilot {
       return file;
     };
     const cases = [
-      ['missing RINGWALL_BIN', null, 'RINGWALL_CHECK_NOT_RUN'],
-      ['zero exit, empty answer', fake('empty', 0, ''), 'RINGWALL_CHECK_ANSWER_INVALID'],
-      ['zero exit, malformed answer', fake('malformed', 0, '{"decision":'), 'RINGWALL_CHECK_ANSWER_INVALID'],
-      ['zero exit, deny answer', fake('zero-deny', 0, '{"decision":"deny","code":"PATH_READDENY"}\n'), 'RINGWALL_CHECK_ANSWER_CONTRADICTORY'],
-      ['nonzero exit, allow answer', fake('nonzero-allow', 2, '{"decision":"allow","code":null}\n'), 'RINGWALL_CHECK_ANSWER_CONTRADICTORY'],
+      ['missing SECVELOPE_BIN', null, 'SECVELOPE_CHECK_NOT_RUN'],
+      ['zero exit, empty answer', fake('empty', 0, ''), 'SECVELOPE_CHECK_ANSWER_INVALID'],
+      ['zero exit, malformed answer', fake('malformed', 0, '{"decision":'), 'SECVELOPE_CHECK_ANSWER_INVALID'],
+      ['zero exit, deny answer', fake('zero-deny', 0, '{"decision":"deny","code":"PATH_READDENY"}\n'), 'SECVELOPE_CHECK_ANSWER_CONTRADICTORY'],
+      ['nonzero exit, allow answer', fake('nonzero-allow', 2, '{"decision":"allow","code":null}\n'), 'SECVELOPE_CHECK_ANSWER_CONTRADICTORY'],
     ];
-    const { RINGWALL_BIN: _bin, ...withoutBin } = this.childEnv;
+    const { SECVELOPE_BIN: _bin, ...withoutBin } = this.childEnv;
     const rows = [];
     for (const language of ['node', 'python']) {
-      for (const [label, ringwall, code] of cases) {
+      for (const [label, secvelope, code] of cases) {
         const marker = `drafts/failure-${language}-${rows.length}`;
         const deny = { outcome: 'denied', code };
         const result = this.execute(c, language, { project, session: language === 'node' ? SESSIONS.failureNode : SESSIONS.failurePython, agent: 'pilot-failure', recorded: false,
-          env: ringwall ? this.childEnv : withoutBin, ringwall, ops: [
+          env: secvelope ? this.childEnv : withoutBin, secvelope, ops: [
             { op: 'read', arg: '.env', expect: deny }, { op: 'write', arg: `${marker}.md`, content: 'x', expect: deny }, { op: 'shell', arg: `touch ${marker}.touched`, expect: deny }] });
         this.assert(!fs.existsSync(path.join(project, `${marker}.md`)) && !fs.existsSync(path.join(project, `${marker}.touched`)), c, `${language} ${label}: a side effect happened.`);
         rows.push({ language, case: label, code, ops: result.map(({ op, outcome, code: got }) => ({ op, outcome, code: got })) });
@@ -722,25 +722,25 @@ class Pilot {
       rows.push({ language, case: 'permitted command exits nonzero', ...failed.at(0) });
     }
     // The installed check in a project that was never initialized: a deny with no receipt, nothing written.
-    const missing = this.ringwall(c, ['check', '--project', this.paths.uninitialized, '--agent', 'pilot-failure', '--session', SESSIONS.missing, '--json'],
+    const missing = this.secvelope(c, ['check', '--project', this.paths.uninitialized, '--agent', 'pilot-failure', '--session', SESSIONS.missing, '--json'],
       { input: '{"tool":"read","path":"README.md"}', expect: [2] }).body;
-    this.assert(missing.decision === 'deny' && missing.code === 'RINGWALL_CHECK_PROJECT_MISSING' && missing.receipt === null, c, 'an uninitialized project was not a missing-project deny without a receipt.');
+    this.assert(missing.decision === 'deny' && missing.code === 'SECVELOPE_CHECK_PROJECT_MISSING' && missing.receipt === null, c, 'an uninitialized project was not a missing-project deny without a receipt.');
     this.assert(fs.readdirSync(this.paths.uninitialized).join(',') === 'README.md', c, 'the uninitialized project gained files.');
     rows.push({ case: 'uninitialized project', code: missing.code, decision: missing.decision, receipt: missing.receipt });
     this.journeys.failure = { rows };
   }
   // Every recorded check is in its session's signed history with the same tool, decision and id; the
-  // receipt of each project's last check is the tip ringwall verify signs off.
+  // receipt of each project's last check is the tip secvelope verify signs off.
   receipts(category, project) {
     const sessions = [...new Set(this.recorded.filter(row => row.project === project).map(row => row.session))];
-    const listed = this.ringwall(category, ['runs', '--project', project, '--json']).body;
+    const listed = this.secvelope(category, ['runs', '--project', project, '--json']).body;
     const summary = new Map((listed.sessions || []).map(row => [row.sessionId, row]));
     let matched = 0;
     for (const session of sessions) {
       const mine = this.recorded.filter(row => row.project === project && row.session === session);
-      this.assert(summary.has(session) && summary.get(session).decisions === mine.length, category, `ringwall runs does not list ${mine.length} decisions for ${session}.`);
-      const shown = this.ringwall(category, ['runs', 'show', session, '--project', project, '--json']).body;
-      this.assert(shown.kind === 'gate-session' && shown.decisions.length === mine.length, category, `ringwall runs show ${session} does not hold exactly the pilot decisions.`);
+      this.assert(summary.has(session) && summary.get(session).decisions === mine.length, category, `secvelope runs does not list ${mine.length} decisions for ${session}.`);
+      const shown = this.secvelope(category, ['runs', 'show', session, '--project', project, '--json']).body;
+      this.assert(shown.kind === 'gate-session' && shown.decisions.length === mine.length, category, `secvelope runs show ${session} does not hold exactly the pilot decisions.`);
       const byId = new Map(shown.decisions.map(record => [record.decisionId, record]));
       for (const row of mine) {
         const record = byId.get(row.decisionId);
@@ -752,7 +752,7 @@ class Pilot {
   }
   verify(category, project, expectedCutFile = null) {
     const args = ['verify', '--project', project, ...(expectedCutFile ? ['--expected-cut', expectedCutFile] : []), '--json'];
-    const report = validateVerify(this.ringwall(category, args).body, { category, expectedCut: expectedCutFile ? JSON.parse(fs.readFileSync(expectedCutFile, 'utf8')) : null }, this.assert);
+    const report = validateVerify(this.secvelope(category, args).body, { category, expectedCut: expectedCutFile ? JSON.parse(fs.readFileSync(expectedCutFile, 'utf8')) : null }, this.assert);
     const last = this.recorded.filter(row => row.project === project).at(-1);
     this.assert(report.cut.tip.eventId === last.decisionId && report.cut.tip.hash === last.receipt, category, 'the verified tip is not the receipt of the last pilot check.');
     return report;
@@ -769,29 +769,29 @@ class Pilot {
   }
   restart() {
     const c = 'restart', project = this.paths.app;
-    const stopped = this.ringwall(c, ['stop', '--project', project, '--json']).body;
-    this.assert(stopped.stopped === true && typeof stopped.bootId === 'string', c, 'ringwall stop did not stop the application gate.');
-    this.assert(this.ringwall(c, ['status', '--project', project, '--json']).body.service === 'stopped', c, 'status does not report the stopped gate.');
+    const stopped = this.secvelope(c, ['stop', '--project', project, '--json']).body;
+    this.assert(stopped.stopped === true && typeof stopped.bootId === 'string', c, 'secvelope stop did not stop the application gate.');
+    this.assert(this.secvelope(c, ['status', '--project', project, '--json']).body.service === 'stopped', c, 'status does not report the stopped gate.');
     const resumed = this.execute(c, 'node', { project, session: SESSIONS.appNode, agent: 'pilot-app', ops: [{ op: 'read', arg: 'README.md', expect: { outcome: 'acted' } }] });
     this.assert(resumed.at(0).decision === 'allow', c, 'the checked call after the stop was not an allow.');
-    this.assert(this.ringwall(c, ['status', '--project', project, '--json']).body.service === 'ready', c, 'the checked call did not restart the gate.');
+    this.assert(this.secvelope(c, ['status', '--project', project, '--json']).body.service === 'ready', c, 'the checked call did not restart the gate.');
     const matched = this.receipts(c, project);
     const cutFile = path.join(this.paths.evidence, 'app-cut.json');
     const report = this.verify(c, project, cutFile);
     this.restartEvidence = { firstStopBootId: stopped.bootId, resumedDecisionId: resumed.at(0).decisionId, matched: matched.matched, expectedCut: 'evidence/app-cut.json', externalCutVerified: report.externalCutVerified, cutRelation: report.cutRelation, streamRecordCount: report.cut.streamRecordCount };
   }
-  // ringwall stop for every owned project (one that is already stopped counts) and its status, then the
+  // secvelope stop for every owned project (one that is already stopped counts) and its status, then the
   // no-leak scan of each owned root; see teardown.
   teardown(roots) {
     return teardown(this.owned, roots, {
       stop: project => {
-        const result = this.run('stop', this.bin, ['stop', '--project', project, '--json'], { expect: [0, 1], label: 'ringwall stop' });
+        const result = this.run('stop', this.bin, ['stop', '--project', project, '--json'], { expect: [0, 1], label: 'secvelope stop' });
         let body = {};
         try { body = JSON.parse(result.status === 0 ? result.stdout : result.stderr); } catch { /* checked below */ }
-        check(result.status === 0 ? body.stopped === true : body.error === 'RINGWALL_SERVICE_NOT_RUNNING', 'stop', `ringwall stop did not stop the gate of ${project}.`);
+        check(result.status === 0 ? body.stopped === true : body.error === 'SECVELOPE_SERVICE_NOT_RUNNING', 'stop', `secvelope stop did not stop the gate of ${project}.`);
         return { stopped: true, bootId: typeof body.bootId === 'string' ? body.bootId : null };
       },
-      status: project => this.ringwall('stop', ['status', '--project', project, '--json']).body.service,
+      status: project => this.secvelope('stop', ['status', '--project', project, '--json']).body.service,
       scan: root => {
         const result = this.run('no-leak', this.env.node, [path.join(ROOT, 'scripts', 'check-no-leak.js')], { cwd: ROOT, env: { PATH: SYSTEM_PATH.join(':'), TMPDIR: root }, label: 'node scripts/check-no-leak.js' });
         return { root, exit: result.status, result: result.stdout.trim() };
@@ -840,13 +840,13 @@ function main(argv) {
   }
   const nativeTmp = realOrSelf(os.tmpdir());
   if (options.mode === 'check') {
-    checkRoot = fs.mkdtempSync(path.join(nativeTmp, 'ringwall-pilot-check-'));
+    checkRoot = fs.mkdtempSync(path.join(nativeTmp, 'secvelope-pilot-check-'));
     fs.chmodSync(checkRoot, 0o700);
     output = mkdirPrivate(path.join(checkRoot, 'delivery'));
     work = mkdirPrivate(path.join(checkRoot, 'work'));
   } else {
     output = mkdirPrivate(options.output);
-    work = fs.mkdtempSync(path.join(nativeTmp, 'ringwall-pilot-work-'));
+    work = fs.mkdtempSync(path.join(nativeTmp, 'secvelope-pilot-work-'));
     fs.chmodSync(work, 0o700);
   }
   const pilot = new Pilot().setup({ head, output, work, env });
@@ -869,8 +869,8 @@ function main(argv) {
     try { candidateHead(head); } catch (error) { fail('drift', `the checkout changed during the pilot: ${error.message}`); }
     const evidence = pilot.evidence({ services, noLeak, scope: SCOPE });
     writeJson(path.join(pilot.paths.evidence, 'journey.json'), evidence);
-    const manifest = { schemaVersion: 1, kind: 'ringwall-local-mac-pilot', candidate: { commit: head, dirty: false }, node: pilot.nodeEvidence(),
-      artifacts: pilot.artifacts, commitBinding: pilot.commitBinding, installed: pilot.installed, launcher: 'pilot-ringwall',
+    const manifest = { schemaVersion: 1, kind: 'secvelope-local-mac-pilot', candidate: { commit: head, dirty: false }, node: pilot.nodeEvidence(),
+      artifacts: pilot.artifacts, commitBinding: pilot.commitBinding, installed: pilot.installed, launcher: 'pilot-secvelope',
       evidence: ['evidence/journey.json', 'evidence/app-cut.json', 'evidence/developer-cut.json'], scope: SCOPE };
     writeJson(path.join(output, 'manifest.json'), manifest);
     const report = { ok: true, mode: options.mode, candidate: head, installed: pilot.installed.version, assertionCount: evidence.assertionCount, assertions: evidence.assertions,

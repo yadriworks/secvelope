@@ -7,14 +7,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 const managedFixture = require('./helpers/managed-fixture.cjs');
 
 // node:test runs t.after hooks in registration order (first registered runs first), so the
 // stop hook is registered before the fixture-removal hook: every test in this file runs `init`,
-// which starts a real `ringwall serve` process, and stopping it while its .ringwall state
+// which starts a real `secvelope serve` process, and stopping it while its .secvelope state
 // directory still exists is what lets it exit instead of leaking.
-function tmp(t, prefix = 'ringwall-claude-init-') {
+function tmp(t, prefix = 'secvelope-claude-init-') {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   t.after(() => stop(root));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -25,7 +25,7 @@ function tmp(t, prefix = 'ringwall-claude-init-') {
 const HUMAN_PRESENT = path.join(__dirname, 'helpers', 'human-present.cjs');
 function run(args, { env = {}, cwd, human = false, nodeArgs = [] } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [...(human ? ['--require', HUMAN_PRESENT] : []), ...nodeArgs, cli, ...args], { cwd, env: { ...process.env, RINGWALL_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [...(human ? ['--require', HUMAN_PRESENT] : []), ...nodeArgs, cli, ...args], { cwd, env: { ...process.env, SECVELOPE_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, 60000);
     child.stdout.on('data', data => { stdout += data; });
@@ -35,7 +35,7 @@ function run(args, { env = {}, cwd, human = false, nodeArgs = [] } = {}) {
   });
 }
 function fakebin(t) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fakebin-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-fakebin-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const claude = path.join(directory, process.platform === 'win32' ? 'claude.cmd' : 'claude');
   fs.writeFileSync(claude, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
@@ -74,7 +74,7 @@ test('the human view names the wired hook and ends with the plain next line', as
   assert.match(result.stdout, /mode enforce/);
   assert.match(result.stdout, /claude code {2}tier 1/);
   assert.match(result.stdout, /ok claude {4}hooks installed: PreToolUse \+ SessionStart \+ Stop/);
-  assert.match(result.stdout, /remove: ringwall hook claude --remove/);
+  assert.match(result.stdout, /remove: secvelope hook claude --remove/);
   assert.match(result.stdout, /confirmed on your next claude session/);
   const lines = result.stdout.trimEnd().split('\n');
   assert.equal(lines.at(-1), 'next: claude');
@@ -85,7 +85,7 @@ test('the human view names the wired hook and ends with the plain next line', as
 test('init output follows the golden-transcript shape exactly, on a fixture project', async t => {
   // Keep a space in the fixture even when the host temp directory has none:
   // the copyable verification command must preserve each path as one word.
-  const project = tmp(t, 'ringwall-claude-init with spaces-');
+  const project = tmp(t, 'secvelope-claude-init with spaces-');
   fs.mkdirSync(path.join(project, '.claude'));
   // Empty managed-settings fixture channels: the golden never depends on the machine's managed settings.
   const managed = managedFixture.fixtureSources(tmp(t));
@@ -98,7 +98,7 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
   assert.equal(result.code, 0, result.stderr);
   const lines = result.stdout.trimEnd().split('\n');
   // The standards line follows the template line; the rest keeps its golden shape.
-  assert.equal(lines[2], 'policy   claude-code@3 · mapped to OWASP Top 10 (Agentic 2026, LLM 2025) · ringwall policy explain');
+  assert.equal(lines[2], 'policy   claude-code@3 · mapped to OWASP Top 10 (Agentic 2026, LLM 2025) · secvelope policy explain');
   lines.splice(2, 1);
   // The mode-aware lines: the static block rate and the content guardrails follow the template line,
   // and the verify limit precedes the tier 1 line. The init-grants line names the folders this machine
@@ -108,18 +108,18 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
   lines.splice(2, 2);
   const grants = lines.findIndex(line => line.startsWith('grants   '));
   if (grants !== -1) {
-    assert.match(lines.at(grants), /^grants {3}writable outside the project, in every mode: .+ \(see readAllow and writeAllow in \.ringwall\/policy\.json\)$/);
+    assert.match(lines.at(grants), /^grants {3}writable outside the project, in every mode: .+ \(see readAllow and writeAllow in \.secvelope\/policy\.json\)$/);
     lines.splice(grants, 1);
   }
   // The verify limit is said once: under the receipt's verify line (lines[11] below), not as its own row.
   assert.equal(lines.findIndex(line => line.startsWith('verify   ')), -1, 'the verify limit is not repeated');
   const expected = [
     `project  ${project} · unknown · agents: claude`,
-    'template claude-code · mode enforce: denied tool calls are blocked (ringwall init --mode audit records them, does not block)',
-    'ok policy    Claude Code template, .ringwall/policy.json',
+    'template claude-code · mode enforce: denied tool calls are blocked (secvelope init --mode audit records them, does not block)',
+    'ok policy    Claude Code template, .secvelope/policy.json',
     'ok keys      receipt signing key ready',
     'ok gate      loopback, this project',
-    'ok claude    hooks installed: PreToolUse + SessionStart + Stop · remove: ringwall hook claude --remove',
+    'ok claude    hooks installed: PreToolUse + SessionStart + Stop · remove: secvelope hook claude --remove',
     'ok self-test',
     // lines[7]: the first-block line, checked below by shape (it carries a measured ms).
     // lines[8]: the deny sentence, checked below by shape (it carries a rule id and a receipt id).
@@ -127,9 +127,9 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
     // and lines[11]: the verify limit under it.
     'claude code  tier 1 requested (hooks wired; confirmed on your next claude session)',
     '! hook installed, no live decision seen yet',
-    'policy   Describe Claude permissions with ringwall policy draft, or an agent job with ringwall workflow draft --help',
-    'other agents  call `ringwall check` before each tool call · docs/any-agent.md',
-    'scripts      tier 2 kernel confinement is separate and per command (ringwall run -- COMMAND)',
+    'policy   Describe Claude permissions with secvelope policy draft, or an agent job with secvelope workflow draft --help',
+    'other agents  call `secvelope check` before each tool call · docs/any-agent.md',
+    'scripts      tier 2 kernel confinement is separate and per command (secvelope run -- COMMAND)',
     'denies        reading secret files; force-push, reset --hard, clean and recursive deletes of home, root or paths outside the project; direct edits to agent settings, hooks, MCP config and agent folders (commands, agents, skills); tool inputs holding listed injection or unsafe-content phrasings; personal data in calls that can send it off the machine',
     'lets through  reading and writing most files in the project, searches of folders that hold no secret files (see README Known limits), and everyday git/npm/test commands',
     'not contained scripts the agent writes and runs, subprocess I/O once allowed, deletes inside the project (rm -rf src, git restore .), env-var secrets, unlisted tools other than MCP recorded not blocked',
@@ -147,12 +147,12 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
   assert.match(firstBlock, /^ok first block {2}Read \.env → denied in \d+ ms\. This is what claude will see:$/);
   const ms = Number(/in (\d+) ms/.exec(firstBlock)[1]);
   assert.ok(Number.isInteger(ms) && ms >= 0, firstBlock);
-  assert.match(lines[8], /^ {2}ringwall denied Read \.env: secret files are off-limits to agents \(PATH_READDENY, rule R-readDeny-[0-9a-f]+, \/dataAccess\/readDeny\/0, OWASP ASI03 LLM01 LLM02, receipt [0-9a-f]{8}\)\. This is final; tell the user\.$/);
+  assert.match(lines[8], /^ {2}secvelope denied Read \.env: secret files are off-limits to agents \(PATH_READDENY, rule R-readDeny-[0-9a-f]+, \/dataAccess\/readDeny\/0, OWASP ASI03 LLM01 LLM02, receipt [0-9a-f]{8}\)\. This is final; tell the user\.$/);
   const shortId = /receipt ([0-9a-f]{8})\)/.exec(lines[8])[1];
   const receipt = /^ok receipt {5}([0-9a-f]{16}) signed for this decision \(the receipt in the sentence above\)$/.exec(lines[9]);
   assert.ok(receipt, lines[9]);
   assert.ok(receipt[1].startsWith(shortId), lines[9]);
-  assert.equal(lines[10], `   verify offline: ringwall verify --project '${project}' --expected-cut '${path.join(project, '.ringwall', 'reports', 'receipt-' + receipt[1] + '.cut.json')}'`);
+  assert.equal(lines[10], `   verify offline: secvelope verify --project '${project}' --expected-cut '${path.join(project, '.secvelope', 'reports', 'receipt-' + receipt[1] + '.cut.json')}'`);
   assert.equal(lines[11], '   it detects damage to this store, but a rewrite by someone who holds this machine\'s key is caught only against a saved cut like this one');
   lines.splice(11, 1);
   assert.equal(lines[11], expected[7]);
@@ -179,15 +179,15 @@ test('--json init output is unaffected by the addendum: same keys, same next val
   assert.equal(body.selfTest, undefined);
 });
 
-test('--no-hooks skips wiring and points at ringwall status, not the Claude hook', async t => {
+test('--no-hooks skips wiring and points at secvelope status, not the Claude hook', async t => {
   const project = tmp(t);
   fs.mkdirSync(path.join(project, '.claude'));
   const result = await run(['init', '--project', project, '--no-hooks'], { env: { PATH: '/usr/bin:/bin' } });
   assert.equal(fs.existsSync(path.join(project, '.claude', 'settings.local.json')), false);
   const json = await run(['init', '--project', project, '--no-hooks', '--json'], { env: { PATH: '/usr/bin:/bin' } });
   assert.equal(JSON.parse(json.stdout).hooks.action, 'skipped');
-  assert.doesNotMatch(result.stdout, /ringwall hook claude/);
-  assert.match(result.stdout.trimEnd().split('\n').at(-1), /^next: ringwall status/);
+  assert.doesNotMatch(result.stdout, /secvelope hook claude/);
+  assert.match(result.stdout.trimEnd().split('\n').at(-1), /^next: secvelope status/);
 });
 
 test('--mode audit records the audit consequence in the summary', async t => {
@@ -209,7 +209,7 @@ test('a wired hook in audit mode reports a would-deny line, not the enforce self
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.doesNotMatch(result.stdout, /ok self-test/);
   assert.doesNotMatch(result.stdout, /first block/);
-  assert.match(result.stdout, /would deny {2}Read \.env in \d+ ms \(audit: recorded, not blocked; ringwall enforce would block it\)\.$/m);
+  assert.match(result.stdout, /would deny {2}Read \.env in \d+ ms \(audit: recorded, not blocked; secvelope enforce would block it\)\.$/m);
 });
 
 // A hook pinned to a node that exits 0 without ever reaching the gate. In audit mode that must not
@@ -217,7 +217,7 @@ test('a wired hook in audit mode reports a would-deny line, not the enforce self
 // in either mode the summary must not go on to say "tier 1 requested" and "next: claude". The fake
 // node answers --version with the running node's version, so it is the one stableNodePath pins.
 function brokenNode(t) {
-  const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-brokennode-')));
+  const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-brokennode-')));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   if (process.platform === 'win32') {
     fs.symlinkSync(process.execPath, path.join(directory, 'node.exe'), 'file');
@@ -246,7 +246,7 @@ for (const mode of ['audit', 'enforce']) {
     if (mode === 'audit') assert.match(failedLine, /no audit record of the probe was written, so the call never reached the gate/);
     else assert.match(failedLine, /expected exit 2 with a deny sentence in enforce mode, got exit 0 and no output/);
     assert.ok(lines.includes('claude code  tier 1 NOT working (self-test failed)'), result.stdout);
-    assert.equal(lines.at(-1), `next: fix the hook (check that ${pinned} --version prints v20 or newer, or put a working node first on PATH; ringwall status checks the gate), then run ringwall init again`);
+    assert.equal(lines.at(-1), `next: fix the hook (check that ${pinned} --version prints v20 or newer, or put a working node first on PATH; secvelope status checks the gate), then run secvelope init again`);
     assert.doesNotMatch(result.stdout, /^would deny {2}|ok self-test|first block|tier 1 requested|^next: claude$/m);
   });
 }
@@ -277,7 +277,7 @@ test('a rerun is unchanged; an explicit --mode change is applied and reported', 
   assert.deepEqual(changedBody.modeChange, { from: 'enforce', to: 'audit' });
   assert.equal(changedBody.modeSource, 'explicit');
   // The JSON result's own `mode` field is the state after setMode, so it agrees with modeChange.to
-  // and with `ringwall status`.
+  // and with `secvelope status`.
   assert.equal(changedBody.mode, 'audit');
   const statusAfterChange = await run(['status', '--project', project, '--json']);
   assert.equal(JSON.parse(statusAfterChange.stdout).mode, changedBody.mode);
@@ -294,12 +294,12 @@ test('no Claude Code found leaves the default template and the drafts folder', a
   assert.equal(fs.existsSync(path.join(project, '.claude')), false);
   assert.equal(fs.statSync(path.join(project, 'drafts')).isDirectory(), true);
   assert.equal(body.mode, 'enforce');
-  assert.equal(body.next, 'call `ringwall check` before each tool call · docs/any-agent.md');
+  assert.equal(body.next, 'call `secvelope check` before each tool call · docs/any-agent.md');
   const human = await run(['init', '--project', project], { env: { PATH: '/usr/bin:/bin' } });
   assert.equal(human.code, 0, human.stderr);
   const lines = human.stdout.trimEnd().split('\n');
-  assert.ok(lines.includes('other agents  call `ringwall check` before each tool call · docs/any-agent.md'), human.stdout);
-  assert.equal(lines.at(-1), 'next: call `ringwall check` before each tool call · docs/any-agent.md');
+  assert.ok(lines.includes('other agents  call `secvelope check` before each tool call · docs/any-agent.md'), human.stdout);
+  assert.equal(lines.at(-1), 'next: call `secvelope check` before each tool call · docs/any-agent.md');
 });
 
 test('a home-folder project is refused before anything is written', async t => {
@@ -307,14 +307,14 @@ test('a home-folder project is refused before anything is written', async t => {
   const result = await run(['init', '--project', project, '--json'], { env: { PATH: '/usr/bin:/bin', HOME: project, USERPROFILE: project } });
   assert.notEqual(result.code, 0);
   assert.equal(JSON.parse(result.stderr).error, 'E_PROJECT_SCOPE');
-  assert.equal(fs.existsSync(path.join(project, '.ringwall')), false);
+  assert.equal(fs.existsSync(path.join(project, '.secvelope')), false);
 });
 
 // Walkthrough bug 5: init used to add mcp__<server>__* for every server in .mcp.json, which allowed
 // every tool of that server without anyone listing one.
 test('init with .mcp.json emits no mcp__<server>__* and names the server with opt-in guidance', async t => {
   const MCP_JSON = JSON.stringify({ mcpServers: { 'my-server': { command: 'node', args: ['mcpserver.js'] } } });
-  const GUIDANCE = 'mcp      my-server (.mcp.json): its tools are denied until listed; to allow one, add mcp__my-server__<tool> to toolActions.allowed in .ringwall/policy.json, then run ringwall policy accept; or run ringwall allow <receipt> after a denial';
+  const GUIDANCE = 'mcp      my-server (.mcp.json): its tools are denied until listed; to allow one, add mcp__my-server__<tool> to toolActions.allowed in .secvelope/policy.json, then run secvelope policy accept; or run secvelope allow <receipt> after a denial';
   const cases = [
     { name: 'claude-code', args: ['--template', 'claude-code'], claude: false, mapped: true },
     { name: 'plain init, Claude Code found', args: [], claude: true, mapped: true },
@@ -327,7 +327,7 @@ test('init with .mcp.json emits no mcp__<server>__* and names the server with op
     if (each.claude) fs.mkdirSync(path.join(project, '.claude'));
     const result = await run(['init', '--project', project, ...each.args, '--no-hooks'], { env: { PATH: '/usr/bin:/bin', NO_COLOR: '1' } });
     assert.equal(result.code, 0, `${each.name}: ${result.stderr}`);
-    const policy = fs.readFileSync(path.join(project, '.ringwall', 'policy.json'), 'utf8');
+    const policy = fs.readFileSync(path.join(project, '.secvelope', 'policy.json'), 'utf8');
     assert.doesNotMatch(policy, /mcp__my-server__/, `${each.name}: no wildcard and no per-tool entry`);
     assert.doesNotMatch(result.stdout, /mcp__<server>__\*|mcp__my-server__\*/, each.name);
     if (each.mapped) assert.ok(result.stdout.split('\n').includes(GUIDANCE), `${each.name}: ${result.stdout}`);
@@ -342,14 +342,14 @@ test('init with .mcp.json emits no mcp__<server>__* and names the server with op
   assert.doesNotMatch(json.stdout, /mcp__my-server__/);
 });
 
-test('policy check on a claude-code project is valid and its creation message names ringwall run', async t => {
+test('policy check on a claude-code project is valid and its creation message names secvelope run', async t => {
   const project = tmp(t);
   fs.mkdirSync(path.join(project, '.claude'));
   await run(['init', '--project', project, '--json'], { env: { PATH: '/usr/bin:/bin' } });
   const result = await run(['policy', 'check', '--project', project, '--json']);
   const body = JSON.parse(result.stdout);
   assert.equal(body.valid, true);
-  assert.match(body.creation.message, /^ringwall run: /);
+  assert.match(body.creation.message, /^secvelope run: /);
 });
 
 test('no output from init, status, hook claude or the gate deny/banner paths ever uses a banned protection word', async t => {

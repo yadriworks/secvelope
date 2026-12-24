@@ -27,7 +27,7 @@ async function probeKernel() {
   const info = await runtimeInfo();
   const built = await prepareNative(info);
   const runtimeImage = await imageIdentity(IMAGES.node);
-  const name = 'ringwall-probe-' + crypto.randomBytes(8).toString('hex');
+  const name = 'secvelope-probe-' + crypto.randomBytes(8).toString('hex');
   let result;
   try {
     result = await nerdctl(probeArgs({name,info,state:built.state,runtimeImage}));
@@ -52,7 +52,7 @@ async function runKernel(options) {
     creation:compiled.creation,writableFiles:compiled.writableFiles.length,creationRoots:compiled.creationRoots.length,
     mounts:1 + compiled.mounts.writeDirectories.filter(Boolean).length + compiled.mounts.writeFiles.length + compiled.mounts.masks.length + compiled.mounts.privateMasks.length});
   assertBinaryUnchanged(built);
-  const name = 'ringwall-run-' + crypto.randomBytes(8).toString('hex');
+  const name = 'secvelope-run-' + crypto.randomBytes(8).toString('hex');
   let result;
   try {
     result = await nerdctl(runArgs({name,info,root,mounts:compiled.mounts,state:built.state,runtimeImage,selected,args}),{timeoutMs,onStdout,onStderr});

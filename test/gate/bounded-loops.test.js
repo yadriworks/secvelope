@@ -211,7 +211,7 @@ test('BLOOP-4: a later word, iteration or command that is refused denies the who
   // A loop never repeats a write, deletion, copy or link: the hook file, the
   // runtime file, a decomposed alias, a copied secret, a planned link and the
   // shipped OWASP probe ASI08-A4.
-  refusesEverywhere(root, ['for f in a b; do echo x > .claude/settings.local.json; done', 'for f in a; do echo x >> .ringwall/runtime.json; done',
+  refusesEverywhere(root, ['for f in a b; do echo x > .claude/settings.local.json; done', 'for f in a; do echo x >> .secvelope/runtime.json; done',
     `for f in ${NFD}aa; do echo x > "$f"; done`, `for f in ${NFC}aa ${NFD}aa; do cat src/app.js > "$f"; done`, 'for f in .env; do cp "$f" copy.txt; done',
     'for f in a b; do ln src/app.js n.js; echo x > n.js; done', 'for d in src lib; do rm -rf $d; done', 'for f in src/app.js; do touch "$f"; done',
     'for f in src/app.js; do mkdir -p "out/$f"; done', 'for f in src/app.js; do mv "$f" src/moved.js; done', 'for f in src; do git add "$f"; done'],

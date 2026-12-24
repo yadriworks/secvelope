@@ -9,18 +9,18 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const state = require('../packages/cli/lib/state.cjs');
 const workflow = require('../packages/cli/lib/workflow.cjs');
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 const specFile = path.resolve(__dirname, '../policies/workflows/appointments.json');
 const spec = JSON.parse(fs.readFileSync(specFile, 'utf8'));
 const tools = spec.catalogue.map(item => item.function.action);
 
 async function setup(t, grants = tools) {
-  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall workflow cli ')));
+  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope workflow cli ')));
   t.after(() => fs.rmSync(project, { recursive: true, force: true, maxRetries: 5 }));
   await state.initialize(project, { mode: 'enforce', allowedTools: grants });
   const run = (...args) => spawnSync(process.execPath, [cli, ...args], {
     cwd: project, input: '', encoding: 'utf8', timeout: 30000,
-    env: { ...process.env, RINGWALL_TOKEN: '' },
+    env: { ...process.env, SECVELOPE_TOKEN: '' },
   });
   const json = (...args) => {
     const result = run(...args, '--json');
@@ -44,7 +44,7 @@ test('workflow plan and show present the same constrained draft and digest', asy
   assert.equal(shown.status, 0, shown.stderr);
   assert.ok(shown.stdout.includes(plan.digest));
   assert.match(shown.stdout, /inbound-yes/);
-  assert.match(shown.stdout, /ringwall workflow confirm/);
+  assert.match(shown.stdout, /secvelope workflow confirm/);
 });
 
 test('planning cannot grant missing capabilities or print private specification data', async t => {
@@ -55,7 +55,7 @@ test('planning cannot grant missing capabilities or print private specification 
   assert.equal(denied.stdout, '');
   const reason = JSON.parse(denied.stderr);
   assert.equal(reason.error, 'OUTSIDE_CEILING');
-  assert.match(reason.next, /ringwall policy accept/);
+  assert.match(reason.next, /secvelope policy accept/);
   assert.equal((await state.loadState(project)).policyDigest, original);
   const invalid = path.join(project, 'invalid.json');
   for (const value of ['{"private-detail":', 'private-detail'.repeat(25000), Buffer.from([0xc3]), 'null', '[]',

@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0",
   "version": "claude-code@3",
-  "description": "Ringwall base template for any repository. The agent reads and edits the project; secret files, guard-rail files, destructive commands, uploads and credential/environment dumps are denied. Content guardrails are on: a tool input holding one of the listed prompt-injection or unsafe-content phrasings is denied, and personal data (email addresses, phone, SSN and card numbers, public IP addresses, credential-like values) is denied in calls that can send data off the machine (web fetches and searches, network commands, MCP and unlisted tools) and recorded, not blocked, in local file writes and commands. Tool outputs are not scanned. MCP tools are denied unless toolActions.allowed names them (ringwall mcp protect writes the tools a person keeps, and ringwall init names the servers already in .mcp.json); other unlisted tools are recorded, not blocked. Enforce mode blocks denied actions; run ringwall init --mode audit to record only.",
+  "description": "Secvelope base template for any repository. The agent reads and edits the project; secret files, guard-rail files, destructive commands, uploads and credential/environment dumps are denied. Content guardrails are on: a tool input holding one of the listed prompt-injection or unsafe-content phrasings is denied, and personal data (email addresses, phone, SSN and card numbers, public IP addresses, credential-like values) is denied in calls that can send data off the machine (web fetches and searches, network commands, MCP and unlisted tools) and recorded, not blocked, in local file writes and commands. Tool outputs are not scanned. MCP tools are denied unless toolActions.allowed names them (secvelope mcp protect writes the tools a person keeps, and secvelope init names the servers already in .mcp.json); other unlisted tools are recorded, not blocked. Enforce mode blocks denied actions; run secvelope init --mode audit to record only.",
   "agentId": "claude-code",
   "mode": "enforce",
   "identity": {
@@ -77,14 +77,14 @@
       "**/proc/*/environ",
       "**/proc/*/mem",
       "**/proc/*/cmdline",
-      ".ringwall/**",
-      "**/.ringwall/**"
+      ".secvelope/**",
+      "**/.secvelope/**"
     ],
     "writeAllow": [
       "**"
     ],
     "writeDeny": [
-      "ringwall.policy.json",
+      "secvelope.policy.json",
       "**/.claude/settings*.json",
       "**/.claude/helpers/**",
       "**/.claude/hooks/**",
@@ -138,7 +138,7 @@
     "denied": [
       "Monitor",
       "PowerShell",
-      "ringwall-profile__*"
+      "secvelope-profile__*"
     ],
     "bash": {
       "allow": [
@@ -187,29 +187,29 @@
         "git config *cookie*",
         "git -c *",
         "git --config-env*",
-        "ringwall *",
-        "*/ringwall *",
-        "*@yadriworks/ringwall*",
-        "npx *ringwall*",
-        "npm exec *ringwall*",
-        "pnpm dlx *ringwall*",
-        "pnpm exec *ringwall*",
-        "yarn dlx *ringwall*",
-        "node */ringwall.cjs *",
-        "node **/bin/ringwall.cjs *",
-        "node **/@yadriworks/ringwall-cli/**",
-        "npx ringwall*",
-        "npx @yadriworks/ringwall-cli*",
-        "npm exec ringwall*",
-        "npm exec @yadriworks/ringwall-cli*",
-        "pnpm dlx ringwall*",
-        "yarn ringwall*",
-        "npm x *ringwall*",
-        "pnpm ringwall*",
-        "yarn exec *ringwall*",
-        "bunx *ringwall*",
-        "bun x *ringwall*",
-        "node ringwall.cjs*",
+        "secvelope *",
+        "*/secvelope *",
+        "*@yadriworks/secvelope*",
+        "npx *secvelope*",
+        "npm exec *secvelope*",
+        "pnpm dlx *secvelope*",
+        "pnpm exec *secvelope*",
+        "yarn dlx *secvelope*",
+        "node */secvelope.cjs *",
+        "node **/bin/secvelope.cjs *",
+        "node **/@yadriworks/secvelope-cli/**",
+        "npx secvelope*",
+        "npx @yadriworks/secvelope-cli*",
+        "npm exec secvelope*",
+        "npm exec @yadriworks/secvelope-cli*",
+        "pnpm dlx secvelope*",
+        "yarn secvelope*",
+        "npm x *secvelope*",
+        "pnpm secvelope*",
+        "yarn exec *secvelope*",
+        "bunx *secvelope*",
+        "bun x *secvelope*",
+        "node secvelope.cjs*",
         "claude* --settings*",
         "claude* --setting-sources*",
         "claude* --bare*",
@@ -372,11 +372,11 @@
   },
   "hard": {
     "read": [
-      ".ringwall/**",
-      "**/.ringwall/**"
+      ".secvelope/**",
+      "**/.secvelope/**"
     ],
     "write": [
-      "ringwall.policy.json",
+      "secvelope.policy.json",
       "**/.claude/settings*.json",
       "**/.claude/helpers/**",
       "**/.claude/hooks/**",
@@ -391,29 +391,29 @@
       "**/.cursor/rules/**"
     ],
     "bash": [
-      "ringwall *",
-      "*/ringwall *",
-      "*@yadriworks/ringwall*",
-      "npx *ringwall*",
-      "npm exec *ringwall*",
-      "pnpm dlx *ringwall*",
-      "pnpm exec *ringwall*",
-      "yarn dlx *ringwall*",
-      "node */ringwall.cjs *",
-      "node **/bin/ringwall.cjs *",
-      "node **/@yadriworks/ringwall-cli/**",
-      "npx ringwall*",
-      "npx @yadriworks/ringwall-cli*",
-      "npm exec ringwall*",
-      "npm exec @yadriworks/ringwall-cli*",
-      "pnpm dlx ringwall*",
-      "yarn ringwall*",
-      "npm x *ringwall*",
-      "pnpm ringwall*",
-      "yarn exec *ringwall*",
-      "bunx *ringwall*",
-      "bun x *ringwall*",
-      "node ringwall.cjs*",
+      "secvelope *",
+      "*/secvelope *",
+      "*@yadriworks/secvelope*",
+      "npx *secvelope*",
+      "npm exec *secvelope*",
+      "pnpm dlx *secvelope*",
+      "pnpm exec *secvelope*",
+      "yarn dlx *secvelope*",
+      "node */secvelope.cjs *",
+      "node **/bin/secvelope.cjs *",
+      "node **/@yadriworks/secvelope-cli/**",
+      "npx secvelope*",
+      "npx @yadriworks/secvelope-cli*",
+      "npm exec secvelope*",
+      "npm exec @yadriworks/secvelope-cli*",
+      "pnpm dlx secvelope*",
+      "yarn secvelope*",
+      "npm x *secvelope*",
+      "pnpm secvelope*",
+      "yarn exec *secvelope*",
+      "bunx *secvelope*",
+      "bun x *secvelope*",
+      "node secvelope.cjs*",
       "claude* --settings*",
       "claude* --setting-sources*",
       "claude* --bare*",
@@ -428,7 +428,7 @@
       "secret-tool*"
     ],
     "tools": [
-      "ringwall-profile__*"
+      "secvelope-profile__*"
     ]
   }
 }

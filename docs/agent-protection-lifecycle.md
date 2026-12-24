@@ -4,7 +4,7 @@
 # The agent protection lifecycle
 
 This walkthrough follows a coding agent working on a small project: a developer
-installs Ringwall, the agent requests tools, a person reviews policy changes, and
+installs Secvelope, the agent requests tools, a person reviews policy changes, and
 a reviewer closes the session with retained evidence. Optional Sentinel steps
 add a configured control plane. The same lifecycle applies to another agent only
 when its real tool executor routes calls through the gate.
@@ -56,7 +56,7 @@ disposable project for the exercise.
 ## 2. Install and initialize
 
 Install from the reviewed tarball or checkout using the developer guide. Record
-the version and source commit printed by `ringwall --version`. Create a new
+the version and source commit printed by `secvelope --version`. Create a new
 directory; do not run these file-creation commands over an existing application:
 
 ```sh
@@ -64,17 +64,17 @@ mkdir agent-lifecycle-demo
 cd agent-lifecycle-demo
 printf '# Lifecycle demo\n' > README.md
 printf 'EXAMPLE_ONLY=demo\n' > .env
-ringwall init --template claude-code --mode enforce --no-hooks
-ringwall status
-ringwall test --skip-kernel
+secvelope init --template claude-code --mode enforce --no-hooks
+secvelope status
+secvelope test --skip-kernel
 ```
 
 This command demonstration starts without installing a host hook.
 Initialization creates the project policy and receipt store. With `--no-hooks`,
-it does not run the hook's first-block probe; the separate `ringwall test` command
+it does not run the hook's first-block probe; the separate `secvelope test` command
 exercises local checks. Read the policy and printed external grants. The explicit
 `--mode enforce` selects enforce; a reused project keeps its mode only when
-`init` omits `--mode`. If status reports audit, a person runs `ringwall enforce`
+`init` omits `--mode`. If status reports audit, a person runs `secvelope enforce`
 before testing blocking.
 
 **Checkpoint:** initialization and the local self-test succeed, status reports
@@ -83,14 +83,14 @@ explicitly skipped, so kernel acceptance remains unrun.
 
 ## 3. Connect the real executor
 
-For Claude Code, run `ringwall hook claude` yourself, start a new session in the
+For Claude Code, run `secvelope hook claude` yourself, start a new session in the
 project and check status from a second terminal. Requested, installed, loaded and
 observed hook activity are different states. Managed settings can prevent project
 hooks from loading.
 
 For another agent, start with the [Node](../examples/node/guarded-tools.mjs) or
 [Python](../examples/python/guarded_tools.py) executor example. Pass the proposed
-call to `ringwall check --json`; execute the same checked operation only after
+call to `secvelope check --json`; execute the same checked operation only after
 exit 0 and one valid JSON response with `decision: "allow"`. Stop on every other
 result, including a timeout or missing gate. Preserve the path, working directory
 and request semantics between checking and executing. Follow the input and
@@ -102,15 +102,15 @@ check itself is insufficient.
 
 ## 4. Observe an allow and a denial
 
-These two probes request decisions and record receipts; `ringwall check` does
+These two probes request decisions and record receipts; `secvelope check` does
 not read the files itself. Use the integrated executor from stage 3 to demonstrate
 actual permitted execution and actual refusal.
 
 ```sh
-printf '%s\n' '{"tool":"read","path":"README.md"}' | ringwall check --json --agent demo --session lifecycle-demo
+printf '%s\n' '{"tool":"read","path":"README.md"}' | secvelope check --json --agent demo --session lifecycle-demo
 printf 'exit=%s\n' "$?"
 
-printf '%s\n' '{"tool":"read","path":".env"}' | ringwall check --json --agent demo --session lifecycle-demo
+printf '%s\n' '{"tool":"read","path":".env"}' | secvelope check --json --agent demo --session lifecycle-demo
 printf 'exit=%s\n' "$?"
 ```
 
@@ -133,7 +133,7 @@ separate, non-sensitive denied request, a person reviews the exact target and
 the policy reason, then may run:
 
 ```sh
-ringwall allow RECEIPT --exact --for 30m
+secvelope allow RECEIPT --exact --for 30m
 ```
 
 Replace `RECEIPT` with that request's actual receipt. The command previews the
@@ -142,8 +142,8 @@ confirming in a real terminal. Secret-file, guardrail and self-protection rules
 are not widened by this flow: **do not approve the `.env` example**.
 
 For a deliberate policy edit, a person reviews the file, runs
-`ringwall policy check`, accepts with `ringwall policy accept`, then runs
-`ringwall policy test`. An agent must not supply the confirmation on the person's
+`secvelope policy check`, accepts with `secvelope policy accept`, then runs
+`secvelope policy test`. An agent must not supply the confirmation on the person's
 behalf. Recheck the original eligible request and an adjacent request that
 should remain denied. Verify the temporary grant no longer permits the request
 after its expiry, without changing the clock used for production evidence.
@@ -154,9 +154,9 @@ are recorded. If this stage was not exercised, label it unrun.
 ## 6. Verify and retain the session record
 
 ```sh
-ringwall runs
-ringwall runs show lifecycle-demo
-ringwall observe --since 10m
+secvelope runs
+secvelope runs show lifecycle-demo
+secvelope observe --since 10m
 ```
 
 Stop the observer with Ctrl-C. It displays decisions and reasons; the receipt
@@ -169,8 +169,8 @@ check the verification result:
 
 ```sh
 umask 077
-ringwall verify --json > "$REVIEW_EVIDENCE_DIR/lifecycle-cut.json"
-ringwall verify --expected-cut "$REVIEW_EVIDENCE_DIR/lifecycle-cut.json"
+secvelope verify --json > "$REVIEW_EVIDENCE_DIR/lifecycle-cut.json"
+secvelope verify --expected-cut "$REVIEW_EVIDENCE_DIR/lifecycle-cut.json"
 ```
 
 Check the first command succeeded and its JSON reports a valid store before
@@ -181,7 +181,7 @@ not rule out a rewrite by someone who controls the local signing key.
 
 **Checkpoint:** the reviewer retains the successful cut outside the project's
 control and records what it verifies. Kernel reports have a different verification
-scope; `ringwall verify` covers tool-decision receipts.
+scope; `secvelope verify` covers tool-decision receipts.
 
 ## 7. Add the control plane when it is ready
 
@@ -191,7 +191,7 @@ approved Sentinel origin, tenant, agent identity and agent credential, follow th
 This release's credential storage requires macOS Keychain. A tenant admin key
 must not be substituted for an agent credential.
 
-`ringwall sync` uploads decision metadata; inspect pending and parked events and
+`secvelope sync` uploads decision metadata; inspect pending and parked events and
 verify reception through authorized viewer access. A connected indicator does
 not prove every event arrived. Loss of connectivity does not convert a local
 deny into an allow.
@@ -199,7 +199,7 @@ deny into an allow.
 Policy distribution is a separate operation. Export the accepted local policy:
 
 ```sh
-ringwall policy export --sentinel --agent-id demo --environment development --json --out export.json
+secvelope policy export --sentinel --agent-id demo --environment development --json --out export.json
 ```
 
 The operator reviews `mapped`, `added`, `dropped` and `sourceDigest`, uses the
@@ -254,13 +254,13 @@ record as historical evidence, not as proof for the new revision.
 ## 10. Retire the agent and retain evidence
 
 Stop new work and review the final session and upload state. Use
-`ringwall disconnect` to end team uploads while retaining local checking, or
-run `ringwall remove` yourself to remove the project's integration. Restart or
+`secvelope disconnect` to end team uploads while retaining local checking, or
+run `secvelope remove` yourself to remove the project's integration. Restart or
 close host sessions that may retain loaded hooks. Inspect the report for partial
 offboarding and have the operator confirm any server-side credential revocation;
 local disconnection alone does not prove every copied credential was revoked.
 
-Removal retains receipts. If policy allows purging local state, `ringwall remove
+Removal retains receipts. If policy allows purging local state, `secvelope remove
 --purge` first creates and verifies an archive and asks for confirmation. The
 archive contains signing material: preserve it privately, with the printed
 verification instructions and a named retention owner. Remove project hooks

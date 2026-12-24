@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const { assertPrivatePath } = require('./private-path');
-// ringwall mcp protect | unprotect | list (lib/mcp-config.cjs). Every fixture lives under os.tmpdir() with
+// secvelope mcp protect | unprotect | list (lib/mcp-config.cjs). Every fixture lives under os.tmpdir() with
 // its own HOME, and PATH starts with fake `security` and `claude` tools (test/fixtures/mcp-config), so no
 // test touches a real keychain or a real ~/.claude.json. The fakes record every argv they are given.
 const test = require('node:test');
@@ -14,7 +14,7 @@ const { spawnSync } = require('node:child_process');
 const state = require('../packages/cli/lib/state.cjs');
 const mcp = require('../packages/cli/lib/mcp-config.cjs');
 
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 const fixtures = path.join(__dirname, 'fixtures', 'mcp-config');
 const FIXTURE = fs.readFileSync(path.join(fixtures, 'mcp.json'));
 // The fixture's credential values, joined at run time so the source never holds one whole.
@@ -23,10 +23,10 @@ const GH_TOKEN = fixtureValue('gh', 'token', '0001'), PG_PASS = fixtureValue('pg
 const SEARCH_KEY = fixtureValue('search', 'key', '0003'), NOTES_TOKEN = fixtureValue('notes', 'token', '0004');
 const SECRETS = [GH_TOKEN, PG_PASS, SEARCH_KEY, NOTES_TOKEN];
 const REMOTE_LINE = '! docs remote server: direct, not gated (stdio/local only)';
-const darwin = { skip: process.platform !== 'darwin' && 'ringwall mcp protect is macOS only in this version' };
+const darwin = { skip: process.platform !== 'darwin' && 'secvelope mcp protect is macOS only in this version' };
 
 async function fixture(t, { mcpJson = FIXTURE, claudeJson } = {}) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-mcp-')));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-mcp-')));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const root = path.join(base, 'project'), home = path.join(base, 'home'), bin = path.join(base, 'bin'), fake = path.join(base, 'fake');
   for (const dir of [root, home, bin, fake]) fs.mkdirSync(dir);
@@ -46,7 +46,7 @@ async function fixture(t, { mcpJson = FIXTURE, claudeJson } = {}) {
     root, home, env,
     run: (...args) => spawnSync(process.execPath, [cli, 'mcp', ...args, '--project', root], { env, encoding: 'utf8', input: '' }),
     mcpJson: () => fs.readFileSync(path.join(root, '.mcp.json')),
-    records: () => { const dir = path.join(root, '.ringwall', 'mcp'); return fs.existsSync(dir) ? fs.readdirSync(dir).map(name => read(path.join(dir, name))).join('\n') : ''; },
+    records: () => { const dir = path.join(root, '.secvelope', 'mcp'); return fs.existsSync(dir) ? fs.readdirSync(dir).map(name => read(path.join(dir, name))).join('\n') : ''; },
     securityCalls: () => read(path.join(fake, 'calls.jsonl')).trim().split('\n').filter(Boolean).map(row => JSON.parse(row)),
     claudeCalls: () => read(path.join(fake, 'claude.jsonl')).trim().split('\n').filter(Boolean).map(row => JSON.parse(row)),
     items: () => { const text = read(path.join(fake, 'items.json')); return text ? JSON.parse(text) : {}; },
@@ -64,20 +64,20 @@ test('acceptance: protect --all --yes moves every plaintext secret out of .mcp.j
   assert.ok(out.includes('ok github protected (project scope) · Keychain: GITHUB_PERSONAL_ACCESS_TOKEN'), protectedRun.stdout);
   assert.ok(out.includes('ok postgres protected (project scope) · Keychain: PGPASSWORD'), protectedRun.stdout);
   assert.ok(out.includes('ok postgres: the database password is passed as PGPASSWORD; the connection URL on its command line holds none'));
-  assert.ok(out.includes('ok search protected (project scope) · Keychain: RINGWALL_ARG_1'));
+  assert.ok(out.includes('ok search protected (project scope) · Keychain: SECVELOPE_ARG_1'));
   assert.ok(out.includes('! search takes a secret on its command line: visible to same-user processes while it runs'));
   assert.ok(!out.some(text => /^! (github|postgres|files) takes a secret/.test(text)), 'only a secret left on the command line is warned about');
   assert.ok(out.includes('ok files protected (project scope) · Keychain: none'));
   // npx packages get a version pin (the fake npm resolves every package to 1.2.3, 30 days old).
   assert.ok(out.includes('ok github: pinned @modelcontextprotocol/server-github@1.2.3 (sha512-QG1vZGVsY29u)'), protectedRun.stdout);
-  assert.ok(out.includes('! search: not pinned; Ringwall pins npx packages and node entry files only, so a change to search-mcp is not detected'));
+  assert.ok(out.includes('! search: not pinned; Secvelope pins npx packages and node entry files only, so a change to search-mcp is not detected'));
   assert.ok(!protectedRun.stdout.includes('identity check'));
   assert.ok(out.includes(REMOTE_LINE));
   assert.equal(out.at(out.indexOf(REMOTE_LINE) + 1).startsWith('next: '), true, 'every non-success line is followed by next:');
 
-  // No secret string in .mcp.json, in .ringwall/mcp/*.json or on any spawned command line.
+  // No secret string in .mcp.json, in .secvelope/mcp/*.json or on any spawned command line.
   assertNoSecret(f.mcpJson().toString('utf8'), '.mcp.json');
-  assertNoSecret(f.records(), '.ringwall/mcp');
+  assertNoSecret(f.records(), '.secvelope/mcp');
   const calls = f.securityCalls();
   assert.ok(calls.length >= 3);
   for (const call of calls) { assertNoSecret(call.argv.join('\0'), 'security argv'); assertNoSecret(call.stdin, 'security stdin'); }
@@ -91,10 +91,10 @@ test('acceptance: protect --all --yes moves every plaintext secret out of .mcp.j
   assert.deepEqual(config.mcpServers.docs, JSON.parse(FIXTURE).mcpServers.docs, 'a remote server is left as it was');
 
   // The records are private, the state check accepts the mcp folder, and the proxy gets the secrets back.
-  assertPrivatePath(path.join(f.root, '.ringwall', 'mcp'), 0o700);
-  assertPrivatePath(path.join(f.root, '.ringwall', 'mcp', 'github.json'), 0o600);
+  assertPrivatePath(path.join(f.root, '.secvelope', 'mcp'), 0o700);
+  assertPrivatePath(path.join(f.root, '.secvelope', 'mcp', 'github.json'), 0o600);
   await state.loadState(f.root);
-  const record = JSON.parse(fs.readFileSync(path.join(f.root, '.ringwall', 'mcp', 'postgres.json'), 'utf8'));
+  const record = JSON.parse(fs.readFileSync(path.join(f.root, '.secvelope', 'mcp', 'postgres.json'), 'utf8'));
   assert.equal(record.original.args[2], 'postgresql://admin@localhost:5432/app', 'the recorded URL holds no password');
   assert.deepEqual(record.secrets, [{ account: 'PGPASSWORD', in: 'dsn', index: 2, prefix: 'postgresql://admin' }]);
   assert.equal(record.pin.kind, 'npm');
@@ -141,26 +141,26 @@ test('acceptance: protect --all --yes moves every plaintext secret out of .mcp.j
   }
   assert.ok(f.mcpJson().equals(FIXTURE), 'unprotect restores the exact original entries');
   assert.deepEqual(f.items(), {}, 'the Keychain items are purged once the secrets are written back');
-  assert.deepEqual(fs.readdirSync(path.join(f.root, '.ringwall', 'mcp')), []);
+  assert.deepEqual(fs.readdirSync(path.join(f.root, '.secvelope', 'mcp')), []);
 });
 
 test('protect refuses without a person to ask; unprotect runs only at a terminal', darwin, async t => {
   const f = await fixture(t);
   const asked = f.run('protect', '--all');
   assert.equal(asked.status, 1);
-  assert.match(asked.stderr, /^x ringwall mcp protect --all asks once/m);
+  assert.match(asked.stderr, /^x secvelope mcp protect --all asks once/m);
   assert.match(asked.stderr, /^next: .*--yes/m);
   assert.ok(f.mcpJson().equals(FIXTURE));
   assert.equal(f.run('protect', 'github').status, 0, 'protecting one named server does not ask');
   // unprotect and trust loosen: the CLI runs requireHuman first (lib/presence.cjs), exit 3.
   const loosen = f.run('unprotect', 'github');
   assert.equal(loosen.status, 3);
-  assert.match(loosen.stderr, /^x ringwall mcp unprotect github loosens the project's policy, so it runs only for a person typing at a terminal; /m);
+  assert.match(loosen.stderr, /^x secvelope mcp unprotect github loosens the project's policy, so it runs only for a person typing at a terminal; /m);
   assert.equal(f.run('unprotect', 'github', '--yes').status, 1);
   const trusted = f.run('trust', 'github');
   assert.equal(trusted.status, 3);
-  assert.match(trusted.stderr, /^x ringwall mcp trust github loosens the project's policy/m);
-  await assert.rejects(mcp.unprotect({ project: f.root, server: 'github', home: f.home, env: f.env, platform: 'darwin', io: { interactive: false, confirm: async () => true } }), { code: 'RINGWALL_MCP_UNPROTECT_TERMINAL' });
+  assert.match(trusted.stderr, /^x secvelope mcp trust github loosens the project's policy/m);
+  await assert.rejects(mcp.unprotect({ project: f.root, server: 'github', home: f.home, env: f.env, platform: 'darwin', io: { interactive: false, confirm: async () => true } }), { code: 'SECVELOPE_MCP_UNPROTECT_TERMINAL' });
   assert.equal(JSON.parse(f.mcpJson()).mcpServers.github.args[1], 'proxy', 'nothing was loosened');
 });
 
@@ -186,16 +186,16 @@ test('list reports drift, and the proxy fails closed without its Keychain secret
   const listed = f.run('list');
   assert.equal(listed.status, 1);
   assert.match(listed.stdout, /^x github drift: the client entry no longer matches what protect wrote \(project scope\) · Keychain: GITHUB_PERSONAL_ACCESS_TOKEN\nnext: /m);
-  assert.match(listed.stdout, /^! postgres direct \(project scope\): not gated by the gateway\nnext: Run ringwall mcp protect postgres\.$/m);
+  assert.match(listed.stdout, /^! postgres direct \(project scope\): not gated by the gateway\nnext: Run secvelope mcp protect postgres\.$/m);
   assert.ok(listed.stdout.includes(REMOTE_LINE));
   const refused = f.run('protect', 'github');
   assert.equal(refused.status, 1);
   assert.match(refused.stdout, /^x github drift/m);
   const opts = { env: { ...f.env, FAKE_SECURITY_LOCKED: '1' }, platform: 'darwin' };
-  assert.throws(() => mcp.loadUpstream('github', f.root, opts), { code: 'RINGWALL_MCP_KEYCHAIN_UNAVAILABLE' });
+  assert.throws(() => mcp.loadUpstream('github', f.root, opts), { code: 'SECVELOPE_MCP_KEYCHAIN_UNAVAILABLE' });
   fs.writeFileSync(path.join(f.env.FAKE_SECURITY_DIR, 'items.json'), '{}');
-  assert.throws(() => mcp.loadUpstream('github', f.root, { env: f.env, platform: 'darwin' }), { code: 'RINGWALL_MCP_SECRET_MISSING' });
-  assert.throws(() => mcp.loadUpstream('postgres', f.root, { env: f.env, platform: 'darwin' }), { code: 'RINGWALL_MCP_NOT_PROTECTED' });
+  assert.throws(() => mcp.loadUpstream('github', f.root, { env: f.env, platform: 'darwin' }), { code: 'SECVELOPE_MCP_SECRET_MISSING' });
+  assert.throws(() => mcp.loadUpstream('postgres', f.root, { env: f.env, platform: 'darwin' }), { code: 'SECVELOPE_MCP_NOT_PROTECTED' });
 });
 
 test('user and local scope go through the claude CLI without a secret on its command line; bad names are refused', darwin, async t => {
@@ -208,7 +208,7 @@ test('user and local scope go through the claude CLI without a secret on its com
   assert.equal(result.status, 1, 'the unusable name is a refusal');
   assert.match(result.stdout, /^ok notes protected \(user scope\) · Keychain: NOTES_TOKEN$/m);
   assert.match(result.stdout, /^ok scratch protected \(local scope\) · Keychain: none$/m);
-  assert.match(result.stdout, /^x "bad name" is not a name Ringwall can protect.*\nnext: Rename the server/m);
+  assert.match(result.stdout, /^x "bad name" is not a name Secvelope can protect.*\nnext: Rename the server/m);
   const claudeCalls = f.claudeCalls();
   assert.deepEqual(claudeCalls.map(argv => argv.slice(0, 5)), [['mcp', 'remove', '-s', 'user', 'notes'], ['mcp', 'add-json', '-s', 'user', 'notes'],
     ['mcp', 'remove', '-s', 'local', 'scratch'], ['mcp', 'add-json', '-s', 'local', 'scratch']]);
@@ -225,13 +225,13 @@ test('user and local scope go through the claude CLI without a secret on its com
   assert.deepEqual(new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(f.home, '.claude.json'), 'utf8')).projects)).get(f.root).mcpServers.scratch, { command: 'scratch-mcp' });
 });
 
-test('protect is refused off macOS and before ringwall init', async t => {
+test('protect is refused off macOS and before secvelope init', async t => {
   const f = await fixture(t);
-  await assert.rejects(mcp.protect({ project: f.root, all: true, yes: true, binPath: cli, home: f.home, env: f.env, platform: 'linux' }), { code: 'RINGWALL_MCP_PLATFORM' });
-  const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-mcp-bare-')));
+  await assert.rejects(mcp.protect({ project: f.root, all: true, yes: true, binPath: cli, home: f.home, env: f.env, platform: 'linux' }), { code: 'SECVELOPE_MCP_PLATFORM' });
+  const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-mcp-bare-')));
   t.after(() => fs.rmSync(bare, { recursive: true, force: true }));
   fs.writeFileSync(path.join(bare, '.mcp.json'), FIXTURE);
-  await assert.rejects(mcp.protect({ project: bare, all: true, yes: true, binPath: cli, home: f.home, env: f.env, platform: 'darwin' }), { code: 'RINGWALL_MCP_NOT_INITIALIZED' });
+  await assert.rejects(mcp.protect({ project: bare, all: true, yes: true, binPath: cli, home: f.home, env: f.env, platform: 'darwin' }), { code: 'SECVELOPE_MCP_NOT_INITIALIZED' });
   assert.ok(fs.readFileSync(path.join(bare, '.mcp.json')).equals(FIXTURE));
   assert.equal(f.securityCalls().length, 0);
 });
@@ -240,14 +240,14 @@ test('secret classification: secret-looking names, URLs with userinfo, NAME=valu
   const found = mcp.findSecrets({ command: 'x', env: { API_KEY: 'a', DB_PASS: 'b', LOG_LEVEL: 'c', DSN: 'mysql://u:p@h/db', EMPTY_TOKEN: '', REF_TOKEN: '${REF_TOKEN}' },
     args: ['--token', 'd', '-e', 'AUTH_SECRET=e', 'https://user@host/x', '--password=f', 'plain', '--key', '--next'] });
   assert.deepEqual(found.map(secret => [secret.account, secret.value]), [['API_KEY', 'a'], ['DB_PASS', 'b'], ['DSN', 'mysql://u:p@h/db'],
-    ['RINGWALL_ARG_1', 'd'], ['RINGWALL_ARG_3', 'e'], ['RINGWALL_ARG_4', 'https://user@host/x'], ['RINGWALL_ARG_5', 'f']]);
-  assert.equal(found.find(secret => secret.account === 'RINGWALL_ARG_3').prefix, 'AUTH_SECRET=');
+    ['SECVELOPE_ARG_1', 'd'], ['SECVELOPE_ARG_3', 'e'], ['SECVELOPE_ARG_4', 'https://user@host/x'], ['SECVELOPE_ARG_5', 'f']]);
+  assert.equal(found.find(secret => secret.account === 'SECVELOPE_ARG_3').prefix, 'AUTH_SECRET=');
   assert.equal(mcp.isRemote({ type: 'sse', url: 'https://x' }), true);
   assert.equal(mcp.isRemote({ url: 'https://x' }), true);
   assert.equal(mcp.isRemote({ type: 'stdio', command: 'x' }), false);
 });
 
-test('protect prints the postgres read-only notes; protecting again keeps a changed pin and names ringwall mcp trust, which re-pins', darwin, async t => {
+test('protect prints the postgres read-only notes; protecting again keeps a changed pin and names secvelope mcp trust, which re-pins', darwin, async t => {
   const f = await fixture(t);
   const first = f.run('protect', '--all', '--yes');
   assert.equal(first.status, 0, first.stderr);
@@ -256,18 +256,18 @@ test('protect prints the postgres read-only notes; protecting again keeps a chan
   assert.match(first.stdout, /^! postgres: neither is a hard guarantee; only a database role that can do nothing but SELECT is\n {2}SQL to create one \(run it as a database admin\):\n {4}CREATE ROLE /m);
   assert.match(first.stdout, /^next: create the role, then put \S+ in postgres's connection URL/m);
   assert.ok(!/^ok github: the postgres profile/m.test(first.stdout), 'only a postgres server gets the notes');
-  const pinOf = name => JSON.parse(fs.readFileSync(path.join(f.root, '.ringwall', 'mcp', `${name}.json`), 'utf8')).pin;
+  const pinOf = name => JSON.parse(fs.readFileSync(path.join(f.root, '.secvelope', 'mcp', `${name}.json`), 'utf8')).pin;
   assert.equal(pinOf('github').version, '1.2.3');
 
   // A new release: protecting again does not trust it.
   const env = { ...f.env, FAKE_NPM_VERSION: '1.3.0' };
   const again = spawnSync(process.execPath, [cli, 'mcp', 'protect', 'github', '--project', f.root], { env, encoding: 'utf8', input: '' });
   assert.equal(again.status, 0, again.stderr);
-  assert.match(again.stdout, /^! github changed since it was pinned \(its npm version or entry file\); the recorded pin is kept, so the gateway will not start it\nnext: ringwall mcp trust github, in a terminal, if you expected this change$/m);
+  assert.match(again.stdout, /^! github changed since it was pinned \(its npm version or entry file\); the recorded pin is kept, so the gateway will not start it\nnext: secvelope mcp trust github, in a terminal, if you expected this change$/m);
   assert.equal(pinOf('github').version, '1.2.3');
 
-  // ringwall mcp trust (after requireHuman in the CLI) re-pins and drops the recorded serverInfo.
-  const file = path.join(f.root, '.ringwall', 'mcp', 'github.json');
+  // secvelope mcp trust (after requireHuman in the CLI) re-pins and drops the recorded serverInfo.
+  const file = path.join(f.root, '.secvelope', 'mcp', 'github.json');
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), identity: { name: 'github', version: '1.2.3' } }, null, 2), { mode: 0o600 });
   const trusted = await mcp.trust({ project: f.root, server: 'github', env });
   assert.equal(trusted.ok, true, mcp.render(trusted));
@@ -275,7 +275,7 @@ test('protect prints the postgres read-only notes; protecting again keeps a chan
   assert.match(mcp.render(trusted), /^ok github trusted as it is now \(project scope\): the new pin replaces the old one; /m);
   assert.equal(pinOf('github').version, '1.3.0');
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).identity, undefined);
-  await assert.rejects(mcp.trust({ project: f.root, server: 'docs', env }), { code: 'RINGWALL_MCP_NOT_PROTECTED' });
+  await assert.rejects(mcp.trust({ project: f.root, server: 'docs', env }), { code: 'SECVELOPE_MCP_NOT_PROTECTED' });
 });
 
 test('literalCredentials names the stdio servers whose .mcp.json entry still holds a literal secret (the init line)', darwin, async t => {
@@ -286,7 +286,7 @@ test('literalCredentials names the stdio servers whose .mcp.json entry still hol
   assert.deepEqual(mcp.literalCredentials(path.join(f.root, 'missing')), []);
 });
 
-test('restoreAll (ringwall remove) puts every protected server back through unprotect and names a server it could not restore', darwin, async t => {
+test('restoreAll (secvelope remove) puts every protected server back through unprotect and names a server it could not restore', darwin, async t => {
   const f = await fixture(t);
   assert.equal(f.run('protect', '--all', '--yes').status, 0);
   const io = person(true);

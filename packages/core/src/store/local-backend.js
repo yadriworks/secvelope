@@ -470,7 +470,7 @@ function rollbackPartialAppend(fd, opened, line, isNewFile, file, dir) {
   finally { if (repair !== undefined) { try { fs.closeSync(repair); } catch { /* retain original error */ } } }
 }
 // A day file that lies in a lower layer of an overlay filesystem (a container image built after
-// `ringwall init`, Docker overlay2 or containerd) is copied up to the writable layer by the first
+// `secvelope init`, Docker overlay2 or containerd) is copied up to the writable layer by the first
 // open for writing, and the copy has a new ctime. The append below compares the file it saw
 // before opening with the file it opened, ctime included, so that first append would fail as if
 // the store had changed underneath it. Opening the file for writing once beforehand, writing

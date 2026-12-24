@@ -3,8 +3,8 @@
 # Publishing the npm packages
 
 Nothing has been published. This page is the owner's release procedure for the two
-packages, `@yadriworks/ringwall-core` and `@yadriworks/ringwall-cli` (the `ringwall`
-command), and for the unscoped `ringwall` placeholder.
+packages, `@yadriworks/secvelope-core` and `@yadriworks/secvelope-cli` (the `secvelope`
+command), and for the unscoped `secvelope` placeholder.
 
 Both packages are version 0.3.0, the MVP-2 release, and both stay `"private": true`
 until the owner flips them in the release commit below. The first 0.x publish is made
@@ -23,9 +23,9 @@ npm run release:check
 It packs both packages with `scripts/pack-cli.js` into a temporary folder, installs the
 CLI tarball offline into a fresh temporary npm prefix
 (`npm install --global --prefix <tmp> --offline <tgz>`, so the core package can only
-come from the bundle inside the tarball), and then runs the installed `ringwall`:
-`ringwall --version --json` (the packed version and commit), `ringwall init` in a new
-git repository (Claude Code hook installed, content guardrails on), `ringwall enforce`,
+come from the bundle inside the tarball), and then runs the installed `secvelope`:
+`secvelope --version --json` (the packed version and commit), `secvelope init` in a new
+git repository (Claude Code hook installed, content guardrails on), `secvelope enforce`,
 and the PreToolUse hook command that `init` wrote, fed a Read of `.env`, which must be
 denied as a secret-file read (`PATH_READDENY`). It prints one `ok` line per step and
 exits 0, or prints an `x` line and a `next:` line and exits 1. `--json` prints one JSON
@@ -47,7 +47,7 @@ Linux.
 - The package's code, named by the `files` allowlist in its `package.json`. The CLI
   also carries `lib/build-info.json` (the source commit, and whether the packaged
   files differed from it) and the exact core package under
-  `node_modules/@yadriworks/ringwall-core/`.
+  `node_modules/@yadriworks/secvelope-core/`.
 
 The licence files are checked into each package directory as copies. Edit the root
 `LICENSE`, `NOTICE` or `COMMERCIAL-LICENSE.md`, then copy it over the package copies:
@@ -55,9 +55,9 @@ The licence files are checked into each package directory as copies. Edit the ro
 copy differs from its root file.
 
 Only tracked files ship. The pack script stages each package from `git ls-files`, so
-an untracked `.env`, a `.ringwall/` folder, editor files or local build output inside a
+an untracked `.env`, a `.secvelope/` folder, editor files or local build output inside a
 package folder is never packed. It refuses to pack a tracked file named `.env*`,
-`.ringwall`, `*.pem`, `*.key`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`,
+`.secvelope`, `*.pem`, `*.key`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`,
 `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.ppk`, `.netrc`, `.npmrc`, `test/`,
 `.DS_Store` or `node_modules`, and any tracked file, whatever its name, that holds a
 PEM private-key block or a PuTTY key. It then checks
@@ -82,10 +82,10 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    `yadriworks`, the free plan (public packages). Only members of the organization
    can then publish under `@yadriworks/`, and every member who can publish turns on
    two-factor authentication as in step 1.
-3. **Register the unscoped name `ringwall`** after both scoped packages have been
-   published. Prepare a placeholder that points users to `@yadriworks/ringwall-cli`,
-   so that a look-alike package cannot take the name that people will type. First check, while logged out, that `npm view ringwall` and
-   `npm view ringwall-cli` return 404. If a name is taken, say so in the README
+3. **Register the unscoped name `secvelope`** after both scoped packages have been
+   published. Prepare a placeholder that points users to `@yadriworks/secvelope-cli`,
+   so that a look-alike package cannot take the name that people will type. First check, while logged out, that `npm view secvelope` and
+   `npm view secvelope-cli` return 404. If a name is taken, say so in the README
    instead. In an empty directory outside the repository, create two files and copy
    the root `LICENSE` beside them:
 
@@ -93,12 +93,12 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
 
    ```json
    {
-     "name": "ringwall",
+     "name": "secvelope",
      "version": "0.0.1",
-     "description": "Ringwall is published as @yadriworks/ringwall-cli; this name points there",
+     "description": "Secvelope is published as @yadriworks/secvelope-cli; this name points there",
      "license": "AGPL-3.0-only",
-     "repository": {"type": "git", "url": "git+https://github.com/yadriworks/ringwall.git"},
-     "homepage": "https://github.com/yadriworks/ringwall#readme",
+     "repository": {"type": "git", "url": "git+https://github.com/yadriworks/secvelope.git"},
+     "homepage": "https://github.com/yadriworks/secvelope#readme",
      "files": ["README.md", "LICENSE"]
    }
    ```
@@ -106,15 +106,15 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    `README.md`
 
    ````markdown
-   # ringwall
+   # secvelope
 
-   Ringwall is published as `@yadriworks/ringwall-cli`:
+   Secvelope is published as `@yadriworks/secvelope-cli`:
 
    ```sh
-   npm install --global @yadriworks/ringwall-cli
+   npm install --global @yadriworks/secvelope-cli
    ```
 
-   See https://github.com/yadriworks/ringwall#readme.
+   See https://github.com/yadriworks/secvelope#readme.
    ````
 
    Then, in that directory:
@@ -169,14 +169,14 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    (
    set -e
    npm ci --ignore-scripts
-   RINGWALL_RELEASE=1 npm test
+   SECVELOPE_RELEASE=1 npm test
    node scripts/check-scrub.js
    node scripts/check-identity.js
    node scripts/check-headers.js
    node scripts/check-require-graph.js
    node scripts/check-scaffold.js
    npm run check:calibration -- --release
-   RINGWALL_RELEASE=1 node --test test/packaging/tarball-contents.test.js
+   SECVELOPE_RELEASE=1 node --test test/packaging/tarball-contents.test.js
    npm run release:check
    echo "release checks passed"
    )
@@ -186,7 +186,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    closing your shell. Do not publish unless every command
    exits 0 and the last line printed is `release checks passed`.
 
-   With `RINGWALL_RELEASE=1` the tarball test requires that both manifests are no
+   With `SECVELOPE_RELEASE=1` the tarball test requires that both manifests are no
    longer private and that the tarballs come from a clean commit. Without it, the same
    test requires `"private": true`, which is why a plain `npm test` fails on the release
    commit and why the flip stays off `main`.
@@ -209,7 +209,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    starts macOS CI and needs explicit approval for those minutes:
 
    ```sh
-   GIT_COMMITTER_NAME=YadriWorks GIT_COMMITTER_EMAIL=support@yadriworks.ai git tag --annotate v0.3.0 --message "Ringwall 0.3.0 (MVP-2)"
+   GIT_COMMITTER_NAME=YadriWorks GIT_COMMITTER_EMAIL=support@yadriworks.ai git tag --annotate v0.3.0 --message "Secvelope 0.3.0 (MVP-2)"
    git push origin v0.3.0
    ```
 
@@ -238,10 +238,10 @@ Publish the tarballs, core first, because the CLI depends on it:
 
 ```sh
 npm whoami
-npm publish --dry-run --ignore-scripts --access public ./dist/yadriworks-ringwall-core-0.3.0.tgz
-npm publish --access public --otp <6-digit code> ./dist/yadriworks-ringwall-core-0.3.0.tgz
-npm publish --dry-run --ignore-scripts --access public ./dist/yadriworks-ringwall-cli-0.3.0.tgz
-npm publish --access public --otp <6-digit code> ./dist/yadriworks-ringwall-cli-0.3.0.tgz
+npm publish --dry-run --ignore-scripts --access public ./dist/yadriworks-secvelope-core-0.3.0.tgz
+npm publish --access public --otp <6-digit code> ./dist/yadriworks-secvelope-core-0.3.0.tgz
+npm publish --dry-run --ignore-scripts --access public ./dist/yadriworks-secvelope-cli-0.3.0.tgz
+npm publish --access public --otp <6-digit code> ./dist/yadriworks-secvelope-cli-0.3.0.tgz
 ```
 
 Each dry run lists the files and says "public access". Check that it lists `LICENSE`,
@@ -271,17 +271,17 @@ authentication and disallow tokens" (the package's Settings page on npmjs.com).
 
 ## Verify from a clean machine
 
-On a machine, container or new user account with no Ringwall installed and an empty
+On a machine, container or new user account with no Secvelope installed and an empty
 npm cache:
 
 ```sh
-npx --yes @yadriworks/ringwall-cli --version
-npm view @yadriworks/ringwall-cli license
-npm view @yadriworks/ringwall-core license
-npm view ringwall description
+npx --yes @yadriworks/secvelope-cli --version
+npm view @yadriworks/secvelope-cli license
+npm view @yadriworks/secvelope-core license
+npm view secvelope description
 ```
 
-The first line prints `ringwall 0.3.0 (commit <first 12 characters of the release
+The first line prints `secvelope 0.3.0 (commit <first 12 characters of the release
 commit>)` and never "plus uncommitted changes". Both licences print `AGPL-3.0-only`.
 On npmjs.com, check that each package page shows its short README, and that the Code
 tab lists `LICENSE`, `NOTICE` and `COMMERCIAL-LICENSE.md`.
@@ -299,14 +299,14 @@ publish from a laptop cannot carry provenance, which is why no manifest sets
 are not built on hosted CI runners, so 0.3.0 (and any 0.x release made the same way)
 is published by hand, as above, without a provenance attestation. The package pages on
 npmjs.com show no provenance, and `npm audit signatures` verifies only the registry
-signature for those versions. Say so in the release notes. `ringwall --version` names
+signature for those versions. Say so in the release notes. `secvelope --version` names
 the source commit the tarball was packed from, but that is the packer's own statement,
 not an attestation anyone else can verify.
 
 To publish with provenance later:
 
 1. Once the packages exist, add a trusted publisher on each package's Settings page
-   on npmjs.com: GitHub Actions, organization `yadriworks`, repository `ringwall`, and
+   on npmjs.com: GitHub Actions, organization `yadriworks`, repository `secvelope`, and
    the release workflow's file name.
 2. Add a release workflow that runs on the release tag, builds the tarballs with
    `node scripts/pack-cli.js`, runs the tarball test, and publishes them with

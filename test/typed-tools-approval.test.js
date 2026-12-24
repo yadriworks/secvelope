@@ -12,10 +12,10 @@ const { loadPolicy, createGate } = require('../packages/core/index.js');
 const state = require('../packages/cli/lib/state.cjs');
 
 const root = path.resolve(__dirname, '..');
-const bin = path.join(root, 'packages', 'cli', 'bin', 'ringwall.cjs');
+const bin = path.join(root, 'packages', 'cli', 'bin', 'secvelope.cjs');
 
 const HUMAN_PRESENT = path.join(root, 'test', 'helpers', 'human-present.cjs');
-// ringwall approve is a person's decision (lib/presence.cjs); the test-only preload stands in for a person at a terminal.
+// secvelope approve is a person's decision (lib/presence.cjs); the test-only preload stands in for a person at a terminal.
 function runCli(args, { cwd = root, input = null, env = process.env, extraNodeArgs = args[0] === 'approve' ? ['--require', HUMAN_PRESENT] : [] } = {}) {
   return new Promise(resolve => {
     const child = spawn(process.execPath, [...(extraNodeArgs||[]), bin, ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -39,7 +39,7 @@ function makeCall(toolName, toolInput, seq = 1) {
 }
 
 test('AGT-4: typed argument rules enforce maxAmount/min/max, allowlist/denylist, domains, record IDs, and patterns', t => {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-typed-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-typed-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const policy = loadPolicy({
     schemaVersion: '1.0',
@@ -114,8 +114,8 @@ test('AGT-4: typed argument rules enforce maxAmount/min/max, allowlist/denylist,
   assert.equal(denySubdomain.record.reasonCodes.at(0), 'API_DENY');
 });
 
-test('Item 9: approval-required outcome exits 3, signs receipt, notifies webhook, and unlocks once via ringwall approve + --approval-token', async t => {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-apr-')));
+test('Item 9: approval-required outcome exits 3, signs receipt, notifies webhook, and unlocks once via secvelope approve + --approval-token', async t => {
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-apr-')));
   const received = [];
   const webhook = http.createServer((req, res) => {
     let body = '';
@@ -154,7 +154,7 @@ test('Item 9: approval-required outcome exits 3, signs receipt, notifies webhook
     },
   }), 'test');
 
-  // Policy-allowed HTTP POST through ringwall check
+  // Policy-allowed HTTP POST through secvelope check
   const postOk = await runCli(['check', '--project', project, '--json'], { input: { tool: 'fetch', url: 'https://api.stripe.com/v1/charges', method: 'POST', body: '{"amount":100}' } });
   assert.equal(postOk.code, 0, postOk.stderr);
   assert.equal(JSON.parse(postOk.stdout).decision, 'allow');
@@ -178,7 +178,7 @@ test('Item 9: approval-required outcome exits 3, signs receipt, notifies webhook
   await new Promise(r => setTimeout(r, 150));
   assert.ok(received.some(p => p.approvalId === pendingJson.approvalId), 'webhook should receive pending approval notification');
 
-  // Human approves via ringwall approve <approvalId> --json
+  // Human approves via secvelope approve <approvalId> --json
   const approved = await runCli(['approve', pendingJson.approvalId, '--project', project, '--json']);
   assert.equal(approved.code, 0, approved.stderr);
   const approvedJson = JSON.parse(approved.stdout);
@@ -203,8 +203,8 @@ test('Item 9: approval-required outcome exits 3, signs receipt, notifies webhook
   assert.equal(verifyJson.chainVerified, true);
 });
 
-test('ringwall approve refuses without a person at a terminal: non-TTY stdin and CURSOR_AGENT=1', async t => {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-apr-human-')));
+test('secvelope approve refuses without a person at a terminal: non-TTY stdin and CURSOR_AGENT=1', async t => {
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-apr-human-')));
   t.after(async () => {
     await runCli(['stop', '--project', project, '--json']).catch(() => {});
     fs.rmSync(project, { recursive: true, force: true });
@@ -237,7 +237,7 @@ test('ringwall approve refuses without a person at a terminal: non-TTY stdin and
   assert.doesNotMatch(agent.stdout, /rwa_[0-9a-f]{48}/);
 
   // Nothing was approved: the store still has the request pending and the call stays approval-required.
-  const store = JSON.parse(fs.readFileSync(path.join(project, '.ringwall', 'approvals.json'), 'utf8'));
+  const store = JSON.parse(fs.readFileSync(path.join(project, '.secvelope', 'approvals.json'), 'utf8'));
   assert.equal(store.items.find(item => item.approvalId === approvalId).status, 'pending');
   const still = await runCli(['check', '--project', project, '--json'], { input: largeCall });
   assert.equal(still.code, 3, still.stderr);

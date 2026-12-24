@@ -9,11 +9,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const state = require('../../packages/cli/lib/state.cjs');
-const cli = path.resolve(__dirname, '../../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../../packages/cli/bin/secvelope.cjs');
 
 test('a kernel refusal reaches the terminal as a code, a sentence and a next step', { skip: process.platform !== 'darwin' ? 'the home-directory rule is macOS-only' : false }, async () => {
   // os.tmpdir() is outside $HOME on macOS, so run must refuse with the home-directory rule.
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-kernel-errors-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-kernel-errors-'));
   await state.initialize(root, { mode: 'enforce' });
   const result = spawnSync(process.execPath, [cli, 'run', '--project', root, '--no-events', '--', 'sh', '-c', 'true'], { encoding: 'utf8' });
   assert.equal(result.status, 1);
@@ -28,12 +28,12 @@ test('a kernel refusal reaches the terminal as a code, a sentence and a next ste
   assert.ok(report.message.includes(fs.realpathSync(root)), report.message);
 });
 
-test('a refused launch writes its JSON report and ringwall runs lists it as refused (CODE), not interrupted', { skip: process.platform !== 'darwin' ? 'the home-directory rule is macOS-only' : false }, async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-kernel-refused-'));
+test('a refused launch writes its JSON report and secvelope runs lists it as refused (CODE), not interrupted', { skip: process.platform !== 'darwin' ? 'the home-directory rule is macOS-only' : false }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-kernel-refused-'));
   await state.initialize(root, { mode: 'enforce' });
   const result = spawnSync(process.execPath, [cli, 'run', '--project', root, '--', 'sh', '-c', 'true'], { encoding: 'utf8' });
   assert.equal(result.status, 1);
-  const runsDir = path.join(root, '.ringwall', 'runs');
+  const runsDir = path.join(root, '.secvelope', 'runs');
   const reports = fs.readdirSync(runsDir).filter(name => name.endsWith('.json'));
   assert.equal(reports.length, 1, 'a refused run still writes its report');
   const saved = JSON.parse(fs.readFileSync(path.join(runsDir, reports.at(0)), 'utf8'));

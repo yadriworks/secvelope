@@ -20,14 +20,14 @@ function planText(rules) {
 function probeArgs({ name, info, state, runtimeImage }) {
   return ['run','--rm','--pull=never','--name',name,'--network','none','--cap-drop','ALL',
       '--security-opt','no-new-privileges','--security-opt','seccomp=unconfined','--user',`${info.uid}:${info.gid}`,
-      '--mount',`type=bind,src=${state},dst=/run/ringwall,ro=true`,runtimeImage,
-      '/run/ringwall/landlock','--probe'];
+      '--mount',`type=bind,src=${state},dst=/run/secvelope,ro=true`,runtimeImage,
+      '/run/secvelope/landlock','--probe'];
 }
 function workspaceMountArgs(root, mounts) {
   // The project root is one mount (read-write only when a write pattern names
   // it), plus one read-write mount per other write folder or literal write
   // file, read-only re-mounts of denied files inside writable folders, and an
-  // empty unreadable folder over Ringwall's private state. Landlock decides
+  // empty unreadable folder over Secvelope's private state. Landlock decides
   // which files inside those mounts can be read or written.
   const rootWritable = mounts.writeDirectories.includes('');
   const bind = (relative, writable) => ['--mount',`type=bind,src=${relative ? path.posix.join(root,relative) : root},dst=/workspace${relative ? '/' + relative : ''}${writable ? '' : ',ro=true'}`];
@@ -42,8 +42,8 @@ function runArgs({ name, info, root, mounts, state, runtimeImage, selected, args
       '--security-opt','no-new-privileges','--security-opt','seccomp=unconfined','--user',`${info.uid}:${info.gid}`,
       '--read-only','--pids-limit','128','--memory','512m','--cpus','1','--workdir','/workspace',
       ...workspaceMountArgs(root, mounts),
-      '--mount',`type=bind,src=${state},dst=/run/ringwall`,runtimeImage,
-      '/run/ringwall/landlock','--plan','/run/ringwall/plan.txt','--report','/run/ringwall/report.json','--',
+      '--mount',`type=bind,src=${state},dst=/run/secvelope`,runtimeImage,
+      '/run/secvelope/landlock','--plan','/run/secvelope/plan.txt','--report','/run/secvelope/report.json','--',
       selected.at(1),...selected.slice(2),...args];
 }
 module.exports = { runtimeFor, planText, probeArgs, workspaceMountArgs, runArgs };

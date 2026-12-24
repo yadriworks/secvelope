@@ -14,7 +14,7 @@ const glob = require('../../packages/core/src/policy/glob');
 const { firstCommandRule } = require('../../packages/core/src/gate/file-tools');
 
 function fixture(t) {
-  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ringwall-matching-'));
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'secvelope-matching-'));
   fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# notes\n');
   fs.writeFileSync(path.join(root, '.env'), 'TOKEN=x\n');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -46,13 +46,13 @@ test('MATCH-1: a rule anchored at a command name does not match text after && or
 
 test('MATCH-2: rules match the program by its lower-cased name, through exec wrappers', t => {
   const root = fixture(t);
-  const g = gate(root, { bashDeny: ['printenv*', 'gh auth*', 'git push* --force*', 'npm publish*', 'psql *drop *', 'ringwall *', 'ssh *', 'curl* -F*'], readDeny: ['.env'] });
+  const g = gate(root, { bashDeny: ['printenv*', 'gh auth*', 'git push* --force*', 'npm publish*', 'psql *drop *', 'secvelope *', 'ssh *', 'curl* -F*'], readDeny: ['.env'] });
   for (const command of ['PRINTENV', 'TIMEOUT 5 printenv', 'timeout 5 printenv', 'timeout -s KILL 5 printenv', 'nice -n 5 git push --force',
-    'Git push --force', 'NPM publish', 'GH auth token', 'psql -c "Drop Table users"', 'nohup ringwall hook claude --remove',
-    '/usr/bin/time -p ringwall x', 'stdbuf -oL printenv', 'SSH user@host', 'timeout 9 RINGWALL hook claude --remove'])
+    'Git push --force', 'NPM publish', 'GH auth token', 'psql -c "Drop Table users"', 'nohup secvelope hook claude --remove',
+    '/usr/bin/time -p secvelope x', 'stdbuf -oL printenv', 'SSH user@host', 'timeout 9 SECVELOPE hook claude --remove'])
     assert.equal(reason(bash(g, command)), 'BASH_DENY', command);
   // `time` spelled as the shell keyword is compound syntax, refused before any rule.
-  assert.equal(reason(bash(g, 'time -p ringwall x')), 'BASH_UNSUPPORTED_SYNTAX');
+  assert.equal(reason(bash(g, 'time -p secvelope x')), 'BASH_UNSUPPORTED_SYNTAX');
   assert.equal(reason(bash(g, 'TIMEOUT 5 cat .env')), 'PATH_READDENY');
   for (const command of ['watch -n 1 printenv', 'script -q /dev/null ls', 'chrt 1 ls', 'taskset 1 ls', 'timeout printenv', 'nice -x ls', 'timeout 5 eval ls'])
     assert.equal(reason(bash(g, command)), 'BASH_INDIRECTION', command);
@@ -162,7 +162,7 @@ test('MATCH-13: a command after if, then, elif, else, do, while, until, ! or cop
   // Behind a keyword the command is not checked on its own: the compound syntax
   // is refused first (BASH_UNSUPPORTED_SYNTAX), and the template's own denies
   // are not needed to catch it. Audit records the refusal as a would-deny,
-  // except a command naming self-protection (TAMPER_UNCHECKED): Ringwall, or a
+  // except a command naming self-protection (TAMPER_UNCHECKED): Secvelope, or a
   // ps form that prints another process's environment (self-protection.js).
   const audit = core.createGate({ root, policy: { agentId: 'agent', mode: 'audit', subprocessPolicy: 'audit', identity: { role: 'reviewer' },
     dataAccess: { readAllow: ['**'], writeAllow: ['**'], readDeny: ['.env'] }, toolActions: { allowed: ['*'], bash: { allow: ['*'], deny: ['printenv*'] }, api: { allow: [], deny: [] } } } });
@@ -186,7 +186,7 @@ test('MATCH-13: a command after if, then, elif, else, do, while, until, ! or cop
     assert.equal(bash(shipped, command).effectiveDecision, 'deny', `${command} stays denied under the shipped template`);
   }
   for (const command of ['coproc kill -USR1 1', '! sysctl kern.procargs2.1', 'do printenv HOME', '! printenv', 'do git push --force',
-    'then ringwall off', '! sudo ls']) {
+    'then secvelope off', '! sudo ls']) {
     for (const engine of [g, shipped]) {
       const record = bash(engine, command);
       assert.equal(record.effectiveDecision, 'deny', command);
@@ -194,7 +194,7 @@ test('MATCH-13: a command after if, then, elif, else, do, while, until, ! or cop
     }
     const record = bash(audit, command);
     assert.deepEqual([record.originalDecision, record.effectiveDecision, record.reasonCodes],
-      command.includes('ringwall') ? ['deny', 'deny', ['TAMPER_UNCHECKED']] : ['deny', 'allow', ['BASH_UNSUPPORTED_SYNTAX']], command);
+      command.includes('secvelope') ? ['deny', 'deny', ['TAMPER_UNCHECKED']] : ['deny', 'allow', ['BASH_UNSUPPORTED_SYNTAX']], command);
   }
   // One finite for loop is read, and its body checked as ordinary commands:
   // the command after do is denied by its own check; the audit engine records

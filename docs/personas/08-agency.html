@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI consultancies &amp;amp; agencies · Ringwall + Sentinel · YadriWorks</title><style>
+<title>AI consultancies &amp;amp; agencies · Secvelope + Sentinel · YadriWorks</title><style>
 :root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--acc:#0d9488;--acc2:#0f766e;--navy:#0b1f3a;--amber:#b45309;--amberbg:#fef3c7}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
@@ -61,21 +61,21 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
  .idx{font-size:8.6px}.idx .groups{gap:7px}.idx .strip{gap:7px;margin-top:7px}.idx .qs{margin-top:7px}
 }
 </style></head><body><div class="wrap">
-<div class="top"><span class="brand">YADRI<b>WORKS</b> · Ringwall + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
+<div class="top"><span class="brand">YADRI<b>WORKS</b> · Secvelope + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
 <header class="hero"><div class="kicker">Persona 08 of 10</div><h1>AI consultancies &amp; agencies</h1><p>Ship every client agent with a reviewed policy pack and hand over signed proof of what it was allowed to do.</p></header>
 <div class="grid">
 <div class="col">
 <section class="card"><h2>Who you are</h2><p>Agencies and SIs building agents for many clients and needing repeatable controls and something to show at hand-over.</p><p><b>The pain:</b> Each engagement reinvents guardrails; clients' security teams ask for evidence you can't produce; liability sits with you.</p></section>
-<section class="card"><h2>Why Ringwall / Sentinel, not Microsoft AGT</h2><ul><li>Policy is a portable JSON file with tests (<code>ringwall policy test</code>) and a human accept step, a natural per-client “policy pack”.</li>
-<li>Hand-over evidence: receipts, <code>ringwall verify</code>, and an OWASP mapping (<code>policy explain --owasp</code>) the client's reviewers can read.</li>
-<li>One Sentinel tenant per client (<code>ringwall connect --tenant</code>) for ongoing oversight you can sell as a managed service.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> your clients mandate Microsoft tooling.</p></section>
-<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Ringwall OSS</h3><ul><li>Gate, packs and hand-over evidence for every client</li>
-<li>Local gate, policy templates, signed receipts, <code>ringwall verify</code></li>
+<section class="card"><h2>Why Secvelope / Sentinel, not Microsoft AGT</h2><ul><li>Policy is a portable JSON file with tests (<code>secvelope policy test</code>) and a human accept step, a natural per-client “policy pack”.</li>
+<li>Hand-over evidence: receipts, <code>secvelope verify</code>, and an OWASP mapping (<code>policy explain --owasp</code>) the client's reviewers can read.</li>
+<li>One Sentinel tenant per client (<code>secvelope connect --tenant</code>) for ongoing oversight you can sell as a managed service.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> your clients mandate Microsoft tooling.</p></section>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Secvelope OSS</h3><ul><li>Gate, packs and hand-over evidence for every client</li>
+<li>Local gate, policy templates, signed receipts, <code>secvelope verify</code></li>
 <li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Sentinel tenants per client; compliance exports for client audits</li>
-<li>Commercial license if you redistribute modified Ringwall; partner terms</li></ul></div></div></section>
+<li>Commercial license if you redistribute modified Secvelope; partner terms</li></ul></div></div></section>
 <section class="card acc"><h2>Open-source accelerator</h2>
-<div class="name">ringwall-client-packs</div><p style="margin:2px 0 5px">A starter kit: <code>new-client.sh</code> scaffolds a policy pack (policy.json + test corpus + CI that runs <code>ringwall policy test</code>) and a hand-over report template.</p>
-<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/client-packs/</code> in yadriworks/ringwall (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
+<div class="name">secvelope-client-packs</div><p style="margin:2px 0 5px">A starter kit: <code>new-client.sh</code> scaffolds a policy pack (policy.json + test corpus + CI that runs <code>secvelope policy test</code>) and a hand-over report template.</p>
+<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/client-packs/</code> in yadriworks/secvelope (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
 <pre>accelerators/client-packs/
   new-client.sh  packs/{support-bot,data-pipeline,coding}/
   handover/REPORT-TEMPLATE.md  .github/workflows/policy.yml  LICENSE (Apache-2.0)</pre>
@@ -84,26 +84,26 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
 <li>Markdown report from <code>runs --json</code></li>
 <li>Pack lint rules</li></ul></section>
 </div>
-<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/ringwall</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
-cd ~                         <span class="c"># the checkout lands in ~/ringwall</span>
+<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/secvelope</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
+cd ~                         <span class="c"># the checkout lands in ~/secvelope</span>
 gh auth login                <span class="c"># once; or use an SSH key (below)</span>
-gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
-<span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
+gh repo clone yadriworks/secvelope &amp;&amp; cd secvelope
+<span class="c"># SSH alternative: git clone git@github.com:yadriworks/secvelope.git &amp;&amp; cd secvelope</span>
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
-ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
-<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span></pre></li>
-<li><b>Start each client repo</b> from your base: <code>ringwall init --template owasp-baseline</code></li>
-<li><b>Apply the client pack:</b> copy your reviewed <code>policy.json</code> into <code>.ringwall/</code>, then, in this order (until it is accepted, every call and <code>policy test</code> is refused):<pre>ringwall policy check       <span class="c"># schema check</span>
-ringwall policy accept      <span class="c"># the client's reviewer, at a terminal</span>
-ringwall policy test --owasp</pre></li>
-<li><b>Build with any agent</b>; non-Claude code uses <code>ringwall check</code> via the shipped examples in <code>~/ringwall/examples/</code>.</li>
-<li><b>Hand-over pack:</b><pre>ringwall verify
-ringwall runs --json &gt; sessions.json
-ringwall policy explain --owasp &gt; owasp-mapping.txt</pre></li>
-<li><b>Managed oversight</b> (Sentinel): <code>ringwall connect --url $SENTINEL --tenant client-a --agent support-bot --token-stdin</code></li>
+  ./dist/yadriworks-secvelope-cli-0.3.0.tgz
+secvelope --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/secvelope  or  npm i -g @yadriworks/secvelope-cli</span></pre></li>
+<li><b>Start each client repo</b> from your base: <code>secvelope init --template owasp-baseline</code></li>
+<li><b>Apply the client pack:</b> copy your reviewed <code>policy.json</code> into <code>.secvelope/</code>, then, in this order (until it is accepted, every call and <code>policy test</code> is refused):<pre>secvelope policy check       <span class="c"># schema check</span>
+secvelope policy accept      <span class="c"># the client's reviewer, at a terminal</span>
+secvelope policy test --owasp</pre></li>
+<li><b>Build with any agent</b>; non-Claude code uses <code>secvelope check</code> via the shipped examples in <code>~/secvelope/examples/</code>.</li>
+<li><b>Hand-over pack:</b><pre>secvelope verify
+secvelope runs --json &gt; sessions.json
+secvelope policy explain --owasp &gt; owasp-mapping.txt</pre></li>
+<li><b>Managed oversight</b> (Sentinel): <code>secvelope connect --url $SENTINEL --tenant client-a --agent support-bot --token-stdin</code></li>
 <li>Note: the policy is per checkout and git-ignored; a shared team baseline (<code>extends</code>) <span class="soon">coming</span>. Partner/reseller terms <span class="soon">coming</span>.</li></ol></section>
 </div>
-<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/ringwall · Contact: YadriWorks</span></footer>
+<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/secvelope · Contact: YadriWorks</span></footer>
 </div></body></html>

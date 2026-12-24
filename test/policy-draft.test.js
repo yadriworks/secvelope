@@ -12,7 +12,7 @@ const { manageDraft } = require('../packages/cli/lib/policy-draft.cjs');
 
 const request = 'Claude may read the project, edit only src/, and never read secrets';
 async function setup(t, mode = 'enforce') {
-  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall drafts ')));
+  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope drafts ')));
   t.after(() => fs.rmSync(project, { recursive: true, force: true, maxRetries: 5 }));
   await state.initialize(project, { mode, template: 'claude-code' });
   const manage = (op, text, confirm) => manageDraft(project, op, text, confirm);
@@ -98,7 +98,7 @@ test('a new draft during confirmation invalidates the earlier owner decision', a
   await assert.rejects(manage('apply', undefined, async () => {
     await manage('draft', 'Block Bash');
     return true;
-  }), { code: 'RINGWALL_STATE_CONFLICT' });
+  }), { code: 'SECVELOPE_STATE_CONFLICT' });
   assert.equal((await manage('show')).version, 2);
   assert.equal((await state.loadState(project)).policyDigest, loaded.policyDigest);
 });
@@ -110,12 +110,12 @@ test('a concurrent raw byte change cannot be accepted through an existing draft'
   await assert.rejects(manage('apply', undefined, () => {
     fs.writeFileSync(file, changed);
     return true;
-  }), { code: 'RINGWALL_STATE_CONFLICT' });
+  }), { code: 'SECVELOPE_STATE_CONFLICT' });
   assert.equal(fs.readFileSync(file, 'utf8'), changed);
   for (const op of ['show', 'audit', 'draft', 'apply'])
-    await assert.rejects(manage(op, request), { code: 'POLICY_CHANGED_OUTSIDE_RINGWALL' });
+    await assert.rejects(manage(op, request), { code: 'POLICY_CHANGED_OUTSIDE_SECVELOPE' });
   await state.acceptPolicy(project, (await state.loadState(project)).policyDigest);
-  await assert.rejects(manage('show'), { code: 'RINGWALL_STATE_CONFLICT' });
+  await assert.rejects(manage('show'), { code: 'SECVELOPE_STATE_CONFLICT' });
   assert.equal((await manage('draft', request)).version, 2);
 });
 
@@ -129,7 +129,7 @@ test('edited eligibility, modified policy data and linked files fail before conf
   fs.writeFileSync(cursor, original);
   const file = path.join(dir, 'v1.json');
   fs.linkSync(file, path.join(dir, 'other.json'));
-  await assert.rejects(manage('show'), { code: 'RINGWALL_STATE_UNSAFE' });
+  await assert.rejects(manage('show'), { code: 'SECVELOPE_STATE_UNSAFE' });
   fs.unlinkSync(path.join(dir, 'other.json'));
   fs.appendFileSync(file, '\n');
   await assert.rejects(manage('audit'), { code: 'POLICY_DRAFT_INVALID' });
@@ -148,7 +148,7 @@ test('an occupied policy lock blocks draft creation', async t => {
   const { dir, loaded, manage } = await setup(t);
   const lock = path.join(loaded.stateDir, 'policy.lock');
   fs.writeFileSync(lock, 'busy', { mode: 0o600 });
-  await assert.rejects(manage('draft', request), { code: 'RINGWALL_POLICY_LOCK_BUSY' });
+  await assert.rejects(manage('draft', request), { code: 'SECVELOPE_POLICY_LOCK_BUSY' });
   assert.equal(fs.existsSync(dir), false);
   assert.equal(fs.readFileSync(lock, 'utf8'), 'busy');
 });
@@ -175,7 +175,7 @@ test('a changed acceptance record during review stops the write', async t => {
   await assert.rejects(manage('apply', undefined, () => {
     fs.unlinkSync(path.join(loaded.stateDir, 'policy-accepted.json'));
     return true;
-  }), { code: 'RINGWALL_STATE_CONFLICT' });
+  }), { code: 'SECVELOPE_STATE_CONFLICT' });
   assert.deepEqual(fs.readFileSync(file), original);
 });
 
@@ -183,6 +183,6 @@ test('malformed and frozen base policies never create a draft', async t => {
   const { dir, file, manage } = await setup(t, 'frozen');
   await assert.rejects(manage('draft', request), { code: 'POLICY_DRAFT_INVALID' });
   fs.writeFileSync(file, '{');
-  await assert.rejects(manage('draft', request), { code: 'RINGWALL_STATE_INVALID' });
+  await assert.rejects(manage('draft', request), { code: 'SECVELOPE_STATE_INVALID' });
   assert.equal(fs.existsSync(dir), false);
 });

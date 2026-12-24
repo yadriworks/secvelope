@@ -266,7 +266,7 @@ function evaluateTargetAccess({ observation, projectRoot, rules, externalGrants,
   // secret must never be read OR written), and this loop returns on the first family that matches;
   // the call is denied either way, but the family decides the reasonCode the agent sees. For a write,
   // writeDeny/editDeny are the families that actually describe it, so they are checked first (a
-  // Write of .ringwall/policy.json reports PATH_WRITEDENY, not the read-deny "secret files are
+  // Write of .secvelope/policy.json reports PATH_WRITEDENY, not the read-deny "secret files are
   // off-limits"); readDeny still runs after them, so a path denied only for reads (not listed in
   // writeDeny/editDeny at all) is still refused for writes too.
   //

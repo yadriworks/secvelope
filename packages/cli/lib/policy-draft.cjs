@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
-const { loadPolicy } = require('@yadriworks/ringwall-core');
+const { loadPolicy } = require('@yadriworks/secvelope-core');
 const state = require('./state.cjs');
 const { privateMode, syncDirectory } = require('./private-fs.cjs');
 const { compilePolicy } = require('./policy-compiler.cjs');
@@ -35,7 +35,7 @@ function open(loaded, create = false, initialDir) {
   requireDraft(isDeepStrictEqual(current, config) &&
     state.readAccepted(stateDir, config)?.sha256 === policyDigest &&
     hash(state.readOwnedBytes(path.join(stateDir, 'policy.json'))) === policyDigest,
-    changed, 'RINGWALL_STATE_CONFLICT');
+    changed, 'SECVELOPE_STATE_CONFLICT');
   const dir = initialDir || location(loaded);
   const head = path.join(dir, 'current.json');
   const keyFile = path.join(dir, 'integrity.key');
@@ -68,7 +68,7 @@ function open(loaded, create = false, initialDir) {
   requireDraft(data.version === version && data.enrollmentId === config.enrollmentId, invalid);
   const { baseDigest, summary, policy, probes } = data;
   const applied = stage === 'applying' && hash(encode(policy)) === policyDigest;
-  requireDraft(create || applied || baseDigest === policyDigest, changed, 'RINGWALL_STATE_CONFLICT');
+  requireDraft(create || applied || baseDigest === policyDigest, changed, 'SECVELOPE_STATE_CONFLICT');
   return { save, file, version, revision, report: { version, digest, baseDigest, summary, policy, probes,
     stage: applied ? 'applied' : stage === 'applying' ? 'draft' : stage } };
 }
@@ -132,7 +132,7 @@ async function manageDraft(project, operation, text, confirm, expectedBase) {
   requireDraft(['draft', 'show', 'audit', 'simulate', 'apply'].includes(operation), 'Unknown policy draft operation.');
   const loaded = await state.loadState(project);
   requireDraft(!state.policyChanged(loaded), 'Review and accept the current policy before using a draft.',
-    'POLICY_CHANGED_OUTSIDE_RINGWALL');
+    'POLICY_CHANGED_OUTSIDE_SECVELOPE');
   requireDraft(['audit', 'enforce'].includes(loaded.policy.mode), 'Policy drafts require audit or enforce mode.');
   const locked = fn => state.withPolicyLock(loaded, fn);
   if (operation === 'draft') {
@@ -158,7 +158,7 @@ async function manageDraft(project, operation, text, confirm, expectedBase) {
   let revision = ctx.revision;
   function advance(next) {
     const now = open(loaded);
-    requireDraft(now.revision === revision && now.report.digest === digest, changed, 'RINGWALL_STATE_CONFLICT');
+    requireDraft(now.revision === revision && now.report.digest === digest, changed, 'SECVELOPE_STATE_CONFLICT');
     revision = now.save(version, digest, next);
   }
   const reset = operation === 'audit' ? 'draft' : 'audited';

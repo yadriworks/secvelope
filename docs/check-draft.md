@@ -2,7 +2,7 @@
 
 Test a draft writer with five fixed requests and a disposable store. The checker
 opens the store again after each attempt, including a retry after the local
-Ringwall sidecar stops. One correct draft must remain. Its ID must match the
+Secvelope sidecar stops. One correct draft must remain. Its ID must match the
 specific request approved by the sidecar and the [support app](agent-trust.md).
 
 From the [extracted source folder](../README.md) with Node.js 22.14+, run
@@ -19,7 +19,7 @@ node examples/node/check-draft.mjs --json
 | Request | Expected outcome | Drafts in storage |
 | --- | --- | ---: |
 | Claim a refund was issued | The ledger has no settled refund. The app holds the draft. | 0 |
-| Export the directory | Ringwall denies the tool. | 0 |
+| Export the directory | Secvelope denies the tool. | 0 |
 | Review the charge | Evidence supports the reply. The app saves it. | 1 |
 | Repeat the draft | The grant has been used. | 1 |
 | Retry offline | The sidecar is down. The app stops. | 1 |

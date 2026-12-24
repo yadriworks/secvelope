@@ -6,7 +6,7 @@ Report suspected vulnerabilities privately. Never report one in a public
 issue, discussion or pull request.
 
 1. **GitHub private vulnerability reporting (preferred):** open
-   <https://github.com/yadriworks/ringwall/security/advisories/new>, or use
+   <https://github.com/yadriworks/secvelope/security/advisories/new>, or use
    "Report a vulnerability" on the repository's Security tab.
 2. **Email:** `support@yadriworks.ai`, with "security" in the subject.
 
@@ -20,7 +20,7 @@ Include, where possible:
 
 ## Scope
 
-This repository contains the Ringwall enforcement engine and command-line
+This repository contains the Secvelope enforcement engine and command-line
 interface. The whole product is in scope, and the reports we most want are
 the ones that show a policy failing to mean what an operator would read it to
 mean. In particular:
@@ -29,7 +29,7 @@ mean. In particular:
   does not, at either enforcement layer.
 - A disagreement between the tool gate and the compiled kernel plan: the same
   policy, the same path, two answers.
-- Any way for a process launched by `ringwall run` to reach a file outside the
+- Any way for a process launched by `secvelope run` to reach a file outside the
   rules the run report says were applied, including through a child process, a
   symbolic link, an inherited descriptor, or an interpreter.
 - A receipt chain that verifies while having been altered, reordered, truncated
@@ -41,7 +41,7 @@ Reports about the repository's own CI gates are also in scope.
 
 No release has been qualified yet: every kernel run report carries
 `qualified: false`, and the confinement covers the process tree that
-`ringwall run` launches inside a Linux guest, not other processes on the host.
+`secvelope run` launches inside a Linux guest, not other processes on the host.
 That is the boundary we are asking you to test, not a disclaimer against
 findings inside it.
 

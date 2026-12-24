@@ -12,7 +12,7 @@ const path = require('node:path');
 const demo = path.resolve(__dirname, '../examples/node/coding-agent.mjs');
 
 function run(t, ...args) {
-  const cwd = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall coding agent ')));
+  const cwd = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope coding agent ')));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5 }));
   const result = spawnSync(process.execPath, [demo, ...args], {
     cwd, input: '', encoding: 'utf8', timeout: 30000,

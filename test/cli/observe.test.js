@@ -12,8 +12,8 @@ const { EventEmitter } = require('node:events');
 const state = require('../../packages/cli/lib/state.cjs');
 const observeLib = require('../../packages/cli/lib/observe.cjs');
 
-const cli = path.resolve(__dirname, '../../packages/cli/bin/ringwall.cjs');
-const BASE_ENV = { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1' };
+const cli = path.resolve(__dirname, '../../packages/cli/bin/secvelope.cjs');
+const BASE_ENV = { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1' };
 // Secrets are assembled at runtime so the repository's secret scanner never sees a key-shaped literal.
 const BEARER = ['q7Zt9wXy3LmN', '5pRs8VbC2dKf'].join('');
 const PASSWORD = ['Hx4mQ9zLw2', 'VnR7tYp3Ks'].join('');
@@ -33,12 +33,12 @@ function command(args, { input = '', env = {} } = {}) {
 }
 function check(root, agent, call) { return command(['check', '--project', root, '--agent', agent], { input: JSON.stringify(call) }); }
 async function project(t) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-observe-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-observe-')));
   t.after(async () => { await command(['stop', '--project', root, '--json']).catch(() => {}); fs.rmSync(root, { recursive: true, force: true }); });
   await state.initialize(root, { mode: 'enforce', template: 'claude-code' });
   return root;
 }
-// A running `ringwall observe`: its stdout lines as they arrive, and a way to wait for one.
+// A running `secvelope observe`: its stdout lines as they arrive, and a way to wait for one.
 function observe(args, { env = {} } = {}) {
   // child.kill('SIGINT') terminates a Windows process without calling its
   // listener. Use IPC to deliver the same event to the CLI in the child.
@@ -78,7 +78,7 @@ function observe(args, { env = {} } = {}) {
 }
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 function newRunId() { return crypto.randomBytes(16).toString('hex'); }
-function runsDirOf(root) { const dir = path.join(root, '.ringwall', 'runs'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); return dir; }
+function runsDirOf(root) { const dir = path.join(root, '.secvelope', 'runs'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); return dir; }
 function eventLine(runId, type, fields) {
   return `${JSON.stringify({ at: new Date().toISOString(), runId, type, policySha256: 'a'.repeat(64), policySource: 'local', ...fields })}\n`;
 }
@@ -130,7 +130,7 @@ test('observe --json: one object per decision with the documented fields', async
   const [deny, allow] = jsonLines(view);
   for (const event of [deny, allow]) {
     assert.deepEqual(Object.keys(event), GATE_FIELDS);
-    assert.equal(event.schema, 'ringwall.observe/1');
+    assert.equal(event.schema, 'secvelope.observe/1');
     assert.equal(event.source, 'gate');
     assert.equal(event.type, 'gate.decision');
     assert.equal(event.agent, 'sdk-agent');
@@ -188,7 +188,7 @@ test('observe <id>: a prefix names one session (its history, then live); an ambi
 // ── 3. the store ────────────────────────────────────────────────────────
 
 function tamperNewestReceipt(root) {
-  const dir = path.join(root, '.ringwall', 'store', 'receipts');
+  const dir = path.join(root, '.secvelope', 'store', 'receipts');
   const file = path.join(dir, fs.readdirSync(dir).filter(name => name.endsWith('.jsonl')).sort().at(-1));
   const text = fs.readFileSync(file, 'utf8');
   const lines = text.split('\n');
@@ -210,20 +210,20 @@ test('observe: a tampered store is an explicit line and exit 1, at start and whi
   tamperNewestReceipt(root);
   const code = await Promise.race([view.closed, sleep(15000).then(() => 'timeout')]);
   assert.equal(code, 1, `stdout:\n${view.lines.join('\n')}\nstderr:\n${view.stderr}`);
-  assert.match(view.lines.at(-1), /observe {2}ERROR {2}receipt store unreadable or failed verification \([A-Z_]+\); observe stopped\. Run ringwall verify\.$/);
+  assert.match(view.lines.at(-1), /observe {2}ERROR {2}receipt store unreadable or failed verification \([A-Z_]+\); observe stopped\. Run secvelope verify\.$/);
 
   const again = await command(['observe', '--project', root, '--json']);
   assert.equal(again.code, 1);
   const event = JSON.parse(again.stdout.trim().split('\n').at(-1));
   assert.equal(event.type, 'observe.error');
-  assert.match(event.code, /^(RECEIPT|RINGWALL)_[A-Z_]+$/);
+  assert.match(event.code, /^(RECEIPT|SECVELOPE)_[A-Z_]+$/);
 });
 
 test('observe: an unreadable store is an explicit line and exit 1', async t => {
   const root = await project(t);
   await check(root, 'agent', { tool: 'shell', command: 'ls' });
   await command(['stop', '--project', root, '--json']);
-  const receiptsDir = path.join(root, '.ringwall', 'store', 'receipts');
+  const receiptsDir = path.join(root, '.secvelope', 'store', 'receipts');
   if (process.platform === 'win32') {
     fs.renameSync(receiptsDir, receiptsDir + '-saved');
     fs.writeFileSync(receiptsDir, 'not a directory');
@@ -236,7 +236,7 @@ test('observe: an unreadable store is an explicit line and exit 1', async t => {
     } else fs.chmodSync(receiptsDir, 0o700);
   }
   assert.equal(result.code, 1);
-  assert.match(result.stdout, /observe {2}ERROR {2}receipt store unreadable or failed verification \(RECEIPT_[A-Z_]+\); observe stopped\. Run ringwall verify\.\n$/);
+  assert.match(result.stdout, /observe {2}ERROR {2}receipt store unreadable or failed verification \(RECEIPT_[A-Z_]+\); observe stopped\. Run secvelope verify\.\n$/);
 });
 
 // Writes `count` decisions straight into the project's store with the core writer (fsync off for speed).
@@ -311,8 +311,8 @@ test('observe: follows the store across a segment rollover without losing or rep
 });
 
 test('observe: the store fingerprint sees an append in the newest segment, and stats no sealed segment or link', t => {
-  const store = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fingerprint-')));
-  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fingerprint-link-')));
+  const store = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-fingerprint-')));
+  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-fingerprint-link-')));
   t.after(() => { fs.rmSync(store, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); });
   const segmentsDir = path.join(store, 'segments');
   const day = 'events-2026-10-06.jsonl';
@@ -505,7 +505,7 @@ test('observe: follows a new run file, including partial lines, new event types 
   await view.waitFor(v => v.lines.length >= 5);
   const events = jsonLines(view);
   assert.deepEqual(events.map(event => event.type), ['kernel.ruleset', 'workload.stdout', 'workload.stderr', 'net.connect', 'run.finished']);
-  assert.ok(events.every(event => event.source === 'run' && event.runId === runId && event.schema === 'ringwall.observe/1'));
+  assert.ok(events.every(event => event.source === 'run' && event.runId === runId && event.schema === 'secvelope.observe/1'));
   assert.equal(events.at(0).rules, 2);
   assert.deepEqual([events.at(1).stream, events.at(1).inferred, events.at(1).decision, Object.hasOwn(events.at(1), 'text')], ['stdout', false, null, false]);
   assert.deepEqual([events.at(2).inferred, events.at(2).decision, events.at(2).target], [true, 'deny', '.env']);
@@ -623,7 +623,7 @@ test('observe: an unknown event type shows values only for allowlisted keys, and
 
 // ── 4b. the ruleset is requested until run.finished confirms it ─────────
 
-// Writes a finished run's events and reads it back with `ringwall observe <run>`, which exits on run.finished.
+// Writes a finished run's events and reads it back with `secvelope observe <run>`, which exits on run.finished.
 async function observedRun(root, lines, { json = false } = {}) {
   const runId = newRunId();
   append(path.join(runsDirOf(root), `${runId}.ndjson`), lines.map(([type, fields]) => eventLine(runId, type, fields)).join(''));
@@ -724,7 +724,7 @@ test('observe: O4 a synthesized run.finished takes the count, the confirmation a
     [true, false, 4, 'run', true, null]);
   assert.match(confirmed.line, /finished {2}exit 0 · kernel ruleset confirmed · 4 accesses blocked by kernel \(inferred\) · from the run report; no events were recorded$/);
   assert.equal(JSON.stringify(confirmed).includes('stdout-only'), false);
-  const refused = await synthesized(writeRunReport({ exitCode: null, refused: { code: 'KERNEL_ENFORCEMENT_NOT_ESTABLISHED', message: 'The launcher wrote no report.', next: 'Run ringwall setup.' } }));
+  const refused = await synthesized(writeRunReport({ exitCode: null, refused: { code: 'KERNEL_ENFORCEMENT_NOT_ESTABLISHED', message: 'The launcher wrote no report.', next: 'Run secvelope setup.' } }));
   assert.deepEqual([refused.event.refused, refused.event.restricted], [{ code: 'KERNEL_ENFORCEMENT_NOT_ESTABLISHED' }, false]);
   assert.match(refused.line, /finished {2}refused \(KERNEL_ENFORCEMENT_NOT_ESTABLISHED\) · kernel ruleset not confirmed · from the run report; no events were recorded$/);
   const neither = await synthesized(writeRunReport({ exitCode: 3 }));
@@ -783,13 +783,13 @@ test('observe: --since parsing, refused-path extraction, help', async () => {
   assert.equal(observeLib.refusedPath('no permission problem here'), null);
   assert.equal(observeLib.clean(`token=${PASSWORD}`, 80).includes(PASSWORD), false);
   assert.ok(observeLib.clean('x'.repeat(500), 80).length <= 80);
-  const advisory = { schema: 'ringwall.observe/1', source: 'gate', type: 'gate.decision', at: '2026-09-27T12:00:00Z', sessionId: 'py-0123456789ab', agent: 'py', selfTest: false,
+  const advisory = { schema: 'secvelope.observe/1', source: 'gate', type: 'gate.decision', at: '2026-09-27T12:00:00Z', sessionId: 'py-0123456789ab', agent: 'py', selfTest: false,
     tool: 'Bash', decision: 'allow', originalDecision: 'deny', mode: 'enforce', reasonCode: 'SUBPROCESS_AUDIT', ruleId: 'SUBPROCESS_AUDIT', policyPattern: null, owasp: [],
     reason: 'it starts programs whose file access the gate cannot see', receiptId: 'c'.repeat(64) };
   assert.match(observeLib.humanLine(advisory, false), /^\d\d:\d\d:\d\d {2}py {2}Bash {2}allowed · advisory SUBPROCESS_AUDIT: it starts programs whose file access the gate cannot see · receipt cccccccc$/);
   assert.match(observeLib.humanLine({ ...advisory, decision: 'deny', originalDecision: 'deny', reasonCode: 'BASH_DENY', ruleId: 'R-bashDeny-0123456789abcdef', reason: 'x' }, true), /\u001b\[31mDENIED\u001b\[0m/);
   const help = await command(['help', 'observe']);
   assert.equal(help.code, 0);
-  assert.match(help.stdout, /ringwall observe \[<run or session id prefix>\]/);
+  assert.match(help.stdout, /secvelope observe \[<run or session id prefix>\]/);
   assert.doesNotMatch(help.stdout, /protect|secure/i);
 });

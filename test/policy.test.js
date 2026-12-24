@@ -9,7 +9,7 @@ require('./policy/load.test');
 require('./policy/package.test');
 require('./policy/check-mcp-wildcard.test');
 
-// `ringwall policy check` on an edited policy: valid syntax, but not accepted, and the gate denies
+// `secvelope policy check` on an edited policy: valid syntax, but not accepted, and the gate denies
 // every call until a person accepts it, so the check says so (walkthrough bug 6).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -17,18 +17,18 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 const HUMAN_PRESENT = path.join(__dirname, 'helpers', 'human-present.cjs');
 
 test('policy check warns when the policy has unaccepted changes', t => {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-policy-check-')));
-  const env = { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1' };
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-policy-check-')));
+  const env = { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1' };
   const run = (args, { human = false, input = '' } = {}) => spawnSync(process.execPath, [...(human ? ['--require', HUMAN_PRESENT] : []), cli, ...args], { cwd: project, env, input, encoding: 'utf8', timeout: 30000 });
   t.after(() => { run(['stop', '--project', project, '--json']); fs.rmSync(project, { recursive: true, force: true }); });
   // A read of a project file: the default policy allows it on every platform, so the only deny
   // this test can see is POLICY_CHANGED (a shell command may hit SUBPROCESS_DENY on Linux).
   const call = JSON.stringify({ tool: 'read', path: 'README.md' });
-  const WARNING = /policy differs from the accepted version, so the gate denies every call[^\n]*run ringwall policy accept in a terminal/;
+  const WARNING = /policy differs from the accepted version, so the gate denies every call[^\n]*run secvelope policy accept in a terminal/;
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: project }).status, 0);
   fs.writeFileSync(path.join(project, 'README.md'), '# demo\n');
   const init = run(['init', '--project', project, '--no-hooks', '--json']);
@@ -43,7 +43,7 @@ test('policy check warns when the policy has unaccepted changes', t => {
   assert.equal(cleanJson.warning, undefined);
   assert.equal(run(['check', '--project', project], { input: call }).status, 0);
 
-  const policyFile = path.join(project, '.ringwall', 'policy.json');
+  const policyFile = path.join(project, '.secvelope', 'policy.json');
   const policy = JSON.parse(fs.readFileSync(policyFile, 'utf8'));
   policy.toolActions.bash.allow = [...(policy.toolActions.bash.allow || []), 'make test'];
   fs.writeFileSync(policyFile, `${JSON.stringify(policy, null, 2)}\n`);
@@ -56,7 +56,7 @@ test('policy check warns when the policy has unaccepted changes', t => {
   const editedJson = JSON.parse(editedRun.stdout);
   assert.equal(editedJson.valid, true);
   assert.equal(editedJson.accepted, false);
-  assert.match(editedJson.warning.next, /ringwall policy accept/);
+  assert.match(editedJson.warning.next, /secvelope policy accept/);
   // Consistent with the gate: an unaccepted policy means the next gated call is denied.
   const gated = run(['check', '--project', project], { input: call });
   assert.equal(gated.status, 2);

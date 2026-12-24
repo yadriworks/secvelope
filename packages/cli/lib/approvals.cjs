@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// Local human-approval store (.ringwall/approvals.json) for approval-required gate decisions.
-// Supports recording pending approvals, approving them via `ringwall approve <id>` (issuing a
+// Local human-approval store (.secvelope/approvals.json) for approval-required gate decisions.
+// Supports recording pending approvals, approving them via `secvelope approve <id>` (issuing a
 // single-use cryptographic approval token), verifying/consuming tokens on re-check, and optional
 // best-effort webhook or command hook notification when configured in policy.approvals.
 const fs = require('node:fs');
@@ -79,13 +79,13 @@ function recordPending(stateDir, { decisionId, gateTool, inputDigest, ruleId, re
 }
 
 function approvePending(stateDir, approvalId) {
-  if (typeof approvalId !== 'string' || !/^apr-[0-9a-f]{12}$/.test(approvalId)) throw failure('RINGWALL_APPROVAL_INVALID');
+  if (typeof approvalId !== 'string' || !/^apr-[0-9a-f]{12}$/.test(approvalId)) throw failure('SECVELOPE_APPROVAL_INVALID');
   const store = readStore(stateDir);
   const now = Date.now();
   const entry = store.items.find(item => item && item.approvalId === approvalId);
-  if (!entry) throw failure('RINGWALL_APPROVAL_NOT_FOUND');
-  if (Date.parse(entry.expiresAt) <= now) throw failure('RINGWALL_APPROVAL_EXPIRED');
-  if (entry.status === 'consumed') throw failure('RINGWALL_APPROVAL_CONSUMED');
+  if (!entry) throw failure('SECVELOPE_APPROVAL_NOT_FOUND');
+  if (Date.parse(entry.expiresAt) <= now) throw failure('SECVELOPE_APPROVAL_EXPIRED');
+  if (entry.status === 'consumed') throw failure('SECVELOPE_APPROVAL_CONSUMED');
   const approvalToken = `rwa_${crypto.randomBytes(24).toString('hex')}`;
   entry.status = 'approved';
   entry.tokenHash = sha256Hex(approvalToken);

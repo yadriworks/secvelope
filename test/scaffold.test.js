@@ -58,7 +58,7 @@ test('required scaffold files exist', () => {
 
 test('package.json carries approved branding and no fake product surface', () => {
   const pkg = readJson('package.json');
-  assert.equal(pkg.name, '@yadriworks/ringwall-workspace');
+  assert.equal(pkg.name, '@yadriworks/secvelope-workspace');
   assert.equal(pkg.private, true);
   assert.equal(pkg.version, '0.0.0');
   assert.equal(pkg.license, 'AGPL-3.0-only');
@@ -106,7 +106,7 @@ test('README table: shell commands the template denies are in the Denied row, an
   // subprocessPolicy: audit describes what an allowed command does once it runs, not every shell command.
   assert.doesNotMatch(letThrough, /Subprocess commands are recorded, not blocked/);
   assert.match(letThrough, /Other shell commands run and are recorded; what they do once running is not checked\./);
-  for (const [pattern, shown] of [['sudo *', '`sudo`'], ['printenv*', '`printenv`'], ['env', '`env`'], ['curl* --upload-file*', '`curl --upload-file`'], ['scp *', '`scp`'], ['nc *', '`nc`'], ['git config * *', '`git config`'], ['ringwall *', '`ringwall` itself']]) {
+  for (const [pattern, shown] of [['sudo *', '`sudo`'], ['printenv*', '`printenv`'], ['env', '`env`'], ['curl* --upload-file*', '`curl --upload-file`'], ['scp *', '`scp`'], ['nc *', '`nc`'], ['git config * *', '`git config`'], ['secvelope *', '`secvelope` itself']]) {
     assert.ok(deny.includes(pattern), pattern);
     assert.ok(denied.includes(shown), `Denied row names ${shown}`);
   }
@@ -195,7 +195,7 @@ test('LICENSE-SPLIT-2: SPDX identifiers are Apache-2.0 exactly under examples/ a
 
 test('LICENSE-SPLIT-3: check-headers.js accepts Apache-2.0 only inside examples/ and policies/', t => {
   const { checkHeaders } = require('../scripts/check-headers.js');
-  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-license-split-')));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-license-split-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const write = (rel, text) => {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
@@ -267,7 +267,7 @@ test('the no-leak check runs as its own step after the whole node --test run, ne
 // run is still reported), and the script keeps the test run's exit code.
 test('the no-leak check runs even when node --test fails, and the test exit code is kept', t => {
   const { runSuite } = require('../scripts/run-tests');
-  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-noleak-chain-')));
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-noleak-chain-')));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const calls = [];
   const status = runSuite(['-e', 'process.exit(3)'], (exe, args) => {
@@ -282,16 +282,16 @@ test('the no-leak check runs even when node --test fails, and the test exit code
 });
 
 function fakeServe(t, project) {
-  // Shaped like the real service in `ps`: <node> ... <bin>/ringwall.cjs serve --project <dir>.
+  // Shaped like the real service in `ps`: <node> ... <bin>/secvelope.cjs serve --project <dir>.
   const child = spawn(process.execPath, ['-e', "process.stdout.write('ready'); setInterval(() => {}, 1000);", '--',
-    path.join(path.dirname(project), 'bin', 'ringwall.cjs'), 'serve', '--project', project], { stdio: ['ignore', 'pipe', 'ignore'] });
+    path.join(path.dirname(project), 'bin', 'secvelope.cjs'), 'serve', '--project', project], { stdio: ['ignore', 'pipe', 'ignore'] });
   const exited = new Promise(resolve => child.once('exit', resolve));
   const ready = new Promise(resolve => child.stdout.once('data', resolve));
   t.after(async () => { child.kill('SIGKILL'); await exited; });
   return { child, exited, ready };
 }
 test('scripts/check-no-leak.js names a leaked serve under its temp root only, and passes once it is gone', async t => {
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-noleak-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-noleak-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const leaked = fakeServe(t, path.join(root, 'fixture'));
   // A sibling directory sharing the temp root's name as a prefix is not under it.

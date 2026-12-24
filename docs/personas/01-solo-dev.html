@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Solo devs &amp;amp; indie hackers running coding agents · Ringwall + Sentinel · YadriWorks</title><style>
+<title>Solo devs &amp;amp; indie hackers running coding agents · Secvelope + Sentinel · YadriWorks</title><style>
 :root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--acc:#0d9488;--acc2:#0f766e;--navy:#0b1f3a;--amber:#b45309;--amberbg:#fef3c7}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
@@ -61,52 +61,52 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
  .idx{font-size:8.6px}.idx .groups{gap:7px}.idx .strip{gap:7px;margin-top:7px}.idx .qs{margin-top:7px}
 }
 </style></head><body><div class="wrap">
-<div class="top"><span class="brand">YADRI<b>WORKS</b> · Ringwall + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
+<div class="top"><span class="brand">YADRI<b>WORKS</b> · Secvelope + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
 <header class="hero"><div class="kicker">Persona 01 of 10</div><h1>Solo devs &amp; indie hackers running coding agents</h1><p>Let Claude Code work unattended without it reading your <code>.env</code>, running <code>rm -rf</code>, or pushing secrets, and see exactly what it tried.</p></header>
 <div class="grid">
 <div class="col">
 <section class="card"><h2>Who you are</h2><p>One person (or a tiny team) running Claude Code, Codex or Cursor agents on real repos, often with auto-accept on.</p><p><b>The pain:</b> Permission prompts are all-or-nothing; one hijacked or careless tool call can leak keys or wreck a repo, and there is no record of what the agent actually did.</p></section>
-<section class="card"><h2>Why Ringwall / Sentinel, not Microsoft AGT</h2><ul><li>Zero-config for Claude Code: <code>ringwall init</code> detects it, writes the <code>claude-code</code> policy and wires the PreToolUse hook. Nothing to code.</li>
+<section class="card"><h2>Why Secvelope / Sentinel, not Microsoft AGT</h2><ul><li>Zero-config for Claude Code: <code>secvelope init</code> detects it, writes the <code>claude-code</code> policy and wires the PreToolUse hook. Nothing to code.</li>
 <li>Every allow/deny gets a signed, hash-chained receipt, and the agent is told why in one sentence it can act on.</li>
-<li>Runs fully local, with no account and no cloud. AGT's Claude Code plugin governs too, but Ringwall ships a coding-agent policy ready to use, with an audit mode to try it first.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> you want a published <code>pip</code>/<code>npm</code> package today, or Windows (both on our list).</p></section>
-<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Ringwall OSS</h3><ul><li>Everything on this page for one developer</li>
-<li>Local gate, policy templates, signed receipts, <code>ringwall verify</code></li>
+<li>Runs fully local, with no account and no cloud. AGT's Claude Code plugin governs too, but Secvelope ships a coding-agent policy ready to use, with an audit mode to try it first.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> you want a published <code>pip</code>/<code>npm</code> package today, or Windows (both on our list).</p></section>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Secvelope OSS</h3><ul><li>Everything on this page for one developer</li>
+<li>Local gate, policy templates, signed receipts, <code>secvelope verify</code></li>
 <li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Not needed solo</li>
-<li>Team dashboard via <code>ringwall connect</code> when you hire (Sentinel)</li></ul></div></div></section>
+<li>Team dashboard via <code>secvelope connect</code> when you hire (Sentinel)</li></ul></div></div></section>
 <section class="card acc"><h2>Open-source accelerator</h2>
-<div class="name">ringwall-cursor-codex-hooks</div><p style="margin:2px 0 5px">Hook shims that translate Cursor and Codex tool events into Ringwall's <code>ringwall check</code> call shape, so non-Claude agents get the same gate and receipts.</p>
-<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/agent-hooks/</code> in yadriworks/ringwall (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
+<div class="name">secvelope-cursor-codex-hooks</div><p style="margin:2px 0 5px">Hook shims that translate Cursor and Codex tool events into Secvelope's <code>secvelope check</code> call shape, so non-Claude agents get the same gate and receipts.</p>
+<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/agent-hooks/</code> in yadriworks/secvelope (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
 <pre>accelerators/agent-hooks/
-  cursor/hooks.json  cursor/ringwall-cursor.mjs
-  codex/ringwall-codex.mjs
+  cursor/hooks.json  cursor/secvelope-cursor.mjs
+  codex/secvelope-codex.mjs
   test/fixtures/*.json  README.md  LICENSE (Apache-2.0)</pre>
-<p class="kv" style="margin-top:5px"><b>Drives paid:</b> Every new agent covered locally becomes a seat that can <code>ringwall connect</code> to a team Sentinel.</p>
+<p class="kv" style="margin-top:5px"><b>Drives paid:</b> Every new agent covered locally becomes a seat that can <code>secvelope connect</code> to a team Sentinel.</p>
 <p class="kv"><b>Good first issues:</b></p><ul class="kv"><li>Map Cursor <code>beforeReadFile</code> → <code>{"tool":"read"}</code></li>
 <li>Fixture tests for deny JSON round-trip</li>
 <li>Gemini CLI shim</li></ul></section>
 </div>
-<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/ringwall</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
-cd ~                         <span class="c"># the checkout lands in ~/ringwall</span>
+<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/secvelope</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
+cd ~                         <span class="c"># the checkout lands in ~/secvelope</span>
 gh auth login                <span class="c"># once; or use an SSH key (below)</span>
-gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
-<span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
+gh repo clone yadriworks/secvelope &amp;&amp; cd secvelope
+<span class="c"># SSH alternative: git clone git@github.com:yadriworks/secvelope.git &amp;&amp; cd secvelope</span>
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
-ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
-<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span></pre></li>
-<li><b>Enroll your own repo</b> (your project, not the ringwall checkout). Install Claude Code first so <code>init</code> wires its hook (or run <code>ringwall hook claude</code> afterwards). New projects start in <i>enforce</i>; use audit mode to watch first.<pre>cd ~/code/my-app             <span class="c"># your existing project</span>
-ringwall init --mode audit   <span class="c"># plain init = enforce</span>
-ringwall status</pre></li>
-<li><b>Work normally in Claude Code.</b> Denies reach the agent as one line, e.g. <code>ringwall denied read .env: secret files are off-limits to agents (PATH_READDENY, … receipt 1f2e3d4c)</code>.</li>
-<li><b>Watch live / review sessions.</b> <code>ringwall runs</code> lists the IDs: kernel runs (one per <code>ringwall run -- …</code>) and gate sessions (one per Claude Code session, or per <code>ringwall check</code> caller). In a fresh project there are no kernel runs yet and the only gate sessions are the self-tests <code>init</code> ran, so make one first by sending a call through the gate; its JSON answer prints the <code>session</code> ID:<pre>ringwall observe            <span class="c"># every call, live; Ctrl-C</span>
-echo '{"tool":"read","path":".env"}' | ringwall check --json   <span class="c"># prints "session":"agent-…"</span>
-ringwall runs               <span class="c"># newest first; copy an ID</span>
-ringwall runs show agent-…  <span class="c"># that session, decision by decision</span></pre></li>
-<li><b>Switch to blocking</b> after a few days: <code>ringwall enforce</code> shows the 7-day audit tally, then blocks.</li>
-<li><b>Unblock a false deny</b> narrowly (terminal only, typed confirmation): <code>ringwall allow &lt;RECEIPT&gt; --exact --for 8h</code>. It lifts rules you added; shipped protections (secret files, force-push, guardrails) are never widened by <code>allow</code>.</li>
-<li><b>Check the evidence:</b> <code>ringwall verify</code></li>
-<li><b>Cursor / Codex / Gemini CLI:</b> native adapters <span class="soon">coming</span>. Today, route their tool calls through <code>ringwall check</code> (see the accelerator). Note: Cursor in a Claude-hooked project gets every call denied by design.</li></ol></section>
+  ./dist/yadriworks-secvelope-cli-0.3.0.tgz
+secvelope --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/secvelope  or  npm i -g @yadriworks/secvelope-cli</span></pre></li>
+<li><b>Enroll your own repo</b> (your project, not the secvelope checkout). Install Claude Code first so <code>init</code> wires its hook (or run <code>secvelope hook claude</code> afterwards). New projects start in <i>enforce</i>; use audit mode to watch first.<pre>cd ~/code/my-app             <span class="c"># your existing project</span>
+secvelope init --mode audit   <span class="c"># plain init = enforce</span>
+secvelope status</pre></li>
+<li><b>Work normally in Claude Code.</b> Denies reach the agent as one line, e.g. <code>secvelope denied read .env: secret files are off-limits to agents (PATH_READDENY, … receipt 1f2e3d4c)</code>.</li>
+<li><b>Watch live / review sessions.</b> <code>secvelope runs</code> lists the IDs: kernel runs (one per <code>secvelope run -- …</code>) and gate sessions (one per Claude Code session, or per <code>secvelope check</code> caller). In a fresh project there are no kernel runs yet and the only gate sessions are the self-tests <code>init</code> ran, so make one first by sending a call through the gate; its JSON answer prints the <code>session</code> ID:<pre>secvelope observe            <span class="c"># every call, live; Ctrl-C</span>
+echo '{"tool":"read","path":".env"}' | secvelope check --json   <span class="c"># prints "session":"agent-…"</span>
+secvelope runs               <span class="c"># newest first; copy an ID</span>
+secvelope runs show agent-…  <span class="c"># that session, decision by decision</span></pre></li>
+<li><b>Switch to blocking</b> after a few days: <code>secvelope enforce</code> shows the 7-day audit tally, then blocks.</li>
+<li><b>Unblock a false deny</b> narrowly (terminal only, typed confirmation): <code>secvelope allow &lt;RECEIPT&gt; --exact --for 8h</code>. It lifts rules you added; shipped protections (secret files, force-push, guardrails) are never widened by <code>allow</code>.</li>
+<li><b>Check the evidence:</b> <code>secvelope verify</code></li>
+<li><b>Cursor / Codex / Gemini CLI:</b> native adapters <span class="soon">coming</span>. Today, route their tool calls through <code>secvelope check</code> (see the accelerator). Note: Cursor in a Claude-hooked project gets every call denied by design.</li></ol></section>
 </div>
-<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/ringwall · Contact: YadriWorks</span></footer>
+<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/secvelope · Contact: YadriWorks</span></footer>
 </div></body></html>

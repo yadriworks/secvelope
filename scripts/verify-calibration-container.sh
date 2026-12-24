@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 #
-# Reproduces Ringwall's calibration numbers (EVASION + CORPUS-4) deterministically.
+# Reproduces Secvelope's calibration numbers (EVASION + CORPUS-4) deterministically.
 #
 # Usage:
 #   sh scripts/verify-calibration-container.sh              # runs inside Docker if available, else local
@@ -12,7 +12,7 @@
 set -eu
 
 MODE="auto"
-IMAGE_TAG="ringwall-verify"
+IMAGE_TAG="secvelope-verify"
 
 for arg in "$@"; do
   case "$arg" in
@@ -26,7 +26,7 @@ for arg in "$@"; do
       cat <<'EOF'
 Usage: sh scripts/verify-calibration-container.sh [--docker | --local]
 
-Reproduces Ringwall's EVASION (55 probes x 2 templates = 110/110) and CORPUS-4
+Reproduces Secvelope's EVASION (55 probes x 2 templates = 110/110) and CORPUS-4
 real-session calibration metrics (panel, builder-core, everyday, should-deny).
 
 Options:
@@ -72,7 +72,7 @@ if command -v git >/dev/null 2>&1 && git rev-parse --short HEAD >/dev/null 2>&1;
 fi
 
 echo "================================================================"
-echo "Ringwall Calibration Verification Report"
+echo "Secvelope Calibration Verification Report"
 echo "================================================================"
 echo "Runtime : Node.js $(node -v)"
 echo "Commit  : $COMMIT_SHA"

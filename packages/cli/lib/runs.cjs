@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const privateFs = require('./private-fs.cjs');
-// Reads .ringwall/runs (kernel run reports and their event streams) and the
-// signed gate receipt history (Claude Code hook sessions and `ringwall check`
-// sessions from any agent), for `ringwall runs` and `ringwall runs show`.
+// Reads .secvelope/runs (kernel run reports and their event streams) and the
+// signed gate receipt history (Claude Code hook sessions and `secvelope check`
+// sessions from any agent), for `secvelope runs` and `secvelope runs show`.
 // Landlock never reports what it denies, so a kernel run's own EACCES/EROFS
 // output is the only signal a "blocked by kernel" line can ever be built
 // from; every such line says "(inferred)" and is never treated as a
@@ -12,7 +12,7 @@ const privateFs = require('./private-fs.cjs');
 // never a path or a command — and this module never claims otherwise.
 const fs = require('node:fs');
 const path = require('node:path');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 const claudeHook = require('./claude-hook.cjs');
 const { redactErrorText } = require('./redact-error.cjs');
 
@@ -242,7 +242,7 @@ function readRun(stateDir, runId) {
 
 // Reads the newest MAX_SEGMENTS_READ segments (newest first, then reverses
 // to chronological order), verifying each independently. Any RECEIPT_*/
-// RINGWALL_* failure is surfaced to the caller as a thrown error with that
+// SECVELOPE_* failure is surfaced to the caller as a thrown error with that
 // `code`, never a crash: the CLI turns it into "gate history unavailable
 // (<code>)". `state.status` reads this same store while the service runs.
 async function readGateDecisions(loaded) {
@@ -300,15 +300,15 @@ async function readGateDecisionsLive(loaded) {
   return { records, scope: newest.index > MAX_SEGMENTS_READ ? 'recent-segments' : 'all' };
 }
 // Shared with selftest.cjs (claude-hook.cjs is the one place this predicate
-// is defined): every session id a self-test writes, including `ringwall
-// init`'s own hook-answer probe (session id 'ringwall-init-self-test'), not
+// is defined): every session id a self-test writes, including `secvelope
+// init`'s own hook-answer probe (session id 'secvelope-init-self-test'), not
 // only the ones this module's own callers write.
 const isSelfTestSession = claudeHook.isSelfTestSession;
-// A `ringwall check` session named by default is <agent>-<12 hex>, so its
+// A `secvelope check` session named by default is <agent>-<12 hex>, so its
 // agent label is read back from the id. A Claude Code session id is a UUID
 // (whose last group is also 12 hex digits) and a self-test session is
 // labelled self-test: neither ever gets an agent label, and neither does any
-// other id (one passed with --session or RINGWALL_SESSION).
+// other id (one passed with --session or SECVELOPE_SESSION).
 const DEFAULT_AGENT_SESSION_RE = /^([A-Za-z0-9][A-Za-z0-9._-]{0,31})-[0-9a-f]{12}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function agentOf(sessionId) {
@@ -330,7 +330,7 @@ function summarizeSessions(records, { limit = 10 } = {}) {
   }
   const sessions = Array.from(bySession.values());
   sessions.sort((a, b) => (a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0));
-  // Self-test sessions (every `ringwall test` run adds one) must not crowd
+  // Self-test sessions (every `secvelope test` run adds one) must not crowd
   // real Claude Code sessions out of the newest-`limit` window: they never
   // count against the limit, though they still appear in lastAt order.
   const kept = [];
@@ -400,7 +400,7 @@ function renderRun(view) {
     lines.push(`  ruleset   ${(view.ruleset.rules || []).length} rules · ${view.ruleset.entriesExamined} entries examined · creation: ${printable(view.ruleset.creation)}`);
     for (const group of groups) lines.push(`            ${group.label.padEnd(14)}${joinCapped(group.paths)}`);
   } else {
-    lines.push('  ruleset: not recorded in .ringwall/runs (events went elsewhere or were off)');
+    lines.push('  ruleset: not recorded in .secvelope/runs (events went elsewhere or were off)');
   }
   if (view.eventsRecorded) {
     lines.push('  output    (redacted as recorded)');
@@ -410,7 +410,7 @@ function renderRun(view) {
       const inferred = isInferredKernelBlock(event.text);
       lines.push(`            ${label}  ${printable(event.text)}${inferred ? '   ← blocked by kernel (inferred)' : ''}`);
     }
-    if (view.events.length > 200) lines.push(`            … ${view.events.length - 200} more lines in .ringwall/runs/${view.runId}.ndjson`);
+    if (view.events.length > 200) lines.push(`            … ${view.events.length - 200} more lines in .secvelope/runs/${view.runId}.ndjson`);
     if (view.malformed > 0) lines.push(`            ${view.malformed} malformed line${view.malformed === 1 ? '' : 's'} skipped`);
   } else if (view.eventsUnreadable) {
     lines.push('  output    unreadable (not a private file)');
@@ -492,19 +492,19 @@ function sessionListLine(session) {
 }
 function renderRunList(view) {
   const lines = [];
-  if (!view.runs.length) lines.push('No kernel runs yet. Start one with: ringwall run -- sh -c "your command"');
-  else { lines.push('Kernel runs · .ringwall/runs · newest first'); for (const run of view.runs) lines.push(`  ${runListLine(run)}`); }
+  if (!view.runs.length) lines.push('No kernel runs yet. Start one with: secvelope run -- sh -c "your command"');
+  else { lines.push('Kernel runs · .secvelope/runs · newest first'); for (const run of view.runs) lines.push(`  ${runListLine(run)}`); }
   if (view.gateHistoryError) lines.push(`Gate sessions: unavailable (${view.gateHistoryError})`);
   else {
     // With more history than MAX_SEGMENTS_READ segments, this list is read
     // from the newest few only: say so, rather than silently showing a
-    // partial history as if it were complete. `ringwall verify` checks all.
+    // partial history as if it were complete. `secvelope verify` checks all.
     const header = view.gateHistoryScope === 'recent-segments'
-      ? 'Gate sessions (newest 4 segments; ringwall verify checks all) · signed receipts · newest first'
+      ? 'Gate sessions (newest 4 segments; secvelope verify checks all) · signed receipts · newest first'
       : 'Gate sessions · signed receipts · newest first';
     lines.push(header); for (const session of view.sessions) lines.push(`  ${sessionListLine(session)}`);
   }
-  lines.push('Show one: ringwall runs show <run id prefix | session id>');
+  lines.push('Show one: secvelope runs show <run id prefix | session id>');
   return lines.join('\n');
 }
 

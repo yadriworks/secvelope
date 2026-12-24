@@ -3,7 +3,7 @@
 'use strict';
 // Live acceptance for the MCP gateway against real components (macOS only, never skipped):
 //   - a scratch PostgreSQL (initdb, a random loopback port, password auth) behind the pinned reference
-//     @modelcontextprotocol/server-postgres, started by `ringwall mcp proxy` as Claude Code starts it;
+//     @modelcontextprotocol/server-postgres, started by `secvelope mcp proxy` as Claude Code starts it;
 //   - the pinned @modelcontextprotocol/server-everything, for progress, cancel, list_changed and sampling
 //     round trips through the proxy;
 //   - a temporary keychain made with `security create-keychain`: a `security` shim first on PATH names it
@@ -26,8 +26,8 @@ const mcp = require('../packages/cli/lib/mcp-config.cjs');
 const pinning = require('../packages/cli/lib/mcp-pin.cjs');
 const keychain = require('../packages/cli/lib/mcp-keychain.cjs');
 
-const cli = fs.realpathSync(path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs'));
-const PG_BIN = process.env.RINGWALL_TEST_PG_BIN || '/opt/homebrew/opt/postgresql@15/bin';
+const cli = fs.realpathSync(path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs'));
+const PG_BIN = process.env.SECVELOPE_TEST_PG_BIN || '/opt/homebrew/opt/postgresql@15/bin';
 const EVERYTHING = '@modelcontextprotocol/server-everything@2026.8.31';
 const POSTGRES = '@modelcontextprotocol/server-postgres@0.6.2';
 const SECURITY = '/usr/bin/security';
@@ -103,7 +103,7 @@ function client(entry, { onRequest = () => ({}) } = {}) {
   return { child, send, request, waitFor, notifications, requests, exited, stderr: () => stderr, close: () => { child.stdin.end(); return exited; } };
 }
 async function initialize(c, capabilities = {}) {
-  const init = await c.request('initialize', { protocolVersion: '2025-06-18', capabilities, clientInfo: { name: 'ringwall-real-test', version: '1' } });
+  const init = await c.request('initialize', { protocolVersion: '2025-06-18', capabilities, clientInfo: { name: 'secvelope-real-test', version: '1' } });
   assert.ok(init.result, JSON.stringify(init));
   c.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
   return init.result;
@@ -113,7 +113,7 @@ before(async () => {
   assert.equal(process.platform, 'darwin', 'the live MCP acceptance runs on macOS (Keychain custody)');
   for (const tool of ['initdb', 'pg_ctl', 'psql']) assert.ok(fs.existsSync(path.join(PG_BIN, tool)), `PostgreSQL ${tool} is in ${PG_BIN}`);
   assert.equal(run('claude', ['--version']).status, 0, 'the claude CLI is on PATH');
-  ctx.base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-mcp-real-')));
+  ctx.base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-mcp-real-')));
   cleanups.push(() => fs.rmSync(ctx.base, { recursive: true, force: true }));
   for (const dir of ['bin', 'servers', 'project', 'local-project', 'sock']) fs.mkdirSync(path.join(ctx.base, dir));
   ctx.root = path.join(ctx.base, 'project');
@@ -128,11 +128,11 @@ before(async () => {
 
   // A temporary keychain, and a security shim that names it in every item command.
   ctx.searchList = must(SECURITY, ['list-keychains', '-d', 'user']).stdout;
-  ctx.keychain = path.join(ctx.base, 'ringwall-test.keychain-db');
-  must(SECURITY, ['create-keychain', '-p', 'ringwall-test', ctx.keychain]);
+  ctx.keychain = path.join(ctx.base, 'secvelope-test.keychain-db');
+  must(SECURITY, ['create-keychain', '-p', 'secvelope-test', ctx.keychain]);
   cleanups.push(() => run(SECURITY, ['delete-keychain', ctx.keychain]));
   must(SECURITY, ['set-keychain-settings', ctx.keychain]);
-  must(SECURITY, ['unlock-keychain', '-p', 'ringwall-test', ctx.keychain]);
+  must(SECURITY, ['unlock-keychain', '-p', 'secvelope-test', ctx.keychain]);
   fs.writeFileSync(path.join(ctx.base, 'bin', 'security'), [
     `#!${process.execPath}`,
     "'use strict';",
@@ -147,7 +147,7 @@ before(async () => {
     `const result = spawnSync(${JSON.stringify(SECURITY)}, argv, { input, stdio: ['pipe', 'inherit', 'inherit'] });`,
     'process.exit(result.status === null ? 1 : result.status);',
     ''].join('\n'), { mode: 0o755 });
-  ctx.env = { ...process.env, PATH: `${path.join(ctx.base, 'bin')}${path.delimiter}${process.env.PATH}`, NO_COLOR: '1', RINGWALL_TOKEN: '' };
+  ctx.env = { ...process.env, PATH: `${path.join(ctx.base, 'bin')}${path.delimiter}${process.env.PATH}`, NO_COLOR: '1', SECVELOPE_TOKEN: '' };
   delete ctx.env.CLAUDE_PROJECT_DIR;
 
   // A scratch PostgreSQL on a random loopback port, password auth only.
@@ -202,7 +202,7 @@ test('protect: the postgres password moves to the Keychain as PGPASSWORD, both s
   assert.match(text, /^ok everything protected \(project scope\) · Keychain: none$/m);
   assert.ok(!text.includes(PASSWORD) && !text.includes('identity check'));
   assert.ok(!fs.readFileSync(path.join(ctx.root, '.mcp.json'), 'utf8').includes(PASSWORD));
-  for (const name of fs.readdirSync(path.join(ctx.root, '.ringwall', 'mcp'))) assert.ok(!fs.readFileSync(path.join(ctx.root, '.ringwall', 'mcp', name), 'utf8').includes(PASSWORD));
+  for (const name of fs.readdirSync(path.join(ctx.root, '.secvelope', 'mcp'))) assert.ok(!fs.readFileSync(path.join(ctx.root, '.secvelope', 'mcp', name), 'utf8').includes(PASSWORD));
 
   const listed = await mcp.list({ project: ctx.root });
   const labels = new Map(listed.lines.filter(item => item.name).map(item => [item.name, item.label]));
@@ -212,7 +212,7 @@ test('protect: the postgres password moves to the Keychain as PGPASSWORD, both s
   assert.match(status.stdout, /^ {2}mcp {9}pg \(project scope\): custody at rest · version pin \(trust on first use\) · SQL read-only · tool calls gated$/m);
 
   // Keychain custody is at rest only: a second same-user process reads the item back.
-  const service = JSON.parse(fs.readFileSync(path.join(ctx.root, '.ringwall', 'mcp', 'pg.json'), 'utf8')).service;
+  const service = JSON.parse(fs.readFileSync(path.join(ctx.root, '.secvelope', 'mcp', 'pg.json'), 'utf8')).service;
   const read = must(SECURITY, ['find-generic-password', '-s', service, '-a', 'PGPASSWORD', '-w', ctx.keychain]);
   assert.equal(read.stdout.trim(), PASSWORD);
 });
@@ -249,11 +249,11 @@ test('postgres behind the proxy: no password on any command line, a read works, 
 
     const escaped = await c.request('tools/call', { name: 'query', arguments: { sql: 'COMMIT; DELETE FROM t' } });
     assert.equal(escaped.result.isError, true);
-    assert.match(escaped.result.content[0].text, /^ringwall denied mcp__pg__query: .+ \(sql-not-readonly · receipt [0-9a-f]{8}\)\./);
+    assert.match(escaped.result.content[0].text, /^secvelope denied mcp__pg__query: .+ \(sql-not-readonly · receipt [0-9a-f]{8}\)\./);
     assert.equal(psql('SELECT count(*) FROM t'), '3', 'the row count is unchanged');
   } finally { await c.close(); }
   // The first start recorded the server's identity next to its version pin.
-  const record = JSON.parse(fs.readFileSync(path.join(ctx.root, '.ringwall', 'mcp', 'pg.json'), 'utf8'));
+  const record = JSON.parse(fs.readFileSync(path.join(ctx.root, '.secvelope', 'mcp', 'pg.json'), 'utf8'));
   assert.deepEqual(record.identity, { name: 'example-servers/postgres', version: '0.1.0' });
 });
 
@@ -261,7 +261,7 @@ test('server-everything through the proxy: list_changed both ways, progress, can
   const c = client(ctx.entries.everything, {
     onRequest: message => {
       if (message.method === 'roots/list') return { roots: [{ uri: `file://${ctx.root}`, name: 'project' }] };
-      if (message.method === 'sampling/createMessage') return { role: 'assistant', content: { type: 'text', text: 'sampled-reply-7' }, model: 'ringwall-test', stopReason: 'endTurn' };
+      if (message.method === 'sampling/createMessage') return { role: 'assistant', content: { type: 'text', text: 'sampled-reply-7' }, model: 'secvelope-test', stopReason: 'endTurn' };
       return {};
     },
   });

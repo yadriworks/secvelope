@@ -54,7 +54,7 @@ const WRAPPER_ALIASES = new Map([['gtimeout','timeout'],['gnice','nice'],['gnohu
 const GIT_READ_VERBS = new Set(['diff','log','blame','show','add','status']);
 // Names an assignment prefix or export may set. None of them changes which
 // program later words execute or which configuration git and npm read.
-const ASSIGNMENT_ALLOWLIST = new Set(['NODE_ENV','CI','FORCE_COLOR','NO_COLOR','TZ','LANG','LANGUAGE','LC_ALL','LC_CTYPE','LC_MESSAGES','TERM','COLUMNS','DEBUG','RUST_LOG','RUST_BACKTRACE','PYTHONUNBUFFERED','PYTHONDONTWRITEBYTECODE','PYTHONPATH','PORT','HOST','LOG_LEVEL','NEXT_TELEMETRY_DISABLED','CGO_ENABLED','GOOS','GOARCH','RAILS_ENV','APP_ENV','DJANGO_SETTINGS_MODULE','RINGWALL_KERNEL_TEST']);
+const ASSIGNMENT_ALLOWLIST = new Set(['NODE_ENV','CI','FORCE_COLOR','NO_COLOR','TZ','LANG','LANGUAGE','LC_ALL','LC_CTYPE','LC_MESSAGES','TERM','COLUMNS','DEBUG','RUST_LOG','RUST_BACKTRACE','PYTHONUNBUFFERED','PYTHONDONTWRITEBYTECODE','PYTHONPATH','PORT','HOST','LOG_LEVEL','NEXT_TELEMETRY_DISABLED','CGO_ENABLED','GOOS','GOARCH','RAILS_ENV','APP_ENV','DJANGO_SETTINGS_MODULE','SECVELOPE_KERNEL_TEST']);
 // The builtins of bash and of zsh with every module zsh ships. Only a builtin
 // runs in the shell itself, so only a builtin can give a variable a value the
 // expansion resolver did not see (read, printf -v, mapfile, local, let,
@@ -152,7 +152,7 @@ const SENSITIVE_NAMES = new Set(['PATH','IFS','ENV','BASHOPTS','SHELLOPTS','CDPA
   'RUSTFLAGS','CC','CXX','CFLAGS','LDFLAGS','MAKEFLAGS','ZDOTDIR','FPATH','MANPATH','STTY','path','fpath','cdpath','manpath','mailpath','module_path','psvar',
   'watch','argv','status','pipestatus','options','parameters','functions','aliases','galiases','saliases','commands','builtins','modules','history',
   'histchars','prompt','fignore','dirstack','nameddirs','userdirs','reswords','signals','widgets','keymaps','termcap','terminfo']);
-const SENSITIVE_PREFIX = /^(?:BASH_|LD_|DYLD_|GIT_|NODE_|NPM_|YARN_|PNPM_|PYTHON|PERL5|RUBY|GEM_|BUNDLE_|SSH_|GPG_|CURL_|WGET|LESS|XDG_|RINGWALL_|CLAUDE_|ANTHROPIC_|OPENAI_|AWS_|GOOGLE_|GCLOUD_|CLOUDSDK_|AZURE_|GH_|GITHUB_|DOCKER_|OPENSSL_|SSL_|REQUESTS_|CARGO_|GO[A-Z]|SUDO_|HOMEBREW_|COPYFILE_|ZSH|HIST|DENO_|BUN_|UV_|PIP_|CONDA|VIRTUAL_ENV|JAVA|MAVEN|GRADLE|HTTP|FTP|ALL_PROXY|NO_PROXY)|_PROXY$/i;
+const SENSITIVE_PREFIX = /^(?:BASH_|LD_|DYLD_|GIT_|NODE_|NPM_|YARN_|PNPM_|PYTHON|PERL5|RUBY|GEM_|BUNDLE_|SSH_|GPG_|CURL_|WGET|LESS|XDG_|SECVELOPE_|CLAUDE_|ANTHROPIC_|OPENAI_|AWS_|GOOGLE_|GCLOUD_|CLOUDSDK_|AZURE_|GH_|GITHUB_|DOCKER_|OPENSSL_|SSL_|REQUESTS_|CARGO_|GO[A-Z]|SUDO_|HOMEBREW_|COPYFILE_|ZSH|HIST|DENO_|BUN_|UV_|PIP_|CONDA|VIRTUAL_ENV|JAVA|MAVEN|GRADLE|HTTP|FTP|ALL_PROXY|NO_PROXY)|_PROXY$/i;
 function sensitiveName(name) { return SENSITIVE_NAMES.has(name) || SENSITIVE_NAMES.has(name.toUpperCase()) || SENSITIVE_PREFIX.test(name); }
 function containedIn(value, root) {
   if (typeof root !== 'string' || !path.isAbsolute(value)) return false;
@@ -4078,7 +4078,7 @@ function resolveSegment(segment, context, state) {
         const mkTemp = /^mktemp\s+-d(?:\s+(\/tmp\/[A-Za-z0-9_.\/-]+))?$/.exec(innerTrim);
         if (mkTemp) {
           const mkBase = mkTemp.at(1) ? path.dirname(mkTemp.at(1)) : '/tmp';
-          value += path.join(mkBase, 'ringwall-mktemp-dir');
+          value += path.join(mkBase, 'secvelope-mktemp-dir');
           continue;
         }
         if (state.depth >= MAX_SUBST_DEPTH) return refuse('BASH_INDIRECTION');

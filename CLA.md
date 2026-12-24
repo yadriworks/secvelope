@@ -1,10 +1,10 @@
 > **Draft for owner and counsel review.** This agreement is not in effect
 > yet. Its wording may change before it is offered to contributors.
 
-# Ringwall Contributor License Agreement
+# Secvelope Contributor License Agreement
 
 This agreement is between you and YadriWorks Inc. ("YadriWorks"). It covers
-contributions you submit to the parts of Ringwall that YadriWorks licenses
+contributions you submit to the parts of Secvelope that YadriWorks licenses
 under AGPL-3.0-only and under a commercial license: the repository root,
 `packages/core` and `packages/cli`. Contributions only to `examples/` or
 `policies/` are taken under Apache-2.0 and do not need this agreement.
@@ -17,7 +17,7 @@ behalf.
 
 - **"You"** means the individual or the entity that signs this agreement.
 - **"Contribution"** means any work of authorship, such as code or
-  documentation, that you submit to YadriWorks for inclusion in Ringwall,
+  documentation, that you submit to YadriWorks for inclusion in Secvelope,
   for example by a pull request.
 
 ## 2. You keep ownership
@@ -28,25 +28,25 @@ You can use your Contribution in any other way you like.
 
 ## 3. Copyright license
 
-You grant YadriWorks, and those who receive Ringwall from YadriWorks, a
+You grant YadriWorks, and those who receive Secvelope from YadriWorks, a
 perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable
 license to reproduce, prepare derivative works of, publicly display, publicly
 perform, sublicense and distribute your Contribution and derivative works of
 it.
 
-This includes the right to license your Contribution, as part of Ringwall,
+This includes the right to license your Contribution, as part of Secvelope,
 under AGPL-3.0-only, under YadriWorks' commercial license, and under other
 license terms YadriWorks chooses. This is what lets YadriWorks keep offering
 both license paths on the combined code.
 
 ## 4. Patent license
 
-You grant YadriWorks, and those who receive Ringwall from YadriWorks, a
+You grant YadriWorks, and those who receive Secvelope from YadriWorks, a
 perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable
 patent license to make, have made, use, offer to sell, sell, import and
-otherwise transfer your Contribution and Ringwall as combined with it. This
+otherwise transfer your Contribution and Secvelope as combined with it. This
 covers only the patent claims you can license that your Contribution
-infringes, alone or combined with Ringwall.
+infringes, alone or combined with Secvelope.
 
 ## 5. Your representations
 

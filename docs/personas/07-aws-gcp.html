@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AWS- and GCP-first companies · Ringwall + Sentinel · YadriWorks</title><style>
+<title>AWS- and GCP-first companies · Secvelope + Sentinel · YadriWorks</title><style>
 :root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--acc:#0d9488;--acc2:#0f766e;--navy:#0b1f3a;--amber:#b45309;--amberbg:#fef3c7}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
@@ -61,21 +61,21 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
  .idx{font-size:8.6px}.idx .groups{gap:7px}.idx .strip{gap:7px;margin-top:7px}.idx .qs{margin-top:7px}
 }
 </style></head><body><div class="wrap">
-<div class="top"><span class="brand">YADRI<b>WORKS</b> · Ringwall + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
+<div class="top"><span class="brand">YADRI<b>WORKS</b> · Secvelope + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
 <header class="hero"><div class="kicker">Persona 07 of 10</div><h1>AWS- and GCP-first companies</h1><p>Agent governance that is not a pull toward Azure: the same gate on EKS, GKE, ECS or Cloud Run, and a control plane you deploy into your own account.</p></header>
 <div class="grid">
 <div class="col">
 <section class="card"><h2>Who you are</h2><p>Engineering orgs standardized on AWS or Google Cloud that are evaluating agent controls.</p><p><b>The pain:</b> The best-known toolkit comes from Microsoft and its docs lean on Azure/Foundry; you want controls that live in your account, not another cloud's.</p></section>
-<section class="card"><h2>Why Ringwall / Sentinel, not Microsoft AGT</h2><ul><li>Ringwall is a plain CLI + container: no cloud SDK or account dependency.</li>
+<section class="card"><h2>Why Secvelope / Sentinel, not Microsoft AGT</h2><ul><li>Secvelope is a plain CLI + container: no cloud SDK or account dependency.</li>
 <li>Sentinel ships AWS deployment assets (CloudFormation EKS stacks, Terraform for AWS) and a GCP Cloud Run deploy, so it runs in <i>your</i> VPC/project.</li>
 <li>Honest note: AGT's code is MIT and runs anywhere too. The difference is where the control plane and the data live, and who supports it.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> you are fine self-assembling the control plane from an SDK and don't need a hosted dashboard.</p></section>
-<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Ringwall OSS</h3><ul><li>Gate + image + receipts on any cloud</li>
-<li>Local gate, policy templates, signed receipts, <code>ringwall verify</code></li>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Secvelope OSS</h3><ul><li>Gate + image + receipts on any cloud</li>
+<li>Local gate, policy templates, signed receipts, <code>secvelope verify</code></li>
 <li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Sentinel deployed in your AWS/GCP account (CFN/Terraform/Cloud Run)</li>
 <li>Support, compliance exports, RBAC</li></ul></div></div></section>
 <section class="card acc"><h2>Open-source accelerator</h2>
-<div class="name">ringwall-terraform</div><p style="margin:2px 0 5px">Terraform modules that run a Ringwall-gated agent as an ECS Fargate task or Cloud Run Job, with the evidence bucket (S3 Object Lock / GCS retention) created alongside.</p>
-<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/terraform/</code> in yadriworks/ringwall (not in the repo yet) · <b>Scope:</b> 2 weeks · <b>License:</b> Apache-2.0</p>
+<div class="name">secvelope-terraform</div><p style="margin:2px 0 5px">Terraform modules that run a Secvelope-gated agent as an ECS Fargate task or Cloud Run Job, with the evidence bucket (S3 Object Lock / GCS retention) created alongside.</p>
+<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/terraform/</code> in yadriworks/secvelope (not in the repo yet) · <b>Scope:</b> 2 weeks · <b>License:</b> Apache-2.0</p>
 <pre>accelerators/terraform/
   modules/{aws-ecs-agent,gcp-cloudrun-agent,evidence-bucket}/
   examples/{aws,gcp}/main.tf  LICENSE (Apache-2.0)</pre>
@@ -84,26 +84,26 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
 <li>tflint + terraform validate CI</li>
 <li>IAM least-privilege docs</li></ul></section>
 </div>
-<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/ringwall</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
-cd ~                         <span class="c"># the checkout lands in ~/ringwall</span>
+<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/secvelope</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
+cd ~                         <span class="c"># the checkout lands in ~/secvelope</span>
 gh auth login                <span class="c"># once; or use an SSH key (below)</span>
-gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
-<span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
+gh repo clone yadriworks/secvelope &amp;&amp; cd secvelope
+<span class="c"># SSH alternative: git clone git@github.com:yadriworks/secvelope.git &amp;&amp; cd secvelope</span>
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
-ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
-<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span></pre></li>
-<li><b>Build the agent image</b> with the baked gate: <code>~/ringwall/examples/kubernetes/Dockerfile</code> (exact commands on the <a href="06-devops-k8s.html">Kubernetes page</a>, step 2).</li>
+  ./dist/yadriworks-secvelope-cli-0.3.0.tgz
+secvelope --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/secvelope  or  npm i -g @yadriworks/secvelope-cli</span></pre></li>
+<li><b>Build the agent image</b> with the baked gate: <code>~/secvelope/examples/kubernetes/Dockerfile</code> (exact commands on the <a href="06-devops-k8s.html">Kubernetes page</a>, step 2).</li>
 <li><b>EKS / GKE:</b> <code>kubectl apply -f examples/kubernetes/job.yaml</code>. ECS/Cloud Run Jobs: same image, mount a writable <code>/work</code>.</li>
-<li><b>Ship evidence</b> to S3/GCS after each run (copy <code>.ringwall</code>); verify later with <code>ringwall verify</code>.</li>
-<li><b>Sentinel on AWS</b>, from the root of the Sentinel commercial distribution (licensed separately by YadriWorks; these files are not in <code>yadriworks/ringwall</code>): the EKS CloudFormation template in <code>deploy/cloudformation/</code> or<pre>cd deploy/terraform/environments/aws
+<li><b>Ship evidence</b> to S3/GCS after each run (copy <code>.secvelope</code>); verify later with <code>secvelope verify</code>.</li>
+<li><b>Sentinel on AWS</b>, from the root of the Sentinel commercial distribution (licensed separately by YadriWorks; these files are not in <code>yadriworks/secvelope</code>): the EKS CloudFormation template in <code>deploy/cloudformation/</code> or<pre>cd deploy/terraform/environments/aws
 cp terraform.tfvars.prod.example terraform.tfvars.prod   <span class="c"># edit</span>
 terraform init &amp;&amp; terraform plan -var-file=terraform.tfvars.prod
 terraform apply -var-file=terraform.tfvars.prod          <span class="c"># creates billable AWS resources</span></pre></li>
 <li><b>Sentinel on GCP</b>, same distribution: <code>deploy/deploy-gcp.sh</code> / <code>deploy/gcp-cloudrun.yaml</code>.</li>
-<li><b>Wire policy:</b> <code>ringwall policy export --sentinel</code> → <code>POST /v1/deploy</code>.</li>
+<li><b>Wire policy:</b> <code>secvelope policy export --sentinel</code> → <code>POST /v1/deploy</code>.</li>
 <li>AWS Marketplace listing <span class="soon">coming</span> · Terraform for GCP <span class="soon">coming</span> · native S3/GCS evidence sink <span class="soon">coming</span>.</li></ol></section>
 </div>
-<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/ringwall · Contact: YadriWorks</span></footer>
+<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/secvelope · Contact: YadriWorks</span></footer>
 </div></body></html>

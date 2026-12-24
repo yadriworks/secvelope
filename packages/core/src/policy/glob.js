@@ -46,7 +46,7 @@ function globToRegex(pattern, options = {}) {
 }
 
 /** Portable NFA from the SAME parser as the canonical regex. The consumer
- * normalizes paths with ringwall-path-v1 and evaluates UTF-16 code units. Edges are
+ * normalizes paths with secvelope-path-v1 and evaluates UTF-16 code units. Edges are
  * [inclusiveLowUnit, inclusiveHighUnit, destinationState]; epsilon edges consume
  * nothing. Only the final state accepts. Configuration validity is not evidence
  * that any kernel rule was installed or engaged. */
@@ -103,7 +103,7 @@ function compileTokens(tokens, options) {
     }
   }
   states.forEach(state => { state.edges.forEach(Object.freeze); Object.freeze(state.edges); Object.freeze(state.epsilon); Object.freeze(state); });
-  return Object.freeze({ version: 1, normalization: 'ringwall-path-v1', representation: 'utf16', states: Object.freeze(states) });
+  return Object.freeze({ version: 1, normalization: 'secvelope-path-v1', representation: 'utf16', states: Object.freeze(states) });
 }
 
 function closure(program, active) {

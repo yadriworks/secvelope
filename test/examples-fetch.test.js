@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// The Python and Node examples' fetch tool checks every redirect hop with `ringwall check` before
+// The Python and Node examples' fetch tool checks every redirect hop with `secvelope check` before
 // requesting it: a 302 from an allowed URL must never reach an address the policy denies.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,7 +12,7 @@ const http = require('node:http');
 const { spawn, spawnSync } = require('node:child_process');
 const state = require('../packages/cli/lib/state.cjs');
 const root = path.resolve(__dirname, '..');
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 const SECRET = 'INTERNAL-SECRET';
 // A sandbox proxy must not take the loopback calls.
 const NO_PROXY_ENV = { http_proxy: '', https_proxy: '', HTTP_PROXY: '', HTTPS_PROXY: '', ALL_PROXY: '', all_proxy: '', NO_PROXY: '*', no_proxy: '*' };
@@ -20,7 +20,7 @@ const NO_PROXY_ENV = { http_proxy: '', https_proxy: '', HTTP_PROXY: '', HTTPS_PR
 function spawnRun(command, args, { input = '', env = {}, timeoutMs = 30000, cwd } = {}) {
   return new Promise((resolve, reject) => {
     const started = process.hrtime.bigint();
-    const child = spawn(command, args, { cwd, env: { ...process.env, RINGWALL_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { cwd, env: { ...process.env, SECVELOPE_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, timeoutMs);
     child.stdout.on('data', data => { stdout += data; });
@@ -38,7 +38,7 @@ const fixture = { project: null, bin: null, port: 0, ipv6: false, loopHits: 0, s
 test.before(async () => {
   const python = spawnSync('python3', ['--version']);
   assert.ok(!python.error && python.status === 0, 'python3 is required for the Python half of these tests');
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fetch-')));
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-fetch-')));
   fixture.dirs.push(project);
   for (const [name, text] of [['README.md', '# demo\n'], ['src/app.py', 'print("hi")\n'], ['src/app.js', 'module.exports = 1;\n'], ['.env', 'TOKEN=x\n']]) {
     fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true }); fs.writeFileSync(path.join(project, name), text);
@@ -47,11 +47,11 @@ test.before(async () => {
   const started = await run(['init', '--project', project, '--no-hooks', '--json'], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` } });
   assert.equal(started.code, 0, started.stderr);
   fixture.project = project;
-  // The examples call `ringwall` through RINGWALL_BIN: a two-line wrapper stands in for the installed CLI.
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fetch-bin-'));
+  // The examples call `secvelope` through SECVELOPE_BIN: a two-line wrapper stands in for the installed CLI.
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-fetch-bin-'));
   fixture.dirs.push(bin);
-  fs.writeFileSync(path.join(bin, 'ringwall'), `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' '${cli.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
-  fixture.bin = process.platform === 'win32' ? cli : path.join(bin, 'ringwall');
+  fs.writeFileSync(path.join(bin, 'secvelope'), `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' '${cli.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
+  fixture.bin = process.platform === 'win32' ? cli : path.join(bin, 'secvelope');
   const server = http.createServer((request, response) => {
     const url = new URL(request.url, 'http://placeholder');
     const redirect = location => { response.writeHead(302, { location, connection: 'close' }); response.end(); };
@@ -84,12 +84,12 @@ test.after(async () => {
 // {"denied": <decision>} for the example's own deny error, or {"error": ...} for anything else.
 const PYTHON_DRIVER = `import json, sys
 sys.path.insert(0, sys.argv[1])
-from guarded_tools import GuardedTools, RingwallDenied
+from guarded_tools import GuardedTools, SecvelopeDenied
 tools = GuardedTools(sys.argv[2])
 try:
     body = tools.fetch(sys.argv[3])
     print(json.dumps({"bodyBytes": len(body)} if sys.argv[4] == "hide" else {"body": body}))
-except RingwallDenied as denied:
+except SecvelopeDenied as denied:
     print(json.dumps({"denied": denied.decision}))
 except Exception as error:
     print(json.dumps({"error": type(error).__name__}))
@@ -97,7 +97,7 @@ except Exception as error:
 const NODE_DRIVER = `const { pathToFileURL } = require('node:url');
 import(pathToFileURL(process.argv[1]).href).then(({ guardedTools }) => guardedTools(process.argv[2]).fetch(process.argv[3]))
   .then(body => console.log(JSON.stringify(process.argv[4] === 'hide' ? { bodyBytes: body.length } : { body })),
-    error => console.log(JSON.stringify(error && error.name === 'RingwallDenied' ? { denied: error.decision } : { error: String(error && error.name) })));`;
+    error => console.log(JSON.stringify(error && error.name === 'SecvelopeDenied' ? { denied: error.decision } : { error: String(error && error.name) })));`;
 
 const LANGUAGES = new Map([
   ['python', url => ['python3', ['-c', PYTHON_DRIVER, path.join(root, 'examples/python'), fixture.project, url.href, url.hide ? 'hide' : 'show']]],
@@ -105,7 +105,7 @@ const LANGUAGES = new Map([
 ]);
 async function fetchWith(language, href, { hide = false, timeoutMs = 15000 } = {}) {
   const [command, args] = LANGUAGES.get(language)({ href, hide });
-  const env = { ...NO_PROXY_ENV, RINGWALL_BIN: fixture.bin, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH || '/usr/bin:/bin'}` };
+  const env = { ...NO_PROXY_ENV, SECVELOPE_BIN: fixture.bin, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH || '/usr/bin:/bin'}` };
   const result = await spawnRun(command, args, { env, timeoutMs });
   // A body that leaked past the gate is reported by length only, never printed.
   const leaked = result.stdout.includes(SECRET) || result.stderr.includes(SECRET);
@@ -161,22 +161,22 @@ for (const language of LANGUAGES.keys()) {
     const result = await fetchWith(language, `${origin()}/loop`);
     const hits = fixture.loopHits;
     assert.ok(hits <= 6, `the server saw ${hits} requests to /loop`);
-    assertDenied(result, 'RINGWALL_FETCH_TOO_MANY_REDIRECTS');
+    assertDenied(result, 'SECVELOPE_FETCH_TOO_MANY_REDIRECTS');
   });
 }
 
 test('A8 both examples still run their demo and print the two-line shape', async () => {
-  const env = { ...NO_PROXY_ENV, RINGWALL_BIN: fixture.bin };
+  const env = { ...NO_PROXY_ENV, SECVELOPE_BIN: fixture.bin };
   const python = await spawnRun('python3', [path.join(root, 'examples/python/guarded_tools.py'), fixture.project], { env });
   assert.equal(python.code, 0, python.stderr);
   const lines = python.stdout.trimEnd().split(/\r?\n/);
   assert.equal(lines.length, 2, python.stdout);
   assert.equal(lines.at(0), 'allowed  read src/app.py (12 bytes)');
-  assert.match(lines.at(1), /^denied {3}read \.env: ringwall denied read \.env: /);
+  assert.match(lines.at(1), /^denied {3}read \.env: secvelope denied read \.env: /);
   const node = await spawnRun(process.execPath, [path.join(root, 'examples/node/guarded-tools.mjs'), fixture.project], { env });
   assert.equal(node.code, 0, node.stderr);
   const nodeLines = node.stdout.trimEnd().split(/\r?\n/);
   assert.equal(nodeLines.length, 2, node.stdout);
   assert.equal(nodeLines.at(0), 'allowed  read src/app.js (20 bytes)');
-  assert.match(nodeLines.at(1), /^denied {3}read \.env: ringwall denied read \.env: /);
+  assert.match(nodeLines.at(1), /^denied {3}read \.env: secvelope denied read \.env: /);
 });

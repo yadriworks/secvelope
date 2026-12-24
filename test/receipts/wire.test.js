@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { receipts } = require('@yadriworks/ringwall-core');
+const { receipts } = require('@yadriworks/secvelope-core');
 const { fixture, record, files, options, canonical } = require('./verification-fixtures');
 
 test('WIRE-1: every byte representation is strict; raw duplicates and reorder reject', () => {

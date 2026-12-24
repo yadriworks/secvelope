@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const { assertPrivatePath } = require('./private-path');
-// ringwall allow RECEIPT (lib/allow.cjs): a denial becomes the narrowest rule that lets the same call
+// secvelope allow RECEIPT (lib/allow.cjs): a denial becomes the narrowest rule that lets the same call
 // through, only after a person at a terminal confirms it; secret-file rules are never widened; an
 // expiring rule is ignored by the gate and undone by the service; the probe replay stays under its 2 s
 // budget. The repair cases follow the allow must-fix bar: outside-project grants are <dir>/** of an
@@ -29,7 +29,7 @@ const { createGate, loadPolicy, glob } = require('../packages/core/index.js');
 const CLAUDE_CODE_TEMPLATE = require('../packages/cli/lib/templates/claude-code.json');
 const OWASP_TEMPLATE = require('../packages/cli/lib/templates/owasp-baseline.json');
 
-const CLI = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const CLI = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 // This file may itself run under a coding agent, or in an editor's terminal panel: the probes drop the
 // agent markers and the editor variables, so what refuses is the condition under test, not the runner's
 // environment. SSH_CONNECTION goes too: over ssh the editor refusal is worded for ssh.
@@ -48,7 +48,7 @@ function person({ tree = HUMAN_TREE, tty = true, onType = () => {} } = {}) {
   return { io, stdout, stderr, shown: () => shown.join('') };
 }
 async function project(t, template = 'default') {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-allow-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-allow-')));
   fs.mkdirSync(path.join(root, 'src'));
   fs.writeFileSync(path.join(root, 'README.md'), 'readme\n');
   fs.writeFileSync(path.join(root, 'src', 'app.js'), 'module.exports = 1;\n');
@@ -77,7 +77,7 @@ async function call(root, toolName, toolInput, sessionId = 'allow-test-session')
   return service.requestService(root, '/evaluate', { method: 'POST', body: { decisionId: `allow-${process.pid}-${counter}`, sessionId, toolName, toolInput, occurredAt: new Date().toISOString() } });
 }
 async function decision(root, toolName, toolInput) { return (await call(root, toolName, toolInput)).record.effectiveDecision; }
-function policyBytes(root) { return fs.readFileSync(path.join(root, '.ringwall', 'policy.json')); }
+function policyBytes(root) { return fs.readFileSync(path.join(root, '.secvelope', 'policy.json')); }
 function policyOf(root) { return JSON.parse(policyBytes(root).toString('utf8')); }
 function digest(root) { return crypto.createHash('sha256').update(policyBytes(root)).digest('hex'); }
 async function runAllow(root, receipt, options = {}, who = person()) {
@@ -152,7 +152,7 @@ test('after the phrase allow prints ok policy <before> -> <after> (the policy fi
   ]);
   // The terminal asked for the phrase under the review, the process chain and the close-this-window line.
   const shown = who.shown();
-  assert.ok(shown.includes('\n! ringwall allow ' + id + ' loosens this project\'s policy.\nstarted by: zsh (process 500) <- Terminal (process 300) <- launchd (process 1)\nclose this window if you did not just run this\ntype "loosen 0042"'), shown);
+  assert.ok(shown.includes('\n! secvelope allow ' + id + ' loosens this project\'s policy.\nstarted by: zsh (process 500) <- Terminal (process 300) <- launchd (process 1)\nclose this window if you did not just run this\ntype "loosen 0042"'), shown);
   assert.ok(shown.indexOf('expiry') < shown.indexOf('started by: '), 'the review comes first');
   const other = await call(root, 'Read', { file_path: path.join(root, 'src/other.js') });
   const json = await runAllow(root, other.receipt.hash);
@@ -168,7 +168,7 @@ test('after the phrase allow prints ok policy <before> -> <after> (the policy fi
 async function allowWithLaterRewrite(root, receipt, who, land, options = {}) {
   const original = service.markDenialLifted, seen = {};
   service.markDenialLifted = (...args) => {
-    seen.record = JSON.parse(fs.readFileSync(path.join(root, '.ringwall', 'policy-accepted.json'), 'utf8'));
+    seen.record = JSON.parse(fs.readFileSync(path.join(root, '.secvelope', 'policy-accepted.json'), 'utf8'));
     seen.onDisk = digest(root);
     land(seen.record);
     return original(...args);
@@ -236,7 +236,7 @@ test('a secret-file deny is refused with the never-widen message and nothing cha
   const { code, result, shown } = await runAllow(root, denied.receipt.hash.slice(0, 8));
   assert.equal(code, 1);
   assert.equal(result.error, 'E_ALLOW_NEVER_WIDEN');
-  assert.match(result.message, /a secret-file rule; ringwall allow never widens secret-file, guardrail, self-protection or Ringwall profile rules\./);
+  assert.match(result.message, /a secret-file rule; secvelope allow never widens secret-file, guardrail, self-protection or Secvelope profile rules\./);
   assert.ok(result.next.length > 10);
   assert.equal(shown, '', 'no confirmation is asked for a change that will not be made');
   assert.equal(digest(root), before);
@@ -248,7 +248,7 @@ test('a secret-file deny is refused with the never-widen message and nothing cha
   assert.match(lines.at(-2), /^x Receipt [0-9a-f]{8} was denied by a secret-file rule/);
   assert.match(lines.at(-1), /^next: /);
   // Self-protection: the journal itself is denied to the agent, and allow will not widen that either.
-  const journal = await call(root, 'Read', { file_path: path.join(root, '.ringwall', 'reports', 'denials.json') });
+  const journal = await call(root, 'Read', { file_path: path.join(root, '.secvelope', 'reports', 'denials.json') });
   assert.equal(journal.record.effectiveDecision, 'deny');
   const self = await runAllow(root, journal.receipt.hash);
   assert.equal(self.result.error, 'E_ALLOW_NEVER_WIDEN');
@@ -261,7 +261,7 @@ test('only a person at a terminal can allow: a pipe, an agent ancestor or an age
   const before = digest(root), id = denied.receipt.hash.slice(0, 8);
   const piped = await cli(['allow', id, '--project', root]);
   assert.equal(piped.code, 3, piped.stderr);
-  assert.match(piped.stderr, /^x ringwall allow [0-9a-f]{8} loosens the project's policy, so it runs only for a person typing at a terminal; its standard input or output is not a terminal/m);
+  assert.match(piped.stderr, /^x secvelope allow [0-9a-f]{8} loosens the project's policy, so it runs only for a person typing at a terminal; its standard input or output is not a terminal/m);
   assert.match(piped.stderr, /^next: /m);
   const agent = await runAllow(root, id, {}, person({ tree: AGENT_TREE }));
   assert.equal(agent.code, 3);
@@ -282,7 +282,7 @@ test('only a person at a terminal can allow: a pipe, an agent ancestor or an age
   assert.equal(noTty.result.reason, 'not-a-terminal');
   const yes = await cli(['allow', id, '--yes', '--project', root]);
   assert.equal(yes.code, 1);
-  assert.match(yes.stderr, /ringwall allow has no --yes/);
+  assert.match(yes.stderr, /secvelope allow has no --yes/);
   assert.equal(digest(root), before);
   assert.equal(await decision(root, 'Read', { file_path: path.join(root, 'src/app.js') }), 'deny');
 });
@@ -296,11 +296,11 @@ test('--for writes an expiring rule: allowed until it expires, then the service 
   assert.ok(left > 7.9 * 3600000 && left <= 8 * 3600000, `expires in ${left} ms`);
   assert.match(shown, /expiry    \d{4}-\d\d-\d\dT[^ ]+ \(in 8h\)/);
   assert.equal(await decision(root, 'Read', { file_path: path.join(root, 'src/app.js') }), 'allow');
-  assert.deepEqual(service.readGrants(path.join(root, '.ringwall')).map(grant => grant.expiresAt), [result.expiresAt]);
+  assert.deepEqual(service.readGrants(path.join(root, '.secvelope')).map(grant => grant.expiresAt), [result.expiresAt]);
   // Nine hours later the service's own expiry pass removes the rule and the grant.
   await service.expireGrants(await state.loadState(root), Date.now() + 9 * 3600000);
   assert.equal(policyOf(root).dataAccess.readAllow.includes('src/app.js'), false);
-  assert.deepEqual(service.readGrants(path.join(root, '.ringwall')), []);
+  assert.deepEqual(service.readGrants(path.join(root, '.secvelope')), []);
   assert.equal(await decision(root, 'Read', { file_path: path.join(root, 'src/app.js') }), 'deny');
   assert.equal(await decision(root, 'Read', { file_path: path.join(root, 'README.md') }), 'allow', 'the undone policy is still the accepted one');
 
@@ -336,8 +336,8 @@ test('a parser refusal carries its receipt id, and allow explains it and names a
   assert.ok(claudeHook.isRefusal(code), code);
   const sentence = claudeHook.policySentence({ toolName: 'Bash', input: { command: 'echo $(( 1 + 1 ))' }, project: root, home: os.homedir(), record: refused.record, receipt: refused.receipt, policy: policyOf(root) });
   assert.ok(sentence.includes(`receipt ${refused.receipt.hash.slice(0, 8)}`), sentence);
-  assert.match(sentence, /^ringwall couldn't check this command's syntax \(.*\)\. Tell the user, or use a simpler form\.$/);
-  assert.doesNotMatch(sentence, /ringwall allow|ringwall policy/, 'the agent is never handed a command');
+  assert.match(sentence, /^secvelope couldn't check this command's syntax \(.*\)\. Tell the user, or use a simpler form\.$/);
+  assert.doesNotMatch(sentence, /secvelope allow|secvelope policy/, 'the agent is never handed a command');
   const before = digest(root);
   const { code: exit, result } = await runAllow(root, refused.receipt.hash.slice(0, 8));
   assert.equal(exit, 1);
@@ -348,16 +348,16 @@ test('a parser refusal carries its receipt id, and allow explains it and names a
 
 test('the denial journal is private, bounded, redacted and kept 7 days', async t => {
   const root = await project(t);
-  const stateDir = path.join(root, '.ringwall');
+  const stateDir = path.join(root, '.secvelope');
   await call(root, 'Bash', { command: 'curl -H "Authorization: Bearer ' + 'abcdef0123456789abcdef' + '" https://example.com/x' });
-  const outside = await call(root, 'Read', { file_path: path.join(os.tmpdir(), 'ringwall-allow-outside.txt') });
+  const outside = await call(root, 'Read', { file_path: path.join(os.tmpdir(), 'secvelope-allow-outside.txt') });
   const file = path.join(stateDir, 'reports', 'denials.json');
   assertPrivatePath(file, 0o600);
   assertPrivatePath(path.dirname(file), 0o700);
   const text = fs.readFileSync(file, 'utf8');
   assert.doesNotMatch(text, /abcdef0123456789abcdef/, 'no credential is written down');
   // A path outside the project is kept as its canonical absolute path: allow needs the folder that holds it.
-  assert.ok(JSON.parse(text).entries.some(entry => entry.target && entry.target.outside === true && entry.target.value === path.join(fs.realpathSync(os.tmpdir()), 'ringwall-allow-outside.txt')));
+  assert.ok(JSON.parse(text).entries.some(entry => entry.target && entry.target.outside === true && entry.target.value === path.join(fs.realpathSync(os.tmpdir()), 'secvelope-allow-outside.txt')));
   const [curl] = JSON.parse(text).entries;
   assert.equal(curl.target.redacted, true);
   assert.deepEqual(Object.keys(curl).sort(), ['at', 'decisionId', 'effectiveDecision', 'layer', 'mode', 'pattern', 'policyDigest', 'policyPointer', 'reasonCode', 'receipt', 'ruleId', 'sessionId', 'target', 'toolName']);
@@ -392,7 +392,7 @@ async function editPolicy(root, edit) {
   assert.equal(result.accepted, true);
 }
 function outsideFolder(t) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-allow-out-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-allow-out-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -493,21 +493,21 @@ test('the proposed policy is dry-run in a gate before anything is written: a gra
 test('a policy that is not the accepted one is refused before anything is written, also when it changes during the review', async t => {
   const root = await project(t);
   const denied = await call(root, 'Read', { file_path: path.join(root, 'src/app.js') });
-  const file = path.join(root, '.ringwall', 'policy.json');
+  const file = path.join(root, '.secvelope', 'policy.json');
   const accepted = fs.readFileSync(file);
-  // Changed outside Ringwall before allow runs.
+  // Changed outside Secvelope before allow runs.
   fs.writeFileSync(file, Buffer.concat([accepted, Buffer.from('\n')]));
   const changed = fs.readFileSync(file);
   const early = await runAllow(root, denied.receipt.hash);
   assert.equal(early.code, 1);
-  assert.equal(early.result.error, 'POLICY_CHANGED_OUTSIDE_RINGWALL');
+  assert.equal(early.result.error, 'POLICY_CHANGED_OUTSIDE_SECVELOPE');
   assert.equal(early.shown, '');
   assert.ok(fs.readFileSync(file).equals(changed), 'the unaccepted file is not rewritten');
   fs.writeFileSync(file, accepted);
   // Changed while the person reads the review: refused after the confirmation, before any write.
   const during = await runAllow(root, denied.receipt.hash, {}, person({ onType: () => fs.writeFileSync(file, Buffer.concat([accepted, Buffer.from(' ')])) }));
   assert.equal(during.code, 1);
-  assert.equal(during.result.error, 'POLICY_CHANGED_OUTSIDE_RINGWALL');
+  assert.equal(during.result.error, 'POLICY_CHANGED_OUTSIDE_SECVELOPE');
   assert.ok(during.shown.includes('proposal  add to dataAccess.readAllow: "src/app.js"'), 'the review was shown');
   assert.equal(fs.readFileSync(file, 'utf8'), `${accepted.toString('utf8')} `, 'allow wrote nothing');
   assert.equal(policyOf(root).dataAccess.readAllow.includes('src/app.js'), false);
@@ -636,7 +636,7 @@ test('deny narrowing ships only behind an exactness property: whenever allow rem
   assert.equal(wide.code, 0, wide.stderr);
   assert.deepEqual(wide.result.edits, [{ op: 'add', pointer: '/toolActions/bash/exceptions', value: 'make deploy' }]);
   assert.equal(wide.result.exception, true);
-  assert.match(wide.shown, /^proposal  add to toolActions\.bash\.exceptions: .*make deploy.* \(exactly this target, compared as written, case and all; nothing else is lifted, and ringwall run refuses a policy with exceptions\)$/m);
+  assert.match(wide.shown, /^proposal  add to toolActions\.bash\.exceptions: .*make deploy.* \(exactly this target, compared as written, case and all; nothing else is lifted, and secvelope run refuses a policy with exceptions\)$/m);
   assert.match(wide.shown, /^exact     an exact-match exception, not a rule removal: Removing .*make deploy.* is not an exact narrowing: it would also lift .*make DEPLOY/m);
   assert.ok(policyOf(root).toolActions.bash.deny.includes('make deploy'), 'the deny rule stays');
   assert.equal(await decision(root, 'Bash', { command: 'make deploy' }), 'allow');
@@ -670,13 +670,13 @@ test('a wildcard deny gets an exact-match exception for the one path; a tool den
 
 // The built-in hard set as the product plan lists it (brace forms written out), independent of allow.cjs.
 const PLAN_HARD_MINIMUM = {
-  path: ['.ringwall/**', '~/.ringwall/**', '**/.claude/settings*.json', '**/.claude/hooks/**', '**/.claude/helpers/**', '**/.claude/commands/**', '**/.claude/agents/**',
+  path: ['.secvelope/**', '~/.secvelope/**', '**/.claude/settings*.json', '**/.claude/hooks/**', '**/.claude/helpers/**', '**/.claude/commands/**', '**/.claude/agents/**',
     '**/.claude/skills/**', '~/.claude.json', '~/.claude/settings*.json', '~/.claude/hooks/**', '~/.claude/commands/**', '~/.claude/agents/**', '~/.claude/skills/**',
     '.mcp.json', '**/.cursor/mcp.json', '**/.cursor/hooks.json', '**/.cursor/rules/**', '.git/config', '.git/hooks/**'],
-  bash: ['ringwall *', '*/ringwall *', 'claude* --bare*', 'claude* --settings*', 'claude* --setting-sources*', 'claude* --safe-mode*', 'claude plugin*', 'claude mcp add*',
+  bash: ['secvelope *', '*/secvelope *', 'claude* --bare*', 'claude* --settings*', 'claude* --setting-sources*', 'claude* --safe-mode*', 'claude plugin*', 'claude mcp add*',
     'claude mcp add-json*', 'claude mcp remove*', 'security *', 'secret-tool*', 'osascript *', 'open -a Terminal*', 'open -a iTerm*', 'open *.command',
     'git config --global *', 'ps eww*', 'ps -E*'],
-  tool: ['ringwall-profile__*'],
+  tool: ['secvelope-profile__*'],
 };
 test('never-widen coverage: every deny entry of both templates and of the built-in hard set is classified as protected or narrowable', () => {
   const lists = policy => ({ path: [...policy.dataAccess.readDeny, ...policy.dataAccess.writeDeny, ...((policy.toolActions.edit || {}).denyPaths || [])],
@@ -687,7 +687,7 @@ test('never-widen coverage: every deny entry of both templates and of the built-
       for (const pattern of patterns) {
         const verdict = allow.denyClass(family, pattern);
         assert.ok(verdict.kind === 'never' || verdict.kind === 'deny', `${family} ${pattern}`);
-        // Every protection Ringwall ships is protected: allow never removes one.
+        // Every protection Secvelope ships is protected: allow never removes one.
         assert.equal(verdict.kind, 'never', `${family} ${pattern} is shipped`);
         classified += 1;
       }
@@ -697,12 +697,12 @@ test('never-widen coverage: every deny entry of both templates and of the built-
   // Specific classes for the families that must never be widened, whatever the policy says.
   assert.equal(allow.denyClass('path', '**/.env').why, 'a secret-file rule');
   assert.equal(allow.denyClass('path', '**/*.pem').why, 'a secret-file rule');
-  assert.match(allow.denyClass('path', '.ringwall/**').why, /^self-protection/);
+  assert.match(allow.denyClass('path', '.secvelope/**').why, /^self-protection/);
   for (const [family, patterns] of Object.entries(PLAN_HARD_MINIMUM)) {
     for (const pattern of patterns) {
       const verdict = allow.denyClass(family, pattern);
       assert.equal(verdict.kind, 'never', `hard ${family} ${pattern}`);
-      assert.match(verdict.why, family === 'tool' ? /Ringwall profile rule/ : /^self-protection/, `hard ${family} ${pattern}: ${verdict.why}`);
+      assert.match(verdict.why, family === 'tool' ? /Secvelope profile rule/ : /^self-protection/, `hard ${family} ${pattern}: ${verdict.why}`);
     }
   }
   for (const pattern of [...allow.HARD_MINIMUM.read, ...allow.HARD_MINIMUM.write]) assert.equal(allow.denyClass('path', pattern).kind, 'never', pattern);
@@ -713,7 +713,7 @@ test('never-widen coverage: every deny entry of both templates and of the built-
   assert.equal(allow.denyClass('path', 'build/output.log').kind, 'deny');
   assert.equal(allow.denyClass('bash', 'make deploy').kind, 'deny');
   assert.equal(allow.classify({ receipt: 'f'.repeat(64), toolName: 'Write', reasonCode: 'PATH_WRITEDENY', policyPointer: '/hard/builtin/3', pattern: null, target: null }).kind, 'never');
-  assert.equal(allow.classify({ receipt: 'f'.repeat(64), toolName: 'ringwall-profile__postgres__write', reasonCode: 'UNKNOWN_TOOL_DENY', target: { kind: 'tool', value: 'ringwall-profile__postgres__write' } }).kind, 'never');
+  assert.equal(allow.classify({ receipt: 'f'.repeat(64), toolName: 'secvelope-profile__postgres__write', reasonCode: 'UNKNOWN_TOOL_DENY', target: { kind: 'tool', value: 'secvelope-profile__postgres__write' } }).kind, 'never');
 });
 
 test('an expired rule is ignored when the gate loads, even when the policy file cannot be rewritten yet', async t => {
@@ -723,19 +723,19 @@ test('an expired rule is ignored when the gate loads, even when the policy file 
   assert.equal(granted.code, 0, granted.stderr);
   assert.ok(policyOf(root).dataAccess.readAllow.includes('src/app.js'), 'the file holds the rule');
   // Another command holds the policy lock: the file keeps the rule, but the gate decides without it.
-  const lock = path.join(root, '.ringwall', 'policy.lock');
+  const lock = path.join(root, '.secvelope', 'policy.lock');
   fs.writeFileSync(lock, '{}\n', { mode: 0o600 });
   assert.equal(await decision(root, 'Read', { file_path: path.join(root, 'src/app.js') }), 'deny');
   assert.ok(policyOf(root).dataAccess.readAllow.includes('src/app.js'), 'not rewritten while the lock is held');
   const loaded = await state.loadState(root);
-  const ignored = await service.expireGrants(loaded, Date.now(), { rewrite: () => { const error = new Error('busy'); error.code = 'RINGWALL_POLICY_LOCK_BUSY'; throw error; } });
+  const ignored = await service.expireGrants(loaded, Date.now(), { rewrite: () => { const error = new Error('busy'); error.code = 'SECVELOPE_POLICY_LOCK_BUSY'; throw error; } });
   assert.equal(ignored.policy.dataAccess.readAllow.includes('src/app.js'), false);
   assert.equal(createGate({ policy: ignored.policy, root }).evaluate({ decisionId: 'expired-1', sessionId: 's', toolName: 'Read', toolInput: { file_path: path.join(root, 'src/app.js') }, occurredAt: new Date().toISOString() }).record.effectiveDecision, 'deny');
   // Once the lock is gone the next call removes the rule from the file and the grant from the list.
   fs.unlinkSync(lock);
   assert.equal(await decision(root, 'Read', { file_path: path.join(root, 'src/app.js') }), 'deny');
   assert.equal(policyOf(root).dataAccess.readAllow.includes('src/app.js'), false);
-  assert.deepEqual(service.readGrants(path.join(root, '.ringwall')), []);
+  assert.deepEqual(service.readGrants(path.join(root, '.secvelope')), []);
   assert.equal(state.policyChanged(await state.loadState(root)), false);
 });
 
@@ -744,7 +744,7 @@ test('the strict renderer shows control and bidi characters as visible escapes, 
   assert.equal(renderSafe.renderSafe('x‮y\u0085z '), 'x\\u202ey\\x85z\\u2028');
   assert.equal(renderSafe.renderSafe('plain/path.js'), 'plain/path.js');
   assert.match(observeLib.clean('cat a\u001bb', 80), /\\x1b/);
-  const review = human.policyReviewText({ policyPath: '/p/.ringwall/policy.json', sha256: 'b'.repeat(64), recordedSha256: 'a'.repeat(64), changes: [{ path: 'dataAccess.readAllow', added: ['a‮b.js'], removed: [] }] }, { cwd: '/p' });
+  const review = human.policyReviewText({ policyPath: '/p/.secvelope/policy.json', sha256: 'b'.repeat(64), recordedSha256: 'a'.repeat(64), changes: [{ path: 'dataAccess.readAllow', added: ['a‮b.js'], removed: [] }] }, { cwd: '/p' });
   assert.ok(review.includes('\\u202e') && !review.includes('‮'), review);
 
   const root = await project(t);

@@ -18,7 +18,7 @@ const grants = appointment.catalogue.map(item => item.function.action);
 const invalid = { code: 'WORKFLOW_DRAFT_INVALID' };
 
 async function projectFor(t, allowedTools = [], mode = 'enforce') {
-  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall workflow draft ')));
+  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope workflow draft ')));
   t.after(() => fs.rmSync(project, { recursive: true, force: true, maxRetries: 5 }));
   await state.initialize(project, { allowedTools, mode });
   return state.loadState(project);

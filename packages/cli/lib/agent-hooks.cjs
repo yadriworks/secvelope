@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const HOOK_MARKER = 'ringwall-managed:v1';
+const HOOK_MARKER = 'secvelope-managed:v1';
 const HOOK_SETTINGS = ['.claude/settings.json', '.claude/settings.local.json'];
 function commands(value) {
   const found = [];
@@ -54,7 +54,7 @@ function agentHooks(project) {
 // claude entry of the wrong shape) is unreadable: whether a session loaded the hook is then unknown,
 // and is never reported as "not loaded".
 function loadRecord(root) {
-  const file = path.join(root, '.ringwall', 'agent-hooks.json');
+  const file = path.join(root, '.secvelope', 'agent-hooks.json');
   let stat;
   try { stat = fs.lstatSync(file); } catch (error) { return error.code === 'ENOENT' ? {} : { unreadable: true }; }
   if (!stat.isFile() || stat.size > 16384) return { unreadable: true };
@@ -71,8 +71,8 @@ function loadRecord(root) {
   } catch (_) { return { unreadable: true }; }
 }
 // Observed liveness. The hook counts as live only once the signed receipts hold a decision from a real
-// Claude Code session: its session id is a UUID, which no Ringwall self-test, relocation record or
-// `ringwall check` default session uses. `read` is what runs.cjs readGateDecisions returned
+// Claude Code session: its session id is a UUID, which no Secvelope self-test, relocation record or
+// `secvelope check` default session uses. `read` is what runs.cjs readGateDecisions returned
 // ({records, scope}) or {error: CODE} when the history could not be read; an unread history is never
 // reported as "no live decision".
 const CLAUDE_SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -91,7 +91,7 @@ function liveDecision(read) {
     : { seen: false, lastAt: null, sessionId: null, scope, error: null };
 }
 // Cursor loads a project's .claude/settings*.json hooks, so where a .cursor folder sits in the project
-// or its git root, Cursor is in use there and Ringwall's Claude hook refuses its every tool call.
+// or its git root, Cursor is in use there and Secvelope's Claude hook refuses its every tool call.
 // Read-only; a .cursor that is not a folder (or cannot be read) does not count.
 function cursorPresence(project, gitRoot) {
   const roots = [...new Set([project, gitRoot].filter(root => typeof root === 'string' && root).map(root => path.resolve(root)))];

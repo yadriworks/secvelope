@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// The stdio MCP gateway core: Ringwall sits between an MCP client and one upstream MCP server it
+// The stdio MCP gateway core: Secvelope sits between an MCP client and one upstream MCP server it
 // starts. MCP over stdio is one JSON-RPC message per line, UTF-8. Every line is passed on byte for
 // byte; a line is parsed only to tell what it is. Exactly two messages are acted on:
 //   - a client tools/call request is checked by this project's gate service (POST /evaluate, the same
@@ -12,7 +12,7 @@
 // Whatever cannot be checked is denied. Only protocol frames are written to the client's stdout.
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { createGate } = require('@yadriworks/ringwall-core');
+const { createGate } = require('@yadriworks/secvelope-core');
 const service = require('./service.cjs');
 const state = require('./state.cjs');
 const claudeHook = require('./claude-hook.cjs');
@@ -27,10 +27,10 @@ const PENDING_LIST_LIMIT = 4096;
 const TERMINATE_GRACE_MS = 2000;
 const SERVER_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const RULE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-const NOT_CHECKED = 'Ringwall could not check this call';
+const NOT_CHECKED = 'Secvelope could not check this call';
 const IDENTITY_REFUSED = 'it is not the server that was protected';
 // The service is down or of another build: one ensureService (when the caller gives one) and one retry.
-const SERVICE_DOWN = new Set(['RINGWALL_SERVICE_NOT_RUNNING', 'RINGWALL_SERVICE_UNAVAILABLE', 'RINGWALL_SERVICE_STOPPING', 'RINGWALL_SERVICE_BUILD_MISMATCH']);
+const SERVICE_DOWN = new Set(['SECVELOPE_SERVICE_NOT_RUNNING', 'SECVELOPE_SERVICE_UNAVAILABLE', 'SECVELOPE_SERVICE_STOPPING', 'SECVELOPE_SERVICE_BUILD_MISMATCH']);
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const SIGNAL_NUMBERS = new Map([['SIGHUP', 1], ['SIGINT', 2], ['SIGKILL', 9], ['SIGTERM', 15]]);
 
@@ -40,11 +40,11 @@ function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 // ------------------------------------------------------------------ names
 
 function checkServerName(serverName) {
-  if (typeof serverName !== 'string' || !SERVER_NAME.test(serverName) || serverName.includes('__')) throw failure('RINGWALL_MCP_SERVER_NAME_INVALID');
+  if (typeof serverName !== 'string' || !SERVER_NAME.test(serverName) || serverName.includes('__')) throw failure('SECVELOPE_MCP_SERVER_NAME_INVALID');
   return serverName;
 }
 function gateToolName(serverName, name) { return `mcp__${serverName}__${name}`; }
-// One stable session per server and project, as `ringwall check` keeps one per agent and project, so
+// One stable session per server and project, as `secvelope check` keeps one per agent and project, so
 // observe and the session tally attribute every proxied call to one session. A session id may hold
 // only letters, digits and . : - so any other character of the server name is written as '-'.
 function proxySession(serverName, projectRoot) {
@@ -69,11 +69,11 @@ async function serviceDecision({ projectRoot, call, ensureService, deadlineMs = 
       await ensureService(projectRoot, { deadlineMs: Math.max(1000, remaining() - 1000), probeTimeoutMs: 2000 });
       return once();
     }
-    if (error.code === 'RINGWALL_STATE_UNKNOWN') { await sleep(150); return once(); }
+    if (error.code === 'SECVELOPE_STATE_UNKNOWN') { await sleep(150); return once(); }
     throw error;
   }
 }
-// The answer must be the committed decision for exactly this call, as `ringwall check` requires.
+// The answer must be the committed decision for exactly this call, as `secvelope check` requires.
 function validAnswer(answer, call) {
   const record = own(answer, 'record'), receipt = own(answer, 'receipt');
   return isObject(record) && isObject(receipt) && record.decisionId === call.decisionId && record.sessionId === call.sessionId &&
@@ -97,15 +97,15 @@ function denyReason(record, policy) {
   return claudeHook.policyReason(code, claudeHook.resolvePattern(policy, record.policyPointer));
 }
 function deniedText(toolName, reason, rule, id) {
-  return `ringwall denied ${toolName}: ${reason} (${rule}${id ? ` · receipt ${id}` : ''}). ${FINAL}`;
+  return `secvelope denied ${toolName}: ${reason} (${rule}${id ? ` · receipt ${id}` : ''}). ${FINAL}`;
 }
-function notCheckedText(toolName, code) { return deniedText(toolName, NOT_CHECKED, code || 'RINGWALL_GATE_UNAVAILABLE', null); }
+function notCheckedText(toolName, code) { return deniedText(toolName, NOT_CHECKED, code || 'SECVELOPE_GATE_UNAVAILABLE', null); }
 function decisionText(toolName, record, receipt, policy) {
   const rule = String(record.ruleId || (Array.isArray(record.reasonCodes) && record.reasonCodes[0]) || 'POLICY_DENY');
   return deniedText(toolName, denyReason(record, policy), rule, receiptId(receipt));
 }
 function errorCode(error) {
-  return error && typeof error.code === 'string' && /^(RINGWALL_|RECEIPT_|GATE_|POLICY_)[A-Z0-9_]+$/.test(error.code) ? error.code : 'RINGWALL_GATE_UNAVAILABLE';
+  return error && typeof error.code === 'string' && /^(SECVELOPE_|RECEIPT_|GATE_|POLICY_)[A-Z0-9_]+$/.test(error.code) ? error.code : 'SECVELOPE_GATE_UNAVAILABLE';
 }
 async function policyOf(projectRoot) { try { return (await state.loadState(projectRoot)).policy; } catch { return null; } }
 
@@ -117,7 +117,7 @@ async function judge({ projectRoot, call, evaluateCall, policyFor = policyOf }) 
   let answer;
   try { answer = await evaluateCall(call); }
   catch (error) { return { allow: false, text: notCheckedText(call.toolName, errorCode(error)), code: errorCode(error), record: null, receipt: null }; }
-  if (!validAnswer(answer, call)) return { allow: false, text: notCheckedText(call.toolName, 'RINGWALL_GATE_RESPONSE_INVALID'), code: 'RINGWALL_GATE_RESPONSE_INVALID', record: null, receipt: null };
+  if (!validAnswer(answer, call)) return { allow: false, text: notCheckedText(call.toolName, 'SECVELOPE_GATE_RESPONSE_INVALID'), code: 'SECVELOPE_GATE_RESPONSE_INVALID', record: null, receipt: null };
   const { record, receipt } = answer;
   const cls = decisionClass.classify(record);
   const wouldDeny = cls === 'would-deny', ranUnchecked = cls === 'ran-unchecked';
@@ -126,7 +126,7 @@ async function judge({ projectRoot, call, evaluateCall, policyFor = policyOf }) 
 }
 
 // The tools of one tools/list page the gate would allow, each checked with empty arguments in
-// process (no receipt is written). A policy changed outside Ringwall, or a project whose state cannot
+// process (no receipt is written). A policy changed outside Secvelope, or a project whose state cannot
 // be read, lists no tools: the service would deny every call anyway.
 async function gateListFilter({ serverName, projectRoot, tools }) {
   let loaded;
@@ -176,7 +176,7 @@ function parseLine(line) {
 }
 // True when any object in the (already valid) JSON text names one key twice, after unescaping. Parsers
 // disagree on which duplicate wins, so a message that holds one could be read as something else by
-// the server than by Ringwall: such a client message is refused, never forwarded.
+// the server than by Secvelope: such a client message is refused, never forwarded.
 function hasDuplicateKeys(text) {
   const stack = [];
   for (let index = 0; index < text.length; index += 1) {
@@ -211,10 +211,10 @@ async function runProxy({ serverName, projectRoot, upstream, input = process.std
   let sessionId;
   try {
     sessionId = proxySession(serverName, projectRoot);
-    if (!isObject(upstream) || typeof upstream.command !== 'string' || !upstream.command) throw failure('RINGWALL_MCP_UPSTREAM_INVALID');
-    if (upstream.args !== undefined && (!Array.isArray(upstream.args) || upstream.args.some(arg => typeof arg !== 'string'))) throw failure('RINGWALL_MCP_UPSTREAM_INVALID');
+    if (!isObject(upstream) || typeof upstream.command !== 'string' || !upstream.command) throw failure('SECVELOPE_MCP_UPSTREAM_INVALID');
+    if (upstream.args !== undefined && (!Array.isArray(upstream.args) || upstream.args.some(arg => typeof arg !== 'string'))) throw failure('SECVELOPE_MCP_UPSTREAM_INVALID');
   } catch (error) {
-    say(`x ringwall mcp proxy: ${error.code === 'RINGWALL_MCP_SERVER_NAME_INVALID' ? 'the server name must be letters, digits, - and _ (no __), up to 64 characters' : 'the upstream server command is missing or not a list of strings'} (${error.code})`);
+    say(`x secvelope mcp proxy: ${error.code === 'SECVELOPE_MCP_SERVER_NAME_INVALID' ? 'the server name must be letters, digits, - and _ (no __), up to 64 characters' : 'the upstream server command is missing or not a list of strings'} (${error.code})`);
     say('next: check the server entry this proxy was started with');
     return 2;
   }
@@ -233,7 +233,7 @@ async function runProxy({ serverName, projectRoot, upstream, input = process.std
   try {
     child = spawn(upstream.command, upstream.args || [], { cwd: upstream.cwd || projectRoot, env: profiles.upstreamEnv(upstream, upstream.env || process.env), stdio: ['pipe', 'pipe', 'pipe'], shell: false, windowsHide: true });
   } catch (error) {
-    say(`x ringwall mcp proxy: the MCP server ${serverName} could not be started (${error.code || 'spawn failed'})`);
+    say(`x secvelope mcp proxy: the MCP server ${serverName} could not be started (${error.code || 'spawn failed'})`);
     say('next: check the server command and that it is installed');
     return 1;
   }
@@ -263,14 +263,14 @@ async function runProxy({ serverName, projectRoot, upstream, input = process.std
     if (message === undefined) {
       // An empty line carries no message; anything else that is not JSON is refused, never guessed at.
       if (body.toString('latin1').trim() === '') return sendServer(line);
-      return sendClient(rpcError(null, -32700, 'ringwall refused a message that is not UTF-8 JSON'));
+      return sendClient(rpcError(null, -32700, 'secvelope refused a message that is not UTF-8 JSON'));
     }
-    if (Array.isArray(message)) return sendClient(rpcError(null, -32600, 'ringwall refused a JSON-RPC batch; MCP sends one message per line'));
-    if (!isObject(message)) return sendClient(rpcError(null, -32600, 'ringwall refused a message that is not a JSON-RPC object'));
-    if (hasDuplicateKeys(DECODER.decode(body))) return sendClient(rpcError(Object.hasOwn(message, 'id') ? message.id : null, -32600, 'ringwall refused a message that names one key twice'));
+    if (Array.isArray(message)) return sendClient(rpcError(null, -32600, 'secvelope refused a JSON-RPC batch; MCP sends one message per line'));
+    if (!isObject(message)) return sendClient(rpcError(null, -32600, 'secvelope refused a message that is not a JSON-RPC object'));
+    if (hasDuplicateKeys(DECODER.decode(body))) return sendClient(rpcError(Object.hasOwn(message, 'id') ? message.id : null, -32600, 'secvelope refused a message that names one key twice'));
     const method = own(message, 'method'), id = own(message, 'id');
     const isRequest = typeof method === 'string' && id !== undefined;
-    if (identityRefused) return isRequest ? sendClient(rpcError(id, -32002, `ringwall refused the MCP server ${serverName}: ${IDENTITY_REFUSED}. ${FINAL}`)) : undefined;
+    if (identityRefused) return isRequest ? sendClient(rpcError(id, -32002, `secvelope refused the MCP server ${serverName}: ${IDENTITY_REFUSED}. ${FINAL}`)) : undefined;
     if (method === 'initialize' && isRequest && !identityChecked) { const key = idKey(id); if (key) pendingInit.add(key); }
     if (method === 'tools/list' && isRequest) {
       const key = idKey(id);
@@ -281,8 +281,8 @@ async function runProxy({ serverName, projectRoot, upstream, input = process.std
     const reply = text => (id === undefined ? Promise.resolve() : sendClient(toolErrorResult(id, text)));
     const params = own(message, 'params'), name = own(params, 'name'), args = own(params, 'arguments');
     const shownName = usableToolName(name) ? gateToolName(serverName, name) : `mcp__${serverName}`;
-    if (!usableToolName(name) || (args !== undefined && !isObject(args))) return reply(notCheckedText(shownName, 'RINGWALL_MCP_CALL_INVALID'));
-    if (!identityChecked) return reply(notCheckedText(shownName, 'RINGWALL_MCP_IDENTITY_UNCHECKED'));
+    if (!usableToolName(name) || (args !== undefined && !isObject(args))) return reply(notCheckedText(shownName, 'SECVELOPE_MCP_CALL_INVALID'));
+    if (!identityChecked) return reply(notCheckedText(shownName, 'SECVELOPE_MCP_IDENTITY_UNCHECKED'));
     // A server profile (postgres: one read-only statement per query) refuses before the policy gate,
     // in every mode: the user chose read-only for this server at protect time, so audit mode does not
     // forward it. The refusal is recorded with a receipt through profileDeny (a would-deny in audit).
@@ -290,16 +290,16 @@ async function runProxy({ serverName, projectRoot, upstream, input = process.std
     if (profiled) {
       const recorded = await profileDeny({ serverName, profile: profiled.profile, rule: profiled.rule, projectRoot, evaluateCall: evaluate, ensureService, deadlineMs });
       const denyReceipt = !recorded.allow || recorded.wouldDeny || recorded.ranUnchecked ? receiptId(recorded.receipt) : null;
-      if (!recorded.allow && !recorded.receipt) say(`! ringwall mcp proxy: refused a ${profiled.profile} query on ${serverName}; its receipt could not be written (${recorded.code || 'RINGWALL_GATE_UNAVAILABLE'})`);
-      else if (recorded.wouldDeny || recorded.ranUnchecked) say(`! ringwall mcp proxy: ${serverName} is protected read-only; refused ${shownName} (${profiled.rule}: ${profiled.detail}) in ${recorded.record.mode} mode too; recorded and blocked`);
-      else if (recorded.allow) say(`! ringwall mcp proxy: the policy allows ringwall-profile__${serverName}__${profiled.rule}; the ${profiled.profile} query was refused anyway`);
+      if (!recorded.allow && !recorded.receipt) say(`! secvelope mcp proxy: refused a ${profiled.profile} query on ${serverName}; its receipt could not be written (${recorded.code || 'SECVELOPE_GATE_UNAVAILABLE'})`);
+      else if (recorded.wouldDeny || recorded.ranUnchecked) say(`! secvelope mcp proxy: ${serverName} is protected read-only; refused ${shownName} (${profiled.rule}: ${profiled.detail}) in ${recorded.record.mode} mode too; recorded and blocked`);
+      else if (recorded.allow) say(`! secvelope mcp proxy: the policy allows secvelope-profile__${serverName}__${profiled.rule}; the ${profiled.profile} query was refused anyway`);
       return reply(deniedText(shownName, profiled.reason, profiled.rule, denyReceipt));
     }
     const call = newCall(sessionId, shownName, args === undefined ? {} : args);
     const verdict = await judge({ projectRoot, call, evaluateCall: evaluate });
     if (!verdict.allow) return reply(verdict.text);
-    if (verdict.wouldDeny) say(`ringwall ${verdict.record.mode}: would deny ${shownName} (${verdict.record.ruleId || 'POLICY_DENY'}); recorded, not blocked.`);
-    else if (verdict.ranUnchecked) say(`ringwall ${verdict.record.mode}: ran unchecked ${shownName} (${(Array.isArray(verdict.record.reasonCodes) && verdict.record.reasonCodes.at(0)) || 'GATE_TARGET_UNRESOLVED'}: the gate could not check it); recorded, not blocked.`);
+    if (verdict.wouldDeny) say(`secvelope ${verdict.record.mode}: would deny ${shownName} (${verdict.record.ruleId || 'POLICY_DENY'}); recorded, not blocked.`);
+    else if (verdict.ranUnchecked) say(`secvelope ${verdict.record.mode}: ran unchecked ${shownName} (${(Array.isArray(verdict.record.reasonCodes) && verdict.record.reasonCodes.at(0)) || 'GATE_TARGET_UNRESOLVED'}: the gate could not check it); recorded, not blocked.`);
     return sendServer(line);
   }
 
@@ -327,17 +327,17 @@ async function runProxy({ serverName, projectRoot, upstream, input = process.std
     let check = pinning.checkIdentity(pin.record, own(result, 'serverInfo'), { serverName });
     if (check.ok && check.first) {
       try {
-        if (typeof pin.saveIdentity !== 'function') throw failure('RINGWALL_MCP_IDENTITY_UNSAVED');
+        if (typeof pin.saveIdentity !== 'function') throw failure('SECVELOPE_MCP_IDENTITY_UNSAVED');
         await pin.saveIdentity(check.identity);
       } catch (error) {
-        check = { ok: false, lines: [`x ${serverName}: its identity could not be recorded (${errorCode(error)})`, `next: check that the Ringwall config of ${serverName} can be written, then start it again`] };
+        check = { ok: false, lines: [`x ${serverName}: its identity could not be recorded (${errorCode(error)})`, `next: check that the Secvelope config of ${serverName} can be written, then start it again`] };
       }
     }
     for (const text of check.lines) say(text);
     if (check.ok) { identityChecked = true; return sendClient(line); }
     identityRefused = true;
     pendingInit.clear();
-    await sendClient(rpcError(own(message, 'id'), -32002, `ringwall refused the MCP server ${serverName}: ${IDENTITY_REFUSED}. ${FINAL}`));
+    await sendClient(rpcError(own(message, 'id'), -32002, `secvelope refused the MCP server ${serverName}: ${IDENTITY_REFUSED}. ${FINAL}`));
     stopUpstream();
     return undefined;
   }
@@ -345,11 +345,11 @@ async function runProxy({ serverName, projectRoot, upstream, input = process.std
   const clientLines = lineSplitter({
     onLine: line => { toServer = toServer.then(() => fromClient(line)).catch(() => {}); },
     // The message is too large to read, so neither its id nor what it asks is known: refused.
-    onOversize: () => { toServer = toServer.then(() => sendClient(rpcError(null, -32600, 'ringwall refused a message over 4 MiB'))).catch(() => {}); },
+    onOversize: () => { toServer = toServer.then(() => sendClient(rpcError(null, -32600, 'secvelope refused a message over 4 MiB'))).catch(() => {}); },
   });
   const serverLines = lineSplitter({
     onLine: line => { toClient = toClient.then(() => fromServer(line)).catch(() => {}); },
-    onOversize: () => { say(`! ringwall mcp proxy: dropped a message over 4 MiB from the MCP server ${serverName}`); },
+    onOversize: () => { say(`! secvelope mcp proxy: dropped a message over 4 MiB from the MCP server ${serverName}`); },
   });
 
   return new Promise(resolve => {
@@ -379,7 +379,7 @@ async function runProxy({ serverName, projectRoot, upstream, input = process.std
     }
     child.once('error', error => {
       if (upstreamGone) return; upstreamGone = true;
-      say(`x ringwall mcp proxy: the MCP server ${serverName} could not be started (${error.code || 'spawn failed'})`);
+      say(`x secvelope mcp proxy: the MCP server ${serverName} could not be started (${error.code || 'spawn failed'})`);
       say('next: check the server command and that it is installed');
       finish(1);
     });
@@ -414,19 +414,19 @@ async function runProxy({ serverName, projectRoot, upstream, input = process.std
 // ------------------------------------------------------------ profile deny
 
 // A server profile (the postgres profile reads statements) decides a call must not run. That decision
-// is recorded through the same /evaluate route as a synthetic tool, ringwall-profile__<server>__<rule>,
+// is recorded through the same /evaluate route as a synthetic tool, secvelope-profile__<server>__<rule>,
 // which the shipped policy denies, so it gets a signed receipt and appears in observe and the tally.
 // Returns { allow, text, record, receipt, wouldDeny }; a gate that cannot be reached denies.
 async function profileDeny({ serverName, profile, rule, projectRoot, evaluateCall, ensureService, deadlineMs = CALL_DEADLINE_MS }) {
   let sessionId;
   try {
     sessionId = proxySession(serverName, projectRoot);
-    if (typeof rule !== 'string' || !RULE_NAME.test(rule) || rule.includes('__')) throw failure('RINGWALL_MCP_PROFILE_RULE_INVALID');
-    if (typeof profile !== 'string' || !RULE_NAME.test(profile)) throw failure('RINGWALL_MCP_PROFILE_RULE_INVALID');
+    if (typeof rule !== 'string' || !RULE_NAME.test(rule) || rule.includes('__')) throw failure('SECVELOPE_MCP_PROFILE_RULE_INVALID');
+    if (typeof profile !== 'string' || !RULE_NAME.test(profile)) throw failure('SECVELOPE_MCP_PROFILE_RULE_INVALID');
   } catch (error) {
-    return { allow: false, text: notCheckedText(`ringwall-profile__${typeof serverName === 'string' ? serverName : ''}`, error.code), code: error.code, record: null, receipt: null };
+    return { allow: false, text: notCheckedText(`secvelope-profile__${typeof serverName === 'string' ? serverName : ''}`, error.code), code: error.code, record: null, receipt: null };
   }
-  const call = newCall(sessionId, `ringwall-profile__${serverName}__${rule}`, { profile, rule });
+  const call = newCall(sessionId, `secvelope-profile__${serverName}__${rule}`, { profile, rule });
   const evaluate = typeof evaluateCall === 'function' ? evaluateCall : value => serviceDecision({ projectRoot, call: value, ensureService, deadlineMs });
   return judge({ projectRoot, call, evaluateCall: evaluate });
 }

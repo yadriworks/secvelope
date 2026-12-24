@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// Read-only view of Claude Code's managed settings, the one settings level Ringwall never writes.
-// Two managed keys decide whether the hook ringwall init writes to .claude/settings.local.json loads:
+// Read-only view of Claude Code's managed settings, the one settings level Secvelope never writes.
+// Two managed keys decide whether the hook secvelope init writes to .claude/settings.local.json loads:
 //   "allowManagedHooksOnly": true  — Claude Code runs only hooks defined in managed settings, so a
 //                                    project hook never loads unless the same hook is in the managed settings.
 //   "disableAllHooks": true        — Claude Code runs no hooks at all, managed ones included.
@@ -16,7 +16,7 @@
 //   drop-in  <dir>/managed-settings.d/*.json, merged after the file
 //   profile  the macOS configuration-profile domain com.anthropic.claudecode, read with `defaults read`
 //   server   server-managed settings: no readable local cache is known, so this channel is "not checked"
-// Any channel that sets a key counts. When managed hooks only is set in one channel and the Ringwall
+// Any channel that sets a key counts. When managed hooks only is set in one channel and the Secvelope
 // hook sits only in another, whether Claude Code merges the two is not known, and that is said.
 //
 // Nothing in this module writes a file. No environment variable changes where it reads: tests inject
@@ -38,7 +38,7 @@ const MAX_BYTES = 1048576;
 const MAX_DROP_INS = 64;
 const MAX_DEPTH = 32;
 const PROFILE_TIMEOUT_MS = 3000;
-const OWNED = / # ringwall-managed:v\d+$/;
+const OWNED = / # secvelope-managed:v\d+$/;
 // Short names for the human lines; --json carries the full locations.
 const LABELS = new Map([
   ['file', 'managed-settings.json'],
@@ -204,15 +204,15 @@ const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
 const FAMILY = new Map([['file', 'files'], ['drop-in', 'files'], ['profile', 'profile'], ['server', 'server']]);
 
 // What Claude Code would load from the managed level, and what that means for the project hook.
-// `project` (a real path) narrows ringwallHook to a hook that gates this project; without it any
-// Ringwall-owned PreToolUse hook in the managed settings counts.
+// `project` (a real path) narrows secvelopeHook to a hook that gates this project; without it any
+// Secvelope-owned PreToolUse hook in the managed settings counts.
 function inspectManaged({ platform = process.platform, sources, project } = {}) {
   const where = sourcesFor({ platform, sources });
   const base = typeof where.dir === 'string' && where.dir ? where.dir : null;
   const profile = where.defaults && typeof where.defaults.command === 'string' && typeof where.defaults.domain === 'string' ? where.defaults : null;
   const serverCache = typeof where.serverCache === 'string' && where.serverCache ? where.serverCache : null;
   const result = { checked: Boolean(base || profile), file: base ? path.join(base, FILE) : null, files: [], unreadable: [], channels: [],
-    allowManagedHooksOnly: false, disableAllHooks: false, ringwallHook: false, blocksProjectHooks: false, reason: null, source: null };
+    allowManagedHooksOnly: false, disableAllHooks: false, secvelopeHook: false, blocksProjectHooks: false, reason: null, source: null };
   const wanted = typeof project === 'string' && project ? `--project ${quote(project)}` : null;
   const restricting = new Set(), hooked = new Set();
   let disabledBy = null, restrictedBy = null;
@@ -222,7 +222,7 @@ function inspectManaged({ platform = process.platform, sources, project } = {}) 
     if (id !== 'profile') result.files.push(location);
     if (read.value.disableAllHooks === true) { result.disableAllHooks = true; disabledBy = disabledBy || location; }
     if (read.value.allowManagedHooksOnly === true) { result.allowManagedHooksOnly = true; restricting.add(FAMILY.get(id)); restrictedBy = restrictedBy || location; }
-    if (hookCommands(read.value, 'PreToolUse').some(command => OWNED.test(command) && (!wanted || command.includes(wanted)))) { result.ringwallHook = true; hooked.add(FAMILY.get(id)); }
+    if (hookCommands(read.value, 'PreToolUse').some(command => OWNED.test(command) && (!wanted || command.includes(wanted)))) { result.secvelopeHook = true; hooked.add(FAMILY.get(id)); }
     return 'read';
   };
   const channel = (id, location, status, extra = {}) => result.channels.push({ id, label: LABELS.get(id), location, status, ...extra });
@@ -252,12 +252,12 @@ function inspectManaged({ platform = process.platform, sources, project } = {}) 
   } else channel('server', null, 'not-checked', { why: SERVER_NOT_CHECKED });
   result.source = disabledBy || restrictedBy;
   if (result.disableAllHooks) { result.blocksProjectHooks = true; result.reason = 'managed-disable-all-hooks'; }
-  else if (result.allowManagedHooksOnly && !result.ringwallHook) { result.blocksProjectHooks = true; result.reason = 'managed-hooks-only'; }
+  else if (result.allowManagedHooksOnly && !result.secvelopeHook) { result.blocksProjectHooks = true; result.reason = 'managed-hooks-only'; }
   else if (result.allowManagedHooksOnly && ![...hooked].some(family => restricting.has(family))) result.reason = 'managed-hooks-other-channel';
   return result;
 }
 // The managed-settings fragment an administrator adds so the hook loads under allowManagedHooksOnly:
-// the same two entries ringwall hook claude writes to .claude/settings.local.json for this project.
+// the same two entries secvelope hook claude writes to .claude/settings.local.json for this project.
 function adminSnippet({ preToolUse, sessionStart }) {
   const entry = (command, timeout) => [{ matcher: '*', hooks: [{ type: 'command', ...(process.platform === 'win32' ? { shell: 'bash' } : {}), command, timeout }] }];
   return JSON.stringify({ hooks: { PreToolUse: entry(preToolUse, 20), SessionStart: entry(sessionStart, 10) } }, null, 2);
@@ -271,19 +271,19 @@ function channelsText(view) {
   const unread = channels.filter(entry => entry.status !== 'read').map(entry => entry.label + (entry.status === 'unreadable' ? ' (unreadable)' : ''));
   return [read.length ? `read: ${read.join(', ')}` : 'read: none', unread.length ? `not checked: ${unread.join(', ')}` : null].filter(Boolean).join('; ');
 }
-// Whether the managed level says anything about Ringwall's hook: what status and init show (and what
+// Whether the managed level says anything about Secvelope's hook: what status and init show (and what
 // init's --json carries); unremarkable managed settings add nothing to init's output.
 function managedMatters(view) {
-  return Boolean(view && view.checked && (view.blocksProjectHooks || view.allowManagedHooksOnly || view.ringwallHook || view.unreadable.length));
+  return Boolean(view && view.checked && (view.blocksProjectHooks || view.allowManagedHooksOnly || view.secvelopeHook || view.unreadable.length));
 }
-// One line for ringwall status and doctor; `ok`, `!` or `x` first, as every other status fact.
+// One line for secvelope status and doctor; `ok`, `!` or `x` first, as every other status fact.
 function managedLine(view) {
   if (!view || !view.checked) return 'ok managed settings: no managed-settings location on this platform';
   const where = managedSource(view);
   if (view.reason === 'managed-disable-all-hooks') return `x hook will not load: managed settings disable all hooks (${where})`;
   if (view.reason === 'managed-hooks-only') return `x hook will not load: managed settings allow managed hooks only (${where})`;
-  if (view.reason === 'managed-hooks-other-channel') return `! managed settings allow managed hooks only (${where}) and the Ringwall hook is in another channel: whether Claude Code combines them is not known`;
-  if (view.allowManagedHooksOnly) return `ok managed settings allow managed hooks only, and the Ringwall hook is in them (${where})`;
+  if (view.reason === 'managed-hooks-other-channel') return `! managed settings allow managed hooks only (${where}) and the Secvelope hook is in another channel: whether Claude Code combines them is not known`;
+  if (view.allowManagedHooksOnly) return `ok managed settings allow managed hooks only, and the Secvelope hook is in them (${where})`;
   if (view.unreadable.length) return `! managed settings ${view.unreadable.map(entry => `${entry.file} ${entry.error}`).join('; ')}: whether hooks load is not known`;
   return `ok managed settings do not restrict project hooks (${channelsText(view)})`;
 }

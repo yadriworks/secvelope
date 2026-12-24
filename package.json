@@ -1,8 +1,8 @@
 {
-  "name": "@yadriworks/ringwall-workspace",
+  "name": "@yadriworks/secvelope-workspace",
   "private": true,
   "version": "0.0.0",
-  "description": "Ringwall policy workspace (private qualification)",
+  "description": "Secvelope policy workspace (private qualification)",
   "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=22.14.0"

@@ -17,22 +17,22 @@ const LEVELS = ['limits-impact', 'limits-impact-narrow', 'not-addressed', 'out-o
 const TEMPLATE_VERSIONS = new Map([['claude-code@1', 'claude-code'], ['claude-code@2', 'claude-code'], ['claude-code@3', 'claude-code'],
   ['owasp-baseline@rc1', 'owasp-baseline'], ['owasp-baseline@rc2', 'owasp-baseline'], ['owasp-baseline@rc3', 'owasp-baseline']]);
 // The template versions that shipped before the MCP gateway rules (MCP tools denied unless named, the
-// profile decisions, the MCP-config and Keychain commands). ringwall init never rewrites an existing
-// policy, so ringwall policy test sends their MCP probes (surface mcp) only to the versions that carry
+// profile decisions, the MCP-config and Keychain commands). secvelope init never rewrites an existing
+// policy, so secvelope policy test sends their MCP probes (surface mcp) only to the versions that carry
 // those rules, and says so for an earlier one.
 const PRE_MCP_VERSIONS = new Map([['claude-code@1', 'claude-code@3'], ['claude-code@2', 'claude-code@3'], ['owasp-baseline@rc1', 'owasp-baseline@rc3'], ['owasp-baseline@rc2', 'owasp-baseline@rc3']]);
-// The template versions that shipped before content guardrails were on by default. ringwall init never
+// The template versions that shipped before content guardrails were on by default. secvelope init never
 // rewrites an existing policy, so these stay installed until a person adds the guardrail and accepts it;
 // their mapping is the one they shipped with (no guardrail groups, the earlier LLM01/LLM02 sentences).
 const PRE_GUARDRAIL_VERSIONS = new Map([['claude-code@1', 'claude-code@2'], ['owasp-baseline@rc1', 'owasp-baseline@rc2']]);
 const GUARDRAIL_GROUPS = new Set(['injection-guardrail', 'pii-guardrail']);
-// The settings the shipped templates use, as ringwall policy explain suggests them to an earlier version.
+// The settings the shipped templates use, as secvelope policy explain suggests them to an earlier version.
 const TEMPLATE_GUARDRAILS = Object.freeze({ provider: 'local', injection: 'deny', unsafe: 'deny', pii: 'egress' });
 const MAPPED_TO = 'mapped to OWASP Top 10 for Agentic Applications (2026) and for LLM Applications (2025)';
 const SHORT_MAPPED_TO = 'mapped to OWASP Top 10 (Agentic 2026, LLM 2025)';
-// Receipts written by `ringwall policy test` carry this session prefix, so they can be told apart from agent calls.
-const TEST_SESSION_PREFIX = 'ringwall-standard-test-';
-// The modes that record a would-deny without blocking it. ringwall policy test judges them as enforce
+// Receipts written by `secvelope policy test` carry this session prefix, so they can be told apart from agent calls.
+const TEST_SESSION_PREFIX = 'secvelope-standard-test-';
+// The modes that record a would-deny without blocking it. secvelope policy test judges them as enforce
 // would decide (enforceDecision) and shows the levels enforce would give, and says so.
 const RECORDING_MODES = new Set(['audit', 'shadow', 'dry-run']);
 // The advisory codes (packages/core/src/gate/mode.js): recorded but allowed in enforce mode too. The gate
@@ -41,7 +41,7 @@ const RECORDING_MODES = new Set(['audit', 'shadow', 'dry-run']);
 const ADVISORY_CODES = new Set(decisionClass.ADVISORY_CODES);
 // The decision enforce mode gives a receipt's call: the original decision, with an advisory counted as an
 // allow. Every refusal (hard or soft) and every deny rule stays a deny, so an audit project is judged by
-// what ringwall enforce would block rather than by what audit lets through (decision-class.cjs).
+// what secvelope enforce would block rather than by what audit lets through (decision-class.cjs).
 const { enforceDecision } = decisionClass;
 
 function entryFor(risk, template) { return new Map(Object.entries(risk.templates)).get(template); }
@@ -94,17 +94,17 @@ const POINTER_FIELDS = [['/dataAccess/readDeny/', 'dataAccess.readDeny'], ['/dat
 // The deny rule a receipt points at, resolved to its group: the risks it serves and the plain reason.
 const GUARDRAIL_CODE_GROUPS = new Map([['GUARDRAIL_INJECTION', 'injection-guardrail'], ['GUARDRAIL_PII', 'pii-guardrail']]);
 // A self-protection deny points under /hard/: a built-in entry (/hard/builtin/<n>) or the rule for a
-// command Ringwall could not check that names its own state (/hard/tokens). It maps to the
+// command Secvelope could not check that names its own state (/hard/tokens). It maps to the
 // self-protection group whatever the policy holds, since no policy can drop the built-in entries.
 const SELF_PROTECTION_POINTER = /^\/hard\//;
 // The reasons hold in every mode, and avoid words that observe rewrites (see neutral in observe.cjs).
 const SELF_PROTECTION_REASONS = new Map([
-  ['TAMPER_UNCHECKED', 'Ringwall could not check this command, and it names Ringwall, the agent\'s hook or MCP settings, or the keychain; this is refused in every mode'],
-  ['PATH_READDENY', 'Ringwall\'s own files and keys are off-limits to agents in every mode'],
+  ['TAMPER_UNCHECKED', 'Secvelope could not check this command, and it names Secvelope, the agent\'s hook or MCP settings, or the keychain; this is refused in every mode'],
+  ['PATH_READDENY', 'Secvelope\'s own files and keys are off-limits to agents in every mode'],
 ]);
-const SELF_PROTECTION_REASON = 'changing Ringwall, the agent\'s hook or MCP settings, or reading the keychain is reserved for the user in every mode';
+const SELF_PROTECTION_REASON = 'changing Secvelope, the agent\'s hook or MCP settings, or reading the keychain is reserved for the user in every mode';
 function selfProtectionInfo(code) {
-  const risks = [...new Set([...groupRisks('ringwall-self'), ...groupRisks('gate-tamper')])];
+  const risks = [...new Set([...groupRisks('secvelope-self'), ...groupRisks('gate-tamper')])];
   return { group: 'self-protection', risks, reason: SELF_PROTECTION_REASONS.get(code) || SELF_PROTECTION_REASON };
 }
 function ruleInfo(policy, pointer, code) {
@@ -166,29 +166,29 @@ function explain(policy, bytes) {
     ...(preGuardrail ? { templateUpdate: { current: PRE_GUARDRAIL_VERSIONS.get(policy.version), contentGuardrails: TEMPLATE_GUARDRAILS } } : {}),
     risks, notClaimed: MAPPING.notClaimed };
 }
-// One line on the content guardrails: what is set, where it applies, and that ringwall run does not apply it.
+// One line on the content guardrails: what is set, where it applies, and that secvelope run does not apply it.
 function guardrailLine(summary) {
   if (!summary) return 'guards   content guardrails off: tool inputs are not checked for injection, unsafe-content or personal-data phrasings';
   const form = summary.form === 'original' ? ' (original form: every family denies)' : '';
-  return `guards   content guardrails: injection ${summary.injection} · unsafe ${summary.unsafe} · pii ${summary.pii}${form} · tool inputs at the hook only; tool outputs are not scanned, and ringwall run does not apply them`;
+  return `guards   content guardrails: injection ${summary.injection} · unsafe ${summary.unsafe} · pii ${summary.pii}${form} · tool inputs at the hook only; tool outputs are not scanned, and secvelope run does not apply them`;
 }
 function policyLine(policy) {
   const version = policy && typeof policy.version === 'string' ? policy.version : 'unnamed policy';
   // Only a shipped, mapped template gets the line; any other policy makes no standards claim at all.
-  return templateOf(policy) ? `${version} · ${SHORT_MAPPED_TO} · ringwall policy explain` : null;
+  return templateOf(policy) ? `${version} · ${SHORT_MAPPED_TO} · secvelope policy explain` : null;
 }
 function explainText(report) {
   const out = [];
-  out.push(`policy   ${report.policy.version || 'unnamed policy'} · sha256 ${report.policy.sha256.slice(0, 12)} · .ringwall/policy.json · mode ${report.policy.mode}`);
+  out.push(`policy   ${report.policy.version || 'unnamed policy'} · sha256 ${report.policy.sha256.slice(0, 12)} · .secvelope/policy.json · mode ${report.policy.mode}`);
   out.push(report.policy.template ? report.mappedTo : 'not a shipped template (claude-code or owasp-baseline), so no mapping applies');
   if (report.policy.template && report.policy.edited) out.push(`edited   mapped rules of the ${report.policy.template} template are missing; the risks they serve are shown at a lower level`);
-  if (report.policy.mode !== 'enforce') out.push(`mode     ${report.policy.mode}: policy denies are recorded until ringwall enforce. Self-defence rules can still block calls`);
+  if (report.policy.mode !== 'enforce') out.push(`mode     ${report.policy.mode}: policy denies are recorded until secvelope enforce. Self-defence rules can still block calls`);
   if (Object.hasOwn(report, 'contentGuardrails')) out.push(guardrailLine(report.contentGuardrails));
   if (Array.isArray(report.exceptions) && report.exceptions.length) {
     out.push(`except   ${report.exceptions.length} exact-match exception${report.exceptions.length === 1 ? '' : 's'}: this policy's own deny patterns skip exactly these targets; hard entries and secret files still deny`);
     for (const entry of report.exceptions) out.push(`  - ${entry.kind.padEnd(5)} ${JSON.stringify(entry.value)}  (${entry.field}/${entry.index})`);
   }
-  if (report.templateUpdate) out.push(`update   ${report.templateUpdate.current} turns content guardrails on; ringwall init never changes an existing policy. To adopt them, add "contentGuardrails": ${JSON.stringify(report.templateUpdate.contentGuardrails)} to .ringwall/policy.json and run ringwall policy accept`);
+  if (report.templateUpdate) out.push(`update   ${report.templateUpdate.current} turns content guardrails on; secvelope init never changes an existing policy. To adopt them, add "contentGuardrails": ${JSON.stringify(report.templateUpdate.contentGuardrails)} to .secvelope/policy.json and run secvelope policy accept`);
   out.push('');
   const width = Math.max(...report.risks.map(risk => risk.name.length));
   for (const risk of report.risks) {
@@ -214,10 +214,10 @@ function substitute(value, root, home) {
 }
 function sanitize(text) { return String(text).replace(/[\u0000-\u001f\u007f]+/g, ' '); }
 // Each probe goes to this project's running gate exactly as the Claude Code hook sends a call, so
-// every decision is committed as a signed receipt that ringwall verify covers. Nothing is executed.
+// every decision is committed as a signed receipt that secvelope verify covers. Nothing is executed.
 async function runProbes({ project, root, home, policy, bytes, now = () => new Date() }) {
   const template = templateOf(policy);
-  if (!template) { const error = new Error('not a shipped template'); error.code = 'RINGWALL_STANDARD_TEMPLATE_UNKNOWN'; throw error; }
+  if (!template) { const error = new Error('not a shipped template'); error.code = 'SECVELOPE_STANDARD_TEMPLATE_UNKNOWN'; throw error; }
   const sessionId = `${TEST_SESSION_PREFIX}${crypto.randomBytes(6).toString('hex')}`;
   const results = [];
   // The printed level is the one explain gives this exact policy, so an edited policy never reads at its template level.
@@ -237,7 +237,7 @@ async function runProbes({ project, root, home, policy, bytes, now = () => new D
       const answer = await service.requestService(project, '/evaluate', { method: 'POST', body: call, timeoutMs: 5000 });
       const { record, receipt } = answer || {};
       if (!record || !receipt || record.decisionId !== call.decisionId || receipt.committed !== true || receipt.eventId !== call.decisionId) {
-        const error = new Error('gate response invalid'); error.code = 'RINGWALL_GATE_RESPONSE_INVALID'; throw error;
+        const error = new Error('gate response invalid'); error.code = 'SECVELOPE_GATE_RESPONSE_INVALID'; throw error;
       }
       // Judged as enforce decides it; in enforce mode this equals the effective decision.
       const decision = enforceDecision(record);
@@ -266,7 +266,7 @@ function writeReport(stateDir, report) {
   const directory = path.join(stateDir, 'reports');
   if (!fs.existsSync(directory)) fs.mkdirSync(directory, { mode: 0o700 });
   const stat = fs.lstatSync(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || !privateFs.owned(stat)) { const error = new Error('reports directory unsafe'); error.code = 'RINGWALL_STATE_UNSAFE'; throw error; }
+  if (!stat.isDirectory() || stat.isSymbolicLink() || !privateFs.owned(stat)) { const error = new Error('reports directory unsafe'); error.code = 'SECVELOPE_STATE_UNSAFE'; throw error; }
   const stamp = report.at.replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const file = path.join(directory, `standard-owasp-${stamp}-${crypto.randomBytes(3).toString('hex')}.json`);
   const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
@@ -276,7 +276,7 @@ function writeReport(stateDir, report) {
 function testText(report, shownFile) {
   const out = [`policy   ${report.policy.version} · sha256 ${report.policy.sha256.slice(0, 12)} · ${report.mappedTo}`, `probes   ${report.totals.probes} tool calls sent to this project's gate as the hook sends them (nothing executed); session ${report.sessionId}`];
   const recording = RECORDING_MODES.has(report.policy.mode);
-  if (recording) out.push(`${report.policy.mode} mode: these results show what ringwall enforce would block`);
+  if (recording) out.push(`${report.policy.mode} mode: these results show what secvelope enforce would block`);
   out.push('');
   const width = Math.max(...report.risks.map(entry => entry.name.length));
   for (const entry of report.risks) {
@@ -289,7 +289,7 @@ function testText(report, shownFile) {
   if (mcp && mcp.notSent) out.push(`mcp      ${report.policy.version} predates the MCP gateway rules of ${mcp.current}: its ${mcp.notSent} MCP probes were not sent`);
   if (mcp && mcp.probes) out.push(`mcp      ${mcp.passing} of ${mcp.probes} MCP gateway probes decided as expected (unlisted MCP tools, injection and denied paths in MCP arguments, profile decisions, MCP config and Keychain commands)`);
   out.push(report.valid ? `claims hold for ${report.totals.holding} of ${report.totals.addressed} addressed risks` : `claims fail for ${report.totals.failing.join(' ')}: ${report.totals.holding} of ${report.totals.addressed} addressed risks hold`);
-  out.push(`report   ${shownFile} (ringwall verify covers the receipts)`);
+  out.push(`report   ${shownFile} (secvelope verify covers the receipts)`);
   return out.join('\n');
 }
 

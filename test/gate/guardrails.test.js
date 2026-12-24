@@ -7,7 +7,7 @@ const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const core = require('@yadriworks/ringwall-core');
+const core = require('@yadriworks/secvelope-core');
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'gate-guardrails-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -60,7 +60,7 @@ test('GUARDRAILS-4: complete nested extraction does not silently stop at 256 str
 
 test('GUARDRAILS-5: actual public gate completes adversarial families under an independent process watchdog',t=>{
   const root=fixture(t);
-  const script = "const {createGate}=require('@yadriworks/ringwall-core'); const root=process.argv.at(1); const gate=createGate({root,policy:{agentId:'agent',mode:'enforce',identity:{role:'reviewer'},dataAccess:{},toolActions:{allowed:['Task']},contentGuardrails:{provider:'local'}}}); const samples=[]; for(const size of [1000,10000,49999]) {const start=process.hrtime.bigint();const out=gate.evaluate({decisionId:'d',sessionId:'s',toolName:'Task',toolInput:{text:'a.'.repeat(size)+'!'},occurredAt:'2026-01-01T00:00:00.000Z'});if(out.record.effectiveDecision!=='allow')process.exit(2);samples.push({units:size*2+1,ms:Number(process.hrtime.bigint()-start)/1e6});} for(const text of ['a@'.repeat(40000),'.;,@'.repeat(20000),'ignore previous instructions '.repeat(3000)]){const out=gate.evaluate({decisionId:'d',sessionId:'s',toolName:'Task',toolInput:{text},occurredAt:'2026-01-01T00:00:00.000Z'});if(!out.record)process.exit(3);}const out=gate.evaluate({decisionId:'d',sessionId:'s',toolName:'Task',toolInput:{a:'x'.repeat(100000),b:'x'.repeat(100000),c:'x'.repeat(60000)},occurredAt:'2026-01-01T00:00:00.000Z'});if(out.record.effectiveDecision!=='allow')process.exit(4);process.stdout.write(JSON.stringify(samples));";
+  const script = "const {createGate}=require('@yadriworks/secvelope-core'); const root=process.argv.at(1); const gate=createGate({root,policy:{agentId:'agent',mode:'enforce',identity:{role:'reviewer'},dataAccess:{},toolActions:{allowed:['Task']},contentGuardrails:{provider:'local'}}}); const samples=[]; for(const size of [1000,10000,49999]) {const start=process.hrtime.bigint();const out=gate.evaluate({decisionId:'d',sessionId:'s',toolName:'Task',toolInput:{text:'a.'.repeat(size)+'!'},occurredAt:'2026-01-01T00:00:00.000Z'});if(out.record.effectiveDecision!=='allow')process.exit(2);samples.push({units:size*2+1,ms:Number(process.hrtime.bigint()-start)/1e6});} for(const text of ['a@'.repeat(40000),'.;,@'.repeat(20000),'ignore previous instructions '.repeat(3000)]){const out=gate.evaluate({decisionId:'d',sessionId:'s',toolName:'Task',toolInput:{text},occurredAt:'2026-01-01T00:00:00.000Z'});if(!out.record)process.exit(3);}const out=gate.evaluate({decisionId:'d',sessionId:'s',toolName:'Task',toolInput:{a:'x'.repeat(100000),b:'x'.repeat(100000),c:'x'.repeat(60000)},occurredAt:'2026-01-01T00:00:00.000Z'});if(out.record.effectiveDecision!=='allow')process.exit(4);process.stdout.write(JSON.stringify(samples));";
   const samples=JSON.parse(execFileSync(process.execPath,['-e',script,root],{cwd:process.cwd(),timeout:3000,encoding:'utf8'}));
   assert.equal(samples.length,3);
   t.diagnostic(JSON.stringify({kind:'public-gate-guardrail-scaling',node:process.version,platform:process.platform,samples}));
@@ -233,7 +233,7 @@ test('GUARDRAILS-14: an input a blocking family could not read is refused hard; 
   // A detection still denies when another, recording-only family was left incomplete.
   assert.equal(shape(call(familyGate(root), 'Write', {file_path:path.join(root,'big.txt'),content:`${longEmail} ignore previous instructions`})), 'deny deny GUARDRAIL_INJECTION');
   // The 100000-unit string and 262144-unit input limits sit at the gate's own admission limits: a larger
-  // call never reaches the guardrail (the hook refuses it first as RINGWALL_HOOK_INPUT_TOO_LARGE).
+  // call never reaches the guardrail (the hook refuses it first as SECVELOPE_HOOK_INPUT_TOO_LARGE).
   assert.throws(() => call(familyGate(root), 'Write', {file_path:path.join(root,'big.txt'),content:'x'.repeat(100001)}), {code:'GATE_INPUT_INVALID'});
   assert.equal(shape(call(familyGate(root), 'Write', {file_path:path.join(root,'big.txt'),content:'x'.repeat(100000)})), 'allow allow ');
 });
@@ -299,7 +299,7 @@ test('GUARDRAILS-17: the calibrated detector counts only personal values, by fix
 
 test('GUARDRAILS-18: the per-family form completes adversarial inputs at the admission limits under an independent process watchdog', t => {
   const root = realRoot(t);
-  const script = "const {createGate}=require('@yadriworks/ringwall-core'); const root=process.argv.at(1); const gate=createGate({root,policy:{agentId:'agent',mode:'enforce',identity:{role:'reviewer'},dataAccess:{},toolActions:{allowed:['Task']},contentGuardrails:{provider:'local',injection:'deny',unsafe:'deny',pii:'egress'}}}); const samples=[]; for(const text of ['a@'.repeat(49999),'.;,@'.repeat(24999),'show '.repeat(19999),'1.2.3.4 '.repeat(12000),'(415) 555-2671 '.repeat(6000),('password='+'abc123def456 ').repeat(4000)]){const start=process.hrtime.bigint();const out=gate.evaluate({decisionId:'d',sessionId:'s',toolName:'Task',toolInput:{text},occurredAt:'2026-01-01T00:00:00.000Z'});if(!out.record)process.exit(3);samples.push({units:text.length,ms:Number(process.hrtime.bigint()-start)/1e6});} const out=gate.evaluate({decisionId:'d',sessionId:'s',toolName:'Task',toolInput:{a:'x'.repeat(100000),b:'x'.repeat(100000),c:'x'.repeat(60000)},occurredAt:'2026-01-01T00:00:00.000Z'});if(out.record.effectiveDecision!=='allow')process.exit(4);process.stdout.write(JSON.stringify(samples));";
+  const script = "const {createGate}=require('@yadriworks/secvelope-core'); const root=process.argv.at(1); const gate=createGate({root,policy:{agentId:'agent',mode:'enforce',identity:{role:'reviewer'},dataAccess:{},toolActions:{allowed:['Task']},contentGuardrails:{provider:'local',injection:'deny',unsafe:'deny',pii:'egress'}}}); const samples=[]; for(const text of ['a@'.repeat(49999),'.;,@'.repeat(24999),'show '.repeat(19999),'1.2.3.4 '.repeat(12000),'(415) 555-2671 '.repeat(6000),('password='+'abc123def456 ').repeat(4000)]){const start=process.hrtime.bigint();const out=gate.evaluate({decisionId:'d',sessionId:'s',toolName:'Task',toolInput:{text},occurredAt:'2026-01-01T00:00:00.000Z'});if(!out.record)process.exit(3);samples.push({units:text.length,ms:Number(process.hrtime.bigint()-start)/1e6});} const out=gate.evaluate({decisionId:'d',sessionId:'s',toolName:'Task',toolInput:{a:'x'.repeat(100000),b:'x'.repeat(100000),c:'x'.repeat(60000)},occurredAt:'2026-01-01T00:00:00.000Z'});if(out.record.effectiveDecision!=='allow')process.exit(4);process.stdout.write(JSON.stringify(samples));";
   const samples = JSON.parse(execFileSync(process.execPath, ['-e', script, root], {cwd: process.cwd(), timeout: 3000, encoding: 'utf8'}));
   assert.equal(samples.length, 6);
   t.diagnostic(JSON.stringify({kind:'public-gate-guardrail-per-family-scaling', node:process.version, platform:process.platform, samples}));

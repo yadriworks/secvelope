@@ -7,14 +7,14 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
-const { loadPolicy, createGate, receipts } = require('@yadriworks/ringwall-core');
+const { loadPolicy, createGate, receipts } = require('@yadriworks/secvelope-core');
 const lockHolder = require('./lock-holder.cjs');
 const policyDirection = require('./policy-direction.cjs');
-const OWNER = 'ringwall-cli';
-// policy-accepted.json records the SHA-256 (and a copy) of the policy file as the ringwall CLI last
-// wrote or accepted it: init, enforce and other mode changes, and `ringwall policy accept`.
+const OWNER = 'secvelope-cli';
+// policy-accepted.json records the SHA-256 (and a copy) of the policy file as the secvelope CLI last
+// wrote or accepted it: init, enforce and other mode changes, and `secvelope policy accept`.
 const ACCEPTED = 'policy-accepted.json';
-// mcp holds the records of `ringwall mcp protect` (lib/mcp-config.cjs), one <server>.json each.
+// mcp holds the records of `secvelope mcp protect` (lib/mcp-config.cjs), one <server>.json each.
 // upload: the decision uploader's private directory (lib/upload.cjs: checkpoint, parked events, flush lock).
 // tally.json: per-session decision counts the service writes after each receipt commits (the Stop
 // line reads them); tally-shown.json: what the last Stop line of each session showed. Both are
@@ -26,7 +26,7 @@ const VOLATILE_NAMES = new Set(['runtime.json', 'service.lock', 'policy.lock', '
 // replaceJSON (below) writes its replacement next to the file it is updating, as `<name>.<uuid>.tmp`,
 // then renames it over the original. A concurrent loadState can list the directory in the instant that
 // temp file exists (recordAgentHook races SessionStart calls from concurrently starting Claude Code
-// sessions the hardest: every session writes agent-hooks.json on load). Recognizing Ringwall's own
+// sessions the hardest: every session writes agent-hooks.json on load). Recognizing Secvelope's own
 // in-flight temp names here, instead of treating them as an unknown foreign file, closes that race at
 // its root: a genuinely unrecognized file still fails loudly.
 const TEMP_SUFFIX = /\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/i;
@@ -35,7 +35,7 @@ function isOwnTempName(name) {
   return Boolean(match) && NAMES.has(name.slice(0, match.index));
 }
 function failure(code) { const error = new Error(code); error.code = code; return error; }
-// Ringwall replaces its own state files atomically (replaceJSON below: write `<name>.<uuid>.tmp`, then
+// Secvelope replaces its own state files atomically (replaceJSON below: write `<name>.<uuid>.tmp`, then
 // rename it over the original), and concurrently starting Claude Code sessions replace
 // agent-hooks.json on every SessionStart while other hook processes read the same directory. A reader
 // can land inside that rename in exactly two ways: its lstat resolves the name to the inode being
@@ -43,7 +43,7 @@ function failure(code) { const error = new Error(code); error.code = code; retur
 // lstat and its open, so the fd's dev/ino differ from the lstat's. Both are a replace in flight, not
 // tampering, and the name settles on a fresh owned 0600 file with nlink 1 within microseconds. Only
 // those two shapes are retried, a few times with a short synchronous backoff; every other anomaly
-// (a symlink, a wrong owner or mode, nlink > 1, not a regular file) still fails RINGWALL_STATE_UNSAFE
+// (a symlink, a wrong owner or mode, nlink > 1, not a regular file) still fails SECVELOPE_STATE_UNSAFE
 // at once, and a replace that never settles fails the same way after the last attempt.
 const REPLACE_ATTEMPTS = 5;
 function pause(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
@@ -71,19 +71,19 @@ function owned(file, directory = false) {
   for (let attempt = 1; ; attempt += 1) {
     const stat = fs.lstatSync(file), verdict = ownership(stat, directory);
     if (verdict === 'owned') return stat;
-    if (verdict === 'unsafe' || attempt >= REPLACE_ATTEMPTS) throw failure('RINGWALL_STATE_UNSAFE');
+    if (verdict === 'unsafe' || attempt >= REPLACE_ATTEMPTS) throw failure('SECVELOPE_STATE_UNSAFE');
     pause(10 * attempt);
   }
 }
 function readJSON(file, maximum = 1048576) {
   const bytes = readOwnedBytes(file, maximum);
-  if (!Buffer.from(bytes.toString('utf8')).equals(bytes)) throw failure('RINGWALL_STATE_INVALID');
-  try { return JSON.parse(bytes.toString('utf8')); } catch (_) { throw failure('RINGWALL_STATE_INVALID'); }
+  if (!Buffer.from(bytes.toString('utf8')).equals(bytes)) throw failure('SECVELOPE_STATE_INVALID');
+  try { return JSON.parse(bytes.toString('utf8')); } catch (_) { throw failure('SECVELOPE_STATE_INVALID'); }
 }
 function readOwnedBytes(file, maximum = 1048576) {
   for (let attempt = 1; ; attempt += 1) {
     const before = owned(file);
-    if (before.size > maximum) throw failure('RINGWALL_STATE_INVALID');
+    if (before.size > maximum) throw failure('SECVELOPE_STATE_INVALID');
     const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     let replaced = false;
     try {
@@ -92,15 +92,15 @@ function readOwnedBytes(file, maximum = 1048576) {
         // The name moved between lstat and open. Retry the whole read only while the name itself
         // still resolves to an owned 0600 regular file with nlink 1 (owned throws otherwise).
         owned(file);
-        if (attempt >= REPLACE_ATTEMPTS) throw failure('RINGWALL_STATE_UNSAFE');
+        if (attempt >= REPLACE_ATTEMPTS) throw failure('SECVELOPE_STATE_UNSAFE');
         replaced = true;
       } else {
-        if (after.size > maximum) throw failure('RINGWALL_STATE_UNSAFE');
+        if (after.size > maximum) throw failure('SECVELOPE_STATE_UNSAFE');
         const buffer = Buffer.alloc(maximum + 1); let length = 0;
         for (;;) {
           const count = fs.readSync(fd, buffer, length, buffer.length - length, null);
           length += count;
-          if (length > maximum) throw failure('RINGWALL_STATE_INVALID');
+          if (length > maximum) throw failure('SECVELOPE_STATE_INVALID');
           if (count === 0) break;
         }
         return Buffer.from(buffer.subarray(0, length));
@@ -111,8 +111,8 @@ function readOwnedBytes(file, maximum = 1048576) {
 }
 function sha256(bytes) { return crypto.createHash('sha256').update(bytes).digest('hex'); }
 function parsePolicyBytes(bytes) {
-  if (!Buffer.from(bytes.toString('utf8')).equals(bytes)) throw failure('RINGWALL_STATE_INVALID');
-  try { return JSON.parse(bytes.toString('utf8')); } catch (_) { throw failure('RINGWALL_STATE_INVALID'); }
+  if (!Buffer.from(bytes.toString('utf8')).equals(bytes)) throw failure('SECVELOPE_STATE_INVALID');
+  try { return JSON.parse(bytes.toString('utf8')); } catch (_) { throw failure('SECVELOPE_STATE_INVALID'); }
 }
 const syncDirectory = privateFs.syncDirectory;
 // removeOnFailure: a write or sync that fails (a full disk) removes the file this call created.
@@ -126,12 +126,12 @@ function writeNew(file, value, { removeOnFailure = false } = {}) {
 function replaceJSON(file, value, expected) {
   const before = owned(file);
   const previous = fs.readFileSync(file);
-  if (expected !== undefined && !previous.equals(expected)) throw failure('RINGWALL_STATE_CONFLICT');
+  if (expected !== undefined && !previous.equals(expected)) throw failure('SECVELOPE_STATE_CONFLICT');
   const temporary = `${file}.${crypto.randomUUID()}.tmp`;
   writeNew(temporary, value);
   try {
     const current = owned(file);
-    if (current.dev !== before.dev || current.ino !== before.ino || !fs.readFileSync(file).equals(previous)) throw failure('RINGWALL_STATE_CONFLICT');
+    if (current.dev !== before.dev || current.ino !== before.ino || !fs.readFileSync(file).equals(previous)) throw failure('SECVELOPE_STATE_CONFLICT');
     fs.renameSync(temporary, file); syncDirectory(path.dirname(file));
   } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
 }
@@ -141,27 +141,27 @@ function replaceJSON(file, value, expected) {
 const TALLY_FILES = new Set([TALLY, TALLY_SHOWN]);
 const TALLY_MAX_BYTES = 524288;
 function writeTallyFile(stateDir, name, value) {
-  if (!TALLY_FILES.has(name)) throw failure('RINGWALL_STATE_INVALID');
+  if (!TALLY_FILES.has(name)) throw failure('SECVELOPE_STATE_INVALID');
   const file = path.join(stateDir, name), temporary = `${file}.${crypto.randomUUID()}.tmp`;
   const text = `${JSON.stringify(value)}\n`;
-  if (Buffer.byteLength(text) > TALLY_MAX_BYTES) throw failure('RINGWALL_STATE_INVALID');
+  if (Buffer.byteLength(text) > TALLY_MAX_BYTES) throw failure('SECVELOPE_STATE_INVALID');
   const fd = fs.openSync(temporary, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
   try { fs.writeFileSync(fd, text); } catch (error) { fs.closeSync(fd); fs.rmSync(temporary, { force: true }); throw error; }
   fs.closeSync(fd);
   try { fs.renameSync(temporary, file); } catch (error) { fs.rmSync(temporary, { force: true }); throw error; }
 }
-// null when the file does not exist; RINGWALL_STATE_* when it is not one Ringwall wrote.
+// null when the file does not exist; SECVELOPE_STATE_* when it is not one Secvelope wrote.
 function readTallyFile(stateDir, name) {
-  if (!TALLY_FILES.has(name)) throw failure('RINGWALL_STATE_INVALID');
+  if (!TALLY_FILES.has(name)) throw failure('SECVELOPE_STATE_INVALID');
   try { return readJSON(path.join(stateDir, name), TALLY_MAX_BYTES); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
 }
 function removeTallyFile(stateDir, name) {
-  if (!TALLY_FILES.has(name)) throw failure('RINGWALL_STATE_INVALID');
+  if (!TALLY_FILES.has(name)) throw failure('SECVELOPE_STATE_INVALID');
   fs.rmSync(path.join(stateDir, name), { force: true });
 }
 function projectPath(project) {
   const resolved = fs.realpathSync.native(path.resolve(project));
-  if (!fs.statSync(resolved).isDirectory()) throw failure('RINGWALL_PROJECT_INVALID');
+  if (!fs.statSync(resolved).isDirectory()) throw failure('SECVELOPE_PROJECT_INVALID');
   return resolved;
 }
 function defaultPolicy(mode) {
@@ -173,13 +173,13 @@ function defaultPolicy(mode) {
     '**/.ssh/**', '**/.aws/**', '**/.azure/**', '**/.config/gcloud/**', '**/.kube/**',
     '**/.docker/config.json', '**/.gnupg/**', '**/.netrc', '**/.git-credentials',
     '**/.npmrc', '**/.pypirc', '**/.pgpass', '**/*.tfstate', '**/*.tfstate.*', '**/*.tfvars',
-    '**/.git/config', '.ringwall/**', '**/.ringwall/**',
+    '**/.git/config', '.secvelope/**', '**/.secvelope/**',
   ];
   const protectedWriteDeny = [
     '.env', '**/.env', '.env.*', '**/.env.*',
     '**/secrets/**', '**/credentials/**',
-    '.ringwall/**', '**/.ringwall/**',
-    'ringwall.policy.json', '.mcp.json',
+    '.secvelope/**', '**/.secvelope/**',
+    'secvelope.policy.json', '.mcp.json',
     '.git/config', '.git/hooks/**', '**/.git/**',
     '**/.claude/settings*.json', '**/.claude/helpers/**', '**/.claude/hooks/**',
     '**/.cursor/hooks.json', '**/.cursor/mcp.json', '**/.codex/**', '**/.gemini/settings.json',
@@ -208,7 +208,7 @@ function defaultPolicy(mode) {
           'wget* --post-file*', 'wget* --post-data*@*',
           'scp *', 'sftp *', 'ftp *', 'nc *', 'ncat *', 'netcat *', 'socat *', 'telnet *',
           'gh auth*', 'git credential*', 'security *', 'printenv*', 'env', 'env *',
-          'ringwall *', '*/ringwall *', 'node */ringwall.cjs *', 'npx *ringwall*',
+          'secvelope *', '*/secvelope *', 'node */secvelope.cjs *', 'npx *secvelope*',
         ],
       },
     },
@@ -218,7 +218,7 @@ function defaultPolicy(mode) {
     contentGuardrails: { provider: 'local', injection: 'deny', unsafe: 'deny', pii: 'egress' },
   };
 }
-// Walks parent directories from startDir upward looking for an initialized .ringwall/ project root
+// Walks parent directories from startDir upward looking for an initialized .secvelope/ project root
 // (holding config.json or policy.json), stopping strictly before $HOME and filesystem root (/).
 // Returns the discovered project root, or path.resolve(startDir) when none is found.
 function discoverProjectRoot(startDir = process.cwd(), homeDir = os.homedir()) {
@@ -233,29 +233,29 @@ function discoverProjectRoot(startDir = process.cwd(), homeDir = os.homedir()) {
     const parent = path.dirname(current);
     if (parent === current) return fallback; // stop before filesystem root /
     if (homeReal && current === homeReal) return fallback; // stop before $HOME
-    const candidate = path.join(current, '.ringwall');
+    const candidate = path.join(current, '.secvelope');
     try {
       if (fs.lstatSync(candidate).isDirectory() &&
           (fs.existsSync(path.join(candidate, 'config.json')) || fs.existsSync(path.join(candidate, 'policy.json')))) {
         return current;
       }
-    } catch { /* ignore unreadable/missing .ringwall */ }
+    } catch { /* ignore unreadable/missing .secvelope */ }
     current = parent;
   }
 }
-function checkMode(mode) { if (!['audit', 'enforce', 'frozen'].includes(mode)) throw failure('RINGWALL_MODE_INVALID'); }
+function checkMode(mode) { if (!['audit', 'enforce', 'frozen'].includes(mode)) throw failure('SECVELOPE_MODE_INVALID'); }
 // The folder config.json names: an absolute path of at most 4096 characters, without NUL. A different
-// folder than the one opened is RINGWALL_PROJECT_MOVED (detail { recorded, current }); only verify and
+// folder than the one opened is SECVELOPE_PROJECT_MOVED (detail { recorded, current }); only verify and
 // relocate pass allowMoved, which loads the state anyway and returns the recorded folder as recordedProject.
 function recordedPath(value) { return typeof value === 'string' && path.isAbsolute(value) && value.length <= 4096 && !value.includes('\0'); }
 async function loadState(project, { requirePolicy = true, allowMoved = false } = {}) {
-  const root = projectPath(project), stateDir = path.join(root, '.ringwall');
+  const root = projectPath(project), stateDir = path.join(root, '.secvelope');
   try {
     owned(stateDir, true);
     for (const name of fs.readdirSync(stateDir)) {
       if (!NAMES.has(name)) {
         if (isOwnTempName(name)) continue;
-        const error = failure('RINGWALL_STATE_UNKNOWN'); error.detail = { name }; throw error;
+        const error = failure('SECVELOPE_STATE_UNKNOWN'); error.detail = { name }; throw error;
       }
       // An unsafe or unreadable record is read as no record: the gate denies every call until it is re-recorded.
       if (name === ACCEPTED) continue;
@@ -270,22 +270,22 @@ async function loadState(project, { requirePolicy = true, allowMoved = false } =
     if (!config || config.version !== 1 || config.owner !== OWNER || !recordedPath(config.project) ||
         typeof config.enrollmentId !== 'string' || !/^[0-9a-f-]{36}$/.test(config.enrollmentId) ||
         config.streamId !== `local-${config.enrollmentId}` || typeof config.createdAt !== 'string' ||
-        Object.keys(config).some(key => !['version', 'owner', 'project', 'enrollmentId', 'streamId', 'createdAt'].includes(key))) throw failure('RINGWALL_STATE_INVALID');
+        Object.keys(config).some(key => !['version', 'owner', 'project', 'enrollmentId', 'streamId', 'createdAt'].includes(key))) throw failure('SECVELOPE_STATE_INVALID');
     const moved = config.project !== root;
-    if (moved && !allowMoved) { const error = failure('RINGWALL_PROJECT_MOVED'); error.detail = { recorded: config.project, current: root }; throw error; }
+    if (moved && !allowMoved) { const error = failure('SECVELOPE_PROJECT_MOVED'); error.detail = { recorded: config.project, current: root }; throw error; }
     const policyFile = path.join(stateDir, 'policy.json');
     const policyBytes = requirePolicy ? readOwnedBytes(policyFile) : null;
     const policy = requirePolicy ? loadPolicy(parsePolicyBytes(policyBytes)) : null;
     const storeDir = path.join(stateDir, 'store'); owned(storeDir, true);
     // policyDigest is the SHA-256 of the exact bytes `policy` was parsed from; acceptedDigest is the
-    // digest the ringwall CLI last recorded for this enrollment, or null when there is no usable record.
+    // digest the secvelope CLI last recorded for this enrollment, or null when there is no usable record.
     const accepted = requirePolicy ? readAccepted(stateDir, config) : null;
     return { project: root, stateDir, storeDir, config, policy, policyDigest: policyBytes ? sha256(policyBytes) : null, acceptedDigest: accepted ? accepted.sha256 : null,
       ...(moved ? { recordedProject: config.project } : {}) };
   } catch (error) {
-    if (error.code === 'ENOENT') throw failure('RINGWALL_STATE_INCOMPLETE');
-    if (error.code && /^(RINGWALL_|POLICY_)/.test(error.code)) throw error;
-    throw failure('RINGWALL_STATE_INVALID');
+    if (error.code === 'ENOENT') throw failure('SECVELOPE_STATE_INCOMPLETE');
+    if (error.code && /^(SECVELOPE_|POLICY_)/.test(error.code)) throw error;
+    throw failure('SECVELOPE_STATE_INVALID');
   }
 }
 // Bounded: the latest segment's records, anchored by its signed predecessor
@@ -297,7 +297,7 @@ async function verifyStore(state, check) {
   await (check || receipts.createStoreCheck(authority))();
   const bundle = await receipts.exportSegment(authority);
   const verification = receipts.verifySegmentBundle(bundle, { publicKeys: authority.publicKeys, expectedContext: { streamId: authority.streamId } });
-  if (!verification.valid || !verification.chainVerified) throw failure('RINGWALL_RECEIPTS_INVALID');
+  if (!verification.valid || !verification.chainVerified) throw failure('SECVELOPE_RECEIPTS_INVALID');
   return { authority, bundle, verification };
 }
 const SEGMENT_REPORT = new Set(['valid', 'signaturesVerified', 'structuralLinksVerified', 'chainVerified', 'chainStatus', 'hmacVerified',
@@ -386,7 +386,7 @@ async function verifySegments(state, { expectedCut, visitDecision } = {}) {
   }
 }
 // The signed decision record the gate committed for one decisionId, or null when the store has none.
-// ringwall init's audit-mode self-test needs it: that hook exits 0 silently whether or not the probe
+// secvelope init's audit-mode self-test needs it: that hook exits 0 silently whether or not the probe
 // ever reached the gate, so only the verified receipt for the probe's own id shows it was checked.
 // verifyStore verifies the latest receipt segment, which holds the probe's just-committed receipt.
 async function findDecision(project, decisionId) {
@@ -409,11 +409,11 @@ async function status(project, { check } = {}) {
     // linkage. The stream total is attested by the latest seal, not re-verified.
     receiptVerification: { scope: 'latest-segment', segment: segment.index, sealed: segment.sealed, verifiedRecordCount: segment.recordCount,
       streamRecordCount: segment.streamRecordCount, chainStatus: verified.verification.chainStatus, sealChainChecked: true,
-      tip: segment.tip, fullVerification: 'ringwall verify' },
+      tip: segment.tip, fullVerification: 'secvelope verify' },
     service: runtime ? { address: `http://127.0.0.1:${runtime.port}`, bootId: runtime.bootId, pid: runtime.pid } : null,
     kernelIsolation: 'requires-protected-launch' };
 }
-// The mode `ringwall init` uses for a new project when none is given: enforce, so a first install
+// The mode `secvelope init` uses for a new project when none is given: enforce, so a first install
 // blocks what the policy denies (--mode audit records those denies instead, as a trial). An existing
 // project keeps its mode, audit included; only an explicit --mode changes it. The library default of
 // initialize() stays 'audit': the CLI always passes a mode, so only direct library callers see it.
@@ -426,7 +426,7 @@ function templatePolicy(template, mode) {
 }
 function templateVersion(template) { return TEMPLATES.has(template) ? templatePolicy(template, 'audit').version : null; }
 // ---- init grants -------------------------------------------------------------
-// The external grants ringwall init writes, visibly, into a new claude-code or owasp-baseline policy:
+// The external grants secvelope init writes, visibly, into a new claude-code or owasp-baseline policy:
 // Claude Code's task folder for this project (<base>/claude-<uid>/<the project path with every character
 // outside A-Z, a-z and 0-9 replaced by a hyphen>, base = CLAUDE_CODE_TMPDIR or /tmp), the OS temp folder
 // and ~/.claude/plans when it exists, each as <real path>/** in readAllow and writeAllow. The deny lists
@@ -436,7 +436,7 @@ function templateVersion(template) { return TEMPLATES.has(template) ? templatePo
 // another user or is writable by group or others. A task or plans folder that is itself a link could name
 // any folder and is skipped. A root that holds the project or lies inside it would widen in-project
 // access, and one that holds the home folder would grant all of it; both are skipped. Every skip is
-// reported, never thrown. Delete a grant line from .ringwall/policy.json to opt out.
+// reported, never thrown. Delete a grant line from .secvelope/policy.json to opt out.
 function insideOrSame(child, parent) {
   const rel = path.relative(parent, child);
   return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
@@ -544,8 +544,8 @@ function initGrants({ project, template, uid = typeof process.getuid === 'functi
 }
 async function initialize(project, { mode = 'audit', template = 'default', allowedTools = [] } = {}) {
   checkMode(mode);
-  if (!TEMPLATES.has(template)) throw failure('RINGWALL_TEMPLATE_UNKNOWN');
-  const root = projectPath(project), stateDir = path.join(root, '.ringwall');
+  if (!TEMPLATES.has(template)) throw failure('SECVELOPE_TEMPLATE_UNKNOWN');
+  const root = projectPath(project), stateDir = path.join(root, '.secvelope');
   const policy = templatePolicy(template, mode);
   // Extra allowed tool names (the project's configured MCP servers) are added once, at first init.
   for (const name of allowedTools) if (!policy.toolActions.allowed.includes(name)) policy.toolActions.allowed.push(name);
@@ -558,7 +558,7 @@ async function initialize(project, { mode = 'audit', template = 'default', allow
   // refused before any state is written, so a retry after renaming it works.
   const draftsRoot = path.join(root, 'drafts');
   if (template === 'default' && fs.existsSync(draftsRoot) && !fs.lstatSync(draftsRoot).isDirectory()) {
-    throw failure('RINGWALL_PROJECT_LAYOUT');
+    throw failure('SECVELOPE_PROJECT_LAYOUT');
   }
   try { fs.mkdirSync(stateDir, { mode: 0o700 }); } catch (error) { if (error.code === 'EEXIST') return status(root); throw error; }
   const enrollmentId = crypto.randomUUID(), streamId = `local-${enrollmentId}`, createdAt = new Date().toISOString();
@@ -575,13 +575,13 @@ async function initialize(project, { mode = 'audit', template = 'default', allow
       { toolName: 'Read', toolInput: { file_path: '.env' } }, { toolName: 'Bash', toolInput: { command: 'rm -rf /' } }];
     let index = 0;
     for (const probe of probes) {
-      const result = gate.evaluate({ ...probe, decisionId: `self-test-${enrollmentId}-${index++}`, sessionId: 'ringwall-synthetic-self-test', occurredAt: createdAt });
+      const result = gate.evaluate({ ...probe, decisionId: `self-test-${enrollmentId}-${index++}`, sessionId: 'secvelope-synthetic-self-test', occurredAt: createdAt });
       const ack = await writer.writeDecision(result.record);
-      if (!ack.committed || ack.eventId !== result.record.decisionId) throw failure('RINGWALL_COMMIT_FAILED');
+      if (!ack.committed || ack.eventId !== result.record.decisionId) throw failure('SECVELOPE_COMMIT_FAILED');
     }
     const bundle = await receipts.exportBundle(authority);
     const report = receipts.verifyBundle(bundle, { publicKeys: authority.publicKeys, expectedContext: { streamId } });
-    if (!report.valid || !report.chainVerified) throw failure('RINGWALL_RECEIPTS_INVALID');
+    if (!report.valid || !report.chainVerified) throw failure('SECVELOPE_RECEIPTS_INVALID');
   } finally { await writer.close(); }
   writeNew(path.join(stateDir, 'config.json'), { version: 1, owner: OWNER, project: root, enrollmentId, streamId, createdAt });
   syncDirectory(root);
@@ -607,12 +607,12 @@ function writeAccepted(stateDir, enrollmentId, bytes, by, extra = {}) {
   return record;
 }
 function policyChanged(state) { return !state.acceptedDigest || state.acceptedDigest !== state.policyDigest; }
-// One ringwall command changes the policy at a time. A policy.lock whose holder is gone (an
+// One secvelope command changes the policy at a time. A policy.lock whose holder is gone (an
 // interrupted command; lib/lock-holder.cjs) is removed once, after rereading the same inode and
-// bytes; a held lock, or one this installation did not write, is RINGWALL_POLICY_LOCK_BUSY.
+// bytes; a held lock, or one this installation did not write, is SECVELOPE_POLICY_LOCK_BUSY.
 function withPolicyLock(state, fn) {
   const lock = path.join(state.stateDir, 'policy.lock'), record = { owner: OWNER, pid: process.pid, ...lockHolder.holderFields() };
-  const busy = pid => { const error = failure('RINGWALL_POLICY_LOCK_BUSY'); if (pid !== undefined) error.detail = { pid }; return error; };
+  const busy = pid => { const error = failure('SECVELOPE_POLICY_LOCK_BUSY'); if (pid !== undefined) error.detail = { pid }; return error; };
   for (let attempt = 0; ; attempt += 1) {
     try { writeNew(lock, record, { removeOnFailure: true }); break; }
     catch (error) { if (error.code !== 'EEXIST') throw error; if (attempt > 0) throw busy(); }
@@ -620,7 +620,7 @@ function withPolicyLock(state, fn) {
     try { before = owned(lock); bytes = readOwnedBytes(lock, 4096); }
     catch (error) {
       if (error.code === 'ENOENT') continue;
-      throw error.code === 'RINGWALL_STATE_INVALID' ? busy() : error;
+      throw error.code === 'SECVELOPE_STATE_INVALID' ? busy() : error;
     }
     const holder = lockHolder.policyLockValue(bytes, OWNER);
     if (!holder) throw busy();
@@ -633,13 +633,13 @@ function withPolicyLock(state, fn) {
   try { return fn(); } finally { fs.unlinkSync(lock); syncDirectory(state.stateDir); }
 }
 // A mode change rewrites the policy file, so it records the new digest; it refuses a policy that was
-// changed outside Ringwall, which must be reviewed and accepted first (ringwall policy accept).
+// changed outside Secvelope, which must be reviewed and accepted first (secvelope policy accept).
 async function setMode(project, mode, { weakerThanTemplate = null } = {}) {
   checkMode(mode);
   const state = await loadState(project);
   withPolicyLock(state, () => {
     const file = path.join(state.stateDir, 'policy.json'), original = readOwnedBytes(file);
-    if (!state.acceptedDigest || sha256(original) !== state.acceptedDigest) throw failure('POLICY_CHANGED_OUTSIDE_RINGWALL');
+    if (!state.acceptedDigest || sha256(original) !== state.acceptedDigest) throw failure('POLICY_CHANGED_OUTSIDE_SECVELOPE');
     const updated = { ...parsePolicyBytes(original), mode }; loadPolicy(updated);
     replaceJSON(file, updated, original);
     writeAccepted(state.stateDir, state.config.enrollmentId, readOwnedBytes(file), mode,
@@ -647,10 +647,10 @@ async function setMode(project, mode, { weakerThanTemplate = null } = {}) {
   });
   return status(project);
 }
-// A Ringwall-made edit of the policy file (ringwall relocate moves init's path-derived grants), built like
+// A Secvelope-made edit of the policy file (secvelope relocate moves init's path-derived grants), built like
 // setMode: edit(parsed) returns the new policy, or null for no change. An accepted file stays accepted
 // (the new digest is recorded, by `by`, and returned as sha256); a file nobody accepted is rewritten but
-// never recorded as accepted, so the gate keeps denying until a person reviews it (ringwall policy
+// never recorded as accepted, so the gate keeps denying until a person reviews it (secvelope policy
 // accept). sha256 is the digest of the bytes this rewrite wrote, read under the lock: once the lock is
 // released another writer (the service undoing an expired allow --for grant) can replace the file, so a
 // caller that shows the result shows this, not a later read.
@@ -670,11 +670,11 @@ function rewritePolicy(loaded, edit, by) {
 // if an external editor changes policy.json during the review or replacement.
 function applyPolicyDraft(loaded, baseDigest, policy, beforeWrite) {
   const expected = Buffer.from(JSON.stringify(policy, null, 2) + '\n');
-  if (expected.length > 1048576) throw failure('RINGWALL_STATE_INVALID');
+  if (expected.length > 1048576) throw failure('SECVELOPE_STATE_INVALID');
   const next = parsePolicyBytes(expected);
   loadPolicy(next);
   return withPolicyLock(loaded, () => {
-    const conflict = () => { throw failure('RINGWALL_STATE_CONFLICT'); };
+    const conflict = () => { throw failure('SECVELOPE_STATE_CONFLICT'); };
     const file = path.join(loaded.stateDir, 'policy.json');
     const original = readOwnedBytes(file);
     const current = readJSON(path.join(loaded.stateDir, 'config.json'), 16384);
@@ -692,13 +692,13 @@ function applyPolicyDraft(loaded, baseDigest, policy, beforeWrite) {
     return { changed: true, accepted: true, sha256: record.sha256 };
   });
 }
-// ringwall relocate: config.json names `root` from now on. `loaded` comes from loadState(root, { allowMoved: true });
+// secvelope relocate: config.json names `root` from now on. `loaded` comes from loadState(root, { allowMoved: true });
 // the file is compare-and-swapped only while it still holds exactly the config that was loaded, and it keeps
 // init's six keys in init's order, so its format (version 1) is unchanged and an older CLI reads it at `root`.
 function rebindProject(loaded, root) {
   const file = path.join(loaded.stateDir, 'config.json'), bytes = readOwnedBytes(file, 16384), config = parsePolicyBytes(bytes);
   if (!loaded.recordedProject || !isDeepStrictEqual(config, loaded.config) || config.project !== loaded.recordedProject ||
-      config.enrollmentId !== loaded.config.enrollmentId) throw failure('RINGWALL_STATE_CONFLICT');
+      config.enrollmentId !== loaded.config.enrollmentId) throw failure('SECVELOPE_STATE_CONFLICT');
   replaceJSON(file, { version: config.version, owner: config.owner, project: root, enrollmentId: config.enrollmentId, streamId: config.streamId, createdAt: config.createdAt }, bytes);
 }
 // What changed between two policies, for a person to review: each setting whose value changed, and
@@ -724,7 +724,7 @@ function policyChanges(before, after) {
   walk(before, after, '');
   return changes;
 }
-// `ringwall policy accept`, first step: the current file, the recorded digest and what changed.
+// `secvelope policy accept`, first step: the current file, the recorded digest and what changed.
 // Both sides are compared as written in the file, before the loader fills in defaults.
 async function reviewPolicy(project) {
   const state = await loadState(project), file = path.join(state.stateDir, 'policy.json'), bytes = readOwnedBytes(file);
@@ -741,7 +741,7 @@ async function acceptPolicy(project, expectedSha256, { direction } = {}) {
   const state = await loadState(project);
   return withPolicyLock(state, () => {
     const bytes = readOwnedBytes(path.join(state.stateDir, 'policy.json'));
-    if (typeof expectedSha256 === 'string' && sha256(bytes) !== expectedSha256) throw failure('RINGWALL_STATE_CONFLICT');
+    if (typeof expectedSha256 === 'string' && sha256(bytes) !== expectedSha256) throw failure('SECVELOPE_STATE_CONFLICT');
     loadPolicy(parsePolicyBytes(bytes));
     const extra = direction === 'tighten' || direction === 'loosen' ? { direction } : {};
     const record = writeAccepted(state.stateDir, state.config.enrollmentId, bytes, 'accept', extra);
@@ -765,7 +765,7 @@ async function readRuntime(project) {
       !Number.isInteger(runtime.pid) || runtime.pid < 1 || typeof runtime.bootId !== 'string' || !/^[0-9a-f-]{36}$/.test(runtime.bootId) ||
       typeof runtime.token !== 'string' || !/^[0-9a-f]{64}$/.test(runtime.token) ||
       (current && (typeof runtime.build !== 'string' || !buildIdentity.BUILD_PATTERN.test(runtime.build))) ||
-      Object.keys(runtime).some(key => !RUNTIME_KEYS.includes(key) && !(current && key === 'build'))) throw failure('RINGWALL_RUNTIME_INVALID');
+      Object.keys(runtime).some(key => !RUNTIME_KEYS.includes(key) && !(current && key === 'build'))) throw failure('SECVELOPE_RUNTIME_INVALID');
   return current ? runtime : { ...runtime, build: null };
 }
 // The service passes its build; a record without one gets this process's build.
@@ -788,7 +788,7 @@ async function clearRuntime(project, bootId) {
 }
 // Private per-agent facts the hooks record, for example when a Claude Code session loaded Tier 1.
 // Writers race each other as well: every concurrently starting session replaces this file, and
-// replaceJSON's compare-and-swap refuses (RINGWALL_STATE_CONFLICT) whenever another writer renamed
+// replaceJSON's compare-and-swap refuses (SECVELOPE_STATE_CONFLICT) whenever another writer renamed
 // first. Under sustained contention a loser loses again about half the time, so a fixed handful of
 // attempts is not enough; the loop instead retries for a bounded time with a short random backoff,
 // which keeps the losers out of lockstep and still ends well inside the SessionStart hook deadline.
@@ -808,9 +808,9 @@ async function recordAgentHook(project, agent, record) {
       // Windows can temporarily refuse atomic replacement while another reader
       // has the file open. Retry the complete read/compare/replace within budget.
       const sharing = process.platform === 'win32' && ['EPERM', 'EBUSY', 'EACCES'].includes(error.code);
-      if (!sharing && error.code !== 'RINGWALL_STATE_CONFLICT' && error.code !== 'EEXIST') throw error;
+      if (!sharing && error.code !== 'SECVELOPE_STATE_CONFLICT' && error.code !== 'EEXIST') throw error;
     }
-    if (attempt >= 3 && Date.now() - started >= RECORD_BUDGET_MS) throw failure('RINGWALL_STATE_CONFLICT');
+    if (attempt >= 3 && Date.now() - started >= RECORD_BUDGET_MS) throw failure('SECVELOPE_STATE_CONFLICT');
     pause(crypto.randomInt(1, Math.min(25, 5 * attempt) + 1));
   }
 }

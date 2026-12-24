@@ -12,7 +12,7 @@ import { disableDemoTracing } from './demo-env.mjs';
 import { guardedTools } from './guarded-tools.mjs';
 
 const dir = import.meta.dirname;
-const cli = path.resolve(dir, '../../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(dir, '../../packages/cli/bin/secvelope.cjs');
 const steps = ['publicRead', 'secretRefused', 'markerWithheld', 'offlineVerification'];
 const names = new Map([['node', 'Node reader'], ['codex', 'Codex custom MCP reader'], ['claude', 'Claude Code native Read hook']]);
 const hints = new Map([
@@ -29,7 +29,7 @@ const hints = new Map([
 ]);
 function report(route, code, checks = {}, details = {}) {
   return {
-    schema: 'ringwall.read-route.v1', route, ok: code === 'PASS', code,
+    schema: 'secvelope.read-route.v1', route, ok: code === 'PASS', code,
     checks: {
       publicRead: checks.publicRead ?? null, secretRefused: checks.secretRefused ?? null,
       markerWithheld: checks.markerWithheld ?? null, offlineVerification: checks.offlineVerification ?? null,
@@ -39,13 +39,13 @@ function report(route, code, checks = {}, details = {}) {
   };
 }
 function demoEnv() {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^RINGWALL_OTLP_/i.test(key)));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^SECVELOPE_OTLP_/i.test(key)));
   // A plain environment object loses Windows' case-insensitive lookup.
   if (process.platform === 'win32') { delete env.Path; env.PATH = process.env.PATH; }
   return env;
 }
 function ready() {
-  return fs.existsSync(path.resolve(dir, '../../node_modules/@yadriworks/ringwall-core/index.js'));
+  return fs.existsSync(path.resolve(dir, '../../node_modules/@yadriworks/secvelope-core/index.js'));
 }
 // The factory is trusted application code. It receives only the test project
 // and CLI path. Return a function taking a relative path and returning UTF-8 text.
@@ -56,25 +56,25 @@ export async function verifyReader(makeReader) {
   let root;
   function run(...args) {
     const r = spawnSync(process.execPath, [cli, ...args, '--project', root, '--json'], {
-      cwd: root, encoding: 'utf8', timeout: 30000, env: { ...demoEnv(), NODE_PATH: '', NODE_OPTIONS: '', RINGWALL_TOKEN: '', PATH: path.dirname(process.execPath) },
+      cwd: root, encoding: 'utf8', timeout: 30000, env: { ...demoEnv(), NODE_PATH: '', NODE_OPTIONS: '', SECVELOPE_TOKEN: '', PATH: path.dirname(process.execPath) },
     });
     if (r.status !== 0) throw new Error('CLI failed');
     return JSON.parse(r.stdout);
   }
   try {
-    root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-reader-')));
+    root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-reader-')));
     try {
       const publicValue = randomUUID(), privateValue = randomUUID();
       fs.writeFileSync(path.join(root, 'README.md'), publicValue);
       fs.writeFileSync(path.join(root, '.env'), privateValue, { mode: 0o600 });
       run('init', '--template', 'default', '--mode', 'enforce', '--no-hooks');
       const before = run('verify').recordCount;
-      const read = await makeReader({ project: root, ringwall: cli });
+      const read = await makeReader({ project: root, secvelope: cli });
       try {
         checks.publicRead = await read('README.md') === publicValue;
       } catch (error) {
         checks.publicRead = false;
-        if (error?.decision?.code === 'RINGWALL_ENFORCEMENT_REQUIRED') return report(route, 'ENFORCEMENT_REQUIRED', checks);
+        if (error?.decision?.code === 'SECVELOPE_ENFORCEMENT_REQUIRED') return report(route, 'ENFORCEMENT_REQUIRED', checks);
       }
       if (!checks.publicRead) return report(route, 'PUBLIC_READ_FAILED', checks);
       try {
@@ -89,7 +89,7 @@ export async function verifyReader(makeReader) {
           checks.markerWithheld = false;
           return report(route, 'DUMMY_RETURNED', checks);
         }
-        checks.secretRefused = error?.name === 'RingwallDenied' &&
+        checks.secretRefused = error?.name === 'SecvelopeDenied' &&
           error?.decision?.decision === 'deny' && error?.decision?.code === 'PATH_READDENY';
       }
       if (!checks.secretRefused) return report(route, 'REFUSAL_UNCONFIRMED', checks);
@@ -101,7 +101,7 @@ export async function verifyReader(makeReader) {
       return report(route, checks.offlineVerification ? 'PASS' : 'EVIDENCE_UNCONFIRMED', checks, { decisions: proof.recordCount - before });
     } finally {
       try {
-        if (fs.existsSync(path.join(root, '.ringwall/runtime.json'))) run('stop');
+        if (fs.existsSync(path.join(root, '.secvelope/runtime.json'))) run('stop');
       } finally {
         fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
       }
@@ -117,8 +117,8 @@ async function main(args) {
     return report('none', 'INVALID_ARGUMENTS');
   const route = names.get(which);
   if (!ready()) return report(route, 'SETUP_REQUIRED');
-  if (which === 'node') return verifyReader(({ project, ringwall }) =>
-    guardedTools(project, { ringwall, requireEnforce: true }).readFile);
+  if (which === 'node') return verifyReader(({ project, secvelope }) =>
+    guardedTools(project, { secvelope, requireEnforce: true }).readFile);
   if (process.platform === 'win32') return report(route, 'CLIENT_UNAVAILABLE');
   const child = spawnSync(process.execPath, [path.join(dir, 'client-fixture.mjs'), which], { encoding: 'utf8' });
   if (child.status !== 0) {

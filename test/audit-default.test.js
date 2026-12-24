@@ -5,7 +5,7 @@
 // a trial (no person needed), an existing project keeps its mode (an audit project stays in audit and init
 // says so; --mode audit on it needs a person), the Claude Code Stop hook prints one line counted from this session's signed receipts (an
 // MCP gateway receipt of the same call counted once), a session without calls prints nothing, and
-// ringwall enforce shows the audit-mode tally of the last 7 days before it switches.
+// secvelope enforce shows the audit-mode tally of the last 7 days before it switches.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -15,13 +15,13 @@ const { spawn } = require('node:child_process');
 const core = require('../packages/core/index.js');
 const state = require('../packages/cli/lib/state.cjs');
 const claudeHook = require('../packages/cli/lib/claude-hook.cjs');
-const cli = path.resolve(__dirname, '../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 
 // Loosening commands (hook claude --remove) need a person at a terminal; the test-only preload stands in.
 const HUMAN_PRESENT = path.join(__dirname, 'helpers', 'human-present.cjs');
 function run(args, { env = {}, input = null, human = false } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [...(human || args.includes('--remove') ? ['--require', HUMAN_PRESENT] : []), cli, ...args], { env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [...(human || args.includes('--remove') ? ['--require', HUMAN_PRESENT] : []), cli, ...args], { env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, 60000);
     child.stdout.on('data', data => { stdout += data; });
@@ -34,7 +34,7 @@ function run(args, { env = {}, input = null, human = false } = {}) {
 }
 // The stop hook is registered before the folder removal, so a service init started exits first.
 function tmp(t) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-audit-default-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-audit-default-')));
   // One hook, in this order: node runs after hooks in the order they were added, and a removed
   // folder leaves its service running.
   t.after(async () => { await run(['stop', '--project', root, '--json']).catch(() => {}); fs.rmSync(root, { recursive: true, force: true }); });
@@ -45,8 +45,8 @@ const PATH_ONLY = { PATH: '/usr/bin:/bin' };
 // runner's own PATH can find a different node first (a CI runner's tool cache), which reads as stale.
 const PINNED_NODE = claudeHook.stableNodePath({ env: PATH_ONLY }).nodePath;
 
-const policyMode = project => JSON.parse(fs.readFileSync(path.join(project, '.ringwall', 'policy.json'), 'utf8')).mode;
-const KEPT_AUDIT = 'note     this project stays in audit (init keeps an existing project\'s mode); new projects now start in enforce; ringwall enforce turns blocking on';
+const policyMode = project => JSON.parse(fs.readFileSync(path.join(project, '.secvelope', 'policy.json'), 'utf8')).mode;
+const KEPT_AUDIT = 'note     this project stays in audit (init keeps an existing project\'s mode); new projects now start in enforce; secvelope enforce turns blocking on';
 function readEnv(project) {
   return run(['gate', '--agent', 'claude', '--project', project], { input: JSON.stringify({ session_id: SESSION, hook_event_name: 'PreToolUse',
     tool_name: 'Read', tool_input: { file_path: path.join(project, '.env') }, tool_use_id: 'toolu_01env' }) });
@@ -58,14 +58,14 @@ test('a new project with no --mode starts in enforce and blocks a .env read', as
   const human = await run(['init', '--project', project], { env: PATH_ONLY });
   assert.equal(human.code, 0, human.stdout + human.stderr);
   const lines = human.stdout.trimEnd().split('\n');
-  assert.ok(lines.includes('template claude-code · mode enforce: denied tool calls are blocked (ringwall init --mode audit records them, does not block)'), human.stdout);
+  assert.ok(lines.includes('template claude-code · mode enforce: denied tool calls are blocked (secvelope init --mode audit records them, does not block)'), human.stdout);
   assert.match(human.stdout, /^ok first block {2}Read \.env → denied in \d+ ms/m);
   assert.ok(!lines.includes(KEPT_AUDIT), human.stdout);
   assert.equal(policyMode(project), 'enforce');
   // The hook's own call: denied with exit 2 and the deny sentence.
   const denied = await readEnv(project);
   assert.equal(denied.code, 2, denied.stdout + denied.stderr);
-  assert.match(denied.stderr, /ringwall denied Read \.env: secret files are off-limits to agents \(PATH_READDENY/);
+  assert.match(denied.stderr, /secvelope denied Read \.env: secret files are off-limits to agents \(PATH_READDENY/);
   // A rerun without --mode keeps enforce and says the mode was kept.
   const again = JSON.parse((await run(['init', '--project', project, '--json'], { env: PATH_ONLY })).stdout);
   assert.deepEqual([again.mode, again.modeSource, again.modeChange], ['enforce', 'kept', undefined]);
@@ -78,7 +78,7 @@ test('a new project with --mode audit needs no person, records the would-deny, a
   const first = await run(['init', '--project', project, '--mode', 'audit'], { env: PATH_ONLY });
   assert.equal(first.code, 0, first.stdout + first.stderr);
   // Printed only once the probe's own signed receipt shows the audit would-deny.
-  assert.match(first.stdout, /^would deny {2}Read \.env in \d+ ms \(audit: recorded, not blocked; ringwall enforce would block it\)\.$/m);
+  assert.match(first.stdout, /^would deny {2}Read \.env in \d+ ms \(audit: recorded, not blocked; secvelope enforce would block it\)\.$/m);
   assert.ok(!first.stdout.split('\n').includes(KEPT_AUDIT), first.stdout);
   assert.equal(policyMode(project), 'audit');
   const allowed = await readEnv(project);
@@ -97,7 +97,7 @@ test('a new project with --mode audit needs no person, records the would-deny, a
   assert.equal(stop.matcher, '*');
   assert.equal(stop.hooks.at(0).timeout, 10);
   // A Stop hook that exits 2 keeps Claude Code from stopping: every exit of this command is 0.
-  assert.match(stop.hooks.at(0).command, / gate --agent claude --project '[^']+' --event stop \|\| exit 0 # ringwall-managed:v1$/);
+  assert.match(stop.hooks.at(0).command, / gate --agent claude --project '[^']+' --event stop \|\| exit 0 # secvelope-managed:v1$/);
   assert.match(stop.hooks.at(0).command, /exit 0; \}; /);
   assert.equal(claudeHook.inspect(project, { binPath: cli, nodePath: PINNED_NODE }).status, 'pass');
 
@@ -106,16 +106,16 @@ test('a new project with --mode audit needs no person, records the would-deny, a
   const human = await run(['init', '--project', project], { env: PATH_ONLY });
   assert.equal(human.code, 0, human.stdout + human.stderr);
   const lines = human.stdout.trimEnd().split('\n');
-  assert.ok(lines.includes('template claude-code · mode audit: policy denies are recorded, not blocked (ringwall enforce blocks them)'), human.stdout);
+  assert.ok(lines.includes('template claude-code · mode audit: policy denies are recorded, not blocked (secvelope enforce blocks them)'), human.stdout);
   assert.ok(lines.includes(KEPT_AUDIT), human.stdout);
   assert.equal(policyMode(project), 'audit');
-  assert.ok(lines.some(line => /^audit {4}blocked in every mode: changes to Ringwall's own controls \(/.test(line)), human.stdout);
-  assert.ok(lines.some(line => /^audit {4}recorded, not blocked: calls the policy would deny \(would deny in enforce\) and most calls Ringwall cannot check \(ran unchecked\)/.test(line)), human.stdout);
-  assert.ok(lines.includes('ok claude    hooks unchanged: PreToolUse + SessionStart + Stop · remove: ringwall hook claude --remove'), human.stdout);
+  assert.ok(lines.some(line => /^audit {4}blocked in every mode: changes to Secvelope's own controls \(/.test(line)), human.stdout);
+  assert.ok(lines.some(line => /^audit {4}recorded, not blocked: calls the policy would deny \(would deny in enforce\) and most calls Secvelope cannot check \(ran unchecked\)/.test(line)), human.stdout);
+  assert.ok(lines.includes('ok claude    hooks unchanged: PreToolUse + SessionStart + Stop · remove: secvelope hook claude --remove'), human.stdout);
   assert.match(human.stdout, /^would deny {2}Read \.env in \d+ ms/m);
-  assert.ok(lines.some(line => line.startsWith('denies        in every mode: changes to Ringwall\'s own controls; in enforce: reading secret files; ')), human.stdout);
+  assert.ok(lines.some(line => line.startsWith('denies        in every mode: changes to Secvelope\'s own controls; in enforce: reading secret files; ')), human.stdout);
 
-  // A hook installed before the tally existed (no Stop entry) is stale, and ringwall hook claude adds it.
+  // A hook installed before the tally existed (no Stop entry) is stale, and secvelope hook claude adds it.
   const file = path.join(project, '.claude', 'settings.local.json');
   const old = JSON.parse(fs.readFileSync(file, 'utf8'));
   delete old.hooks.Stop;
@@ -153,12 +153,12 @@ test('init --mode audit on an existing project without a person is refused and c
   const first = await run(['init', '--project', project, '--no-hooks', '--json'], { env: PATH_ONLY });
   assert.equal(first.code, 0, first.stderr);
   assert.deepEqual([JSON.parse(first.stdout).mode, JSON.parse(first.stdout).modeSource], ['enforce', 'default']);
-  const before = fs.readFileSync(path.join(project, '.ringwall', 'policy.json'));
+  const before = fs.readFileSync(path.join(project, '.secvelope', 'policy.json'));
   const refused = await run(['init', '--project', project, '--mode', 'audit', '--no-hooks', '--json'], { env: PATH_ONLY });
   assert.equal(refused.code, 3, refused.stdout + refused.stderr);
   assert.equal(JSON.parse(refused.stderr).error, 'E_LOOSEN_NEEDS_HUMAN');
   assert.equal(refused.stdout, '');
-  assert.ok(before.equals(fs.readFileSync(path.join(project, '.ringwall', 'policy.json'))));
+  assert.ok(before.equals(fs.readFileSync(path.join(project, '.secvelope', 'policy.json'))));
   assert.equal(policyMode(project), 'enforce');
 });
 
@@ -184,9 +184,9 @@ const ROWS = [
   ['mcp-gw-1a2b3c', 'allow', 'allow', null, 8, 20],
   // A gateway call before this session's first receipt: another session's.
   ['mcp-gw-1a2b3c', 'deny', 'allow', 'PATH_READDENY', 9, 120],
-  // Another session, and Ringwall's own probes: never this session's.
+  // Another session, and Secvelope's own probes: never this session's.
   [OTHER, 'deny', 'allow', 'BASH_DENY', 10, 22], [OTHER, 'allow', 'allow', null, 11, 21],
-  ['ringwall-self-test-0123456789ab', 'deny', 'allow', 'PATH_READDENY', 12, 23],
+  ['secvelope-self-test-0123456789ab', 'deny', 'allow', 'PATH_READDENY', 12, 23],
 ];
 async function writeRows(project, rows, prefix = 'fixture') {
   const loaded = await state.loadState(project);
@@ -221,7 +221,7 @@ test('the Stop hook prints this session\'s tally from its signed receipts, with 
   assert.equal(audit.stderr, '');
   // 3 allowed + 1 advisory = 4 allowed; 2 would deny (the gateway twin of one is the same call); 1
   // blocked. A gateway call with no hook twin counts in its own gateway session, not this one.
-  assert.deepEqual(JSON.parse(audit.stdout), { systemMessage: 'ringwall · this session: 4 allowed · 2 would deny in enforce · 0 ran unchecked · 1 blocked · next: ringwall enforce' });
+  assert.deepEqual(JSON.parse(audit.stdout), { systemMessage: 'secvelope · this session: 4 allowed · 2 would deny in enforce · 0 ran unchecked · 1 blocked · next: secvelope enforce' });
   assert.equal(audit.stdout.split('\n').filter(Boolean).length, 1);
 
   // The same numbers are not shown twice, whatever the mode.
@@ -229,10 +229,10 @@ test('the Stop hook prints this session\'s tally from its signed receipts, with 
   const again = await stopHook(project, SESSION);
   assert.deepEqual([again.code, again.stdout], [0, '']);
   // In enforce the line keeps the session's audit-mode would-denies and drops the switch.
-  fs.rmSync(path.join(project, '.ringwall', 'tally-shown.json'));
+  fs.rmSync(path.join(project, '.secvelope', 'tally-shown.json'));
   const enforce = await stopHook(project, SESSION);
   assert.equal(enforce.code, 0, enforce.stderr);
-  assert.deepEqual(JSON.parse(enforce.stdout), { systemMessage: 'ringwall · this session: 4 allowed · 2 would deny in enforce · 0 ran unchecked · 1 blocked' });
+  assert.deepEqual(JSON.parse(enforce.stdout), { systemMessage: 'secvelope · this session: 4 allowed · 2 would deny in enforce · 0 ran unchecked · 1 blocked' });
 });
 
 test('a session that made no tool call prints nothing, and a broken project never blocks the stop', async t => {
@@ -241,15 +241,15 @@ test('a session that made no tool call prints nothing, and a broken project neve
   assert.equal(quiet.code, 0, quiet.stderr);
   assert.equal(quiet.stdout, '');
   assert.equal(quiet.stderr, '');
-  // A project without Ringwall state: one line naming the code, exit 0 (exit 2 would keep the agent going).
-  const missing = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-audit-missing-')));
+  // A project without Secvelope state: one line naming the code, exit 0 (exit 2 would keep the agent going).
+  const missing = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-audit-missing-')));
   t.after(() => fs.rmSync(missing, { recursive: true, force: true }));
   const broken = await stopHook(missing, SESSION);
   assert.equal(broken.code, 0, broken.stderr);
-  assert.deepEqual(JSON.parse(broken.stdout), { systemMessage: 'ringwall · this session: tally unavailable (RINGWALL_HOOK_PROJECT_MISSING) · next: ringwall status' });
+  assert.deepEqual(JSON.parse(broken.stdout), { systemMessage: 'secvelope · this session: tally unavailable (SECVELOPE_HOOK_PROJECT_MISSING) · next: secvelope status' });
 });
 
-test('ringwall enforce shows the audit-mode tally of the last 7 days before it switches', async t => {
+test('secvelope enforce shows the audit-mode tally of the last 7 days before it switches', async t => {
   const project = await fixtureProject(t);
   // A week-old audit call is outside the window.
   await writeRows(project, [[OTHER, 'deny', 'allow', 'PATH_READDENY', 13, 8 * 24 * 60]], 'old');

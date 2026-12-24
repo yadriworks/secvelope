@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const { assertPrivatePath } = require('../private-path');
-// The local service checks each call against the policy file the ringwall CLI last wrote (init, a
-// mode change) or a person accepted (ringwall policy accept). A policy file changed any other way,
+// The local service checks each call against the policy file the secvelope CLI last wrote (init, a
+// mode change) or a person accepted (secvelope policy accept). A policy file changed any other way,
 // or a missing or unreadable record of the accepted one, denies every call with
-// POLICY_CHANGED_OUTSIDE_RINGWALL until a person reviews it and runs ringwall policy accept.
+// POLICY_CHANGED_OUTSIDE_SECVELOPE until a person reviews it and runs secvelope policy accept.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -18,11 +18,11 @@ const human = require('../../packages/cli/lib/human.cjs');
 const claudeHook = require('../../packages/cli/lib/claude-hook.cjs');
 const { describeError } = require('../../packages/cli/lib/messages.cjs');
 
-const CLI = path.resolve(__dirname, '../../packages/cli/bin/ringwall.cjs');
-const CODE = 'POLICY_CHANGED_OUTSIDE_RINGWALL';
+const CLI = path.resolve(__dirname, '../../packages/cli/bin/secvelope.cjs');
+const CODE = 'POLICY_CHANGED_OUTSIDE_SECVELOPE';
 
 async function project(t, options = { mode: 'enforce', template: 'claude-code' }) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-policy-guard-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-policy-guard-')));
   fs.writeFileSync(path.join(root, 'README.md'), 'readme\n');
   fs.writeFileSync(path.join(root, '.env'), 'TOKEN=x\n');
   await state.initialize(root, options);
@@ -39,7 +39,7 @@ function evaluate(root, file = 'README.md') {
 async function decision(root, file) {
   try { return (await evaluate(root, file)).record.effectiveDecision; } catch (error) { return error.code; }
 }
-function policyFile(root) { return path.join(root, '.ringwall', 'policy.json'); }
+function policyFile(root) { return path.join(root, '.secvelope', 'policy.json'); }
 function editPolicy(root, edit) {
   const policy = JSON.parse(fs.readFileSync(policyFile(root), 'utf8'));
   edit(policy);
@@ -47,7 +47,7 @@ function editPolicy(root, edit) {
 }
 function cli(args, { input = '' } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, RINGWALL_TOKEN: '' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, SECVELOPE_TOKEN: '' }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_COMMAND_TIMEOUT')); }, 60000);
     child.stdout.on('data', data => { stdout += data; });
@@ -58,17 +58,17 @@ function cli(args, { input = '' } = {}) {
     child.stdin.end(input);
   });
 }
-// ringwall policy accept runs only for a person at a terminal (lib/presence.cjs). The test stands in for
+// secvelope policy accept runs only for a person at a terminal (lib/presence.cjs). The test stands in for
 // one with the test-only preload test/helpers/human-present.cjs, which answers the presence check yes and
 // prints the review to stdout; test/presence.test.js covers the check itself.
 const HUMAN_PRESENT = path.join(__dirname, '..', 'helpers', 'human-present.cjs');
 function acceptInTerminal(root) {
   const result = spawnSync(process.execPath, ['--require', HUMAN_PRESENT, CLI, 'policy', 'accept', '--project', root],
-    { encoding: 'utf8', timeout: 60000, input: '', env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1' } });
+    { encoding: 'utf8', timeout: 60000, input: '', env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1' } });
   return { code: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
-test('POLICY-GUARD-1: init then evaluate is allowed, a direct edit denies every call, and ringwall policy accept restores it', async t => {
+test('POLICY-GUARD-1: init then evaluate is allowed, a direct edit denies every call, and secvelope policy accept restores it', async t => {
   const root = await project(t);
   assert.equal(await decision(root), 'allow');
   assert.equal(await decision(root, '.env'), 'deny');
@@ -81,13 +81,13 @@ test('POLICY-GUARD-1: init then evaluate is allowed, a direct edit denies every 
   assert.equal(JSON.parse(refused.stderr).error, 'E_LOOSEN_NEEDS_HUMAN');
   const refusedText = await cli(['policy', 'accept', '--project', root]);
   assert.equal(refusedText.code, 3);
-  assert.match(refusedText.stderr, /^x ringwall policy accept loosens the project's policy[^\n]*Nothing was changed\.\nnext: [^\n]+\n$/);
+  assert.match(refusedText.stderr, /^x secvelope policy accept loosens the project's policy[^\n]*Nothing was changed\.\nnext: [^\n]+\n$/);
   assert.equal(await decision(root), CODE);
   const accepted = acceptInTerminal(root);
   assert.equal(accepted.code, 0, accepted.output);
-  assert.match(accepted.output, /\.ringwall\/policy\.json changed since it was recorded \(sha256 [0-9a-f]{12} -> [0-9a-f]{12}\):/);
+  assert.match(accepted.output, /\.secvelope\/policy\.json changed since it was recorded \(sha256 [0-9a-f]{12} -> [0-9a-f]{12}\):/);
   assert.match(accepted.output, /dataAccess\.readDeny: removed 1: "\*\*\/\.env"/);
-  assert.match(accepted.output, /description: "Ringwall base template[^\n]*-> "edited by hand"/);
+  assert.match(accepted.output, /description: "Secvelope base template[^\n]*-> "edited by hand"/);
   assert.match(accepted.output, /accepted: sha256 [0-9a-f]{12} is now the recorded policy/);
   assert.equal(await decision(root), 'allow');
   assert.equal(await decision(root, '.env'), 'allow');
@@ -95,7 +95,7 @@ test('POLICY-GUARD-1: init then evaluate is allowed, a direct edit denies every 
   assert.match(acceptInTerminal(root).output, /is the policy already recorded \(sha256 [0-9a-f]{12}\); nothing changed\./);
 });
 
-test('POLICY-GUARD-2: ringwall enforce keeps working, records its own change, and refuses to take over a direct edit', async t => {
+test('POLICY-GUARD-2: secvelope enforce keeps working, records its own change, and refuses to take over a direct edit', async t => {
   const root = await project(t, { mode: 'audit', template: 'claude-code' });
   assert.equal(await decision(root, '.env'), 'allow');
   const enforced = await cli(['enforce', '--project', root, '--json']);
@@ -120,7 +120,7 @@ test('POLICY-GUARD-2: ringwall enforce keeps working, records its own change, an
 
 test('POLICY-GUARD-3: a missing or unreadable record denies with the same code; the record is written by init and is private', async t => {
   const root = await project(t);
-  const record = path.join(root, '.ringwall', 'policy-accepted.json');
+  const record = path.join(root, '.secvelope', 'policy-accepted.json');
   assertPrivatePath(record, 0o600);
   const stored = JSON.parse(fs.readFileSync(record, 'utf8'));
   assert.equal(stored.by, 'init');
@@ -155,7 +155,7 @@ test('POLICY-GUARD-3: a missing or unreadable record denies with the same code; 
   assert.equal(await decision(root), 'allow');
   // accept records only the file that was reviewed.
   editPolicy(root, policy => { policy.description = 'changed after the review'; });
-  await assert.rejects(state.acceptPolicy(root, review.sha256), { code: 'RINGWALL_STATE_CONFLICT' });
+  await assert.rejects(state.acceptPolicy(root, review.sha256), { code: 'SECVELOPE_STATE_CONFLICT' });
   assert.equal(await decision(root), CODE);
 });
 
@@ -168,18 +168,18 @@ test('POLICY-GUARD-4: the change summary names changed settings and added or rem
     { path: 'toolActions.bash.deny', added: [], removed: ['git push* --force*'] },
     { path: 'unknownTools', from: undefined, to: 'audit' },
   ]);
-  const text = human.policyReviewText({ policyPath: '/p/.ringwall/policy.json', sha256: 'b'.repeat(64), recordedSha256: 'a'.repeat(64), unchanged: false,
+  const text = human.policyReviewText({ policyPath: '/p/.secvelope/policy.json', sha256: 'b'.repeat(64), recordedSha256: 'a'.repeat(64), unchanged: false,
     changes: state.policyChanges(before, after) }, { cwd: '/p' });
   assert.deepEqual(text.split('\n'), [
-    '.ringwall/policy.json changed since it was recorded (sha256 aaaaaaaaaaaa -> bbbbbbbbbbbb):',
+    '.secvelope/policy.json changed since it was recorded (sha256 aaaaaaaaaaaa -> bbbbbbbbbbbb):',
     '  dataAccess.readDeny: added 1: "**/*.pem"',
     '  mode: "enforce" -> "audit"',
     '  toolActions.bash.deny: removed 1: "git push* --force*"',
     '  unknownTools: (absent) -> "audit"',
   ]);
   const sentence = claudeHook.hookSentence(CODE, { toolName: 'Read', target: 'README.md', detail: {} });
-  assert.match(sentence, /changed outside Ringwall, so every call stays blocked until the user reviews it and runs ringwall policy accept \(POLICY_CHANGED_OUTSIDE_RINGWALL\)\. Tell the user; do not change the policy yourself\.$/);
+  assert.match(sentence, /changed outside Secvelope, so every call stays blocked until the user reviews it and runs secvelope policy accept \(POLICY_CHANGED_OUTSIDE_SECVELOPE\)\. Tell the user; do not change the policy yourself\.$/);
   const described = describeError(CODE);
-  assert.match(described.next, /ringwall policy accept/);
+  assert.match(described.next, /secvelope policy accept/);
   assert.match(describeError('E_POLICY_ACCEPT_TERMINAL').message, /interactive terminal/);
 });

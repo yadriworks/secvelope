@@ -12,10 +12,10 @@ const { spawn } = require('node:child_process');
 const { makeEmitter, validateEventsTarget } = require('../../packages/cli/lib/events.cjs');
 const { redactErrorText } = require('../../packages/cli/lib/redact-error.cjs');
 
-const cli = path.resolve(__dirname, '../../packages/cli/bin/ringwall.cjs');
+const cli = path.resolve(__dirname, '../../packages/cli/bin/secvelope.cjs');
 
 function tmpFile() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-events-unit-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-events-unit-'));
   return path.join(dir, 'events.ndjson');
 }
 function readNdjson(file) {
@@ -75,7 +75,7 @@ test('events: workload text is redacted and capped before it is written', () => 
 });
 
 test('events: a secret split across two output chunks is redacted as one line, and a partial line is flushed before run.finished', () => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-events-')), 'events.ndjson');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-events-')), 'events.ndjson');
   const emit = makeEmitter(file, { runId: 'r', policySha256: 's', policySource: 'local' });
   // An agent streaming tokens can split a bearer token across writes.
   emit('workload.stdout', { text: 'Authorization: Bearer abcdefgh' });
@@ -648,17 +648,17 @@ test('events: E1 the kernel.ruleset event is requested, never confirmed, whateve
 // a named runtime on Linux, and a project under the temp folder is outside the
 // child's HOME on macOS. Either way the refusal comes from the runKernel call.
 async function refusalProject(t, mode = 'enforce') {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-events-refused-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-events-refused-')));
   const home = path.join(dir, 'fakehome'), root = path.join(dir, 'proj');
   fs.mkdirSync(home, { mode: 0o700 });
   fs.mkdirSync(root, { mode: 0o700 });
-  const env = { ...process.env, HOME: home, RINGWALL_TOKEN: '', NO_COLOR: '1' };
+  const env = { ...process.env, HOME: home, SECVELOPE_TOKEN: '', NO_COLOR: '1' };
   t.after(async () => { await runCliWith(['stop', '--project', root, '--json'], env).catch(() => {}); fs.rmSync(dir, { recursive: true, force: true }); });
   // Loaded on first use, not with the file: loading it at the top made the
   // drain timing test above fail intermittently in a parallel test run.
   const state = require('../../packages/cli/lib/state.cjs');
   await state.initialize(root, { mode });
-  return { root, env, runsDir: path.join(root, '.ringwall', 'runs') };
+  return { root, env, runsDir: path.join(root, '.secvelope', 'runs') };
 }
 function runCliWith(args, env) {
   return new Promise((resolve, reject) => {
@@ -732,16 +732,16 @@ test('events: E2 a launch refused by the kernel module ends its stream with run.
   assert.equal(runFiles(audit.runsDir).reports.length, 1);
 });
 
-// ── Integration level: the real "ringwall run" pipeline through a live kernel
+// ── Integration level: the real "secvelope run" pipeline through a live kernel
 // launch. Gated like test/kernel.test.js: these run only where
-// RINGWALL_KERNEL_TEST=1 is set and a kernel runtime is ready. They run in CI
+// SECVELOPE_KERNEL_TEST=1 is set and a kernel runtime is ready. They run in CI
 // only if the kernel job's command in .github/workflows/ci.yml names this
 // file. The fake-runtime tests in test/cli/runs.test.js cover the same CLI
 // path on every npm test run. ─────────────────────────────────────────────
-const live = process.env.RINGWALL_KERNEL_TEST === '1';
+const live = process.env.SECVELOPE_KERNEL_TEST === '1';
 
 function project(t) {
-  const parent = path.join(os.homedir(), '.ringwall-events-tests');
+  const parent = path.join(os.homedir(), '.secvelope-events-tests');
   fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
   const root = fs.mkdtempSync(path.join(parent, 'case-'));
   fs.mkdirSync(path.join(root, 'docs'), { mode: 0o700 });
@@ -761,8 +761,8 @@ function runCli(args) {
   });
 }
 function report(stderr) {
-  const line = stderr.trim().split('\n').findLast(l => l.startsWith('{"ringwall":'));
-  return line ? JSON.parse(line).ringwall : null;
+  const line = stderr.trim().split('\n').findLast(l => l.startsWith('{"secvelope":'));
+  return line ? JSON.parse(line).secvelope : null;
 }
 async function initEnforce(root) {
   const initialized = await runCli(['init', '--project', root, '--json']);
@@ -779,7 +779,7 @@ test('events: default streaming produces valid NDJSON whose first/last events an
   assert.equal(result.stdout, 'EVENTS_MARKER_LINE\n', 'stdout must carry exactly one copy of the workload output');
   const run = report(result.stderr);
   assert.ok(run && run.runId, result.stderr);
-  const ndjsonFile = path.join(root, '.ringwall/runs', `${run.runId}.ndjson`);
+  const ndjsonFile = path.join(root, '.secvelope/runs', `${run.runId}.ndjson`);
   assertPrivatePath(ndjsonFile, 0o600);
   const lines = readNdjson(ndjsonFile);
   assert.equal(lines.at(0).type, 'kernel.ruleset');
@@ -787,7 +787,7 @@ test('events: default streaming produces valid NDJSON whose first/last events an
   assert.equal(lines.at(-1).type, 'run.finished');
   assert.equal(lines.at(-1).exitCode, 0);
   for (const line of lines) assert.equal(line.runId, run.runId);
-  const jsonReport = JSON.parse(fs.readFileSync(path.join(root, '.ringwall/runs', `${run.runId}.json`), 'utf8'));
+  const jsonReport = JSON.parse(fs.readFileSync(path.join(root, '.secvelope/runs', `${run.runId}.json`), 'utf8'));
   assert.equal(jsonReport.runId, run.runId);
   const stdoutEvents = lines.filter(l => l.type === 'workload.stdout').map(l => l.text).join('');
   assert.equal((stdoutEvents.match(/EVENTS_MARKER_LINE/g) || []).length, 1, 'the workload line must be recorded exactly once');
@@ -802,22 +802,22 @@ test('events: a default run ends with one human summary line; --json restores th
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stdout, 'SUMMARY_MARKER\n');
   const lines = result.stderr.trim().split('\n');
-  const summaries = lines.filter(l => l.startsWith('ringwall: '));
+  const summaries = lines.filter(l => l.startsWith('secvelope: '));
   assert.equal(summaries.length, 1, result.stderr);
   assert.equal(lines.at(-1), summaries.at(0));
-  assert.equal(lines.filter(l => l.startsWith('{"ringwall":')).length, 0);
+  assert.equal(lines.filter(l => l.startsWith('{"secvelope":')).length, 0);
   const line = summaries.at(0);
-  assert.match(line, /^ringwall: tier 2 kernel restricted \(Landlock ABI \d+, not release-qualified\) · mode enforce · policy local [0-9a-f]{8} · kernel \d+ project rules?, /);
+  assert.match(line, /^secvelope: tier 2 kernel restricted \(Landlock ABI \d+, not release-qualified\) · mode enforce · policy local [0-9a-f]{8} · kernel \d+ project rules?, /);
   assert.ok(line.includes('no refused file access in the output'), line);
   assert.ok(line.includes(' · exit 0 · '));
   const id = /· run ([0-9a-f]{32}) · /.exec(line).at(1);
-  const jsonReport = JSON.parse(fs.readFileSync(path.join(root, '.ringwall/runs', `${id}.json`), 'utf8'));
+  const jsonReport = JSON.parse(fs.readFileSync(path.join(root, '.secvelope/runs', `${id}.json`), 'utf8'));
   assert.equal(jsonReport.runId, id);
-  assert.ok(line.includes(`.ringwall/runs/${id}.ndjson`));
+  assert.ok(line.includes(`.secvelope/runs/${id}.ndjson`));
   const machine = await runCli([...argv, '--json', ...workload]);
   assert.equal(machine.code, 0, machine.stderr);
   const machineLines = machine.stderr.trim().split('\n');
-  assert.equal(machineLines.filter(l => l.startsWith('ringwall: ')).length, 0);
+  assert.equal(machineLines.filter(l => l.startsWith('secvelope: ')).length, 0);
   assert.equal(report(machine.stderr).stopped, null);
 });
 
@@ -829,10 +829,10 @@ test('events: the summary starts its own line when the workload stderr has no tr
   // Every human-mode run starts with the one-line preview notice, written before the workload starts,
   // then (content guardrails are on in every template) the line saying they do not apply inside the run.
   const lines = result.stderr.split('\n');
-  assert.equal(lines.at(0), 'ringwall run is a preview: no network; node, npm, python3 and sh only. See ringwall help run.');
-  assert.equal(lines.at(1), 'Content guardrails (prompt-injection, unsafe-content and personal-data checks) apply to agent tool calls through the hook only; they are not applied inside ringwall run.');
+  assert.equal(lines.at(0), 'secvelope run is a preview: no network; node, npm, python3 and sh only. See secvelope help run.');
+  assert.equal(lines.at(1), 'Content guardrails (prompt-injection, unsafe-content and personal-data checks) apply to agent tool calls through the hook only; they are not applied inside secvelope run.');
   assert.equal(lines.at(2), 'PARTIAL_NO_NEWLINE');
-  assert.ok(lines.at(3).startsWith('ringwall: '), result.stderr);
+  assert.ok(lines.at(3).startsWith('secvelope: '), result.stderr);
 });
 
 test('events: secrets the workload prints are redacted in the stream but stdout is untouched', { skip: !live, timeout: 60000 }, async t => {
@@ -843,7 +843,7 @@ test('events: secrets the workload prints are redacted in the stream but stdout 
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /hunter2hunter2/, 'the terminal itself still gets the raw workload output');
   const run = report(result.stderr);
-  const lines = readNdjson(path.join(root, '.ringwall/runs', `${run.runId}.ndjson`));
+  const lines = readNdjson(path.join(root, '.secvelope/runs', `${run.runId}.ndjson`));
   const stdoutText = lines.filter(l => l.type === 'workload.stdout').map(l => l.text).join('\n');
   assert.doesNotMatch(stdoutText, /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/);
   assert.doesNotMatch(stdoutText, /hunter2hunter2/);
@@ -857,7 +857,7 @@ test('events: --no-events disables the sink; an unwritable --events target leave
   const disabled = await runCli(['run', '--project', root, '--no-events', '--', 'node', '-e', "console.log('NO_EVENTS_MARKER')"]);
   assert.equal(disabled.code, 0, disabled.stderr);
   assert.equal(disabled.stdout, 'NO_EVENTS_MARKER\n');
-  const runsDir = path.join(root, '.ringwall/runs');
+  const runsDir = path.join(root, '.secvelope/runs');
   assert.deepEqual(fs.readdirSync(runsDir).filter(name => name.endsWith('.ndjson')), []);
 
   const port = await refusingPort();
@@ -876,7 +876,7 @@ test('events: a workload line identical to the backend fatal line reaches stderr
   await initEnforce(root);
   const forged = 'time="2026-09-26T15:18:43-04:00" level=fatal msg="exit status 1"';
   for (const [script, status] of [[`printf '%s\\n' '${forged}' >&2; exit 0`, 0], [`echo boom >&2; printf '%s\\n' '${forged}' >&2; exit 3`, 3]]) {
-    const eventsFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-events-forged-')), 'events.ndjson');
+    const eventsFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-events-forged-')), 'events.ndjson');
     const result = await runCli(['run', '--project', root, '--events', eventsFile, '--', 'sh', '-c', script]);
     assert.equal(result.code, status, result.stderr);
     assert.equal(result.stderr.split(forged).length - 1, 1, 'the workload line reaches stderr exactly once');
@@ -899,23 +899,23 @@ test('events: the run report starts its own stderr line when the workload stderr
   // The backend may log its own line straight after the unterminated workload
   // text, so only the report's own line is asserted, not the workload's.
   assert.ok(result.stderr.includes('msg="exit status 1"'), `the workload text reaches stderr: ${JSON.stringify(result.stderr)}`);
-  assert.ok(result.stderr.split('\n').some(l => l.startsWith('{"ringwall":')), `the report starts a line: ${JSON.stringify(result.stderr)}`);
+  assert.ok(result.stderr.split('\n').some(l => l.startsWith('{"secvelope":')), `the report starts a line: ${JSON.stringify(result.stderr)}`);
   const run = report(result.stderr);
   assert.ok(run && run.runId, `a line-by-line reader finds the report: ${JSON.stringify(result.stderr)}`);
   assert.equal(run.exitCode, 3);
 });
 
-test('events: E7 the run, its stream and observe give one denial count for stdout and stderr lines', { skip: !live && 'needs the prepared kernel runtime (RINGWALL_KERNEL_TEST=1)', timeout: 120000 }, async t => {
+test('events: E7 the run, its stream and observe give one denial count for stdout and stderr lines', { skip: !live && 'needs the prepared kernel runtime (SECVELOPE_KERNEL_TEST=1)', timeout: 120000 }, async t => {
   const root = project(t);
   await initEnforce(root);
-  // .ringwall is masked unreadable inside the run, so every read is refused: two errors go to stdout, two to stderr.
-  const script = "for (const log of [console.log, console.log, console.error, console.error]) { try { require('fs').readFileSync('.ringwall/policy.json'); log('READ_NOT_REFUSED'); } catch (error) { log(error.message); } }";
+  // .secvelope is masked unreadable inside the run, so every read is refused: two errors go to stdout, two to stderr.
+  const script = "for (const log of [console.log, console.log, console.error, console.error]) { try { require('fs').readFileSync('.secvelope/policy.json'); log('READ_NOT_REFUSED'); } catch (error) { log(error.message); } }";
   const result = await runCli(['run', '--project', root, '--json', '--', 'node', '-e', script]);
   assert.equal(result.code, 0, result.stderr);
   assert.doesNotMatch(result.stdout + result.stderr, /READ_NOT_REFUSED/);
   const run = report(result.stderr);
   assert.equal(run.denials.count, 4, result.stderr);
-  const lines = readNdjson(path.join(root, '.ringwall/runs', `${run.runId}.ndjson`));
+  const lines = readNdjson(path.join(root, '.secvelope/runs', `${run.runId}.ndjson`));
   assert.equal(lines.at(0).type, 'kernel.ruleset');
   assert.equal(lines.at(0).confirmed, false);
   const finished = lines.at(-1);

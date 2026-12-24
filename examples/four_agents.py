@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
-"""Run four local Ringwall demonstrations. No account, API key or live customer."""
+"""Run four local Secvelope demonstrations. No account, API key or live customer."""
 import argparse
 import json
 import os
@@ -84,10 +84,10 @@ def main():
     parser.add_argument("--details", action="store_true", help="Show the tool results for each example")
     args = parser.parse_args()
     for name in list(os.environ):
-        if name.upper().startswith(("OPENAI_", "LANGSMITH_", "LANGCHAIN_", "OTEL_", "RINGWALL_", "NODE_")):
+        if name.upper().startswith(("OPENAI_", "LANGSMITH_", "LANGCHAIN_", "OTEL_", "SECVELOPE_", "NODE_")):
             del os.environ[name]
     os.environ["PYTHONIOENCODING"] = "utf-8"
-    print("RINGWALL   Agent security · Verifiable trust")
+    print("SECVELOPE   Agent security · Verifiable trust")
     print("Free for personal use · AGPL-3.0-only · No account or key needed")
     print("Local demo · Fictional data · " + ("Scripted models" if args.frameworks else "Tool replays"))
 
@@ -111,7 +111,7 @@ def main():
     show(4, "Third-party support agent" + (" · LangChain" if args.frameworks else " · tool replay"),
          support_agent if args.frameworks else lambda: run(DESK[:-1]),
          "Read one case and draft a reply", "Export every customer", "One draft. Zero exports. Zero messages sent.")
-    print("\n4/4 passed   Only calls routed through Ringwall were checked.")
+    print("\n4/4 passed   Only calls routed through Secvelope were checked.")
     print("Free for personal use. Commercial support includes weekly CVE fixes")
     print("and security rule updates. Your agreement sets the patch SLA for known threats.")
 

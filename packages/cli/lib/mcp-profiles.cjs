@@ -223,7 +223,7 @@ function databaseName(upstream) {
   }
   return null;
 }
-const READER_ROLE = 'ringwall_reader';
+const READER_ROLE = 'secvelope_reader';
 function readOnlyRoleSql(database) {
   const db = database || '<database>';
   return [
@@ -237,7 +237,7 @@ function readOnlyRoleSql(database) {
     'REVOKE CREATE ON SCHEMA public FROM PUBLIC;',
   ];
 }
-// What `ringwall mcp protect` prints for a postgres upstream, as { lines, sql } (empty for any other).
+// What `secvelope mcp protect` prints for a postgres upstream, as { lines, sql } (empty for any other).
 // The lines follow the output contract: one fact per line, ok / ! prefixes, a next: line last.
 function protectNotes(serverName, upstream) {
   if (!isPostgresUpstream(upstream)) return { profile: null, lines: [], sql: [] };

@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const { assertPrivatePath } = require('../private-path');
-// W2.12 acceptance: ringwall connect, status, the SessionStart heartbeat and ringwall sync against a real
+// W2.12 acceptance: secvelope connect, status, the SessionStart heartbeat and secvelope sync against a real
 // Sentinel API on loopback (engine/api/server.js run as a plain Node process: local storage in a temporary
 // folder, a test agent key, test JWT and hash-chain secrets, bound to 127.0.0.1; no containers).
 //
-// The Sentinel checkout is named by RINGWALL_SENTINEL_DIR (a folder holding engine/api/server.js with its
+// The Sentinel checkout is named by SECVELOPE_SENTINEL_DIR (a folder holding engine/api/server.js with its
 // dependencies installed). Without one the test is skipped with that diagnostic; nothing here reaches
 // any other host. The Keychain is a fake security tool on PATH (test/helpers/connect-fixture.cjs).
 const test = require('node:test');
@@ -16,22 +16,22 @@ const net = require('node:net');
 const http = require('node:http');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { tmp, fakeKeychain, ringwall, project, connectionFile } = require('../helpers/connect-fixture.cjs');
+const { tmp, fakeKeychain, secvelope, project, connectionFile } = require('../helpers/connect-fixture.cjs');
 const keychain = require('../../packages/cli/lib/mcp-keychain.cjs');
 
-const SENTINEL = process.env.RINGWALL_SENTINEL_DIR || '';
+const SENTINEL = process.env.SECVELOPE_SENTINEL_DIR || '';
 const SERVER = SENTINEL ? path.join(SENTINEL, 'engine', 'api', 'server.js') : '';
-const VIEWER_SCRIPT = SENTINEL ? path.join(SENTINEL, 'scripts', 'ringwall-pilot-viewer-token.js') : '';
+const VIEWER_SCRIPT = SENTINEL ? path.join(SENTINEL, 'scripts', 'secvelope-pilot-viewer-token.js') : '';
 const KEY = 'loopback-agent-key-0123456789abcdef';
 const TENANT = 'T';
 const AGENT = 'dev-a';
 const SECRETS = { SOE_JWT_SECRET: 'loopback-jwt-secret-0123456789abcdef0123456789abcdef', SOE_HASH_CHAIN_SECRET: 'loopback-chain-secret-0123456789abcdef0123' };
 
 function skipReason() {
-  if (process.platform !== 'darwin') return 'ringwall connect keeps the credential in the macOS Keychain; this suite runs on macOS only';
-  if (!SENTINEL) return 'set RINGWALL_SENTINEL_DIR to a Sentinel checkout (engine/api/server.js, dependencies installed) to run the loopback acceptance';
-  if (!fs.existsSync(SERVER)) return 'RINGWALL_SENTINEL_DIR holds no engine/api/server.js, so the loopback Sentinel API cannot start';
-  if (!fs.existsSync(path.join(SENTINEL, 'node_modules'))) return 'the Sentinel checkout in RINGWALL_SENTINEL_DIR has no node_modules; install its dependencies first';
+  if (process.platform !== 'darwin') return 'secvelope connect keeps the credential in the macOS Keychain; this suite runs on macOS only';
+  if (!SENTINEL) return 'set SECVELOPE_SENTINEL_DIR to a Sentinel checkout (engine/api/server.js, dependencies installed) to run the loopback acceptance';
+  if (!fs.existsSync(SERVER)) return 'SECVELOPE_SENTINEL_DIR holds no engine/api/server.js, so the loopback Sentinel API cannot start';
+  if (!fs.existsSync(path.join(SENTINEL, 'node_modules'))) return 'the Sentinel checkout in SECVELOPE_SENTINEL_DIR has no node_modules; install its dependencies first';
   return null;
 }
 
@@ -58,7 +58,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // The Sentinel API as a child process with a clean environment (no SOE_MODE, nothing inherited but PATH).
 async function sentinel(t) {
-  const dir = tmp(t, 'ringwall-sentinel-');
+  const dir = tmp(t, 'secvelope-sentinel-');
   const port = await freePort();
   const env = { PATH: process.env.PATH, HOME: dir, NODE_ENV: 'test', SOE_STORAGE: 'local', SOE_STORE_PATH: path.join(dir, 'store'),
     SOE_API_KEY: KEY, SOE_API_KEY_TENANT_ID: TENANT, SOE_BIND_HOST: '127.0.0.1', SOE_API_PORT: String(port), ...SECRETS };
@@ -83,7 +83,7 @@ async function activity(api) {
   assert.equal(minted.status, 0, minted.stderr);
   const { token } = JSON.parse(minted.stdout);
   const since = new Date(Date.now() - 3600e3).toISOString();
-  const read = await request(`${api.url}/v1/ringwall/activity?since=${encodeURIComponent(since)}&limit=500`,
+  const read = await request(`${api.url}/v1/secvelope/activity?since=${encodeURIComponent(since)}&limit=500`,
     { headers: new Map([['Authorization', `Bearer ${token}`], [`X-${['S', 'O', 'E'].join('')}-Tenant-Id`, TENANT]]) });
   assert.equal(read.status, 200, read.text);
   return JSON.parse(read.text);
@@ -103,14 +103,14 @@ test('W2.12: connect over loopback keeps the credential in the Keychain; status 
   const root = await project(t);
   const env = { ...kc.env, TMPDIR: process.env.TMPDIR || '' };
 
-  // printf %s "$KEY" | ringwall connect --url http://127.0.0.1:<port> --tenant T --agent dev-a --allow-loopback-http --token-stdin
-  const connected = await ringwall(['connect', '--project', root, '--url', api.url, '--tenant', TENANT, '--agent', AGENT, '--allow-loopback-http', '--token-stdin'],
+  // printf %s "$KEY" | secvelope connect --url http://127.0.0.1:<port> --tenant T --agent dev-a --allow-loopback-http --token-stdin
+  const connected = await secvelope(['connect', '--project', root, '--url', api.url, '--tenant', TENANT, '--agent', AGENT, '--allow-loopback-http', '--token-stdin'],
     { input: KEY, env, human: true });
   assert.equal(connected.code, 0, `${connected.stdout}${connected.stderr}`);
   assert.match(connected.stdout, /^ok connected {3}127\.0\.0\.1:\d+ · tenant T · agent dev-a$/m);
   assert.equal(`${connected.stdout}${connected.stderr}`.includes(KEY), false, 'the credential is never printed');
 
-  // remote.json holds no credential; the Keychain does, under ringwall.remote.<projectHash12>.
+  // remote.json holds no credential; the Keychain does, under secvelope.remote.<projectHash12>.
   const text = fs.readFileSync(connectionFile(root), 'utf8');
   assert.equal(text.includes(KEY), false, 'remote.json contains no token');
   const saved = JSON.parse(text);
@@ -118,7 +118,7 @@ test('W2.12: connect over loopback keeps the credential in the Keychain; status 
   assert.equal(saved.credential, 'keychain');
   assertPrivatePath(connectionFile(root), 0o600);
   const service = keychain.remoteServiceName(root);
-  assert.match(service, /^ringwall\.remote\.[0-9a-f]{12}$/);
+  assert.match(service, /^secvelope\.remote\.[0-9a-f]{12}$/);
   const items = Object.entries(kc.items());
   assert.equal(items.length, 1);
   assert.equal(items[0][0].split('|')[0], service);
@@ -127,31 +127,31 @@ test('W2.12: connect over loopback keeps the credential in the Keychain; status 
 
   // Five calls through the gate; status counts them as pending before any upload.
   for (const call of CALLS) {
-    const checked = await ringwall(['check', '--project', root], { input: JSON.stringify(call), env });
+    const checked = await secvelope(['check', '--project', root], { input: JSON.stringify(call), env });
     assert.ok([0, 2].includes(checked.code), `${checked.stdout}${checked.stderr}`);
   }
-  const before = JSON.parse((await ringwall(['status', '--project', root, '--json'], { env })).stdout);
+  const before = JSON.parse((await secvelope(['status', '--project', root, '--json'], { env })).stdout);
   assert.equal(before.connection.mode, 'remote');
   assert.ok(before.connection.upload.pending >= CALLS.length, JSON.stringify(before.connection.upload));
   assert.equal(JSON.stringify(before).includes(KEY), false);
 
-  // The SessionStart heartbeat starts ringwall sync --quiet detached: the hook itself does not wait for it.
-  const session = await ringwall(['gate', '--agent', 'claude', '--project', root, '--event', 'session-start'],
+  // The SessionStart heartbeat starts secvelope sync --quiet detached: the hook itself does not wait for it.
+  const session = await secvelope(['gate', '--agent', 'claude', '--project', root, '--event', 'session-start'],
     { input: JSON.stringify({ session_id: 'loopback-session', cwd: root, hook_event_name: 'SessionStart' }), env });
   assert.equal(session.code, 0, session.stderr);
-  assert.match(JSON.parse(session.stdout).systemMessage, /^ringwall · tier 1 loaded/);
+  assert.match(JSON.parse(session.stdout).systemMessage, /^secvelope · tier 1 loaded/);
 
-  // ringwall status shows 0 pending within 60 s.
+  // secvelope status shows 0 pending within 60 s.
   const deadline = Date.now() + 60000;
   let status;
   for (;;) {
-    status = JSON.parse((await ringwall(['status', '--project', root, '--json'], { env })).stdout);
+    status = JSON.parse((await secvelope(['status', '--project', root, '--json'], { env })).stdout);
     if (status.connection.upload.pending === 0 && status.connection.upload.lastUploadAt) break;
     assert.ok(Date.now() < deadline, `still pending after 60 s: ${JSON.stringify(status.connection.upload)}`);
     await pause(1000);
   }
   assert.equal(status.connection.upload.parked, 0);
-  const human = await ringwall(['status', '--project', root], { env });
+  const human = await secvelope(['status', '--project', root], { env });
   assert.equal(human.code, 0, human.stderr);
   assert.match(human.stdout, /^ {2}connection {2}connected 127\.0\.0\.1:\d+ · 0 pending · last upload \d+[smhd] ago · parked 0$/m);
 
@@ -164,7 +164,7 @@ test('W2.12: connect over loopback keeps the credential in the Keychain; status 
   for (const leak of ['src/app.py', '.env', 'sudo rm', 'README.md', KEY, root]) assert.equal(shown.includes(leak), false, `no ${leak} on the server`);
 
   // A second sync finds nothing new and stays at 0 pending (exactly once).
-  const again = await ringwall(['sync', '--project', root, '--json'], { env });
+  const again = await secvelope(['sync', '--project', root, '--json'], { env });
   assert.equal(again.code, 0, again.stderr);
   const report = JSON.parse(again.stdout);
   assert.equal(report.pending, 0);

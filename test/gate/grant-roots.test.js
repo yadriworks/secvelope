@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // An external grant whose root folder does not exist yet grants nothing and
-// never stops the gate from being built: ringwall init writes grants for
+// never stops the gate from being built: secvelope init writes grants for
 // folders other programs create later (Claude Code's task folder) or remove
 // (the OS temp folder after a reboot). Every other unusable root still refuses.
 const { test } = require('node:test');

@@ -6,38 +6,37 @@ and a script that collects each project's verified action log.
 
 ## Quick start (under 1 minute)
 
-In the team repository, from a clone of Ringwall:
+In the team repository, from a clone of Secvelope:
 
 ```sh
-sh /path/to/ringwall/scripts/install.sh --profile team --source /path/to/ringwall
+sh /path/to/secvelope/scripts/install.sh --profile team --source /path/to/secvelope
 export PATH="$HOME/.local/bin:$PATH"
-sh .ringwall-starter/setup-team.sh
+sh .secvelope-starter/setup-team.sh
 ```
 
 Or with the one-line installer:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yadriworks/ringwall/main/scripts/install.sh | sh -s -- --profile team
+curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile team
 ```
 
-The installer builds the CLI from this repository. Never use `npx ringwall`: that name on npm
-belongs to an unrelated package.
+The installer builds the CLI from this repository. The npm package for the CLI is `@yadriworks/secvelope-cli`.
 
 ## What is in this folder
 
 | File | What it is |
 |---|---|
 | `policy.json` | The shared baseline: the `claude-code@3` policy in enforce mode. |
-| `setup-team.sh` | Initializes the checkout, writes `.ringwall-team/`, copies the workflow and container recipe, collects the action log. |
-| `.github/workflows/ringwall-policy.yml` | CI template with `workflow_dispatch` only: no push, pull request or schedule trigger. Actions are pinned to commit SHAs. |
+| `setup-team.sh` | Initializes the checkout, writes `.secvelope-team/`, copies the workflow and container recipe, collects the action log. |
+| `.github/workflows/secvelope-policy.yml` | CI template with `workflow_dispatch` only: no push, pull request or schedule trigger. Actions are pinned to commit SHAs. |
 | `container/Dockerfile`, `container/job.yaml` | Agent image and Kubernetes Job from `examples/kubernetes/`. |
-| `collect-action-log.sh` | Verifies the signed receipts, then writes `verify.json`, `sessions.json` and `decisions.ndjson` to `ringwall-action-log/`. |
+| `collect-action-log.sh` | Verifies the signed receipts, then writes `verify.json`, `sessions.json` and `decisions.ndjson` to `secvelope-action-log/`. |
 
 ## Sharing the policy
 
-`.ringwall/` is local state that `ringwall init` writes, so the shared copy goes to
-`.ringwall-team/policy.json`, which the team commits and reviews. To adopt it in a checkout, copy it
-over `.ringwall/policy.json`, run `ringwall policy check`, then run `ringwall policy accept`
+`.secvelope/` is local state that `secvelope init` writes, so the shared copy goes to
+`.secvelope-team/policy.json`, which the team commits and reviews. To adopt it in a checkout, copy it
+over `.secvelope/policy.json`, run `secvelope policy check`, then run `secvelope policy accept`
 yourself in a terminal.
 
 ## Limits

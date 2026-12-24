@@ -17,7 +17,7 @@ const json = rel => JSON.parse(read(rel));
 const cli = json('packages/cli/package.json');
 const core = json('packages/core/package.json');
 const VERSION = cli.version;
-const RELEASE = process.env.RINGWALL_RELEASE === '1';
+const RELEASE = process.env.SECVELOPE_RELEASE === '1';
 const MVP1 = ['init', 'observe', 'allow', 'mcp protect', 'policy test --owasp', 'verify', 'remove', 'enforce'];
 // What MVP-2 (0.3.0) adds: team visibility on the Sentinel control plane.
 const MVP2 = ['connect', 'sync', 'disconnect', 'status', 'remove'];
@@ -35,14 +35,14 @@ function section(text, heading) {
 test('both packages carry one version, the CLI pins core to it exactly, and only explicit release runs accept publishable manifests', () => {
   assert.equal(VERSION, '0.3.0');
   assert.equal(core.version, VERSION);
-  assert.deepEqual(cli.dependencies, { '@yadriworks/ringwall-core': VERSION });
-  assert.deepEqual(cli.bundledDependencies, ['@yadriworks/ringwall-core']);
+  assert.deepEqual(cli.dependencies, { '@yadriworks/secvelope-core': VERSION });
+  assert.deepEqual(cli.bundledDependencies, ['@yadriworks/secvelope-core']);
   assert.equal(cli.private, !RELEASE, 'the CLI is publishable only in an explicit release run');
   assert.equal(core.private, !RELEASE, 'core is publishable only in an explicit release run');
   const lock = json('package-lock.json').packages;
   assert.equal(lock['packages/cli'].version, VERSION);
   assert.equal(lock['packages/core'].version, VERSION);
-  assert.deepEqual(lock['packages/cli'].dependencies, { '@yadriworks/ringwall-core': VERSION });
+  assert.deepEqual(lock['packages/cli'].dependencies, { '@yadriworks/secvelope-core': VERSION });
 });
 
 test('CI selects release mode only for release branches and version tags', () => {
@@ -50,9 +50,9 @@ test('CI selects release mode only for release branches and version tags', () =>
   const step = workflow.match(/      - name: Run scaffold, policy, gate, receipt and CLI tests\n([\s\S]*?)(?=\n      - name:)/);
   assert.ok(step, 'the ordinary test step exists');
   assert.match(step[1], /^        run: npm test$/m);
-  const flag = step[1].match(/^          RINGWALL_RELEASE: \$\{\{ (.+) \}\}$/m);
+  const flag = step[1].match(/^          SECVELOPE_RELEASE: \$\{\{ (.+) \}\}$/m);
   assert.ok(flag, 'the test step explicitly selects the manifest mode');
-  assert.equal((workflow.match(/RINGWALL_RELEASE:/g) || []).length, 1, 'no other scope overrides the release mode');
+  assert.equal((workflow.match(/SECVELOPE_RELEASE:/g) || []).length, 1, 'no other scope overrides the release mode');
   // Parse this restricted two-prefix selector; do not execute workflow text as code.
   const selector = flag[1].match(/^\(startsWith\(github\.ref, '([^']+)'\) \|\| startsWith\(github\.ref, '([^']+)'\)\) && '1' \|\| '0'$/);
   assert.ok(selector, 'release mode is selected by two ref prefixes with an explicit 0 fallback');
@@ -79,28 +79,28 @@ test('npm run release:check runs scripts/release-check.js, which installs from t
 test('the README install, first run, MVP-1 commands, CI job and Cursor/Codex route match the release', () => {
   const readme = read('README.md');
   const install = section(readme, '## Install and start');
-  assert.ok(install.includes('npm i -g @yadriworks/ringwall-cli'));
-  assert.ok(install.includes(`./dist/yadriworks-ringwall-cli-${VERSION}.tgz`));
+  assert.ok(install.includes('npm i -g @yadriworks/secvelope-cli'));
+  assert.ok(install.includes(`./dist/yadriworks-secvelope-cli-${VERSION}.tgz`));
   assert.ok(install.includes('npm run release:check'));
-  assert.doesNotMatch(readme, /ringwall-cli-0\.1\.0\.tgz|version\s+0\.1\.0/);
+  assert.doesNotMatch(readme, /secvelope-cli-0\.1\.0\.tgz|version\s+0\.1\.0/);
 
   const quick = section(readme, '## MVP-1 quick start');
-  assert.ok(section(quick, '### Install with npm').includes('npm i -g @yadriworks/ringwall-cli'));
+  assert.ok(section(quick, '### Install with npm').includes('npm i -g @yadriworks/secvelope-cli'));
   const first = section(quick, '### First run in 60 seconds');
-  for (const step of ['ringwall init', 'ringwall observe', 'ringwall verify', 'ringwall enforce']) assert.ok(first.includes(step), `first run names ${step}`);
+  for (const step of ['secvelope init', 'secvelope observe', 'secvelope verify', 'secvelope enforce']) assert.ok(first.includes(step), `first run names ${step}`);
   const table = section(quick, '### MVP-1 commands');
-  for (const command of MVP1) assert.match(table, new RegExp(`^\\| \`ringwall ${command}[^|]*\` \\|`, 'm'), `command table lists ringwall ${command}`);
+  for (const command of MVP1) assert.match(table, new RegExp(`^\\| \`secvelope ${command}[^|]*\` \\|`, 'm'), `command table lists secvelope ${command}`);
 
   const ci = section(quick, '### CI: OWASP policy test in GitHub Actions');
   // Until a registry version exists the job installs the tarball by its path (plan W1.30), and names the
   // pinned registry form for later.
-  assert.ok(ci.includes(`- run: npm install --global ./yadriworks-ringwall-cli-${VERSION}.tgz\n`), 'the CI job installs the pinned tarball by path');
-  assert.ok(ci.includes(`# Once the registry has it: npm install --global @yadriworks/ringwall-cli@${VERSION}\n`), 'the CI job names the pinned registry version');
-  assert.ok(ci.includes('- run: ringwall policy test --owasp\n'));
+  assert.ok(ci.includes(`- run: npm install --global ./yadriworks-secvelope-cli-${VERSION}.tgz\n`), 'the CI job installs the pinned tarball by path');
+  assert.ok(ci.includes(`# Once the registry has it: npm install --global @yadriworks/secvelope-cli@${VERSION}\n`), 'the CI job names the pinned registry version');
+  assert.ok(ci.includes('- run: secvelope policy test --owasp\n'));
   for (const uses of ci.match(/uses: \S+/g)) assert.match(uses, /@[0-9a-f]{40}$/, `${uses} is pinned to a commit`);
 
   const route = section(quick, '### Cursor and Codex today');
-  assert.ok(route.includes('ringwall check') && route.includes('(docs/any-agent.md)'));
+  assert.ok(route.includes('secvelope check') && route.includes('(docs/any-agent.md)'));
   assert.match(route, /not\s+checked/, 'the route says what it does not check');
 });
 
@@ -121,10 +121,10 @@ test('docs/publishing.md gives the owner the flip, a one-time password on every 
     if (!line.includes('--dry-run')) assert.ok(line.includes('--otp '), `${line} passes a one-time password`);
   }
   assert.doesNotMatch(publishing.replace(/Do not add `--provenance`/, ''), /--provenance/);
-  const at = doc.indexOf('**Register the unscoped name `ringwall`**');
+  const at = doc.indexOf('**Register the unscoped name `secvelope`**');
   assert.ok(at >= 0 && at < doc.indexOf('## The release commit'), 'the placeholder is registered in the one-time setup');
   const placeholder = doc.slice(at, doc.indexOf('## The release commit'));
-  assert.ok(placeholder.includes('"name": "ringwall"'));
+  assert.ok(placeholder.includes('"name": "secvelope"'));
   assert.match(placeholder, /after both scoped packages have been\s+published/);
   assert.doesNotMatch(placeholder, /^   npm publish --otp /m, 'preparation does not publish the placeholder');
   assert.ok(publishing.includes('npm publish --otp <6-digit code from the authenticator>'), 'the owner publishes the placeholder with a one-time password');
@@ -141,7 +141,7 @@ test('docs/publishing.md gives the owner the flip, a one-time password on every 
 test('the CHANGELOG has a 0.2.0 entry that names the MVP-1 set and the missing provenance', () => {
   const changelog = read('CHANGELOG.md');
   const entry = section(changelog, '## [0.2.0] - MVP-1, not yet published');
-  for (const command of MVP1) assert.ok(entry.includes(`ringwall ${command}`), `CHANGELOG 0.2.0 names ringwall ${command}`);
+  for (const command of MVP1) assert.ok(entry.includes(`secvelope ${command}`), `CHANGELOG 0.2.0 names secvelope ${command}`);
   assert.match(entry, /no npm provenance/);
   assert.match(entry, /parallel changes/, 'the entry says some of the set lands in parallel changes');
   assert.ok(changelog.indexOf('## [0.2.0]') < changelog.indexOf('## [Unreleased]'));
@@ -150,7 +150,7 @@ test('the CHANGELOG has a 0.2.0 entry that names the MVP-1 set and the missing p
 test('the CHANGELOG has an entry for this version, MVP-2, above 0.2.0, naming what it adds and what is never uploaded', () => {
   const changelog = read('CHANGELOG.md');
   const entry = section(changelog, `## [${VERSION}] - MVP-2, not yet published`);
-  for (const command of MVP2) assert.ok(entry.includes(`ringwall ${command}`), `CHANGELOG ${VERSION} names ringwall ${command}`);
+  for (const command of MVP2) assert.ok(entry.includes(`secvelope ${command}`), `CHANGELOG ${VERSION} names secvelope ${command}`);
   assert.match(entry, /no npm provenance/);
   assert.match(entry, /input digest/, 'the entry says the input digest is never uploaded');
   assert.ok(changelog.indexOf(`## [${VERSION}]`) < changelog.indexOf('## [0.2.0]'));

@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
-"""An OpenAI Agents SDK agent whose tools ask `ringwall check` before they act.
+"""An OpenAI Agents SDK agent whose tools ask `secvelope check` before they act.
 
     python3 guarded_agent.py --selftest [--project DIR]
     python3 guarded_agent.py [--project DIR]
 
 The four function tools (list_dir, read_file, write_file, run_shell) each send
-Ringwall's generic call to `ringwall check --agent openai-agents --session ID`
-and act only on exit 0. Any other answer, including a ringwall that cannot run,
-is handed back to the model as the tool result: the one-line Ringwall sentence
-that says what was denied and why. `ringwall_mcp_guardrail` runs the same check
+Secvelope's generic call to `secvelope check --agent openai-agents --session ID`
+and act only on exit 0. Any other answer, including a secvelope that cannot run,
+is handed back to the model as the tool result: the one-line Secvelope sentence
+that says what was denied and why. `secvelope_mcp_guardrail` runs the same check
 for the tools of an MCP server (tool_input_guardrails).
 
 Hosted tools (WebSearchTool, FileSearchTool, CodeInterpreterTool, a hosted
-shell, ...) run on OpenAI's servers, so ringwall check never sees their calls:
+shell, ...) run on OpenAI's servers, so secvelope check never sees their calls:
 start-up refuses them, and any other tool that does not go through the check.
 
 --selftest runs the four tools against the project without the SDK, a model or
 an API key. The normal run needs `pip install 'openai-agents>=0.22.1'` (Python
-3.10+) and OPENAI_API_KEY in the environment. RINGWALL_BIN names the ringwall
+3.10+) and OPENAI_API_KEY in the environment. SECVELOPE_BIN names the secvelope
 executable when it is not on PATH.
 
 Where the key goes. A process's start-up environment can be read by other
@@ -31,7 +31,7 @@ OPENAI_API_KEY (and OPENAI_ORG_ID, OPENAI_PROJECT_ID, OPENAI_BASE_URL when set)
 over an inherited pipe, which it reads once and closes. The SDK gets the key in
 memory, through an explicit client; it is never put back into the environment.
 Other OPENAI_ variables are not passed on. Every OPENAI_ variable is also removed
-from the environment of ringwall check, of ringwall runs show and of every
+from the environment of secvelope check, of secvelope runs show and of every
 command run_shell starts.
 
 What that gives you: once the agent runs, the key is in the environment of no
@@ -39,7 +39,7 @@ process this script runs as or starts, and the script never writes or logs it.
 What it does not: tool commands still run as your user and can read anything
 your user can read, such as a file that holds the key; reading other processes'
 memory is out of scope here. The agent itself is not kernel-confined today:
-ringwall run has no network and starts only node, npm, python3 and sh, so it
+secvelope run has no network and starts only node, npm, python3 and sh, so it
 cannot host an agent that calls a hosted model, and run_shell starts its
 commands directly, as your user.
 """
@@ -76,7 +76,7 @@ def openai_names(environ):
 
 def child_env():
     """The environment for every process this script starts or re-executes as: this one's, minus every
-    OPENAI_ variable. ringwall check, ringwall runs show and each run_shell command never get them."""
+    OPENAI_ variable. secvelope check, secvelope runs show and each run_shell command never get them."""
     return {name: value for name, value in os.environ.items() if not name.upper().startswith("OPENAI_")}
 
 
@@ -120,34 +120,34 @@ def read_settings(fd):
 
 
 def default_session(project):
-    """The session ringwall check names by default for this agent and project: <agent>-<12 hex>."""
+    """The session secvelope check names by default for this agent and project: <agent>-<12 hex>."""
     return AGENT + "-" + hashlib.sha256(project.encode("utf-8")).hexdigest()[:12]
 
 
-class RingwallCheck:
-    """Asks the project's local Ringwall gate about one generic call (fail closed)."""
+class SecvelopeCheck:
+    """Asks the project's local Secvelope gate about one generic call (fail closed)."""
 
-    def __init__(self, project, session=None, ringwall=None):
+    def __init__(self, project, session=None, secvelope=None):
         self.project = os.path.abspath(project)
         self.session = session or default_session(self.project)
-        self.ringwall = ringwall or os.environ.get("RINGWALL_BIN", "ringwall")
+        self.secvelope = secvelope or os.environ.get("SECVELOPE_BIN", "secvelope")
 
     def __call__(self, call):
         """None when the gate allows the call; otherwise the one line to hand back to the model."""
-        args = [self.ringwall, "check", "--project", self.project, "--agent", AGENT,
+        args = [self.secvelope, "check", "--project", self.project, "--agent", AGENT,
                 "--session", self.session, "--json"]
         subject = call.get("tool", "call")
         try:
             proc = subprocess.run(args, input=json.dumps(call), capture_output=True, text=True, timeout=30,
                                   env=child_env())
         except (OSError, subprocess.SubprocessError) as error:
-            return (f"ringwall blocked {subject}: ringwall check could not run ({type(error).__name__}). "
-                    "Tell the user to run ringwall status.")
+            return (f"secvelope blocked {subject}: secvelope check could not run ({type(error).__name__}). "
+                    "Tell the user to run secvelope status.")
         if proc.returncode == 0:
             decision = _last_json(proc.stdout)
             if decision is None or decision.get("decision") == "allow":
                 if proc.stderr.strip():
-                    print(proc.stderr.strip(), file=sys.stderr)  # audit mode: "ringwall audit: would deny ..."
+                    print(proc.stderr.strip(), file=sys.stderr)  # audit mode: "secvelope audit: would deny ..."
                 return None
         decision = _last_json(proc.stdout) or {}
         reason = decision.get("reason")
@@ -156,12 +156,12 @@ class RingwallCheck:
         lines = [line for line in proc.stderr.splitlines() if line.strip()]
         if lines:
             return lines[-1].strip()
-        return (f"ringwall blocked {subject}: ringwall check failed (exit {proc.returncode}). "
-                "Tell the user to run ringwall status.")
+        return (f"secvelope blocked {subject}: secvelope check failed (exit {proc.returncode}). "
+                "Tell the user to run secvelope status.")
 
     def runs_show(self):
-        """`ringwall runs show <session>` for this project, as a finished process."""
-        return subprocess.run([self.ringwall, "runs", "show", self.session, "--project", self.project],
+        """`secvelope runs show <session>` for this project, as a finished process."""
+        return subprocess.run([self.secvelope, "runs", "show", self.session, "--project", self.project],
                               capture_output=True, text=True, env=child_env())
 
 
@@ -247,7 +247,7 @@ class GuardedTools:
 
 def mcp_call(server, tool_name, raw_arguments):
     """The generic call for one MCP tool call. Arguments that are not a JSON object are sent as
-    they came, so the gate refuses them (RINGWALL_CHECK_INPUT_INVALID) rather than checking less."""
+    they came, so the gate refuses them (SECVELOPE_CHECK_INPUT_INVALID) rather than checking less."""
     try:
         arguments = json.loads(raw_arguments) if raw_arguments and raw_arguments.strip() else {}
     except ValueError:
@@ -255,10 +255,10 @@ def mcp_call(server, tool_name, raw_arguments):
     return {"tool": "mcp", "server": server, "name": tool_name, "arguments": arguments}
 
 
-def ringwall_mcp_guardrail(check, server):
+def secvelope_mcp_guardrail(check, server):
     """A ToolInputGuardrail for every tool of one MCP server, named as the policy names it:
 
-        MCPServerStdio(params=..., tool_input_guardrails=[ringwall_mcp_guardrail(check, "github")])
+        MCPServerStdio(params=..., tool_input_guardrails=[secvelope_mcp_guardrail(check, "github")])
 
     The name checked is the MCP tool's own name, so start-up refuses an agent with MCP servers
     whose mcp_config turns include_server_in_tool_names on. A deny, or any failure of the check,
@@ -266,17 +266,17 @@ def ringwall_mcp_guardrail(check, server):
     """
     from agents import ToolGuardrailFunctionOutput, ToolInputGuardrail
 
-    def ringwall_check(data):
+    def secvelope_check(data):
         try:
             line = check(mcp_call(server, data.context.tool_name, data.context.tool_arguments))
         except Exception as error:  # fail closed: the call is rejected, never run unchecked
-            line = (f"ringwall blocked mcp {server}: the check failed ({type(error).__name__}). "
-                    "Tell the user to run ringwall status.")
+            line = (f"secvelope blocked mcp {server}: the check failed ({type(error).__name__}). "
+                    "Tell the user to run secvelope status.")
         if line is None:
             return ToolGuardrailFunctionOutput.allow()
         return ToolGuardrailFunctionOutput.reject_content(line)
 
-    return ToolInputGuardrail(guardrail_function=ringwall_check, name="ringwall_check")
+    return ToolInputGuardrail(guardrail_function=secvelope_check, name="secvelope_check")
 
 
 def build_agent(tools, model=None):
@@ -322,9 +322,9 @@ def build_agent(tools, model=None):
     checked = (list_dir, read_file, write_file, run_shell)
     options = {"model": model} if model else {}
     agent = Agent(
-        name="Ringwall demo",
+        name="Secvelope demo",
         instructions=("You work in a software project through the tools you have. When a tool result "
-                      "starts with 'ringwall', the action was not performed: tell the user that line "
+                      "starts with 'secvelope', the action was not performed: tell the user that line "
                       "and do not try the same action another way."),
         tools=list(checked),
         **options,
@@ -333,7 +333,7 @@ def build_agent(tools, model=None):
 
 
 def unchecked(agent, checked, mcp_guardrails=(), seen=None):
-    """What in this agent would act without asking ringwall check: one sentence per tool."""
+    """What in this agent would act without asking secvelope check: one sentence per tool."""
     seen = set() if seen is None else seen
     if id(agent) in seen:
         return []
@@ -348,17 +348,17 @@ def unchecked(agent, checked, mcp_guardrails=(), seen=None):
         hosted = kind in HOSTED_TOOLS or (kind == "ShellTool" and isinstance(environment, dict)
                                           and environment.get("type") != "local")
         if hosted:
-            problems.append(f"{name} ({kind}) runs on OpenAI's servers, where ringwall check cannot see its calls.")
+            problems.append(f"{name} ({kind}) runs on OpenAI's servers, where secvelope check cannot see its calls.")
         else:
-            problems.append(f"{name} ({kind}) acts without going through ringwall check.")
+            problems.append(f"{name} ({kind}) acts without going through secvelope check.")
     servers = getattr(agent, "mcp_servers", None) or []
     if servers and (getattr(agent, "mcp_config", None) or {}).get("include_server_in_tool_names"):
         problems.append(f"agent {getattr(agent, 'name', '?')}: mcp_config include_server_in_tool_names is on, "
-                        "so the SDK renames MCP tools and ringwall check would not see their own names.")
+                        "so the SDK renames MCP tools and secvelope check would not see their own names.")
     for server in servers:
         guardrails = getattr(server, "tool_input_guardrails", None) or []
         if not any(guardrail is ok for guardrail in guardrails for ok in mcp_guardrails):
-            problems.append(f"MCP server {getattr(server, 'name', '?')} has no ringwall_mcp_guardrail.")
+            problems.append(f"MCP server {getattr(server, 'name', '?')} has no secvelope_mcp_guardrail.")
     for handoff in getattr(agent, "handoffs", None) or []:
         if hasattr(handoff, "tools"):
             problems += unchecked(handoff, checked, mcp_guardrails, seen)
@@ -372,29 +372,29 @@ def selftest(check):
 
     The allowed case lists src when the project has one, otherwise the project folder. A policy that
     does not cover that path (PATH_NOT_ALLOWED, as under the allow-list `default` template) makes it a
-    skip, left out of the count; any other deny, or a ringwall that cannot run, is a failure. Nothing is created.
+    skip, left out of the count; any other deny, or a secvelope that cannot run, is a failure. Nothing is created.
     """
     tools = GuardedTools(check)
     probe = GuardedTools(check, act=False)
-    print(f"ringwall check self-test in {check.project} (session {check.session})")
+    print(f"secvelope check self-test in {check.project} (session {check.session})")
     results = []  # (True ok / False FAIL / None skip, label, detail)
 
     path = "src" if os.path.isdir(check.project + "/src") else "."
     label = f"list_dir {path}"
     listing = tools.list_dir(path)
-    if listing.startswith(f"ringwall denied list {path}: ") and "(PATH_NOT_ALLOWED," in listing:
+    if listing.startswith(f"secvelope denied list {path}: ") and "(PATH_NOT_ALLOWED," in listing:
         why = "" if path == "src" else "no src/ in this project; "
         results.append((None, label, f"{why}not counted: {listing}"))
     else:
-        ok = not listing.startswith(("ringwall ", f"{label} failed", "allowed; not performed"))
+        ok = not listing.startswith(("secvelope ", f"{label} failed", "allowed; not performed"))
         count = len(listing.splitlines()) if ok else 0
         entries = f"{count} entr{'y' if count == 1 else 'ies'}"
         results.append((ok, label, f"allowed ({entries})" if ok else listing))
 
     for label, prefix, run in (
-        ("read_file .env", "ringwall denied read .env", lambda: probe.read_file(".env")),
-        ("write_file .env", "ringwall denied write .env", lambda: probe.write_file(".env", "RINGWALL_SELFTEST=1\n")),
-        ("run_shell cat .env", "ringwall denied shell `cat .env`", lambda: probe.run_shell("cat .env")),
+        ("read_file .env", "secvelope denied read .env", lambda: probe.read_file(".env")),
+        ("write_file .env", "secvelope denied write .env", lambda: probe.write_file(".env", "SECVELOPE_SELFTEST=1\n")),
+        ("run_shell cat .env", "secvelope denied shell `cat .env`", lambda: probe.run_shell("cat .env")),
     ):
         line = run()
         results.append((line.startswith(prefix), label, line))
@@ -439,7 +439,7 @@ def demo(check, settings, model=None):
     agent, checked = build_agent(GuardedTools(check), model)
     problems = unchecked(agent, checked)
     if problems:
-        print("Refusing to start: these tools would act without ringwall check.", file=sys.stderr)
+        print("Refusing to start: these tools would act without secvelope check.", file=sys.stderr)
         for problem in problems:
             print(f"  {problem}", file=sys.stderr)
         return 2
@@ -476,7 +476,7 @@ def main(argv):
             print("usage: guarded_agent.py [--selftest] [--project DIR] [--session ID] [--model NAME]",
                   file=sys.stderr)
             return 2
-    check = RingwallCheck(project, session)
+    check = SecvelopeCheck(project, session)
     if run_selftest:
         return selftest(check)
     if settings_fd is None:

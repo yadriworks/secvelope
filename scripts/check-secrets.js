@@ -34,8 +34,8 @@ module.exports = { scanSecrets, POLICY };
 const { repoRoot, runCli } = require('./lib/scan-utils');
 function checkSecrets(root) {
   const parent = process.env.RUNNER_TEMP || path.dirname(root);
-  scanSecrets(root, 'dir', process.env.RINGWALL_GITLEAKS, parent);
-  scanSecrets(root, 'git', process.env.RINGWALL_GITLEAKS, parent);
+  scanSecrets(root, 'dir', process.env.SECVELOPE_GITLEAKS, parent);
+  scanSecrets(root, 'git', process.env.SECVELOPE_GITLEAKS, parent);
   return [];
 }
 if (require.main === module) runCli('secrets', checkSecrets);

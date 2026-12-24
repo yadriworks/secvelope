@@ -1,19 +1,19 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 
-# MCP servers: `ringwall mcp`
+# MCP servers: `secvelope mcp`
 
 ```
-ringwall mcp protect NAME|--all [--yes] [--project DIR] [--json]
-ringwall mcp unprotect NAME [--project DIR] [--json]      (terminal only)
-ringwall mcp trust NAME [--project DIR] [--json]          (terminal only)
-ringwall mcp list [--project DIR] [--json]
-ringwall mcp test NAME [--project DIR] [--json]
+secvelope mcp protect NAME|--all [--yes] [--project DIR] [--json]
+secvelope mcp unprotect NAME [--project DIR] [--json]      (terminal only)
+secvelope mcp trust NAME [--project DIR] [--json]          (terminal only)
+secvelope mcp list [--project DIR] [--json]
+secvelope mcp test NAME [--project DIR] [--json]
 ```
 
-Ringwall puts a gateway between Claude Code and a **local (stdio) MCP server**. The server keeps its
+Secvelope puts a gateway between Claude Code and a **local (stdio) MCP server**. The server keeps its
 name, so the agent's tool names (`mcp__<server>__<tool>`) do not change. Claude Code starts
-`ringwall mcp proxy`, and the proxy starts the real server.
+`secvelope mcp proxy`, and the proxy starts the real server.
 
 ## What is covered in this version
 
@@ -22,7 +22,7 @@ name, so the agent's tool names (`mcp__<server>__<tool>`) do not change. Claude 
   in `~/.claude.json` (local scope). User and local entries are changed only through the claude CLI
   (`claude mcp add-json -s user|local`, `claude mcp remove -s user|local`).
 - **Remote servers stay direct and ungated.** `http`, `sse` and `url` servers, including remote
-  servers that sign in with OAuth, are not routed through the gateway. `ringwall mcp list` and
+  servers that sign in with OAuth, are not routed through the gateway. `secvelope mcp list` and
   `protect` print `! <name> remote server: direct, not gated (stdio/local only)`. The Claude Code
   hook still sees their tool calls by name, like any other tool call (see the policy below).
 - **macOS only.** Secrets go to the macOS Keychain. On other systems `protect` refuses, and the
@@ -33,7 +33,7 @@ name, so the agent's tool names (`mcp__<server>__<tool>`) do not change. Claude 
 1. It reads the server's entry. Each secret moves to the macOS Keychain: env values whose names
    contain KEY, TOKEN, SECRET, PASSWORD, PASS or CREDENTIAL, URLs with a user and password, and
    secret-looking `NAME=value` and `--token VALUE` arguments. The original entry is kept in
-   `.ringwall/mcp/<name>.json` (folder mode 0700, file mode 0600), with a Keychain placeholder in
+   `.secvelope/mcp/<name>.json` (folder mode 0700, file mode 0600), with a Keychain placeholder in
    place of each secret.
    - **A postgres password.** In a `postgres://` or `postgresql://` URL argument, only the password
      moves to the Keychain (as `PGPASSWORD`), and the record keeps the URL without it. When the proxy
@@ -45,7 +45,7 @@ name, so the agent's tool names (`mcp__<server>__<tool>`) do not change. Claude 
      `! <name> takes a secret on its command line: visible to same-user processes while it runs`.
    - **A version pin** is taken for the server (see "Pinning upstream servers" below), before its
      tools are listed.
-2. It points the client entry at `ringwall mcp proxy --server NAME --project DIR`, with no env. Your
+2. It points the client entry at `secvelope mcp proxy --server NAME --project DIR`, with no env. Your
    MCP configuration then holds no secret.
 3. It lists the server's tools, sending only `initialize` and `tools/list`; no tool is called. To do
    this it starts the server, but it never downloads one: npm-based servers are started with
@@ -57,7 +57,7 @@ name, so the agent's tool names (`mcp__<server>__<tool>`) do not change. Claude 
      every listed tool, and anything else changes nothing.
 
    Without a terminal, or with `--yes`, only the read-only tools are kept. A server-wide
-   `mcp__<server>__*` entry (an earlier `ringwall init` wrote one per configured server) is replaced
+   `mcp__<server>__*` entry (an earlier `secvelope init` wrote one per configured server) is replaced
    by these exact entries. That narrows
    the policy, so it needs no terminal. Allow entries that you wrote yourself are kept.
 
@@ -88,15 +88,15 @@ Whatever cannot be checked is denied: an unreachable gate, an invalid answer, a 
 oversized message, or a message that names one key twice. The proxy writes only MCP protocol frames
 to stdout and logs everything else on stderr.
 
-In **audit mode** (`ringwall init --mode audit`; a new project starts in enforce), these denies are recorded but not blocked. The
+In **audit mode** (`secvelope init --mode audit`; a new project starts in enforce), these denies are recorded but not blocked. The
 call goes through, the receipt says it would have been denied, and the session tally counts it.
-Every call is still recorded. `ringwall enforce` turns the denies into blocks.
+Every call is still recorded. `secvelope enforce` turns the denies into blocks.
 
 The shipped templates also deny commands that would undo the gateway or read its secrets:
 `claude mcp add`, `claude mcp add-json`, `claude mcp remove` and `claude mcp serve`, the Keychain
 readers `security find-generic-password`, `security dump-keychain` and `secret-tool`, and the
-synthetic `ringwall-profile__*` tool names. A server profile records its own decisions under
-`ringwall-profile__*`, so the policy denies those names.
+synthetic `secvelope-profile__*` tool names. A server profile records its own decisions under
+`secvelope-profile__*`, so the policy denies those names.
 
 ## What it does not check
 
@@ -108,7 +108,7 @@ synthetic `ringwall-profile__*` tool names. A server profile records its own dec
 
 ## Labels
 
-`ringwall mcp list`, `ringwall status` and `ringwall init` show one label per server, made of these
+`secvelope mcp list`, `secvelope status` and `secvelope init` show one label per server, made of these
 parts and nothing more:
 
 | Part | Shown when |
@@ -121,8 +121,8 @@ parts and nothing more:
 
 A remote server is labelled `direct, not gated (stdio/local only)`, and a stdio server that is not
 protected `direct, not gated`. For example: `custody at rest · version pin (trust on first use) · SQL
-read-only · tool calls gated`. `ringwall status` and `ringwall init` show this project's servers (its
-`.mcp.json`, its local scope, and any server it protected); `ringwall mcp list` also shows user-scope
+read-only · tool calls gated`. `secvelope status` and `secvelope init` show this project's servers (its
+`.mcp.json`, its local scope, and any server it protected); `secvelope mcp list` also shows user-scope
 servers it has not protected.
 
 ## Keychain custody: at rest only
@@ -138,9 +138,9 @@ configuration:
 
 The Keychain is **cooperative custody for the same OS user**. It keeps secrets out of `.mcp.json`,
 out of `~/.claude.json`, out of the proxy's command line and out of the agent's file reads (the
-templates deny reading `.ringwall/**`). It is not a boundary against another program that runs as
+templates deny reading `.secvelope/**`). It is not a boundary against another program that runs as
 you: a program that runs as you and can use your unlocked login keychain can read these items, just
-as it could have read the plain-text entry before. Ringwall writes each item with `security -i`, so the
+as it could have read the plain-text entry before. Secvelope writes each item with `security -i`, so the
 value never appears on a command line, and the proxy reads it back when the client starts it.
 
 **The Keychain ACL.** Items are created without `-A` and without `-T`, so the tool that created them,
@@ -151,20 +151,20 @@ from a second process to show it. The templates deny that command to the agent's
 is a policy rule, not a property of the Keychain.
 
 A locked keychain or a missing item stops the server from starting, and the reason is logged on
-stderr. `ringwall mcp unprotect NAME` (terminal only) puts the recorded entry back. It asks before it
+stderr. `secvelope mcp unprotect NAME` (terminal only) puts the recorded entry back. It asks before it
 writes any secret back as plain text.
 
 ## Removing the CLI
 
-Run `ringwall remove` (or `ringwall mcp unprotect NAME` for each server) before
-`npm rm -g @yadriworks/ringwall-cli`. After `npm rm -g` without `ringwall remove`, stale `.mcp.json`
-proxy entries break MCP servers: each routed server still starts `ringwall mcp proxy`, which is gone,
+Run `secvelope remove` (or `secvelope mcp unprotect NAME` for each server) before
+`npm rm -g @yadriworks/secvelope-cli`. After `npm rm -g` without `secvelope remove`, stale `.mcp.json`
+proxy entries break MCP servers: each routed server still starts `secvelope mcp proxy`, which is gone,
 so it does not start. The same holds for routed entries in user or local scope. The original entries
-stay in `.ringwall/mcp/<name>.json` and their secrets in the Keychain, so the recovery guide has a
-`remove` fallback: [Remove Ringwall when the CLI is already gone](recovery.md#remove-ringwall-when-the-cli-is-already-gone)
-reinstalls the CLI to run `ringwall remove`, or restores each entry by hand.
+stay in `.secvelope/mcp/<name>.json` and their secrets in the Keychain, so the recovery guide has a
+`remove` fallback: [Remove Secvelope when the CLI is already gone](recovery.md#remove-secvelope-when-the-cli-is-already-gone)
+reinstalls the CLI to run `secvelope remove`, or restores each entry by hand.
 
-## `ringwall mcp test NAME`
+## `secvelope mcp test NAME`
 
 This command checks one server against this project's policy in process, without receipts and
 without the service:
@@ -178,7 +178,7 @@ without the service:
 Only `initialize` and `tools/list` are sent to the server. No tool is called, so a database behind
 the server is never touched.
 
-`ringwall policy test --owasp` also sends the MCP cases to the running gate, with a signed receipt
+`secvelope policy test --owasp` also sends the MCP cases to the running gate, with a signed receipt
 for each one. These are the probes marked `surface: mcp` in
 `packages/cli/lib/standards/owasp-probes.json`. A policy from an earlier template version
 (`claude-code@2`, `owasp-baseline@rc2` or older) does not carry these rules. For that policy the
@@ -191,13 +191,13 @@ An MCP server that runs SQL can change data. The reference server,
 `BEGIN TRANSACTION READ ONLY`. It sends the whole string as one simple query, so
 `COMMIT; DELETE FROM t` ends the read-only transaction and then deletes.
 
-Ringwall gives you three layers. A fourth, a read-only role, is yours to add, and it is the only hard
+Secvelope gives you three layers. A fourth, a read-only role, is yours to add, and it is the only hard
 guarantee.
 
 | Layer | What it stops | What it does not stop |
 |---|---|---|
-| 1. The postgres profile (Ringwall) | Every call that is not one read-only statement (list below) | Side effects inside your own functions; SQL it cannot see |
-| 2. `PGOPTIONS=-c default_transaction_read_only=on` (Ringwall injects it) | Writes from a single string, such as the `COMMIT; DELETE` escape | A later call that runs `SET default_transaction_read_only = off` on the same pooled session (layer 1 refuses that `SET`) |
+| 1. The postgres profile (Secvelope) | Every call that is not one read-only statement (list below) | Side effects inside your own functions; SQL it cannot see |
+| 2. `PGOPTIONS=-c default_transaction_read_only=on` (Secvelope injects it) | Writes from a single string, such as the `COMMIT; DELETE` escape | A later call that runs `SET default_transaction_read_only = off` on the same pooled session (layer 1 refuses that `SET`) |
 | 3. A SELECT-only database role (**recommended**) | Every write, whatever the SQL says | Reads the role is allowed |
 | 4. A read replica | Every write to the primary | Load on the replica |
 
@@ -225,9 +225,9 @@ names and nested comments. A `;` or a keyword inside a literal does not count. I
 harmless SQL, such as an unquoted column named `set`. That is on purpose: a refusal costs little, and a
 missed write costs a lot.
 
-A refused call never reaches the server. The client gets a tool result with `isError: true`. Ringwall
-records the refusal through the gate as the tool `ringwall-profile__<server>__sql-not-readonly`, so it
-has a signed receipt and shows in `ringwall observe` and the session tally. If the receipt cannot be
+A refused call never reaches the server. The client gets a tool result with `isError: true`. Secvelope
+records the refusal through the gate as the tool `secvelope-profile__<server>__sql-not-readonly`, so it
+has a signed receipt and shows in `secvelope observe` and the session tally. If the receipt cannot be
 written, the call is still refused.
 
 The read-only profile is enforced in every mode, audit mode included. The user chose read-only for
@@ -238,26 +238,26 @@ mode as usual.
 ### Layer 2: PGOPTIONS
 
 When the server's command, arguments or environment name `server-postgres` or a `postgres://` or
-`postgresql://` URL, Ringwall starts it with `default_transaction_read_only=on` added to the end of
+`postgresql://` URL, Secvelope starts it with `default_transaction_read_only=on` added to the end of
 `PGOPTIONS`. Any earlier setting in `PGOPTIONS` is kept, but the read-only setting comes last.
 
 ### Layer 3: a SELECT-only role (recommended)
 
-At protect time, Ringwall prints a `!` line saying layers 1 and 2 are not a hard guarantee. It also prints
+At protect time, Secvelope prints a `!` line saying layers 1 and 2 are not a hard guarantee. It also prints
 the SQL for a role that can only read:
 
 ```sql
-CREATE ROLE ringwall_reader LOGIN PASSWORD '<choose a password>';
-GRANT CONNECT ON DATABASE <database> TO ringwall_reader;
-GRANT USAGE ON SCHEMA public TO ringwall_reader;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO ringwall_reader;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO ringwall_reader;
-ALTER ROLE ringwall_reader SET default_transaction_read_only = on;
+CREATE ROLE secvelope_reader LOGIN PASSWORD '<choose a password>';
+GRANT CONNECT ON DATABASE <database> TO secvelope_reader;
+GRANT USAGE ON SCHEMA public TO secvelope_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO secvelope_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO secvelope_reader;
+ALTER ROLE secvelope_reader SET default_transaction_read_only = on;
 -- PostgreSQL 14 and older also let every role create tables in public:
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 ```
 
-Run it as a database admin. Then put `ringwall_reader` in the server's connection URL. Grant `USAGE`
+Run it as a database admin. Then put `secvelope_reader` in the server's connection URL. Grant `USAGE`
 and `SELECT` on any other schema the agent should read. `ALTER DEFAULT PRIVILEGES` covers tables later
 created by the role that runs it.
 
@@ -267,7 +267,7 @@ To keep load off the primary as well, point the server at a read replica.
 
 ## Pinning upstream servers
 
-`ringwall mcp protect` records exactly what each server starts. The proxy refuses to start anything
+`secvelope mcp protect` records exactly what each server starts. The proxy refuses to start anything
 else.
 
 - **npx packages** (`npx -y pkg`, `pkg@latest`, `pkg@^1`) are resolved once, at protect time, with
@@ -295,12 +295,12 @@ not started.
 (`serverInfo.name` and `serverInfo.version`) is recorded. On every later start it must match. If it
 changes, the client gets an error for `initialize` and the server is stopped. The proxy then exits 1
 with an `x` line and a `next:` line. No `tools/call` is forwarded until the first start's answer has
-been compared. The refusal's `next:` line is `ringwall mcp trust NAME`: run in a terminal (it runs only at
+been compared. The refusal's `next:` line is `secvelope mcp trust NAME`: run in a terminal (it runs only at
 an interactive terminal outside any coding agent and asks for a typed phrase; that lock is friction against
 agent-started processes, not a boundary), it pins the server as
 it is now, drops the recorded `serverInfo`, and the next start records it again. Protecting the server
 again never trusts a change: protect keeps the recorded pin and prints a `!` line naming
-`ringwall mcp trust`.
+`secvelope mcp trust`.
 
 For callers: `pinUpstream(record, { npmView, now, cwd })` resolves the pin and returns
 `{ ok, record, pin, lines }`. `verifyPin(record, { upstream, cwd })` returns `{ ok, code, lines }`.
@@ -334,10 +334,10 @@ Beyond path and content-guardrail checks, policies can constrain individual MCP 
     ]
   },
   "approvals": {
-    "webhookUrl": "https://approvals.internal/ringwall",
+    "webhookUrl": "https://approvals.internal/secvelope",
     "ttlSeconds": 300
   }
 }
 ```
 
-Supported constraints: `maxAmount` / `min` / `max`, `allowlist` / `denylist`, `allowedDomains` / `deniedDomains`, `allowedRecordIds` (glob), `pattern` / `denyPattern` (regex), and `required`. Set `"action": "approval-required"` (or configure `approvals.rules`) to return exit code `3` with `"decision": "approval-required"` and an `approvalId`. A human approves the call with `ringwall approve <approvalId>`, which issues a single-use `--approval-token` for `ringwall check`.
+Supported constraints: `maxAmount` / `min` / `max`, `allowlist` / `denylist`, `allowedDomains` / `deniedDomains`, `allowedRecordIds` (glob), `pattern` / `denyPattern` (regex), and `required`. Set `"action": "approval-required"` (or configure `approvals.rules`) to return exit code `3` with `"decision": "approval-required"` and an `approvalId`. A human approves the call with `secvelope approve <approvalId>`, which issues a single-use `--approval-token` for `secvelope check`.

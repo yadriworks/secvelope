@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // Directory searches skip only what ripgrep skips, and large folders stay
-// checkable. Every fixture holds what `ringwall init` writes and only the
+// checkable. Every fixture holds what `secvelope init` writes and only the
 // denied file a vector names; decisions use the claude-code template.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,7 +20,7 @@ const { compileRules, matchesFast, evaluateLexicalDeny } = require('../../packag
 
 const TEMPLATE_FILE = path.join(__dirname, '..', '..', 'packages', 'cli', 'lib', 'templates', 'claude-code.json');
 const BUDGET_MS = 2000;
-const RINGWALL_FILES = { '.ringwall/.gitignore': '*\n', '.ringwall/.ignore': '*\n', '.ringwall/policy.json': '{}\n' };
+const SECVELOPE_FILES = { '.secvelope/.gitignore': '*\n', '.secvelope/.ignore': '*\n', '.secvelope/policy.json': '{}\n' };
 const GIT = { '.git/HEAD': 'ref: refs/heads/main\n' };
 
 function template() { return JSON.parse(fs.readFileSync(TEMPLATE_FILE, 'utf8')); }
@@ -53,7 +53,7 @@ function tree(t, { files = {}, git = false, outer = null }) {
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const root = outer ? path.join(base, 'proj') : base;
   if (outer) writeTree(base, outer);
-  writeTree(root, { ...RINGWALL_FILES, 'src/index.ts': 'x\n', ...(git ? GIT : {}), ...files });
+  writeTree(root, { ...SECVELOPE_FILES, 'src/index.ts': 'x\n', ...(git ? GIT : {}), ...files });
   return root;
 }
 function gate(root, { mode = 'enforce', policy = null } = {}) {
@@ -180,7 +180,7 @@ test('BOUND-3: a nested repository ends the parent repository\'s ignore rules', 
 // ---- BOUND-6: extension globs and type filters keep folders skipped --------------
 
 const BOUND6_POLICY = { agentId: 'agent', identity: { role: 'reviewer' }, subprocessPolicy: 'audit',
-  dataAccess: { readAllow: ['**'], writeAllow: ['**'], readDeny: ['**/secret.ts', '**/.top.ts', '.ringwall/**', '**/.env'] },
+  dataAccess: { readAllow: ['**'], writeAllow: ['**'], readDeny: ['**/secret.ts', '**/.top.ts', '.secvelope/**', '**/.env'] },
   toolActions: { allowed: ['*'], bash: { allow: ['*'] } } };
 const BOUND6_IGNORE = 'cache.ts/\ncache/\nnode_modules/\nlogs/*.ts\n';
 const BOUND6 = [
@@ -225,7 +225,7 @@ const BOUND4 = [
     BOTH, 'allow', true],
   ['a prefix line', { git: true, files: { '.gitignore': 'k.p*\n', 'k.pem': 'K' } }, BOTH, 'allow', true],
   ['no git, .ignore', { files: { '.ignore': '.env\n', '.env': 'K' } }, BOTH, 'allow', true],
-  ['no git, Ringwall state only', { files: {} }, BOTH, 'allow', true],
+  ['no git, Secvelope state only', { files: {} }, BOTH, 'allow', true],
   ['a repository above the project', { outer: { ...OUTER_GIT, '.gitignore': 'node_modules/\n' }, files: { 'node_modules/x/key.pem': 'K' } }, BOTH, 'allow', true],
   ['no git, .gitignore', { files: { '.gitignore': '.env\n', '.env': 'K' } }, [grep()], 'PATH_READDENY', true],
   // rg . misses a whitelist above the project too (S4); the gate still applies it.
@@ -286,7 +286,7 @@ const BOUND5 = [
   ['(aa) a negated class in a whitelist', { git: true, files: { '.gitignore': '!src[!q].env\n', 'src/.env': 'K' } }, [rg('rg TODO')], 'PATH_READDENY', false],
   ['(aa) an anchored negated class', { git: true, files: { '.gitignore': '!/src[!q].env\n', 'src/.env': 'K' } }, [rg('rg TODO')], 'PATH_READDENY', false],
   ['(aa) a range over /', { git: true, files: { '.ignore': '!src[.-0].env\n', 'src/.env': 'K' } }, [rg('rg TODO')], 'PATH_READDENY', false],
-  ['(aa) Ringwall state', { files: { '.rgignore': '!.ringwall[!q]*\n' } }, [grep()], 'PATH_READDENY', false],
+  ['(aa) Secvelope state', { files: { '.rgignore': '!.secvelope[!q]*\n' } }, [grep()], 'PATH_READDENY', false],
   // [^!-b] holds every capital and so, case-folded, every letter; read
   // case-sensitively it still matches n.
   ['(aa) a negated class over the capitals', { git: true, files: { '.gitignore': '!.e[^!-b]v\n', '.env': 'K' } }, [rg('rg TODO')], 'PATH_READDENY', true],
@@ -501,10 +501,10 @@ test('BOUND-7: a directory check with the prefilter reports exactly today\'s den
   const random = seeded(0xd1ff);
   const pick = list => list.at(Math.floor(random() * list.length));
   // Mostly ordinary names; a few a template denies, in other spellings too.
-  // .mcp.json and ringwall.policy.json are denied only at the project root,
+  // .mcp.json and secvelope.policy.json are denied only at the project root,
   // so they also check each entry's project-relative spelling.
   const ordinary = ['a.ts', 'b', 'notes.md', 'config.json', 'src', 'hooks', 'k\u00e9.md', 'e\u0301.ts', 'S\u017fECRETS', 'secrets', 'credentials', '.claude',
-    '.mcp.json', 'ringwall.policy.json'];
+    '.mcp.json', 'secvelope.policy.json'];
   const denied = ['.env', '.ENV', 'id_rsa.pub', 'x.pem', 'k\u00e9.pem', 'e\u0301.key', 'service-account-1.json', '.npmrc', 'prod.tfvars', '\u212a.key',
     '.aws', 'settings.local.json', '.git'];
   const name = () => random() < 0.97 ? pick(ordinary) : pick(denied);
@@ -589,7 +589,7 @@ test('BOUND-7: copies, moves, deletes and searches of a 10,000-entry folder deci
   const keys = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gate-bound-keys-')));
   t.after(() => fs.rmSync(keys, { recursive: true, force: true }));
   const keyed = path.join(keys, 'x.keys');
-  writeTree(keyed, { ...RINGWALL_FILES, ...GIT });
+  writeTree(keyed, { ...SECVELOPE_FILES, ...GIT });
   fill(path.join(keyed, 'hit'), 10000);
   for (const projectRoot of [hits, keyed]) {
     const h = gate(projectRoot);
@@ -631,7 +631,7 @@ let shared = null;
 function sharedFixture() {
   if (shared) return shared;
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gate-bound-big-')));
-  writeTree(root, { ...RINGWALL_FILES, ...GIT, '.gitignore': `${TEMPLATE_GITIGNORE}\n` });
+  writeTree(root, { ...SECVELOPE_FILES, ...GIT, '.gitignore': `${TEMPLATE_GITIGNORE}\n` });
   const big = path.join(root, 'big'), leaves = [];
   let count = 0;
   for (let index = 0; index < 60; index += 1) {
@@ -723,7 +723,7 @@ test('BOUND-8: the folder-size refusal says what the call reaches and how to nar
   for (const sentence of sentences.slice(0, 2)) assert.match(sentence, /couldn't check this call/, sentence);
   assert.equal(claudeHook.isRefusal('PATH_INDEX_LIMIT'), true);
   // A plain reason never carries a remedy.
-  assert.equal(claudeHook.plainReason('PATH_INDEX_LIMIT'), 'the call reaches more entries than Ringwall checks at once');
+  assert.equal(claudeHook.plainReason('PATH_INDEX_LIMIT'), 'the call reaches more entries than Secvelope checks at once');
   assert.doesNotMatch(claudeHook.plainReason('PATH_INDEX_LIMIT'), /glob|exclude|subfolder|narrow/);
 });
 
@@ -834,7 +834,7 @@ function randomTree(random, base) {
   if (layout === 'root') add('.git/HEAD', 'ref: refs/heads/main\n');
   if (layout === 'root' && random() < 0.3) add('.git/info/exclude', ignoreText());
   writeTree(base, Object.fromEntries(outer));
-  writeTree(root, { ...RINGWALL_FILES, ...Object.fromEntries(dirs.slice(1).map(dir => [dir, null])), ...Object.fromEntries(files) });
+  writeTree(root, { ...SECVELOPE_FILES, ...Object.fromEntries(dirs.slice(1).map(dir => [dir, null])), ...Object.fromEntries(files) });
   // Walk roots: the project and one folder in it, which may lie below an ignored folder or a nested repository.
   const candidates = dirs.filter(dir => dir && !files.has(dir));
   const roots = [root];
@@ -949,7 +949,7 @@ function curatedTrees(base) {
     const dir = path.join(base, `c${index}`);
     const root = fixture.outer ? path.join(dir, 'proj') : dir;
     if (fixture.outer) writeTree(dir, fixture.outer);
-    writeTree(root, { ...RINGWALL_FILES, 'src/index.ts': 'x\n', ...(fixture.git ? GIT : {}), ...fixture.files });
+    writeTree(root, { ...SECVELOPE_FILES, 'src/index.ts': 'x\n', ...(fixture.git ? GIT : {}), ...fixture.files });
     const roots = [root, ...['src', 'lib', 'vendor/lib', 'sm', '.claude/worktrees/w', 'secrets'].map(rel => path.join(root, rel)).filter(dir => fs.existsSync(dir))];
     return { name, base: dir, root, roots, exact };
   });

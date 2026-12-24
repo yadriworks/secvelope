@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Agent framework &amp;amp; platform vendors · Ringwall + Sentinel · YadriWorks</title><style>
+<title>Agent framework &amp;amp; platform vendors · Secvelope + Sentinel · YadriWorks</title><style>
 :root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--acc:#0d9488;--acc2:#0f766e;--navy:#0b1f3a;--amber:#b45309;--amberbg:#fef3c7}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
@@ -61,21 +61,21 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
  .idx{font-size:8.6px}.idx .groups{gap:7px}.idx .strip{gap:7px;margin-top:7px}.idx .qs{margin-top:7px}
 }
 </style></head><body><div class="wrap">
-<div class="top"><span class="brand">YADRI<b>WORKS</b> · Ringwall + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
+<div class="top"><span class="brand">YADRI<b>WORKS</b> · Secvelope + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
 <header class="hero"><div class="kicker">Persona 09 of 10</div><h1>Agent framework &amp; platform vendors</h1><p>Give your users pre-tool-call policy with signed receipts without building it, and embed it under a commercial license.</p></header>
 <div class="grid">
 <div class="col">
 <section class="card"><h2>Who you are</h2><p>Teams building agent frameworks, IDE agents, or hosted agent platforms who get asked “how do I govern what it does?”</p><p><b>The pain:</b> Building a policy engine, receipt chain and OWASP mapping in-house is months of security work outside your core product.</p></section>
-<section class="card"><h2>Why Ringwall / Sentinel, not Microsoft AGT</h2><ul><li>A stable, documented call contract: 8 tool kinds (shell, read, write, edit, search, list, fetch, mcp) as one JSON object to <code>ringwall check</code>.</li>
-<li>Receipts library (<code>@yadriworks/ringwall-core</code> <code>receipts</code> namespace) with no runtime dependencies, for embedding in your host.</li>
+<section class="card"><h2>Why Secvelope / Sentinel, not Microsoft AGT</h2><ul><li>A stable, documented call contract: 8 tool kinds (shell, read, write, edit, search, list, fetch, mcp) as one JSON object to <code>secvelope check</code>.</li>
+<li>Receipts library (<code>@yadriworks/secvelope-core</code> <code>receipts</code> namespace) with no runtime dependencies, for embedding in your host.</li>
 <li>A commercial license removes AGPL's network source-disclosure duty for closed products and OEM redistribution.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> MIT licensing is a hard requirement and you'll build the evidence layer yourself.</p></section>
-<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Ringwall OSS</h3><ul><li>Subprocess integration, open source end to end</li>
-<li>Local gate, policy templates, signed receipts, <code>ringwall verify</code></li>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Secvelope OSS</h3><ul><li>Subprocess integration, open source end to end</li>
+<li>Local gate, policy templates, signed receipts, <code>secvelope verify</code></li>
 <li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Commercial/OEM license to embed without AGPL obligations</li>
 <li>Sentinel API for hosted platforms; co-marketing</li></ul></div></div></section>
 <section class="card acc"><h2>Open-source accelerator</h2>
-<div class="name">ringwall-embed-sample</div><p style="margin:2px 0 5px">A minimal reference host in Node and Python that shows both integration styles (subprocess <code>check</code> vs in-process receipts) and a conformance test suite vendors can run.</p>
-<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/embed-sample/</code> in yadriworks/ringwall (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
+<div class="name">secvelope-embed-sample</div><p style="margin:2px 0 5px">A minimal reference host in Node and Python that shows both integration styles (subprocess <code>check</code> vs in-process receipts) and a conformance test suite vendors can run.</p>
+<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/embed-sample/</code> in yadriworks/secvelope (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
 <pre>accelerators/embed-sample/
   node-host/  python-host/
   conformance/{cases.jsonl,run.mjs}  README.md  LICENSE (Apache-2.0)</pre>
@@ -84,27 +84,27 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
 <li>Conformance cases for <code>fetch</code> redirects</li>
 <li>Latency benchmark script</li></ul></section>
 </div>
-<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/ringwall</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
-cd ~                         <span class="c"># the checkout lands in ~/ringwall</span>
+<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Install the CLI.</b> <b>Private preview:</b> <code>yadriworks/secvelope</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications). Windows <span class="soon">coming</span> (macOS/Linux today).<pre><span class="c"># needs: Node 22.14+, git, GitHub CLI (gh); macOS or Linux</span>
+cd ~                         <span class="c"># the checkout lands in ~/secvelope</span>
 gh auth login                <span class="c"># once; or use an SSH key (below)</span>
-gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
-<span class="c"># SSH alternative: git clone git@github.com:yadriworks/ringwall.git &amp;&amp; cd ringwall</span>
+gh repo clone yadriworks/secvelope &amp;&amp; cd secvelope
+<span class="c"># SSH alternative: git clone git@github.com:yadriworks/secvelope.git &amp;&amp; cd secvelope</span>
 npm ci --ignore-scripts &amp;&amp; node scripts/pack-cli.js ./dist
 npm install --global --offline --ignore-scripts --no-audit --no-fund \
-  ./dist/yadriworks-ringwall-cli-0.3.0.tgz
-ringwall --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
-<span class="c"># after public launch: git clone https://github.com/yadriworks/ringwall  or  npm i -g @yadriworks/ringwall-cli</span></pre></li>
+  ./dist/yadriworks-secvelope-cli-0.3.0.tgz
+secvelope --version           <span class="c"># EACCES on npm -g? use nvm, or: npm config set prefix ~/.npm-global</span>
+<span class="c"># after public launch: git clone https://github.com/yadriworks/secvelope  or  npm i -g @yadriworks/secvelope-cli</span></pre></li>
 <li><b>Prototype via subprocess</b> (no code coupling), in a test project:<pre>mkdir -p ~/fw-test &amp;&amp; cd ~/fw-test &amp;&amp; git init -q
-ringwall init --template owasp-baseline --no-hooks
+secvelope init --template owasp-baseline --no-hooks
 RUN=run-$(date +%s)          <span class="c"># your framework's run id; --session needs a value</span>
 echo '{"tool":"write","path":"src/a.py","content":"…"}' \
-  | ringwall check --agent your-framework --session $RUN --json</pre></li>
-<li><b>Map your tool events</b> to the call shape (<code>~/ringwall/docs/any-agent.md</code>); unknown fields are refused, which keeps you honest.</li>
+  | secvelope check --agent your-framework --session $RUN --json</pre></li>
+<li><b>Map your tool events</b> to the call shape (<code>~/secvelope/docs/any-agent.md</code>); unknown fields are refused, which keeps you honest.</li>
 <li><b>Return the deny sentence to the model</b> verbatim; it names the rule and receipt.</li>
-<li><b>Copy the conformance pattern</b> from <code>~/ringwall/examples/openai-agents/guarded_agent.py --selftest</code> into your CI (its self-test expects a <code>src/</code> folder).</li>
-<li><b>Embed receipts in-process</b> from the checkout's <code>~/ringwall/packages/core</code> (<code>receipts.createWriter</code>, <code>verifyBundle</code>); npm package <span class="soon">coming</span>.</li>
+<li><b>Copy the conformance pattern</b> from <code>~/secvelope/examples/openai-agents/guarded_agent.py --selftest</code> into your CI (its self-test expects a <code>src/</code> folder).</li>
+<li><b>Embed receipts in-process</b> from the checkout's <code>~/secvelope/packages/core</code> (<code>receipts.createWriter</code>, <code>verifyBundle</code>); npm package <span class="soon">coming</span>.</li>
 <li><b>Hosted platforms:</b> call Sentinel <code>POST /v1/evaluate</code> per tool call for multi-tenant central decisions.</li>
 <li>Stable SDK semver <span class="soon">coming</span> · native adapters for Cursor/Codex/Gemini <span class="soon">coming</span>.</li></ol></section>
 </div>
-<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/ringwall · Contact: YadriWorks</span></footer>
+<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/secvelope · Contact: YadriWorks</span></footer>
 </div></body></html>

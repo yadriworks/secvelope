@@ -47,7 +47,7 @@ function detach(repo, id) { gitIn(repo.root, ['update-ref', '--no-deref', 'HEAD'
 
 // A repository with the pinned scrub policy committed, and a canonical root commit on main.
 function fixture(t) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-identity-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-identity-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   gitIn(root, ['init', '-q', '-b', 'main']);
   fs.mkdirSync(path.join(root, 'scripts', 'lib'), { recursive: true });
@@ -248,7 +248,7 @@ test('a shallow or grafted history is refused, since it hides part of the releas
   for (let i = 0; i < 3; i++) tip = commit(repo, `feat: step ${i}`, { parents: [tip] });
   setHead(repo, tip);
   gitIn(repo.root, ['checkout', '-q', '-f', 'main']);
-  const shallow = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-identity-shallow-')));
+  const shallow = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-identity-shallow-')));
   t.after(() => fs.rmSync(shallow, { recursive: true, force: true }));
   execFileSync('git', ['clone', '-q', '--depth', '1', `file://${repo.root}`, shallow], { env: baseEnv(), stdio: 'ignore' });
   assert.equal(gateCode(shallow), 'incomplete-history');

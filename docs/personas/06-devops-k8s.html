@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DevOps / SRE running agents in Kubernetes · Ringwall + Sentinel · YadriWorks</title><style>
+<title>DevOps / SRE running agents in Kubernetes · Secvelope + Sentinel · YadriWorks</title><style>
 :root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--acc:#0d9488;--acc2:#0f766e;--navy:#0b1f3a;--amber:#b45309;--amberbg:#fef3c7}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
@@ -61,49 +61,49 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
  .idx{font-size:8.6px}.idx .groups{gap:7px}.idx .strip{gap:7px;margin-top:7px}.idx .qs{margin-top:7px}
 }
 </style></head><body><div class="wrap">
-<div class="top"><span class="brand">YADRI<b>WORKS</b> · Ringwall + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
+<div class="top"><span class="brand">YADRI<b>WORKS</b> · Secvelope + Sentinel</span><a class="back" href="index.html">&larr; All personas</a></div>
 <header class="hero"><div class="kicker">Persona 06 of 10</div><h1>DevOps / SRE running agents in Kubernetes</h1><p>Run agents as hardened Jobs with the policy baked into the image and receipts that outlive the pod, then add central policy with Sentinel.</p></header>
 <div class="grid">
 <div class="col">
 <section class="card"><h2>Who you are</h2><p>Platform/SRE teams running agent workers, batch agents or ops bots on EKS, GKE, AKS or on-prem Kubernetes.</p><p><b>The pain:</b> Agents in pods run with service credentials and no per-call record; policy changes mean rebuilding and hoping.</p></section>
-<section class="card"><h2>Why Ringwall / Sentinel, not Microsoft AGT</h2><ul><li>A tested container path: <code>ringwall init --for-image</code> bakes <code>.ringwall</code> with no runtime state; the example Job is non-root with a read-only rootfs and an evidence PVC.</li>
+<section class="card"><h2>Why Secvelope / Sentinel, not Microsoft AGT</h2><ul><li>A tested container path: <code>secvelope init --for-image</code> bakes <code>.secvelope</code> with no runtime state; the example Job is non-root with a read-only rootfs and an evidence PVC.</li>
 <li>Per-pod signed receipts you can verify offline after the pod is gone.</li>
 <li>Sentinel runs in-cluster via Helm (API, egress sidecar, LLM gateway), with git-promoted policy (dev → staging → prod).</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> you want a sidecar-free in-process SDK only, in Go or .NET.</p></section>
-<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Ringwall OSS</h3><ul><li>Image bake, Job example, receipts per pod</li>
-<li>Local gate, policy templates, signed receipts, <code>ringwall verify</code></li>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Secvelope OSS</h3><ul><li>Image bake, Job example, receipts per pod</li>
+<li>Local gate, policy templates, signed receipts, <code>secvelope verify</code></li>
 <li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Sentinel Helm: central evaluate, egress sidecar, LLM gateway, HA/HPA</li>
 <li>Compliance exports, RBAC, support</li></ul></div></div></section>
 <section class="card acc"><h2>Open-source accelerator</h2>
-<div class="name">ringwall-k8s-kit</div><p style="margin:2px 0 5px">A Helm chart around the existing Job example plus a Kyverno/Gatekeeper policy that only admits agent pods built from a Ringwall-baked image.</p>
-<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/k8s-kit/</code> in yadriworks/ringwall (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
+<div class="name">secvelope-k8s-kit</div><p style="margin:2px 0 5px">A Helm chart around the existing Job example plus a Kyverno/Gatekeeper policy that only admits agent pods built from a Secvelope-baked image.</p>
+<p class="kv"><b>Status:</b> proposed <span class="soon">coming</span> · <b>Planned location:</b> <code>accelerators/k8s-kit/</code> in yadriworks/secvelope (not in the repo yet) · <b>Scope:</b> 1–2 weeks · <b>License:</b> Apache-2.0</p>
 <pre>accelerators/k8s-kit/
-  charts/ringwall-agent/{Chart.yaml,values.yaml,templates/}
+  charts/secvelope-agent/{Chart.yaml,values.yaml,templates/}
   admission/{kyverno.yaml,gatekeeper.yaml}  ci/kind-test.sh  LICENSE (Apache-2.0)</pre>
 <p class="kv" style="margin-top:5px"><b>Drives paid:</b> Once every agent pod is gated, teams want one policy across clusters and a dashboard, which is the Sentinel chart.</p>
 <p class="kv"><b>Good first issues:</b></p><ul class="kv"><li>CronJob variant</li>
 <li>Evidence upload to object storage</li>
 <li>kind-based CI smoke test</li></ul></section>
 </div>
-<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Get the source.</b> <b>Private preview:</b> <code>yadriworks/ringwall</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications).<pre>gh auth login                <span class="c"># or SSH: git clone git@github.com:yadriworks/ringwall.git</span>
-gh repo clone yadriworks/ringwall &amp;&amp; cd ringwall
+<section class="card"><h2>How you use it: step by step</h2><ol class="steps"><li><b>Get the source.</b> <b>Private preview:</b> <code>yadriworks/secvelope</code> is not public yet. You need an invite: request access via YadriWorks, then accept the GitHub invite (check your email or github.com/notifications).<pre>gh auth login                <span class="c"># or SSH: git clone git@github.com:yadriworks/secvelope.git</span>
+gh repo clone yadriworks/secvelope &amp;&amp; cd secvelope
 npm ci --ignore-scripts</pre></li>
-<li><b>Bake the gate into an image</b> (<code>examples/kubernetes/Dockerfile</code> runs <code>ringwall init --project /work/app --mode enforce --no-hooks --for-image</code> at build time):<pre>mkdir -p ../agent-image/app &amp;&amp; cp examples/kubernetes/Dockerfile ../agent-image/
-node scripts/pack-cli.js ../agent-image/ringwall
+<li><b>Bake the gate into an image</b> (<code>examples/kubernetes/Dockerfile</code> runs <code>secvelope init --project /work/app --mode enforce --no-hooks --for-image</code> at build time):<pre>mkdir -p ../agent-image/app &amp;&amp; cp examples/kubernetes/Dockerfile ../agent-image/
+node scripts/pack-cli.js ../agent-image/secvelope
 cp -r ~/code/my-agent/. ../agent-image/app/     <span class="c"># your agent's project</span>
-docker build -t agent-ringwall ../agent-image
-docker run --rm agent-ringwall          <span class="c"># smoke: allow, deny, verify</span></pre></li>
-<li><b>Run as a Job:</b> push <code>agent-ringwall</code> to your private registry (or <code>kind load docker-image agent-ringwall</code>), then <code>kubectl apply -f examples/kubernetes/job.yaml</code> (init container seeds <code>/work</code>; receipts copied to the <code>ringwall-evidence</code> PVC).</li>
-<li><b>Agent code calls the gate</b> before each tool: <code>… | ringwall check --json</code>.</li>
-<li><b>Collect and verify per pod</b> (each replica is its own history). A finished Job's pod cannot be exec'd into, so the Job copies <code>.ringwall</code> to <code>/evidence/&lt;pod&gt;/</code> on the <code>ringwall-evidence</code> PVC. Mount the claim in a short-lived pod, <code>kubectl cp</code> it out, then verify offline (<a href="../kubernetes.md#getting-the-evidence-out">full recipe</a>):<pre>kubectl run evidence --image=agent-ringwall:latest --restart=Never \
-  --overrides='{"spec":{"securityContext":{"runAsUser":1000,"runAsGroup":1000},"containers":[{"name":"evidence","image":"agent-ringwall:latest","command":["sleep","600"],"volumeMounts":[{"name":"e","mountPath":"/evidence"}]}],"volumes":[{"name":"e","persistentVolumeClaim":{"claimName":"ringwall-evidence"}}]}}'
+docker build -t agent-secvelope ../agent-image
+docker run --rm agent-secvelope          <span class="c"># smoke: allow, deny, verify</span></pre></li>
+<li><b>Run as a Job:</b> push <code>agent-secvelope</code> to your private registry (or <code>kind load docker-image agent-secvelope</code>), then <code>kubectl apply -f examples/kubernetes/job.yaml</code> (init container seeds <code>/work</code>; receipts copied to the <code>secvelope-evidence</code> PVC).</li>
+<li><b>Agent code calls the gate</b> before each tool: <code>… | secvelope check --json</code>.</li>
+<li><b>Collect and verify per pod</b> (each replica is its own history). A finished Job's pod cannot be exec'd into, so the Job copies <code>.secvelope</code> to <code>/evidence/&lt;pod&gt;/</code> on the <code>secvelope-evidence</code> PVC. Mount the claim in a short-lived pod, <code>kubectl cp</code> it out, then verify offline (<a href="../kubernetes.md#getting-the-evidence-out">full recipe</a>):<pre>kubectl run evidence --image=agent-secvelope:latest --restart=Never \
+  --overrides='{"spec":{"securityContext":{"runAsUser":1000,"runAsGroup":1000},"containers":[{"name":"evidence","image":"agent-secvelope:latest","command":["sleep","600"],"volumeMounts":[{"name":"e","mountPath":"/evidence"}]}],"volumes":[{"name":"e","persistentVolumeClaim":{"claimName":"secvelope-evidence"}}]}}'
 kubectl cp evidence:/evidence ./evidence
 kubectl delete pod evidence
-ringwall verify --project ./evidence/&lt;pod&gt; --json</pre></li>
+secvelope verify --project ./evidence/&lt;pod&gt; --json</pre></li>
 <li><b>Treat the image as a secret</b>: it holds the receipt signing key, so use a private registry.</li>
-<li><b>Sentinel in-cluster</b>, from the root of the Sentinel commercial distribution (licensed separately by YadriWorks; these files are not in <code>yadriworks/ringwall</code>; <code>&lt;chart&gt;</code> is the chart folder under <code>deploy/helm/</code>):<pre>helm install sentinel ./deploy/helm/&lt;chart&gt; \
+<li><b>Sentinel in-cluster</b>, from the root of the Sentinel commercial distribution (licensed separately by YadriWorks; these files are not in <code>yadriworks/secvelope</code>; <code>&lt;chart&gt;</code> is the chart folder under <code>deploy/helm/</code>):<pre>helm install sentinel ./deploy/helm/&lt;chart&gt; \
   -f deploy/helm/&lt;chart&gt;/values-prod.yaml -n sentinel --create-namespace</pre></li>
-<li><b>Central decisions:</b> <code>ringwall policy export --sentinel</code> → <code>POST /v1/deploy</code>; agents also ask <code>POST /v1/evaluate</code>.</li>
-<li>Control-plane policy push to Ringwall gates <span class="soon">coming</span> · fleet inventory <span class="soon">coming</span> · Ringwall Helm chart + admission policy <span class="soon">coming</span> (accelerator).</li></ol></section>
+<li><b>Central decisions:</b> <code>secvelope policy export --sentinel</code> → <code>POST /v1/deploy</code>; agents also ask <code>POST /v1/evaluate</code>.</li>
+<li>Control-plane policy push to Secvelope gates <span class="soon">coming</span> · fleet inventory <span class="soon">coming</span> · Secvelope Helm chart + admission policy <span class="soon">coming</span> (accelerator).</li></ol></section>
 </div>
-<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/ringwall · Contact: YadriWorks</span></footer>
+<footer><span><a class="back" href="index.html">&larr; Back to “Who are you?”</a> · Docs: <a href="../../README.md">README</a> · <a href="../../KNOWN-ISSUES.md">Known issues</a></span><span><span class="soon">coming</span> = not built yet · Repo: https://github.com/yadriworks/secvelope · Contact: YadriWorks</span></footer>
 </div></body></html>

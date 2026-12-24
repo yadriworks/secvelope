@@ -24,7 +24,7 @@ const unavailable = { code: 'RECEIPT_STORAGE_UNAVAILABLE' };
 const CONTROL_CLOCK = "const fixtureFs = require('node:fs'); const fixturePath = require('node:path'); const intrinsicNow = () => Number(fixtureFs.readFileSync(fixturePath.join(process.argv.at(2), 'clock'), 'utf8'));";
 // Commits each step in order, the clock file set to the step's clock first.
 const STEPS_CHILD = `
-const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/ringwall-core');
+const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/secvelope-core');
 (async()=>{const folder=process.argv.at(1),control=process.argv.at(2),steps=JSON.parse(process.argv.at(3));
 const a=await receipts.keys.open({root:folder,streamId:'stream-1'}),w=receipts.createWriter(a),out=[];
 for(const step of steps){fs.writeFileSync(path.join(control,'clock'),step.clock);
@@ -182,7 +182,7 @@ const half = length => Math.floor(length / 2);
 // Applies one write fault to the first day-file write in a child whose clock is
 // read from the control file; it reports the outcome and whether the fault fired.
 const FAIL_APPEND_CHILD = `
-const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/ringwall-core');
+const fs=require('node:fs'),path=require('node:path');const {receipts}=require('@yadriworks/secvelope-core');
 (async()=>{const folder=process.argv.at(1),control=process.argv.at(2),spec=JSON.parse(process.argv.at(3));
 fs.writeFileSync(path.join(control,'clock'),spec.clock);
 const a=await receipts.keys.open({root:folder,streamId:'stream-1'}),w=receipts.createWriter(a),nativeWrite=fs.writeSync,dir=path.join(folder,'receipts');
@@ -355,7 +355,7 @@ test('FAULT-3(b): a full disk while writing the stream-state temporary removes i
 
 // Fails the first .seal write after writing half of it, then commits the rest.
 const SEAL_FAULT_CHILD = `
-const fs=require('node:fs');const {receipts}=require('@yadriworks/ringwall-core');
+const fs=require('node:fs');const {receipts}=require('@yadriworks/secvelope-core');
 (async()=>{const folder=process.argv.at(1),spec=JSON.parse(process.argv.at(2));
 const a=await receipts.keys.open({root:folder,streamId:'stream-1'}),w=receipts.createWriter(a),nativeOpen=fs.openSync,nativeWrite=fs.writeSync;
 let sealFd=null,hit=false;

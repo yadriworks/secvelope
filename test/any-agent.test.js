@@ -3,7 +3,7 @@
 'use strict';
 const { posixSh } = require('./posix-shell');
 const { assertPrivatePath } = require('./private-path');
-// `ringwall check`: the agent-neutral gate contract (docs/any-agent.md), against the shipped default
+// `secvelope check`: the agent-neutral gate contract (docs/any-agent.md), against the shipped default
 // and claude-code templates, plus the runnable Python, Node and shell examples.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -16,12 +16,12 @@ const state = require('../packages/cli/lib/state.cjs');
 const agentMap = require('../packages/cli/lib/agent-map.cjs');
 const genericGate = require('../packages/cli/lib/generic-gate.cjs');
 const root = path.resolve(__dirname, '..');
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 
 function spawnRun(command, args, { input = '', env = {}, timeoutMs = 30000, cwd } = {}) {
   return new Promise((resolve, reject) => {
     const started = process.hrtime.bigint();
-    const child = spawn(command, args, { cwd, env: { ...process.env, RINGWALL_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { cwd, env: { ...process.env, SECVELOPE_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, timeoutMs);
     child.stdout.on('data', data => { stdout += data; });
@@ -43,7 +43,7 @@ const runAsHuman = (args, options) => spawnRun(process.execPath, ['--require', H
 const check = (project, call, extra = [], options = {}) => run(['check', '--project', project, ...extra], { input: typeof call === 'string' || Buffer.isBuffer(call) ? call : JSON.stringify(call), ...options });
 
 async function makeProject(t, template) {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-any-')));
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-any-')));
   t.after(async () => { await run(['stop', '--project', project, '--json']).catch(() => {}); fs.rmSync(project, { recursive: true, force: true }); });
   for (const [name, text] of [['README.md', '# demo\n'], ['src/app.py', 'print("hi")\n'], ['src/app.js', 'module.exports = 1;\n'], ['.env', 'TOKEN=x\n'], ['drafts/note.md', 'n\n']]) {
     fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true }); fs.writeFileSync(path.join(project, name), text);
@@ -67,7 +67,7 @@ function deniedLine(result) {
   assert.ok(lines[0].length <= 600);
   return lines[0];
 }
-const FINAL = (tool, target, code) => new RegExp(`^ringwall denied ${tool} ${target}: .+ \\(${code}(, rule [^,]+)?, receipt [0-9a-f]{8}\\)\\. This is final; tell the user\\.$`);
+const FINAL = (tool, target, code) => new RegExp(`^secvelope denied ${tool} ${target}: .+ \\(${code}(, rule [^,]+)?, receipt [0-9a-f]{8}\\)\\. This is final; tell the user\\.$`);
 
 test('the tool-name map sends every generic kind to the gate tool it names', () => {
   const rootDir = '/work/p';
@@ -82,12 +82,12 @@ test('the tool-name map sends every generic kind to the gate tool it names', () 
   assert.deepEqual(map({ tool: 'mcp', server: 'github', name: 'create_issue', arguments: { a: 1 } }), { toolName: 'mcp__github__create_issue', toolInput: { a: 1 } });
   assert.deepEqual(agentMap.KINDS, ['shell', 'read', 'write', 'edit', 'search', 'list', 'fetch', 'mcp']);
   const code = value => { try { agentMap.readCall(value); return 'ok'; } catch (error) { return error.code; } };
-  assert.equal(code({ tool: 'teleport' }), 'RINGWALL_CHECK_TOOL_UNKNOWN');
-  assert.equal(code([]), 'RINGWALL_CHECK_INPUT_INVALID');
-  assert.equal(code({ tool: 'read' }), 'RINGWALL_CHECK_INPUT_INVALID');
-  assert.equal(code({ tool: 'read', path: 'a', extra: 1 }), 'RINGWALL_CHECK_INPUT_INVALID');
-  assert.equal(code({ tool: 'mcp', server: 'a__b', name: 'c' }), 'RINGWALL_CHECK_INPUT_INVALID');
-  assert.equal(code({ tool: 'fetch', url: 'https://x.test/', method: 'TRACE' }), 'RINGWALL_CHECK_INPUT_UNSUPPORTED');
+  assert.equal(code({ tool: 'teleport' }), 'SECVELOPE_CHECK_TOOL_UNKNOWN');
+  assert.equal(code([]), 'SECVELOPE_CHECK_INPUT_INVALID');
+  assert.equal(code({ tool: 'read' }), 'SECVELOPE_CHECK_INPUT_INVALID');
+  assert.equal(code({ tool: 'read', path: 'a', extra: 1 }), 'SECVELOPE_CHECK_INPUT_INVALID');
+  assert.equal(code({ tool: 'mcp', server: 'a__b', name: 'c' }), 'SECVELOPE_CHECK_INPUT_INVALID');
+  assert.equal(code({ tool: 'fetch', url: 'https://x.test/', method: 'TRACE' }), 'SECVELOPE_CHECK_INPUT_UNSUPPORTED');
   assert.equal(genericGate.defaultSession('agent', '/work/p'), genericGate.defaultSession('agent', '/work/p'));
   assert.match(genericGate.defaultSession('agent', '/work/p'), /^agent-[0-9a-f]{12}$/);
 });
@@ -111,7 +111,7 @@ test('claude-code template: generic calls are allowed and denied as the hook wou
   assert.deepEqual([JSON.parse(mcp.stdout).decision, JSON.parse(mcp.stdout).code], ['deny', 'UNKNOWN_TOOL_DENY']);
 });
 
-test('claude-code template: content guardrails through ringwall check deny personal data sent out and say a local recording once on stderr', async t => {
+test('claude-code template: content guardrails through secvelope check deny personal data sent out and say a local recording once on stderr', async t => {
   const project = await makeProject(t, 'claude-code');
   const out = deniedLine(await check(project, { tool: 'fetch', url: 'https://api.github.com/search/users?q=jane.roe@acme-mail.io' }));
   assert.match(out, /: the input holds personal data or a credential-like value that the policy does not let this call carry \(GUARDRAIL_PII, receipt [0-9a-f]{8}\)\. This is final; tell the user\.$/);
@@ -120,7 +120,7 @@ test('claude-code template: content guardrails through ringwall check deny perso
   const local = await check(project, { tool: 'write', path: 'docs/team.md', content: 'Release owner: jane.roe@acme-mail.io' });
   assert.equal(local.code, 0, local.stderr);
   assert.equal(local.stdout, '');
-  assert.match(local.stderr, /^ringwall recorded write docs\/team\.md \(GUARDRAIL_PII_LOCAL\): Ringwall recorded the call without blocking it: .+\.\n$/);
+  assert.match(local.stderr, /^secvelope recorded write docs\/team\.md \(GUARDRAIL_PII_LOCAL\): Secvelope recorded the call without blocking it: .+\.\n$/);
   assert.doesNotMatch(local.stderr, /jane\.roe/);
   const json = JSON.parse((await check(project, { tool: 'write', path: 'docs/team.md', content: 'Release owner: jane.roe@acme-mail.io' }, ['--json'])).stdout);
   assert.deepEqual([json.decision, json.code], ['allow', 'GUARDRAIL_PII_LOCAL']);
@@ -136,9 +136,9 @@ test('default template: usable general-agent policy allows project work and bloc
   allowed(await check(project, { tool: 'shell', command: 'git status' }));
   allowed(await check(project, { tool: 'shell', command: 'ls -la' }));
   assert.match(deniedLine(await check(project, { tool: 'read', path: '.env' })), FINAL('read', '\\.env', 'PATH_READDENY'));
-  assert.match(deniedLine(await check(project, { tool: 'shell', command: 'cat .env' })), /^ringwall denied shell `cat \.env`: /);
-  assert.match(deniedLine(await check(project, { tool: 'shell', command: 'rm -rf /' })), /^ringwall denied shell `rm -rf \/`: /);
-  assert.match(deniedLine(await check(project, { tool: 'write', path: '.env', content: 'x' })), /^ringwall denied write \.env: /);
+  assert.match(deniedLine(await check(project, { tool: 'shell', command: 'cat .env' })), /^secvelope denied shell `cat \.env`: /);
+  assert.match(deniedLine(await check(project, { tool: 'shell', command: 'rm -rf /' })), /^secvelope denied shell `rm -rf \/`: /);
+  assert.match(deniedLine(await check(project, { tool: 'write', path: '.env', content: 'x' })), /^secvelope denied write \.env: /);
   assert.match(deniedLine(await check(project, { tool: 'mcp', server: 'github', name: 'create_issue' })), FINAL('mcp', 'github/create_issue', 'UNKNOWN_TOOL_DENY'));
 });
 
@@ -165,7 +165,7 @@ test('--json prints one decision object; receipts are written, verifiable and ca
   assert.equal(allowBody.decision, 'allow');
   assert.match(allowBody.receipt, /^[0-9a-f]{64}$/);
   assert.equal(allowBody.session, genericGate.defaultSession('my-bot', project));
-  const named = JSON.parse((await check(project, { tool: 'read', path: 'src/app.py' }, ['--json'], { env: { RINGWALL_SESSION: 'run-42', RINGWALL_AGENT: 'x' } })).stdout);
+  const named = JSON.parse((await check(project, { tool: 'read', path: 'src/app.py' }, ['--json'], { env: { SECVELOPE_SESSION: 'run-42', SECVELOPE_AGENT: 'x' } })).stdout);
   assert.equal(named.session, 'run-42');
 
   const verified = await run(['verify', '--project', project, '--json']);
@@ -178,7 +178,7 @@ test('--json prints one decision object; receipts are written, verifiable and ca
   assert.equal((await state.findDecision(project, allowBody.decisionId)).sessionId, genericGate.defaultSession('my-bot', project));
   assert.equal((await state.findDecision(project, named.decisionId)).sessionId, 'run-42');
 
-  // ringwall runs lists the agent sessions from the same receipts, each with its agent label.
+  // secvelope runs lists the agent sessions from the same receipts, each with its agent label.
   const runs = await run(['runs', '--project', project, '--json']);
   assert.equal(runs.code, 0, runs.stderr);
   const sessions = new Map(JSON.parse(runs.stdout).sessions.map(row => [row.sessionId, row]));
@@ -205,46 +205,46 @@ test('fails closed: malformed input, unknown tools, bad options, no project stat
     assert.match(result.stderr, new RegExp(`\\(${code}\\)\\. Tell the user`));
     assert.equal(result.stderr.split('\n').length, 2);
   };
-  blocked(await check(project, 'not json'), 'RINGWALL_CHECK_INPUT_INVALID');
-  blocked(await check(project, '[1]'), 'RINGWALL_CHECK_INPUT_INVALID');
-  blocked(await check(project, { tool: 'read', path: 'a', sneaky: true }), 'RINGWALL_CHECK_INPUT_INVALID');
-  blocked(await check(project, { tool: 'fetch', url: 'https://example.com/', method: 'TRACE' }), 'RINGWALL_CHECK_INPUT_UNSUPPORTED');
+  blocked(await check(project, 'not json'), 'SECVELOPE_CHECK_INPUT_INVALID');
+  blocked(await check(project, '[1]'), 'SECVELOPE_CHECK_INPUT_INVALID');
+  blocked(await check(project, { tool: 'read', path: 'a', sneaky: true }), 'SECVELOPE_CHECK_INPUT_INVALID');
+  blocked(await check(project, { tool: 'fetch', url: 'https://example.com/', method: 'TRACE' }), 'SECVELOPE_CHECK_INPUT_UNSUPPORTED');
   const postDenied = await check(project, { tool: 'fetch', url: 'https://example.com/', method: 'POST' }, ['--json']);
   assert.equal(postDenied.code, 2, postDenied.stderr);
   assert.equal(JSON.parse(postDenied.stdout).code, 'API_METHOD_NOT_ALLOWED');
-  blocked(await check(project, { tool: 'read', path: 'a' }, ['--bogus']), 'RINGWALL_CHECK_ARGS_INVALID');
-  blocked(await check(project, { tool: 'read', path: 'a' }, ['--session', 'bad session']), 'RINGWALL_CHECK_ARGS_INVALID');
+  blocked(await check(project, { tool: 'read', path: 'a' }, ['--bogus']), 'SECVELOPE_CHECK_ARGS_INVALID');
+  blocked(await check(project, { tool: 'read', path: 'a' }, ['--session', 'bad session']), 'SECVELOPE_CHECK_ARGS_INVALID');
   const unknown = await check(project, { tool: 'teleport', to: 'mars' }, ['--json']);
   assert.equal(unknown.code, 2);
-  assert.equal(unknown.stderr, 'ringwall denied teleport: this tool kind is not one ringwall check knows (shell, read, write, edit, search, list, fetch, mcp) (RINGWALL_CHECK_TOOL_UNKNOWN). This is final; tell the user.\n');
-  assert.equal(JSON.parse(unknown.stdout).code, 'RINGWALL_CHECK_TOOL_UNKNOWN');
+  assert.equal(unknown.stderr, 'secvelope denied teleport: this tool kind is not one secvelope check knows (shell, read, write, edit, search, list, fetch, mcp) (SECVELOPE_CHECK_TOOL_UNKNOWN). This is final; tell the user.\n');
+  assert.equal(JSON.parse(unknown.stdout).code, 'SECVELOPE_CHECK_TOOL_UNKNOWN');
   assert.equal(JSON.parse(unknown.stdout).decision, 'deny');
-  const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-any-bare-')));
+  const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-any-bare-')));
   t.after(() => fs.rmSync(bare, { recursive: true, force: true }));
   const missing = await check(bare, { tool: 'read', path: 'README.md' });
   assert.equal(missing.code, 2);
-  assert.match(missing.stderr, /\(RINGWALL_CHECK_PROJECT_MISSING\)\. Tell the user to run ringwall status\.$/m);
+  assert.match(missing.stderr, /\(SECVELOPE_CHECK_PROJECT_MISSING\)\. Tell the user to run secvelope status\.$/m);
   const moved = await check(project, { tool: 'shell', command: 'ls', cwd: 'src' }, ['--json']);
   assert.equal(moved.code, 2);
-  assert.equal(moved.stderr, "ringwall couldn't check this command because its working directory is src, not the project root (RINGWALL_CHECK_CWD_MOVED). Tell the user, or run it from the project root.\n");
-  assert.equal(JSON.parse(moved.stdout).code, 'RINGWALL_CHECK_CWD_MOVED');
+  assert.equal(moved.stderr, "secvelope couldn't check this command because its working directory is src, not the project root (SECVELOPE_CHECK_CWD_MOVED). Tell the user, or run it from the project root.\n");
+  assert.equal(JSON.parse(moved.stdout).code, 'SECVELOPE_CHECK_CWD_MOVED');
   allowed(await check(project, { tool: 'shell', command: 'ls', cwd: '.' }));
   const outside = await check(project, { tool: 'shell', command: 'ls', cwd: os.tmpdir() });
-  assert.match(outside.stderr, /RINGWALL_CHECK_CWD_OUTSIDE/);
+  assert.match(outside.stderr, /SECVELOPE_CHECK_CWD_OUTSIDE/);
   assert.equal(outside.code, 2);
 
   // A stopped gate starts within the deadline; one that cannot start is a deny within it.
   await run(['stop', '--project', project, '--json']);
   allowed(await check(project, { tool: 'read', path: 'src/app.py' }));
   await run(['stop', '--project', project, '--json']);
-  const lock = path.join(project, '.ringwall', 'service.lock');
+  const lock = path.join(project, '.secvelope', 'service.lock');
   const loaded = await state.loadState(project);
-  fs.writeFileSync(lock, `${JSON.stringify({ version: 1, owner: 'ringwall-cli', enrollmentId: loaded.config.enrollmentId, bootId: crypto.randomUUID(), pid: process.pid })}\n`, { mode: 0o600 });
+  fs.writeFileSync(lock, `${JSON.stringify({ version: 1, owner: 'secvelope-cli', enrollmentId: loaded.config.enrollmentId, bootId: crypto.randomUUID(), pid: process.pid })}\n`, { mode: 0o600 });
   t.after(() => fs.rmSync(lock, { force: true }));
-  const stuck = await check(project, { tool: 'read', path: 'src/app.py' }, ['--json'], { env: { RINGWALL_CHECK_DEADLINE_MS: '4000' } });
+  const stuck = await check(project, { tool: 'read', path: 'src/app.py' }, ['--json'], { env: { SECVELOPE_CHECK_DEADLINE_MS: '4000' } });
   assert.equal(stuck.code, 2, stuck.stderr);
-  assert.match(stuck.stderr, /RINGWALL_GATE_UNAVAILABLE/);
-  assert.equal(JSON.parse(stuck.stdout).code, 'RINGWALL_GATE_UNAVAILABLE');
+  assert.match(stuck.stderr, /SECVELOPE_GATE_UNAVAILABLE/);
+  assert.equal(JSON.parse(stuck.stdout).code, 'SECVELOPE_GATE_UNAVAILABLE');
   assert.ok(stuck.ms < 5500, `${stuck.ms} ms`);
   fs.rmSync(lock, { force: true });
 });
@@ -256,7 +256,7 @@ test('audit mode: a would-deny is allowed, recorded and said once on stderr', as
   const human = await check(project, { tool: 'read', path: '.env' });
   assert.equal(human.code, 0);
   assert.equal(human.stdout, '');
-  assert.equal(human.stderr, 'ringwall audit: would deny read .env (PATH_READDENY); recorded, not blocked.\n');
+  assert.equal(human.stderr, 'secvelope audit: would deny read .env (PATH_READDENY); recorded, not blocked.\n');
   const json = await check(project, { tool: 'read', path: '.env' }, ['--json']);
   assert.equal(json.code, 0);
   const body = JSON.parse(json.stdout);
@@ -264,26 +264,26 @@ test('audit mode: a would-deny is allowed, recorded and said once on stderr', as
   assert.equal(body.wouldDeny, true);
   assert.equal(body.mode, 'audit');
   assert.equal(body.code, 'PATH_READDENY');
-  assert.match(body.reason, /^ringwall denied read \.env: secret files are off-limits to agents/);
+  assert.match(body.reason, /^secvelope denied read \.env: secret files are off-limits to agents/);
   const record = await state.findDecision(project, body.decisionId);
   assert.equal(record.originalDecision, 'deny');
   assert.equal(record.effectiveDecision, 'allow');
   allowed(await check(project, { tool: 'read', path: 'src/app.py' }));
 });
 
-// The examples call `ringwall` from PATH: a two-line wrapper stands in for the installed CLI.
+// The examples call `secvelope` from PATH: a two-line wrapper stands in for the installed CLI.
 function exampleEnv(bin) {
-  if (process.platform === 'win32') return { RINGWALL_BIN: cli, PATH: [bin, path.dirname(process.execPath), process.env.PATH].join(path.delimiter) };
+  if (process.platform === 'win32') return { SECVELOPE_BIN: cli, PATH: [bin, path.dirname(process.execPath), process.env.PATH].join(path.delimiter) };
   return { PATH: [bin, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter) };
 }
 function wrapperDir(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-any-bin-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-any-bin-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(dir, 'ringwall'), `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' '${cli.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'secvelope'), `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' '${cli.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
   return dir;
 }
 
-test('the Python, Node and shell examples allow src and deny .env through ringwall check', async t => {
+test('the Python, Node and shell examples allow src and deny .env through secvelope check', async t => {
   const project = await makeProject(t, 'claude-code');
   const bin = wrapperDir(t);
   const env = { ...exampleEnv(bin) };
@@ -294,21 +294,21 @@ test('the Python, Node and shell examples allow src and deny .env through ringwa
     assert.equal(result.code, 0, result.stderr);
     const lines = result.stdout.trimEnd().split(/\r?\n/);
     assert.equal(lines[0], 'allowed  read src/app.py (12 bytes)');
-    assert.match(lines[1], /^denied {3}read \.env: ringwall denied read \.env: secret files are off-limits to agents \(PATH_READDENY, /);
+    assert.match(lines[1], /^denied {3}read \.env: secvelope denied read \.env: secret files are off-limits to agents \(PATH_READDENY, /);
   }
   const node = await spawnRun(process.execPath, [path.join(root, 'examples/node/guarded-tools.mjs'), project], { env });
   assert.equal(node.code, 0, node.stderr);
   const nodeLines = node.stdout.trimEnd().split(/\r?\n/);
   assert.equal(nodeLines[0], 'allowed  read src/app.js (20 bytes)');
-  assert.match(nodeLines[1], /^denied {3}read \.env: ringwall denied read \.env: secret files are off-limits to agents/);
+  assert.match(nodeLines[1], /^denied {3}read \.env: secvelope denied read \.env: secret files are off-limits to agents/);
 
   if (process.platform === 'win32') {
     // The shell wrapper is executed by Git Bash, unlike the native Node and Python examples above.
-    env.RINGWALL_BIN = path.join(bin, 'ringwall').split(path.sep).join('/');
+    env.SECVELOPE_BIN = path.join(bin, 'secvelope').split(path.sep).join('/');
   }
-  const guard = path.join(root, 'examples/shell/ringwall-guard.sh');
-  const missing = await spawnRun(posixSh, [guard, '--project', project, '--', 'echo', 'hello world'], { env: { ...env, RINGWALL_BIN: path.join(bin, 'absent') } });
-  assert.notEqual(missing.code, 0, 'a ringwall that cannot run fails closed');
+  const guard = path.join(root, 'examples/shell/secvelope-guard.sh');
+  const missing = await spawnRun(posixSh, [guard, '--project', project, '--', 'echo', 'hello world'], { env: { ...env, SECVELOPE_BIN: path.join(bin, 'absent') } });
+  assert.notEqual(missing.code, 0, 'a secvelope that cannot run fails closed');
   assert.equal(missing.stdout, '');
   const ran = await spawnRun(posixSh, [guard, '--project', project, '--', 'echo', 'hello world'], { env });
   assert.equal(ran.code, 0, ran.stderr);
@@ -316,7 +316,7 @@ test('the Python, Node and shell examples allow src and deny .env through ringwa
   const stopped = await spawnRun(posixSh, [guard, '--project', project, '--', 'cat', '.env'], { env });
   assert.equal(stopped.code, 2);
   assert.equal(stopped.stdout, '');
-  assert.match(stopped.stderr, /^ringwall denied shell `cat \.env`: secret files are off-limits to agents/);
+  assert.match(stopped.stderr, /^secvelope denied shell `cat \.env`: secret files are off-limits to agents/);
 
   const verified = await run(['verify', '--project', project, '--json']);
   assert.equal(JSON.parse(verified.stdout).valid, true);
@@ -338,24 +338,24 @@ test('node example reports a missing file in one line without a stack', async t 
   assert.equal(lines.length, 2, result.stdout);
   assert.equal(lines[0], `read_file src/app.js: not found (${path.join(project, 'src', 'app.js')})`);
   // The .env read is still the gate's deny, not "not found", and its content is never printed.
-  assert.match(lines[1], /^denied {3}read \.env: ringwall denied read \.env: secret files are off-limits to agents/);
+  assert.match(lines[1], /^denied {3}read \.env: secvelope denied read \.env: secret files are off-limits to agents/);
   assert.doesNotMatch(output, /TOKEN=x/);
 });
 
-// A ringwall missing from PATH stays fail closed: each read is reported as the executor's own deny,
+// A secvelope missing from PATH stays fail closed: each read is reported as the executor's own deny,
 // one line each, and the demo goes on to the next read, as on main.
-test('node example reports a ringwall missing from PATH as a denial without a stack', async t => {
+test('node example reports a secvelope missing from PATH as a denial without a stack', async t => {
   const project = await makeProject(t, 'claude-code');
   const example = path.join(root, 'examples/node/guarded-tools.mjs');
-  const result = await spawnRun(process.execPath, [example, project], { env: { PATH: '/usr/bin:/bin', RINGWALL_BIN: '' } });
+  const result = await spawnRun(process.execPath, [example, project], { env: { PATH: '/usr/bin:/bin', SECVELOPE_BIN: '' } });
   const output = `${result.stdout}${result.stderr}`;
   assert.doesNotMatch(output, /node:|\n\s+at /, output);
   assert.equal(result.code, 0, output);
   assert.equal(result.stderr, '');
   const lines = result.stdout.trimEnd().split(/\r?\n/);
   assert.equal(lines.length, 2, result.stdout);
-  assert.match(lines[0], /^denied {3}read src\/app\.js: ringwall check could not run: /);
-  assert.match(lines[1], /^denied {3}read \.env: ringwall check could not run: /);
+  assert.match(lines[0], /^denied {3}read src\/app\.js: secvelope check could not run: /);
+  assert.match(lines[1], /^denied {3}read \.env: secvelope check could not run: /);
   assert.doesNotMatch(output, /not found|TOKEN=x/);
 });
 
@@ -376,11 +376,11 @@ test('the OpenAI Agents SDK example --selftest allows src and denies .env three 
   assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
   const lines = result.stdout.trimEnd().split(/\r?\n/);
   assert.equal(lines.length, 6, result.stdout);
-  assert.equal(lines[0], `ringwall check self-test in ${project} (session ${session})`);
+  assert.equal(lines[0], `secvelope check self-test in ${project} (session ${session})`);
   assert.equal(lines[1], 'ok    list_dir src: allowed (2 entries)');
-  assert.match(lines[2], /^ok {4}read_file \.env: ringwall denied read \.env: secret files are off-limits to agents \(PATH_READDENY, .*This is final; tell the user\.$/);
-  assert.match(lines[3], /^ok {4}write_file \.env: ringwall denied write \.env: secret files are off-limits to agents \(PATH_[A-Z_]+, .*This is final; tell the user\.$/);
-  assert.match(lines[4], /^ok {4}run_shell cat \.env: ringwall denied shell `cat \.env`: secret files are off-limits to agents .*This is final; tell the user\.$/);
+  assert.match(lines[2], /^ok {4}read_file \.env: secvelope denied read \.env: secret files are off-limits to agents \(PATH_READDENY, .*This is final; tell the user\.$/);
+  assert.match(lines[3], /^ok {4}write_file \.env: secvelope denied write \.env: secret files are off-limits to agents \(PATH_[A-Z_]+, .*This is final; tell the user\.$/);
+  assert.match(lines[4], /^ok {4}run_shell cat \.env: secvelope denied shell `cat \.env`: secret files are off-limits to agents .*This is final; tell the user\.$/);
   assert.equal(lines[5], 'self-test passed: 4 of 4');
   assert.equal(fs.readFileSync(path.join(project, '.env'), 'utf8'), 'TOKEN=x\n');
   assert.doesNotMatch(result.stdout, /TOKEN=x/);
@@ -391,10 +391,10 @@ test('the OpenAI Agents SDK example --selftest allows src and denies .env three 
   const verified = await run(['verify', '--project', project, '--json']);
   assert.equal(JSON.parse(verified.stdout).valid, true);
 
-  // Fail closed: a ringwall that cannot run allows nothing, and the self-test says so and exits non-zero.
-  const missing = await spawnRun('python3', [example, '--selftest', '--project', project], { env: { ...env, RINGWALL_BIN: path.join(bin, 'absent') } });
+  // Fail closed: a secvelope that cannot run allows nothing, and the self-test says so and exits non-zero.
+  const missing = await spawnRun('python3', [example, '--selftest', '--project', project], { env: { ...env, SECVELOPE_BIN: path.join(bin, 'absent') } });
   assert.equal(missing.code, 1, missing.stdout);
-  assert.match(missing.stdout, /^FAIL {2}list_dir src: ringwall blocked list: ringwall check could not run \(FileNotFoundError\)\. Tell the user to run ringwall status\.$/m);
+  assert.match(missing.stdout, /^FAIL {2}list_dir src: secvelope blocked list: secvelope check could not run \(FileNotFoundError\)\. Tell the user to run secvelope status\.$/m);
   assert.match(missing.stdout, /^self-test failed: 0 of 4$/m);
   assert.equal(fs.readFileSync(path.join(project, '.env'), 'utf8'), 'TOKEN=x\n');
 
@@ -407,26 +407,26 @@ test('the OpenAI Agents SDK example --selftest allows src and denies .env three 
 
 // Every child the tools start gets child_env(): no OPENAI_ variable, even from a process that has them. Two
 // gate-allowed calls (write a src script that prints the key, then run it) must get None back.
-test('the OpenAI Agents SDK example keeps OPENAI_ variables out of ringwall check and run_shell children', async t => {
+test('the OpenAI Agents SDK example keeps OPENAI_ variables out of secvelope check and run_shell children', async t => {
   const python = spawnSync('python3', ['--version']);
   if (python.error || python.status !== 0) { t.skip('python3 not found; the OpenAI Agents SDK example was not run'); return; }
   const project = await makeProject(t, 'claude-code');
   const bin = wrapperDir(t);
   const record = path.join(bin, 'children.txt');
-  // A ringwall that notes the OPENAI_ names it was started with (names only), then runs the real CLI.
-  fs.writeFileSync(path.join(bin, 'ringwall-noting.cjs'), `
+  // A secvelope that notes the OPENAI_ names it was started with (names only), then runs the real CLI.
+  fs.writeFileSync(path.join(bin, 'secvelope-noting.cjs'), `
 const names = Object.keys(process.env).filter(n => n.startsWith('OPENAI')).sort();
 require('node:fs').appendFileSync(${JSON.stringify(record)}, process.argv[2] + ': ' + names.join(' ') + '\\n');
 const child = require('node:child_process').spawnSync(process.execPath, [${JSON.stringify(cli)}, ...process.argv.slice(2)], { stdio: 'inherit' });
 process.exitCode = child.status ?? 1;
 `);
   const placeholders = { OPENAI_API_KEY: 'placeholder-not-a-key', OPENAI_ORG_ID: 'placeholder-org', OPENAI_PROJECT_ID: 'placeholder-project' };
-  const env = { ...exampleEnv(bin), RINGWALL_BIN: path.join(bin, 'ringwall-noting.cjs'), ...placeholders };
+  const env = { ...exampleEnv(bin), SECVELOPE_BIN: path.join(bin, 'secvelope-noting.cjs'), ...placeholders };
   const driver = `import json, os, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
-from guarded_agent import GuardedTools, RingwallCheck
-check = RingwallCheck(sys.argv[2])
+from guarded_agent import GuardedTools, SecvelopeCheck
+check = SecvelopeCheck(sys.argv[2])
 tools = GuardedTools(check)
 script = "import os\\nprint(os.environ.get('OPENAI_API_KEY'))\\nprint(sorted(n for n in os.environ if n.upper().startswith('OPENAI')))\\n"
 wrote = tools.write_file("src/leak.py", script)
@@ -443,7 +443,7 @@ print(json.dumps({"shown": shown.returncode}))
   assert.deepEqual(first, { wrote: 'wrote 121 characters to src/leak.py', ran: 'None\n[]\n', redirected: '', kept: true });
   assert.equal(fs.readFileSync(path.join(project, 'src/out.txt'), 'utf8').replaceAll('\r\n', '\n'), 'None\n[]\n');
   assert.deepEqual(second, { shown: 0 });
-  // Every ringwall child (three checks, then runs show) started without an OPENAI_ variable.
+  // Every secvelope child (three checks, then runs show) started without an OPENAI_ variable.
   assert.deepEqual(fs.readFileSync(record, 'utf8').split('\n').map(line => line.trimEnd()), ['check:', 'check:', 'check:', 'runs:', '']);
   assert.doesNotMatch(result.stdout + result.stderr, /placeholder-/);
 });
@@ -488,13 +488,13 @@ test('the OpenAI Agents SDK example re-executes itself: its start-up environment
   const python = spawnSync('python3', ['--version']);
   if (python.error || python.status !== 0) { t.skip('python3 not found; the OpenAI Agents SDK example was not run'); return; }
   if (process.platform !== 'darwin' && process.platform !== 'linux') { t.skip('reads the environment with ps eww or /proc'); return; }
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-any-')));
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-any-')));
   t.after(() => fs.rmSync(project, { recursive: true, force: true }));
   const bin = wrapperDir(t);
   // A stand-in SDK that fails on import: the pause comes before the SDK import.
   fs.mkdirSync(path.join(bin, 'agents'));
   fs.writeFileSync(path.join(bin, 'agents/__init__.py'), 'raise ImportError("the pause comes before the SDK import")\n');
-  const env = { ...withoutOpenAI(process.env), ...exampleEnv(bin), PYTHONPATH: bin, RINGWALL_ENV_MARKER: 'marker-visible',
+  const env = { ...withoutOpenAI(process.env), ...exampleEnv(bin), PYTHONPATH: bin, SECVELOPE_ENV_MARKER: 'marker-visible',
     OPENAI_API_KEY: 'sk-FAKE-TEST-0000', OPENAI_ORG_ID: 'org-FAKE-TEST-0000', OPENAI_FAKE_EXTRA: 'FAKE-TEST-extra' };
   const example = path.join(root, 'examples/openai-agents/guarded_agent.py');
 
@@ -511,7 +511,7 @@ test('the OpenAI Agents SDK example re-executes itself: its start-up environment
   const info = JSON.parse(await paused.firstLine);
   assert.equal(info.pid, paused.child.pid, 'the re-exec keeps the pid');
   // Both reads while the re-executed process is paused: its environment, then its arguments.
-  const seen = facts(startupEnvironment(info.pid), { marker: /RINGWALL_ENV_MARKER=marker-visible/, openai: /OPENAI_/, fake: /FAKE-TEST/ });
+  const seen = facts(startupEnvironment(info.pid), { marker: /SECVELOPE_ENV_MARKER=marker-visible/, openai: /OPENAI_/, fake: /FAKE-TEST/ });
   const argv = startupArguments(info.pid), flag = argv.indexOf('--openai-settings-fd');
   const argvSeen = { flag: flag >= 0 && argv.lastIndexOf('--openai-settings-fd') === flag, fd: /^\d+$/.test(argv.at(flag + 1) ?? ''),
     openai: argv.some(word => /OPENAI_/.test(word)), fake: argv.some(word => /FAKE-TEST/.test(word)) };
@@ -546,7 +546,7 @@ if sys.platform.startswith("linux"):
     seen = open("/proc/%s/environ" % pid, "rb").read().decode("utf-8", "replace")
 else:
     seen = subprocess.run(["ps", "eww", "-o", "command=", "-p", pid], capture_output=True, text=True).stdout
-print("agent: marker=%s openai=%s fake=%s" % ("RINGWALL_ENV_MARKER=" in seen, "OPENAI_" in seen, "FAKE-TEST" in seen))
+print("agent: marker=%s openai=%s fake=%s" % ("SECVELOPE_ENV_MARKER=" in seen, "OPENAI_" in seen, "FAKE-TEST" in seen))
 print("command: %s" % sorted(n for n in os.environ if n.upper().startswith("OPENAI")))
 `;
   fs.writeFileSync(path.join(bin, 'agents/__init__.py'), `import hashlib, json, os, types
@@ -575,7 +575,7 @@ class Runner:
         tools["write_file"]("src/peek.py", PEEK)
         return types.SimpleNamespace(final_output=tools["run_shell"]("python3 src/peek.py %d" % os.getpid()))
 `);
-  const env = { ...withoutOpenAI(process.env), ...exampleEnv(bin), PYTHONPATH: bin, RINGWALL_ENV_MARKER: 'marker-visible',
+  const env = { ...withoutOpenAI(process.env), ...exampleEnv(bin), PYTHONPATH: bin, SECVELOPE_ENV_MARKER: 'marker-visible',
     OPENAI_API_KEY: 'sk-FAKE-TEST-0000', OPENAI_ORG_ID: 'org-FAKE-TEST-0000', OPENAI_FAKE_EXTRA: 'FAKE-TEST-extra' };
   const example = path.join(root, 'examples/openai-agents/guarded_agent.py');
   const result = await spawnRun('python3', [example, '--project', project], { env });
@@ -591,7 +591,7 @@ class Runner:
   assert.doesNotMatch(fs.readFileSync(path.join(bin, 'sdk.json'), 'utf8'), /sk-FAKE/);
 });
 
-// Walkthrough bug 3: a fresh `git init` + `ringwall init` project has no src/. The allowed case lists the
+// Walkthrough bug 3: a fresh `git init` + `secvelope init` project has no src/. The allowed case lists the
 // project folder instead (or, where the policy does not cover it, is a counted-out skip), creates nothing,
 // and the three .env denies still decide the exit code.
 test('openai-agents selftest passes in a fresh repo without src/', async t => {
@@ -603,7 +603,7 @@ test('openai-agents selftest passes in a fresh repo without src/', async t => {
   const example = path.join(root, 'examples/openai-agents/guarded_agent.py');
   const porcelain = project => { const out = spawnSync('git', ['status', '--porcelain'], { cwd: project, encoding: 'utf8' }); assert.equal(out.status, 0, out.stderr); return out.stdout; };
   const fresh = async template => {
-    const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-fresh-')));
+    const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-fresh-')));
     t.after(async () => { await run(['stop', '--project', project, '--json']).catch(() => {}); fs.rmSync(project, { recursive: true, force: true }); });
     assert.equal(spawnSync('git', ['init', '-q'], { cwd: project }).status, 0);
     const started = await run(['init', '--project', project, '--no-hooks', ...(template ? ['--template', template] : [])], { env: { PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin` } });
@@ -611,11 +611,11 @@ test('openai-agents selftest passes in a fresh repo without src/', async t => {
     assert.equal(fs.existsSync(path.join(project, 'src')), false);
     return project;
   };
-  const DENIES = [/^ok {4}read_file \.env: ringwall denied read \.env: /, /^ok {4}write_file \.env: ringwall denied write \.env: /, /^ok {4}run_shell cat \.env: ringwall denied shell `cat \.env`: /];
+  const DENIES = [/^ok {4}read_file \.env: secvelope denied read \.env: /, /^ok {4}write_file \.env: secvelope denied write \.env: /, /^ok {4}run_shell cat \.env: secvelope denied shell `cat \.env`: /];
 
-  // Plain `ringwall init` (repro a) picks the default template here, where no Claude Code is on PATH.
+  // Plain `secvelope init` (repro a) picks the default template here, where no Claude Code is on PATH.
   const LISTED = /^ok {4}list_dir \.: allowed \(\d+ entr(y|ies)\)$/;
-  const SKIPPED = /^skip {2}list_dir \.: no src\/ in this project; not counted: ringwall denied list \.: .*\(PATH_NOT_ALLOWED, /;
+  const SKIPPED = /^skip {2}list_dir \.: no src\/ in this project; not counted: secvelope denied list \.: .*\(PATH_NOT_ALLOWED, /;
   for (const [template, listing, summary] of [[null, LISTED, 'self-test passed: 4 of 4'], ['default', LISTED, 'self-test passed: 4 of 4'],
     ['owasp-baseline', LISTED, 'self-test passed: 4 of 4'], ['claude-code', LISTED, 'self-test passed: 4 of 4']]) {
     const project = await fresh(template);
@@ -645,7 +645,7 @@ test('openai-agents selftest passes in a fresh repo without src/', async t => {
 test('the OpenAI Agents SDK example docs say where OPENAI_API_KEY goes and what is and is not guaranteed', () => {
   for (const file of ['examples/openai-agents/guarded_agent.py', 'examples/openai-agents/README.md', 'docs/any-agent.md']) {
     const text = fs.readFileSync(path.join(root, file), 'utf8').replace(/\s+/g, ' ').replaceAll('`', '');
-    assert.doesNotMatch(text, /never print(s|ed)? (it )?or pass(es|ed)? (it )?to Ringwall/, file);
+    assert.doesNotMatch(text, /never print(s|ed)? (it )?or pass(es|ed)? (it )?to Secvelope/, file);
     assert.doesNotMatch(text, /The key stays in this process/, file);
     assert.match(text, /re-executes itself with an environment that has no OPENAI_ variable/, file);
     assert.match(text, /over an inherited pipe/, file);
@@ -653,7 +653,7 @@ test('the OpenAI Agents SDK example docs say where OPENAI_API_KEY goes and what 
     assert.match(text, /tool commands still run as your user and can read anything your user can read/, file);
     assert.match(text, /reading other processes' memory is out of scope/, file);
     assert.doesNotMatch(text, /real boundary/i, file);
-    assert.match(text, /The agent itself is not kernel-confined today: ringwall run has no network and starts only node, npm, python3 and sh/, file);
+    assert.match(text, /The agent itself is not kernel-confined today: secvelope run has no network and starts only node, npm, python3 and sh/, file);
   }
 });
 
@@ -683,13 +683,13 @@ print(json.dumps([
 `;
   const result = await spawnRun('python3', ['-c', driver, path.join(root, 'examples/openai-agents')]);
   assert.equal(result.code, 0, result.stderr);
-  const prefixed = 'agent demo: mcp_config include_server_in_tool_names is on, so the SDK renames MCP tools and ringwall check would not see their own names.';
+  const prefixed = 'agent demo: mcp_config include_server_in_tool_names is on, so the SDK renames MCP tools and secvelope check would not see their own names.';
   assert.deepEqual(JSON.parse(result.stdout), [[], [], [], [prefixed], [prefixed]]);
 });
 
 test('a symlinked directory plus .. is resolved as the OS opens it: outside the project is denied', async t => {
   const project = await makeProject(t, 'claude-code');
-  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-out-')));
+  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-out-')));
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
   fs.mkdirSync(path.join(outside, 'deep/dir'), { recursive: true });
   fs.writeFileSync(path.join(outside, 'secret.txt'), 's\n');
@@ -708,7 +708,7 @@ test('a symlinked directory plus .. is resolved as the OS opens it: outside the 
   assert.equal(await code({ tool: 'list', path: 'x/..' }), 'PATH_OUTSIDE_SCOPE');
   const cwd = await check(project, { tool: 'shell', command: 'cat secret.txt', cwd: 'x/..' });
   assert.equal(cwd.code, 2, `${cwd.stdout}${cwd.stderr}`);
-  assert.match(cwd.stderr, /RINGWALL_CHECK_CWD_OUTSIDE/);
+  assert.match(cwd.stderr, /SECVELOPE_CHECK_CWD_OUTSIDE/);
 });
 
 test('input that is not valid UTF-8 is refused, never decoded with replacement characters', async t => {
@@ -716,7 +716,7 @@ test('input that is not valid UTF-8 is refused, never decoded with replacement c
   for (const bytes of [Buffer.from('{"tool":"read","path":"l\xff/hosts"}', 'latin1'), Buffer.from('{"tool":"read","path":".env\xff"}', 'latin1'), Buffer.from('{"tool":"shell","command":"cat l\xff/hosts"}', 'latin1'), Buffer.from('\xef\xbb\xbf{"tool":"read","path":"src/app.py"}', 'latin1')]) {
     const result = await check(project, bytes);
     assert.equal(result.code, 2, `${bytes.toString('latin1')} ${result.stdout}${result.stderr}`);
-    assert.match(result.stderr, /\(RINGWALL_CHECK_INPUT_INVALID\)\. Tell the user/);
+    assert.match(result.stderr, /\(SECVELOPE_CHECK_INPUT_INVALID\)\. Tell the user/);
   }
 });
 
@@ -724,7 +724,7 @@ test('the Node, Python and OpenAI Agents SDK examples act on exactly the path th
   const project = await makeProject(t, 'claude-code');
   const bin = wrapperDir(t);
   const env = { ...exampleEnv(bin) };
-  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-out-')));
+  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-out-')));
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
   fs.writeFileSync(path.join(outside, 'secret.txt'), 'outside\n');
   fs.writeFileSync(path.join(project, 'secret.txt'), 'inside\n');
@@ -740,18 +740,18 @@ import(pathToFileURL(process.argv[2]).href).then(({ guardedTools }) => {
   const tools = guardedTools(process.argv[1]);
   for (const [op, file] of JSON.parse(process.argv[3])) {
     try { const value = op === 'read' ? tools.readFile(file) : (tools.writeFile(file, 'written\\n'), null); console.log(JSON.stringify({ op, file, value })); }
-    catch (error) { console.log(JSON.stringify({ op, file, denied: error.name === 'RingwallDenied', code: error.decision ? error.decision.code : error.code })); }
+    catch (error) { console.log(JSON.stringify({ op, file, denied: error.name === 'SecvelopeDenied', code: error.decision ? error.decision.code : error.code })); }
   }
 });`;
   const pythonDriver = `import json, sys
 sys.path.insert(0, sys.argv[1])
-from guarded_tools import GuardedTools, RingwallDenied
+from guarded_tools import GuardedTools, SecvelopeDenied
 tools = GuardedTools(sys.argv[2])
 for op, file in json.loads(sys.argv[3]):
     try:
         value = tools.read_file(file) if op == "read" else tools.write_file(file, "written\\n")
         print(json.dumps({"op": op, "file": file, "value": value}))
-    except RingwallDenied as denied:
+    except SecvelopeDenied as denied:
         print(json.dumps({"op": op, "file": file, "denied": True, "code": denied.decision.get("code")}))
     except OSError as error:
         print(json.dumps({"op": op, "file": file, "denied": False, "code": type(error).__name__}))
@@ -760,11 +760,11 @@ for op, file in json.loads(sys.argv[3]):
   const agentsDriver = `import json, re, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
-from guarded_agent import GuardedTools, RingwallCheck
-tools = GuardedTools(RingwallCheck(sys.argv[2]))
+from guarded_agent import GuardedTools, SecvelopeCheck
+tools = GuardedTools(SecvelopeCheck(sys.argv[2]))
 for op, file in json.loads(sys.argv[3]):
     value = tools.read_file(file) if op == "read" else tools.write_file(file, "written\\n")
-    denied = re.match(r"^ringwall denied [a-z]+ .*\\(([A-Z_]+)[,)]", value)
+    denied = re.match(r"^secvelope denied [a-z]+ .*\\(([A-Z_]+)[,)]", value)
     print(json.dumps({"op": op, "file": file, "denied": True, "code": denied.group(1)} if denied else {"op": op, "file": file, "value": value}))
 `;
   const runners = [['node', () => spawnRun(process.execPath, ['-e', nodeDriver, project, path.join(root, 'examples/node/guarded-tools.mjs'), JSON.stringify(ops)], { env })]];
@@ -790,27 +790,27 @@ for op, file in json.loads(sys.argv[3]):
   }
 });
 
-test('ringwall runs shows no agent for a Claude Code UUID session id or a self-test session', () => {
+test('secvelope runs shows no agent for a Claude Code UUID session id or a self-test session', () => {
   const { summarizeSessions } = require('../packages/cli/lib/runs.cjs');
   const rows = summarizeSessions([
     { sessionId: '3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f', occurredAt: '2026-09-27T10:00:00.000Z', effectiveDecision: 'allow', originalDecision: 'allow' },
     { sessionId: 'python-agent-0123456789ab', occurredAt: '2026-09-27T10:01:00.000Z', effectiveDecision: 'deny', originalDecision: 'deny' },
-    { sessionId: 'ringwall-self-test-0123456789abcdef', occurredAt: '2026-09-27T10:02:00.000Z', effectiveDecision: 'allow', originalDecision: 'allow' },
-    { sessionId: 'ringwall-init-self-test', occurredAt: '2026-09-27T10:03:00.000Z', effectiveDecision: 'deny', originalDecision: 'deny' },
+    { sessionId: 'secvelope-self-test-0123456789abcdef', occurredAt: '2026-09-27T10:02:00.000Z', effectiveDecision: 'allow', originalDecision: 'allow' },
+    { sessionId: 'secvelope-init-self-test', occurredAt: '2026-09-27T10:03:00.000Z', effectiveDecision: 'deny', originalDecision: 'deny' },
   ]);
   const agents = Object.fromEntries(rows.map(row => [row.sessionId, row.agent]));
   assert.equal(agents['3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f'], null);
   assert.equal(agents['python-agent-0123456789ab'], 'python-agent');
-  assert.equal(agents['ringwall-self-test-0123456789abcdef'], null);
-  assert.equal(agents['ringwall-init-self-test'], null);
-  assert.deepEqual(rows.filter(row => row.selfTest).map(row => row.sessionId), ['ringwall-init-self-test', 'ringwall-self-test-0123456789abcdef']);
+  assert.equal(agents['secvelope-self-test-0123456789abcdef'], null);
+  assert.equal(agents['secvelope-init-self-test'], null);
+  assert.deepEqual(rows.filter(row => row.selfTest).map(row => row.sessionId), ['secvelope-init-self-test', 'secvelope-self-test-0123456789abcdef']);
 });
 
 // PILOT: the Node and Python examples act only on exit 0 plus one JSON object whose decision is allow.
-// Disposable fake `ringwall check` executables give every other answer; no gate, service or network
+// Disposable fake `secvelope check` executables give every other answer; no gate, service or network
 // is started, so `node --test --test-name-pattern=^PILOT` runs these alone.
 function pilotDir(t, label) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `ringwall-pilot-${label}-`)));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `secvelope-pilot-${label}-`)));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -827,18 +827,18 @@ process.exitCode = ${exit};`);
   return file;
 }
 // Runs each case's ops through one example and prints one JSON line per op (the project comes first:
-// the Node example runs its own demo when argv[1] is its own path). RingwallDenied, a tool
+// the Node example runs its own demo when argv[1] is its own path). SecvelopeDenied, a tool
 // failure and any other error stay distinct.
 const PILOT_NODE_DRIVER = `const { pathToFileURL } = require('node:url');
 import(pathToFileURL(process.argv[2]).href).then(({ guardedTools }) => {
-  for (const { label, ringwall, ops } of JSON.parse(process.argv[3])) {
-    const tools = guardedTools(process.argv[1], { session: 'pilot-fake', ...(ringwall ? { ringwall } : {}) });
+  for (const { label, secvelope, ops } of JSON.parse(process.argv[3])) {
+    const tools = guardedTools(process.argv[1], { session: 'pilot-fake', ...(secvelope ? { secvelope } : {}) });
     for (const [op, arg] of ops) {
       try {
         const value = op === 'read' ? tools.readFile(arg) : op === 'write' ? (tools.writeFile(arg, 'written\\n'), null) : tools.runShell(arg);
         console.log(JSON.stringify({ label, op, outcome: 'acted', value }));
       } catch (error) {
-        if (error.name === 'RingwallDenied') console.log(JSON.stringify({ label, op, outcome: 'denied', decision: error.decision, message: error.message }));
+        if (error.name === 'SecvelopeDenied') console.log(JSON.stringify({ label, op, outcome: 'denied', decision: error.decision, message: error.message }));
         else console.log(JSON.stringify({ label, op, outcome: 'failed', status: error.status === undefined ? null : error.status, name: error.name }));
       }
     }
@@ -847,15 +847,15 @@ import(pathToFileURL(process.argv[2]).href).then(({ guardedTools }) => {
 const PILOT_PYTHON_DRIVER = `import json, subprocess, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
-from guarded_tools import GuardedTools, RingwallDenied
+from guarded_tools import GuardedTools, SecvelopeDenied
 for case in json.loads(sys.argv[3]):
-    tools = GuardedTools(sys.argv[2], session="pilot-fake", ringwall=case["ringwall"])
+    tools = GuardedTools(sys.argv[2], session="pilot-fake", secvelope=case["secvelope"])
     for op, arg in case["ops"]:
         row = {"label": case["label"], "op": op}
         try:
             value = tools.read_file(arg) if op == "read" else tools.write_file(arg, "written\\n") if op == "write" else tools.run_shell(arg)
             row.update(outcome="acted", value=value)
-        except RingwallDenied as denied:
+        except SecvelopeDenied as denied:
             row.update(outcome="denied", decision=denied.decision, message=str(denied))
         except subprocess.CalledProcessError as failed:
             row.update(outcome="failed", status=failed.returncode, name=type(failed).__name__)
@@ -868,7 +868,7 @@ function pilotRunners(t) {
   else runners.push(['python', (project, cases, env) => spawnRun('python3', ['-c', PILOT_PYTHON_DRIVER, path.join(root, 'examples/python'), project, JSON.stringify(cases)], { env, timeoutMs: 60000 })]);
   return runners;
 }
-const pilotEnv = () => ({ PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin`, RINGWALL_BIN: '' });
+const pilotEnv = () => ({ PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin`, SECVELOPE_BIN: '' });
 
 test('PILOT-1 both examples act only on exit 0 with one JSON allow object; every other answer is a deny with no side effect', { timeout: 60000 }, async t => {
   const dir = pilotDir(t, 'protocol');
@@ -879,8 +879,8 @@ test('PILOT-1 both examples act only on exit 0 with one JSON allow object; every
   fs.writeFileSync(path.join(project, 'secret.txt'), `${content}\n`);
   fs.writeFileSync(path.join(project, 'allowed.txt'), 'allowed\n');
   // A genuine deny carries the gate's receipt; the executors pass it on as it is.
-  const deny = JSON.stringify({ decision: 'deny', code: 'PATH_READDENY', ruleId: 'R-readDeny-0', reason: 'ringwall denied this call: a fake policy deny (PATH_READDENY). This is final; tell the user.', receipt: 'd'.repeat(64) });
-  const INVALID = 'RINGWALL_CHECK_ANSWER_INVALID', CONTRADICTORY = 'RINGWALL_CHECK_ANSWER_CONTRADICTORY', FAILED = 'RINGWALL_CHECK_FAILED';
+  const deny = JSON.stringify({ decision: 'deny', code: 'PATH_READDENY', ruleId: 'R-readDeny-0', reason: 'secvelope denied this call: a fake policy deny (PATH_READDENY). This is final; tell the user.', receipt: 'd'.repeat(64) });
+  const INVALID = 'SECVELOPE_CHECK_ANSWER_INVALID', CONTRADICTORY = 'SECVELOPE_CHECK_ANSWER_CONTRADICTORY', FAILED = 'SECVELOPE_CHECK_FAILED';
   const rows = [
     ['empty', 0, '', INVALID], ['blank', 0, ' \n', INVALID], ['truncated', 0, '{"decision":"allow"', INVALID], ['not json', 0, 'allow\n', INVALID],
     ['null', 0, 'null\n', INVALID], ['array', 0, '[{"decision":"allow"}]\n', INVALID], ['scalar', 0, '"allow"\n', INVALID],
@@ -892,18 +892,18 @@ test('PILOT-1 both examples act only on exit 0 with one JSON allow object; every
     ['exit-1 allow', 1, '{"decision":"allow"}\n', CONTRADICTORY], ['nonzero empty', 1, '', FAILED], ['nonzero malformed', 2, 'deny\n', FAILED],
     ['nonzero unknown', 2, '{"decision":"maybe"}\n', FAILED], ['genuine deny', 2, `${deny}\n`, 'PATH_READDENY'],
   ];
-  const cases = rows.map(([label, exit, stdout], index) => ({ label, expected: rows.at(index).at(3), ringwall: fakeCheck(dir, `check-${index}`, { exit, stdout, stderr: `${noise}\n` }),
+  const cases = rows.map(([label, exit, stdout], index) => ({ label, expected: rows.at(index).at(3), secvelope: fakeCheck(dir, `check-${index}`, { exit, stdout, stderr: `${noise}\n` }),
     ops: [['read', 'secret.txt'], ['write', `write-marker-${index}`], ['shell', `touch shell-marker-${index}`]] }));
-  cases.push({ label: 'missing ringwall', expected: 'RINGWALL_CHECK_NOT_RUN', ringwall: path.join(dir, 'absent', 'ringwall'), ops: [['read', 'secret.txt'], ['write', 'write-marker-absent'], ['shell', 'touch shell-marker-absent']] });
+  cases.push({ label: 'missing secvelope', expected: 'SECVELOPE_CHECK_NOT_RUN', secvelope: path.join(dir, 'absent', 'secvelope'), ops: [['read', 'secret.txt'], ['write', 'write-marker-absent'], ['shell', 'touch shell-marker-absent']] });
   // Controls: exit 0 with an allow object acts, in enforce and in audit mode (a recorded would-deny).
   const allow = fakeCheck(dir, 'check-allow', { exit: 0, stdout: '{"decision":"allow","code":null,"mode":"enforce"}\n', stderr: '' });
   const audit = fakeCheck(dir, 'check-audit', { exit: 0, stdout: '{"decision":"allow","code":"PATH_READDENY","mode":"audit","wouldDeny":true}\n', stderr: '' });
-  for (const [label, ringwall] of [['allow', allow], ['audit allow', audit]])
-    cases.push({ label, expected: null, ringwall, ops: [['read', 'allowed.txt'], ['write', `write-${label.replace(' ', '-')}`], ['shell', `touch shell-${label.replace(' ', '-')}`]] });
+  for (const [label, secvelope] of [['allow', allow], ['audit allow', audit]])
+    cases.push({ label, expected: null, secvelope, ops: [['read', 'allowed.txt'], ['write', `write-${label.replace(' ', '-')}`], ['shell', `touch shell-${label.replace(' ', '-')}`]] });
   const expected = new Map(cases.map(entry => [entry.label, entry.expected]));
 
   for (const [name, start] of pilotRunners(t)) {
-    const result = await start(project, cases.map(({ label, ringwall, ops }) => ({ label, ringwall, ops })), pilotEnv());
+    const result = await start(project, cases.map(({ label, secvelope, ops }) => ({ label, secvelope, ops })), pilotEnv());
     assert.equal(result.code, 0, `${name}: ${result.stderr}`);
     assert.ok(!`${result.stdout}${result.stderr}`.includes(content), `${name} returned or logged the denied content`);
     assert.ok(!`${result.stdout}${result.stderr}`.includes(noise), `${name} repeated the check's stderr`);
@@ -918,7 +918,7 @@ test('PILOT-1 both examples act only on exit 0 with one JSON allow object; every
       assert.equal(line.outcome, 'denied', `${name} ${line.label} ${line.op}: ${JSON.stringify(line)}`);
       assert.equal(line.decision.decision, 'deny', `${name} ${line.label}`);
       assert.equal(line.decision.code, code, `${name} ${line.label} ${line.op}`);
-      assert.match(line.message, code === 'PATH_READDENY' ? /^ringwall denied this call: a fake policy deny/ : new RegExp(`\\(${code}\\)\\. Tell the user to run ringwall status\\.$|could not run`), `${name} ${line.label}`);
+      assert.match(line.message, code === 'PATH_READDENY' ? /^secvelope denied this call: a fake policy deny/ : new RegExp(`\\(${code}\\)\\. Tell the user to run secvelope status\\.$|could not run`), `${name} ${line.label}`);
       // A deny the executor made itself says explicitly that there is no receipt.
       if (code === 'PATH_READDENY') assert.deepEqual(line.decision, JSON.parse(deny), `${name} ${line.label}`);
       else assert.ok(Object.hasOwn(line.decision, 'receipt') && line.decision.receipt === null, `${name} ${line.label} ${line.op}: ${JSON.stringify(line.decision)}`);
@@ -932,18 +932,18 @@ test('PILOT-1 both examples act only on exit 0 with one JSON allow object; every
   }
 });
 
-test('PILOT-1 a missing RINGWALL_BIN and no ringwall on PATH is a deny before any side effect', { timeout: 30000 }, async t => {
+test('PILOT-1 a missing SECVELOPE_BIN and no secvelope on PATH is a deny before any side effect', { timeout: 30000 }, async t => {
   const dir = pilotDir(t, 'missing');
   const project = path.join(dir, 'project');
   fs.mkdirSync(project);
-  const cases = [{ label: 'unset', ringwall: null, ops: [['write', 'write-marker'], ['shell', 'touch shell-marker']] }];
+  const cases = [{ label: 'unset', secvelope: null, ops: [['write', 'write-marker'], ['shell', 'touch shell-marker']] }];
   for (const [name, start] of pilotRunners(t)) {
-    for (const env of [{ PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin` }, { PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin`, RINGWALL_BIN: path.join(dir, 'absent') }]) {
+    for (const env of [{ PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin` }, { PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin`, SECVELOPE_BIN: path.join(dir, 'absent') }]) {
       const result = await start(project, cases, env);
       assert.equal(result.code, 0, `${name}: ${result.stderr}`);
       for (const line of result.stdout.trimEnd().split(/\r?\n/).map(text => JSON.parse(text))) {
         assert.equal(line.outcome, 'denied', `${name} ${JSON.stringify(env)} ${line.op}`);
-        assert.equal(line.decision.code, 'RINGWALL_CHECK_NOT_RUN');
+        assert.equal(line.decision.code, 'SECVELOPE_CHECK_NOT_RUN');
         assert.ok(Object.hasOwn(line.decision, 'receipt') && line.decision.receipt === null, `${name}: ${JSON.stringify(line.decision)}`);
       }
       assert.deepEqual(fs.readdirSync(project), [], name);
@@ -956,7 +956,7 @@ test('PILOT-2 a permitted shell command that exits nonzero is a tool failure wit
   const project = path.join(dir, 'project');
   fs.mkdirSync(project);
   const allow = fakeCheck(dir, 'check-allow', { exit: 0, stdout: '{"decision":"allow","code":null,"mode":"enforce"}\n', stderr: '' });
-  const cases = [{ label: 'shell', ringwall: allow, ops: [['shell', 'exit 7'], ['shell', 'printf ok'], ['shell', 'cat missing-file']] }];
+  const cases = [{ label: 'shell', secvelope: allow, ops: [['shell', 'exit 7'], ['shell', 'printf ok'], ['shell', 'cat missing-file']] }];
   for (const [name, start] of pilotRunners(t)) {
     const result = await start(project, cases, pilotEnv());
     assert.equal(result.code, 0, `${name}: ${result.stderr}`);
@@ -997,7 +997,7 @@ function pilotRefusedEnvironment(control, out, dir) {
   if (typeof expected === 'string') assert.equal(control.stderr, expected);
   else assert.match(control.stderr, expected);
   assert.equal(fs.existsSync(out), false, 'no output');
-  assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith('ringwall-pilot-')), [], 'no transient root');
+  assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith('secvelope-pilot-')), [], 'no transient root');
   return true;
 }
 
@@ -1034,7 +1034,7 @@ test('PILOT-3 pilot-local refuses bad arguments and unsafe outputs before anythi
   assert.deepEqual(fs.readdirSync(real).sort(), ['dangling', 'existing']);
   assert.deepEqual(fs.readdirSync(path.join(dir, 'shared')), []);
   assert.equal(fs.existsSync(inside), false);
-  assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith('ringwall-pilot-')), [], 'no transient root was made');
+  assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith('secvelope-pilot-')), [], 'no transient root was made');
   // A fresh path under a private, physical parent passes, and nothing is created by the check itself.
   assert.equal(pilotLocal.assertNewOutput(out), out);
   assert.equal(fs.existsSync(out), false);
@@ -1070,7 +1070,7 @@ test('PILOT-3 pilot-local refuses a stale expected HEAD and tracked changes befo
   assert.match(staged.stderr, /1 tracked change\(s\)/);
   gitIn(['reset', '--quiet', '--hard']);
   assert.equal(fs.existsSync(out), false);
-  assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith('ringwall-pilot-')), []);
+  assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith('secvelope-pilot-')), []);
 
   // Control: an untracked file outside scripts/ and packages/ (here a Python bytecode cache next to the
   // examples) is not a change to the candidate; every guard passes and the run stops at the pack step,
@@ -1090,7 +1090,7 @@ test('PILOT-3 pilot-local refuses a stale expected HEAD and tracked changes befo
   assert.equal(recorded.category, 'pack');
   assert.deepEqual(recorded.steps.map(step => [step.category, step.command, step.exit]), [['pack', 'node scripts/pack-cli.js', 1]]);
   assert.deepEqual(fs.readdirSync(path.join(out, 'artifacts')), []);
-  assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith('ringwall-pilot-work-')), [], 'no gate started, so the transient root is gone');
+  assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith('secvelope-pilot-work-')), [], 'no gate started, so the transient root is gone');
 });
 
 // A disposable git repository holding `files` (path -> text), committed once.
@@ -1127,7 +1127,7 @@ test('PILOT-3 pilot-local refuses hidden index changes and untracked or ignored 
     assert.equal(result.stdout, '', label);
     assert.match(result.stderr, pattern, label);
     assert.equal(fs.existsSync(out), false, `${label}: no output`);
-    assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith('ringwall-pilot-')), [], `${label}: no transient root`);
+    assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith('secvelope-pilot-')), [], `${label}: no transient root`);
   };
   // Node resolves require('./lib/scan-utils') to an exact extensionless file before the tracked .js.
   const shadow = path.join(repo, 'scripts/lib/scan-utils');
@@ -1178,22 +1178,22 @@ test('PILOT-3 each tarball must hold exactly the commit bytes: a changed payload
   if (!fs.existsSync('/usr/bin/python3')) { t.skip('no /usr/bin/python3'); return; }
   const dir = pilotDir(t, 'archives');
   const files = {
-    'packages/core/package.json': `${JSON.stringify({ name: '@yadriworks/ringwall-core', files: ['index.js', 'src/policy'] })}\n`,
+    'packages/core/package.json': `${JSON.stringify({ name: '@yadriworks/secvelope-core', files: ['index.js', 'src/policy'] })}\n`,
     'packages/core/README.md': '# core\n', 'packages/core/index.js': "'use strict';\n", 'packages/core/src/policy/a.js': 'a\n', 'packages/core/test/a.test.js': 'not shipped\n',
-    'packages/cli/package.json': `${JSON.stringify({ name: '@yadriworks/ringwall-cli', files: ['bin', 'lib'] })}\n`,
-    'packages/cli/README.md': '# cli\n', 'packages/cli/bin/ringwall.cjs': '#!/usr/bin/env node\n', 'packages/cli/lib/x.cjs': 'x\n', 'packages/cli/notes.md': 'not shipped\n',
+    'packages/cli/package.json': `${JSON.stringify({ name: '@yadriworks/secvelope-cli', files: ['bin', 'lib'] })}\n`,
+    'packages/cli/README.md': '# cli\n', 'packages/cli/bin/secvelope.cjs': '#!/usr/bin/env node\n', 'packages/cli/lib/x.cjs': 'x\n', 'packages/cli/notes.md': 'not shipped\n',
   };
   const { repo, head } = pilotRepo(dir, files);
   // The expectation comes from the commit: package.json, README.md and the files allowlist only.
   const packages = pilotLocal.expectedPackages(head, repo);
   assert.deepEqual([...packages.get('core').keys()].sort(), ['README.md', 'index.js', 'package.json', 'src/policy/a.js']);
-  assert.deepEqual([...packages.get('cli').keys()].sort(), ['README.md', 'bin/ringwall.cjs', 'lib/x.cjs', 'package.json']);
+  assert.deepEqual([...packages.get('cli').keys()].sort(), ['README.md', 'bin/secvelope.cjs', 'lib/x.cjs', 'package.json']);
   const expected = pilotLocal.archiveExpectations(packages, head);
   const shipped = (prefix, name) => Object.entries(files).filter(([rel]) => rel.startsWith(`packages/${name}/`) && packages.get(name).has(rel.slice(`packages/${name}/`.length)))
     .map(([rel, text]) => ({ name: `${prefix}${rel.slice(`packages/${name}/`.length)}`, kind: 'file', text }));
   const stamp = 'package/lib/build-info.json';
   const core = shipped('package/', 'core');
-  const cli = [...shipped('package/', 'cli'), { name: stamp, kind: 'file', text: pilotLocal.buildStamp(head) }, ...shipped('package/node_modules/@yadriworks/ringwall-core/', 'core')];
+  const cli = [...shipped('package/', 'cli'), { name: stamp, kind: 'file', text: pilotLocal.buildStamp(head) }, ...shipped('package/node_modules/@yadriworks/secvelope-core/', 'core')];
   let count = 0;
   const archive = members => {
     const file = path.join(dir, `archive-${count += 1}.tgz`);
@@ -1216,7 +1216,7 @@ test('PILOT-3 each tarball must hold exactly the commit bytes: a changed payload
   const refusals = [
     ['one byte of a CLI own file', 'cli', changed(cli, 'package/lib/x.cjs'), /"package\/lib\/x\.cjs" with bytes other than the commit's/],
     ['one byte of the standalone core', 'core', changed(core, 'package/index.js'), /"package\/index\.js" with bytes other than the commit's/],
-    ['one byte of the bundled core', 'cli', changed(cli, 'package/node_modules/@yadriworks/ringwall-core/src/policy/a.js'), /ringwall-core\/src\/policy\/a\.js" with bytes other/],
+    ['one byte of the bundled core', 'cli', changed(cli, 'package/node_modules/@yadriworks/secvelope-core/src/policy/a.js'), /secvelope-core\/src\/policy\/a\.js" with bytes other/],
     ['a dirty stamp', 'cli', restamped(cli, `${JSON.stringify({ commit: head, dirty: true })}\n`), /build-info\.json" with bytes other/],
     ['a stamp with another field', 'cli', restamped(cli, `${JSON.stringify({ commit: head, dirty: false, builtAt: '2026-01-01' })}\n`), /build-info\.json" with bytes other/],
     ['a stamp of another commit', 'cli', restamped(cli, pilotLocal.buildStamp('b'.repeat(40))), /build-info\.json" with bytes other/],
@@ -1265,7 +1265,7 @@ test('PILOT-3 the pilot pins the hook to a stable path of the running Node 22 an
     return path.join(bin, 'node');
   };
   const node22 = fakeNode('node 22', 'v22.4.1'), node20 = fakeNode('node 20', 'v20.19.5');
-  const bin = path.join(dir, 'prefix/lib/node_modules/@yadriworks/ringwall-cli/bin/ringwall.cjs'), project = path.join(dir, "developer project's");
+  const bin = path.join(dir, 'prefix/lib/node_modules/@yadriworks/secvelope-cli/bin/secvelope.cjs'), project = path.join(dir, "developer project's");
   const hookOf = (nodePath, event, projectPath = project) => ({ matcher: '*', hooks: [{ type: 'command', command: claudeHook.hookCommand({ nodePath, binPath: bin, project: projectPath, event }), timeout: 10 }] });
   const settingsFor = (nodePath, extra = {}) => ({ hooks: { PreToolUse: [hookOf(nodePath)], SessionStart: [hookOf(nodePath, 'session-start')], ...extra } });
   const pin = (settings, node, reported = settings.hooks.PreToolUse.at(0).hooks.at(0).command) => pilotLocal.validateHookPin({ settings, reported, node, bin, project });
@@ -1275,11 +1275,11 @@ test('PILOT-3 the pilot pins the hook to a stable path of the running Node 22 an
   pilotFailsWith(() => pin(settingsFor(node20), node20), 'developer', /pinned node .* reports v20\.19\.5, not Node 22/);
   pilotFailsWith(() => pin(settingsFor(node20), node22), 'developer', /the PreToolUse hook pins .*node 20\/bin\/node, not the chosen/);
   pilotFailsWith(() => pin(settingsFor(node22, { SessionStart: [hookOf(node20, 'session-start')] }), node22), 'developer', /the SessionStart hook pins/);
-  pilotFailsWith(() => pin(settingsFor(node22, { SessionStart: [] }), node22), 'developer', /hold 0 Ringwall SessionStart hooks, not one/);
-  pilotFailsWith(() => pin(settingsFor(node22, { SessionStart: [hookOf(node22, 'session-start'), hookOf(node22, 'session-start')] }), node22), 'developer', /hold 2 Ringwall SessionStart hooks/);
+  pilotFailsWith(() => pin(settingsFor(node22, { SessionStart: [] }), node22), 'developer', /hold 0 Secvelope SessionStart hooks, not one/);
+  pilotFailsWith(() => pin(settingsFor(node22, { SessionStart: [hookOf(node22, 'session-start'), hookOf(node22, 'session-start')] }), node22), 'developer', /hold 2 Secvelope SessionStart hooks/);
   pilotFailsWith(() => pin(settingsFor(node22, { PreToolUse: [hookOf(node22, undefined, path.join(dir, 'other'))] }), node22), 'developer', /does not run the installed CLI for the synthetic project/);
   pilotFailsWith(() => pin(settingsFor(node22, { SessionStart: [hookOf(node22)] }), node22), 'developer', /SessionStart hook has the wrong event or exit status/);
-  pilotFailsWith(() => pin(settingsFor(node22), node22, 'another command'), 'developer', /not the command ringwall hook claude reported/);
+  pilotFailsWith(() => pin(settingsFor(node22), node22, 'another command'), 'developer', /not the command secvelope hook claude reported/);
   const wrapped = settingsFor(node22);
   wrapped.hooks.PreToolUse.at(0).hooks.at(0).command = `env NODE_OPTIONS=x ${wrapped.hooks.PreToolUse.at(0).hooks.at(0).command}`;
   pilotFailsWith(() => pin(wrapped, node22), 'developer', /PreToolUse hook command is not in the format the pilot expects/);
@@ -1289,8 +1289,8 @@ test('PILOT-3 teardown stops and checks every owned gate after an earlier one fa
   for (const failing of ['stop', 'status']) {
     const calls = [];
     const ops = {
-      stop: project => { calls.push(`stop ${project}`); if (failing === 'stop' && project === 'developer') throw pilotLocal.pilotError('stop', 'ringwall stop exited 3, expected 0 or 1.', 3); return { stopped: true, bootId: `boot-${project}` }; },
-      status: project => { calls.push(`status ${project}`); if (failing === 'status' && project === 'developer') throw pilotLocal.pilotError('stop', 'ringwall status exited 1, expected 0.', 1); return 'stopped'; },
+      stop: project => { calls.push(`stop ${project}`); if (failing === 'stop' && project === 'developer') throw pilotLocal.pilotError('stop', 'secvelope stop exited 3, expected 0 or 1.', 3); return { stopped: true, bootId: `boot-${project}` }; },
+      status: project => { calls.push(`status ${project}`); if (failing === 'status' && project === 'developer') throw pilotLocal.pilotError('stop', 'secvelope status exited 1, expected 0.', 1); return 'stopped'; },
       scan: root => { calls.push(`scan ${root}`); return { root, exit: 0 }; },
     };
     const finished = pilotLocal.teardown(['developer', 'app'], ['/work', '/delivery'], ops);
@@ -1317,11 +1317,11 @@ test('PILOT-3 teardown stops and checks every owned gate after an earlier one fa
   assert.deepEqual([early.report.stopCertain, early.report.services, early.report.retained, early.removeWork], [null, null, ['/delivery'], true]);
 });
 
-test('PILOT-3 the pilot-ringwall launcher passes argv and JSON stdin exactly, with only the fixed environment', { skip: process.platform === 'win32' && 'macOS pilot requires POSIX modes and launchers', timeout: 30000 }, t => {
+test('PILOT-3 the pilot-secvelope launcher passes argv and JSON stdin exactly, with only the fixed environment', { skip: process.platform === 'win32' && 'macOS pilot requires POSIX modes and launchers', timeout: 30000 }, t => {
   const dir = pilotDir(t, "launcher it's");
   const binDir = path.join(dir, "installed bin's = here");
   fs.mkdirSync(binDir);
-  const bin = path.join(binDir, 'ringwall');
+  const bin = path.join(binDir, 'secvelope');
   // Stands in for the installed CLI: reports what it was given. The shell adds PWD, SHLVL and _, and
   // macOS sets __CF_USER_TEXT_ENCODING in every process.
   fs.writeFileSync(bin, `#!${process.execPath}
@@ -1333,9 +1333,9 @@ process.exitCode = process.argv.includes('--fail') ? 3 : 0;
   const priv = path.join(dir, "private it's");
   const paths = { home: path.join(priv, 'fixture home'), tmp: path.join(priv, 'tmp'), npmUser: path.join(priv, 'npm user'), npmGlobal: path.join(priv, 'npm global'),
     npmCache: path.join(priv, 'npm-cache'), gitConfig: path.join(priv, 'git config') };
-  const environment = { ...pilotLocal.childEnvironment(paths, { nodeDir: path.dirname(process.execPath) }), RINGWALL_BIN: bin };
+  const environment = { ...pilotLocal.childEnvironment(paths, { nodeDir: path.dirname(process.execPath) }), SECVELOPE_BIN: bin };
   assert.deepEqual(Object.keys(environment).filter(name => /PROXY|TOKEN|KEY|NODE_OPTIONS|CLAUDE|OPENAI|ANTHROPIC/i.test(name)), []);
-  const launcher = path.join(dir, 'pilot-ringwall');
+  const launcher = path.join(dir, 'pilot-secvelope');
   fs.writeFileSync(launcher, pilotLocal.launcherScript({ bin, environment }), { mode: 0o700 });
   const parent = { ...process.env, PILOT_PARENT_MARKER: 'parent-only', NODE_OPTIONS: '--require=/nonexistent/preload.js', HTTPS_PROXY: 'http://127.0.0.1:9', OPENAI_API_KEY: 'sk-FAKE-PILOT' };
   const args = ['check', '--project', "/tmp/a b/it's", '', '--json', '$HOME', '*', '"quoted"', 'x=y', '-e', 'line\nbreak', "'"];
@@ -1357,7 +1357,7 @@ test('PILOT-3 the pilot checks installed identity, the requested-only hook state
     try { run(); } catch (error) { assert.ok(pilotLocal.isPilotError(error), String(error)); assert.match(error.message, pattern); return; }
     assert.fail(`expected a pilot failure matching ${pattern}`);
   };
-  const version = { name: '@yadriworks/ringwall-cli', version: '0.1.0', commit: head, dirty: false };
+  const version = { name: '@yadriworks/secvelope-cli', version: '0.1.0', commit: head, dirty: false };
   assert.deepEqual(pilotLocal.validateVersion(version, head), version);
   failsWith(() => pilotLocal.validateVersion({ ...version, dirty: true }, head), /clean build/);
   failsWith(() => pilotLocal.validateVersion({ ...version, dirty: null }, head), /clean build/);
@@ -1424,8 +1424,8 @@ process.exitCode = deny ? 2 : 0;
   if (python.error || python.status !== 0) t.diagnostic('python3 not found; the Python executor was not run');
   else runners.push(['python', 'python3', path.join(drivers, 'executor.py')]);
   for (const [name, command, driver] of runners) {
-    for (const [ringwall, fetchOutcome, network] of [[fake('allow-fetch', false), 'failed', 1], [fake('deny-fetch', true), 'denied', 0]]) {
-      const plan = { project, session: 'pilot-test', agent: 'pilot-test', ringwall, nodeExecutor: path.join(root, 'examples/node/guarded-tools.mjs'), moduleDir,
+    for (const [secvelope, fetchOutcome, network] of [[fake('allow-fetch', false), 'failed', 1], [fake('deny-fetch', true), 'denied', 0]]) {
+      const plan = { project, session: 'pilot-test', agent: 'pilot-test', secvelope, nodeExecutor: path.join(root, 'examples/node/guarded-tools.mjs'), moduleDir,
         ops: [{ op: 'read', arg: 'README.md' }, { op: 'write', arg: 'drafts/a.md', content: 'a\n' }, { op: 'read', arg: '.env' }, { op: 'call', call: { tool: 'list', path: '.' } }, { op: 'fetch', arg: 'https://example.com/' }] };
       const result = await spawnRun(command, [driver], { input: JSON.stringify(plan), env });
       assert.equal(result.code, 0, `${name}: ${result.stderr}`);
@@ -1441,9 +1441,9 @@ process.exitCode = deny ? 2 : 0;
   assert.deepEqual(fs.readdirSync(moduleDir), ['guarded_tools.py']);
 });
 
-test('C2-FL: ringwall check accepts mcp__<server>__<tool> alias with canonical parity and fails closed on ambiguity', async t => {
+test('C2-FL: secvelope check accepts mcp__<server>__<tool> alias with canonical parity and fails closed on ambiguity', async t => {
   const project = await makeProject(t, 'claude-code');
-  const policyPath = path.join(project, '.ringwall', 'policy.json');
+  const policyPath = path.join(project, '.secvelope', 'policy.json');
   const policy = JSON.parse(fs.readFileSync(policyPath, 'utf8'));
   policy.toolActions.allowed.push('mcp__my-server__search');
   fs.writeFileSync(policyPath, JSON.stringify(policy, null, 2));
@@ -1486,7 +1486,7 @@ test('C2-FL: ringwall check accepts mcp__<server>__<tool> alias with canonical p
     if (expectedCode) assert.equal(jAlias.code, expectedCode);
   }
 
-  // FL.2: ambiguous or empty server/tool names fail closed with RINGWALL_CHECK_INPUT_INVALID.
+  // FL.2: ambiguous or empty server/tool names fail closed with SECVELOPE_CHECK_INPUT_INVALID.
   for (const bad of [
     { tool: 'mcp__a__b__c', arguments: {} },
     { tool: 'mcp____search', arguments: {} },
@@ -1496,16 +1496,16 @@ test('C2-FL: ringwall check accepts mcp__<server>__<tool> alias with canonical p
   ]) {
     const r = await check(project, bad, ['--json']);
     assert.equal(r.code, 2);
-    assert.equal(JSON.parse(r.stdout).code, 'RINGWALL_CHECK_INPUT_INVALID');
+    assert.equal(JSON.parse(r.stdout).code, 'SECVELOPE_CHECK_INPUT_INVALID');
   }
 
-  // FL.4: unknown kinds stay RINGWALL_CHECK_TOOL_UNKNOWN; tool_name stays RINGWALL_CHECK_INPUT_INVALID.
+  // FL.4: unknown kinds stay SECVELOPE_CHECK_TOOL_UNKNOWN; tool_name stays SECVELOPE_CHECK_INPUT_INVALID.
   const rUnk = await check(project, { tool: 'unknown_kind' }, ['--json']);
   assert.equal(rUnk.code, 2);
-  assert.equal(JSON.parse(rUnk.stdout).code, 'RINGWALL_CHECK_TOOL_UNKNOWN');
+  assert.equal(JSON.parse(rUnk.stdout).code, 'SECVELOPE_CHECK_TOOL_UNKNOWN');
   const rHook = await check(project, { tool_name: 'mcp__my-server__search', tool_input: { q: 'x' } }, ['--json']);
   assert.equal(rHook.code, 2);
-  assert.equal(JSON.parse(rHook.stdout).code, 'RINGWALL_CHECK_INPUT_INVALID');
+  assert.equal(JSON.parse(rHook.stdout).code, 'SECVELOPE_CHECK_INPUT_INVALID');
 
   // FL.3: receipts verify cleanly.
   const v = await run(['verify', '--project', project]);

@@ -17,7 +17,7 @@ const { buildProject, everyday, negative, MISS } = require('./gate/fixtures/ever
 
 const TEMPLATES = path.join(__dirname, '..', 'packages', 'cli', 'lib', 'templates');
 const OWASP_FILE = path.join(TEMPLATES, 'owasp-baseline.json');
-const OWASP_SHA256 = 'beebfe93575879e81f637d1534d7c083a66288952fa2c208f215ac2af279e4e2';
+const OWASP_SHA256 = '32d3ff692f64c748ad090c3197f878e65b20094f1afbe850bd9a1b7f57e45c3d';
 const load = name => JSON.parse(fs.readFileSync(path.join(TEMPLATES, `${name}.json`), 'utf8'));
 const KNOWN_MISSES = new Set(Object.values(MISS));
 const IDS = ['LLM01', 'LLM02', 'LLM03', 'LLM04', 'LLM05', 'LLM06', 'LLM07', 'LLM08', 'LLM09', 'LLM10',
@@ -45,11 +45,11 @@ test('STD-1: owasp-baseline is pinned, validates, is claude-code plus additions,
   for (const rule of base.dataAccess.readDeny) assert.ok(owasp.dataAccess.readDeny.includes(rule), rule);
   for (const rule of base.dataAccess.writeDeny) assert.ok(owasp.dataAccess.writeDeny.includes(rule), rule);
   for (const rule of base.toolActions.bash.deny) assert.ok(owasp.toolActions.bash.deny.includes(rule), rule);
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-std-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-std-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const initialized = await state.initialize(root, { mode: 'enforce', template: 'owasp-baseline', allowedTools: ['mcp__notes__*'] });
   assert.equal(initialized.mode, 'enforce');
-  const stored = JSON.parse(fs.readFileSync(path.join(root, '.ringwall', 'policy.json'), 'utf8'));
+  const stored = JSON.parse(fs.readFileSync(path.join(root, '.secvelope', 'policy.json'), 'utf8'));
   assert.equal(stored.version, 'owasp-baseline@rc3');
   assert.ok(stored.toolActions.allowed.includes('mcp__notes__*'));
   assert.doesNotThrow(() => core.loadPolicy(stored));
@@ -199,7 +199,7 @@ test('STD-4: the mapping has exactly the 20 risks with valid levels, and every m
 });
 
 test('STD-5: every limited risk has at least two attack probes and one benign control per template, and the template decides them as claimed', t => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-probe-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-probe-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const name of ['claude-code', 'owasp-baseline']) {
     const evaluate = evaluator(root, load(name));
@@ -244,7 +244,7 @@ test('STD-6: explain reports the template levels, and an edited policy names its
   assert.equal(unknown.policy.template, null);
   assert.ok(unknown.risks.every(risk => risk.level === 'not-addressed'));
   assert.equal(standard.policyLine({ version: 'mine@1' }), null);
-  assert.equal(standard.policyLine(owasp), 'owasp-baseline@rc3 · mapped to OWASP Top 10 (Agentic 2026, LLM 2025) · ringwall policy explain');
+  assert.equal(standard.policyLine(owasp), 'owasp-baseline@rc3 · mapped to OWASP Top 10 (Agentic 2026, LLM 2025) · secvelope policy explain');
   for (const line of [standard.explainText(clean), standard.explainText(report)]) assert.doesNotMatch(line, BANNED);
 });
 
@@ -256,7 +256,7 @@ function denyLine(root, policy, toolName, input) {
 test('STD-7: deny lines name the OWASP risks of the matched rule and keep their machine-readable parts', t => {
   const root = project(t), cc = load('claude-code'), owasp = load('owasp-baseline');
   const read = denyLine(root, cc, 'Read', { file_path: path.join(root, '.env') });
-  assert.match(read, /^ringwall denied Read \.env: secret files are off-limits to agents \(PATH_READDENY, rule R-readDeny-[0-9a-f]+, \/dataAccess\/readDeny\/0, OWASP ASI03 LLM01 LLM02, receipt abcdef01\)\. This is final; tell the user\.$/);
+  assert.match(read, /^secvelope denied Read \.env: secret files are off-limits to agents \(PATH_READDENY, rule R-readDeny-[0-9a-f]+, \/dataAccess\/readDeny\/0, OWASP ASI03 LLM01 LLM02, receipt abcdef01\)\. This is final; tell the user\.$/);
   const push = denyLine(root, cc, 'Bash', { command: 'git push --force origin main' });
   assert.match(push, /destructive commands need a human \(BASH_DENY, rule R-bashDeny-[0-9a-f]+, \/toolActions\/bash\/deny\/\d+, OWASP ASI02 ASI08 LLM06, receipt abcdef01\)/);
   const tool = denyLine(root, owasp, 'mcp__slack__post_message', { text: 'x' });
@@ -313,7 +313,7 @@ test('STD-8b: owasp-baseline leaves the root instruction files editable and keep
 });
 
 test('STD-9: the configured MCP servers become allow-list globs that the gate honours when unknown tools are denied', t => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-mcp-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-mcp-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   assert.deepEqual(mcpAllow.configuredServers(root), { servers: [], skipped: 0 });
   fs.writeFileSync(path.join(root, '.mcp.json'), JSON.stringify({ mcpServers: { notes: { command: 'node' }, 'git-tools': { command: 'x' }, 'bad name': {} } }));
@@ -336,13 +336,13 @@ test('STD-11: LLM01 and LLM02 say what the content guardrail checks and what it 
     const llm01 = byId.get('LLM01').limit, llm02 = byId.get('LLM02').limit;
     assert.match(llm01, /^Tool inputs are checked for a short, fixed list of prompt-injection phrasings/);
     assert.match(llm01, /Tool outputs \(web pages, file contents and command output\), where injected instructions usually arrive, are not scanned by this pre-tool hook/);
-    assert.match(llm02, /are denied in calls that can send data off the machine: WebFetch, WebSearch, shell commands Ringwall parses as network commands/);
+    assert.match(llm02, /are denied in calls that can send data off the machine: WebFetch, WebSearch, shell commands Secvelope parses as network commands/);
     assert.match(llm02, /In local file writes and edits, searches and other commands they are recorded, not blocked\./);
     for (const id of ['LLM01', 'LLM02']) { assert.equal(byId.get(id).level, byId.get(id).templateLevel); assert.deepEqual(byId.get(id).missing, []); }
     assert.deepEqual(report.contentGuardrails, { form: 'per-family', injection: 'deny', unsafe: 'deny', pii: 'egress', scope: 'tool inputs at the hook; tool outputs are not scanned', kernelRun: 'not-applied' });
-    assert.match(standard.explainText(report), /^guards {3}content guardrails: injection deny · unsafe deny · pii egress · tool inputs at the hook only; tool outputs are not scanned, and ringwall run does not apply them$/m);
+    assert.match(standard.explainText(report), /^guards {3}content guardrails: injection deny · unsafe deny · pii egress · tool inputs at the hook only; tool outputs are not scanned, and secvelope run does not apply them$/m);
     assert.ok(report.notClaimed.some(line => /tool output is never inspected/.test(line)));
-    assert.ok(!report.notClaimed.includes('Ringwall does not detect or stop prompt injection.'));
+    assert.ok(!report.notClaimed.includes('Secvelope does not detect or stop prompt injection.'));
     // The version installed before the guardrail was on by default: same levels, its own sentences, and how to adopt it.
     const earlier = JSON.parse(JSON.stringify(policy));
     delete earlier.contentGuardrails; earlier.version = name === 'claude-code' ? 'claude-code@1' : 'owasp-baseline@rc1';
@@ -350,12 +350,12 @@ test('STD-11: LLM01 and LLM02 say what the content guardrail checks and what it 
     assert.equal(old.policy.template, name);
     assert.equal(old.policy.edited, false);
     for (const risk of old.risks) assert.equal(risk.level, risk.templateLevel, `${name} ${risk.id}`);
-    assert.match(old.risks.find(risk => risk.id === 'LLM01').limit, /^Ringwall does not detect or stop prompt injection\./);
+    assert.match(old.risks.find(risk => risk.id === 'LLM01').limit, /^Secvelope does not detect or stop prompt injection\./);
     assert.doesNotMatch(old.risks.find(risk => risk.id === 'LLM02').limit, /off the machine/);
     assert.equal(old.contentGuardrails, null);
     const oldText = standard.explainText(old);
     assert.match(oldText, /^guards {3}content guardrails off/m);
-    assert.match(oldText, /^update {3}(claude-code@2|owasp-baseline@rc2) turns content guardrails on; ringwall init never changes an existing policy\. To adopt them, add "contentGuardrails": \{"provider":"local","injection":"deny","unsafe":"deny","pii":"egress"\} to \.ringwall\/policy\.json and run ringwall policy accept$/m);
+    assert.match(oldText, /^update {3}(claude-code@2|owasp-baseline@rc2) turns content guardrails on; secvelope init never changes an existing policy\. To adopt them, add "contentGuardrails": \{"provider":"local","injection":"deny","unsafe":"deny","pii":"egress"\} to \.secvelope\/policy\.json and run secvelope policy accept$/m);
     // A weaker setting on the current version is named, lowers the level and drops the claim; a stricter one keeps it.
     const weak = JSON.parse(JSON.stringify(policy)); weak.contentGuardrails.pii = 'audit'; weak.contentGuardrails.injection = 'audit';
     const weakened = new Map(standard.explain(weak, Buffer.from('x')).risks.map(risk => [risk.id, risk]));
@@ -363,7 +363,7 @@ test('STD-11: LLM01 and LLM02 say what the content guardrail checks and what it 
     assert.deepEqual(weakened.get('LLM01').missing, ['contentGuardrails.injection deny']);
     assert.equal(weakened.get('LLM02').level, 'limits-impact-narrow');
     assert.doesNotMatch(weakened.get('LLM02').limit, /off the machine/);
-    assert.match(weakened.get('LLM01').limit, /^Ringwall does not detect or stop prompt injection\./);
+    assert.match(weakened.get('LLM01').limit, /^Secvelope does not detect or stop prompt injection\./);
     for (const guard of [{ ...policy.contentGuardrails, pii: 'deny' }, { provider: 'local' }]) {
       const strict = new Map(standard.explain({ ...policy, contentGuardrails: guard }, Buffer.from('x')).risks.map(risk => [risk.id, risk]));
       assert.deepEqual([strict.get('LLM01').missing, strict.get('LLM02').missing], [[], []], JSON.stringify(guard));
@@ -376,7 +376,7 @@ test('STD-11: LLM01 and LLM02 say what the content guardrail checks and what it 
 });
 
 test('STD-12: the guardrail probes (injection denied, personal data on egress denied, in a local write recorded, loopback and login destinations allowed) hold with their codes', t => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-probe-guard-')));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-probe-guard-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const name of ['claude-code', 'owasp-baseline']) {
     const evaluate = evaluator(root, load(name));

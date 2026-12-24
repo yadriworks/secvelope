@@ -4,7 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { glob } = require('@yadriworks/ringwall-core');
+const { glob } = require('@yadriworks/secvelope-core');
 const vectors = require('../fixtures/canonical-vectors.json');
 const { generateCases, LITERAL_EXPECTATIONS } = require('../fixtures/parity-corpus');
 function interpret(program, raw) {
@@ -105,7 +105,7 @@ test('GLOB-5: command, DNS, case and unanchored options have explicit semantics'
   assert.throws(()=>glob.globMatch('x','x',{dnsMode:true,commandMode:true}));
 });
 test('GLOB-6: separated wildcards use bounded matching and all option forms agree', () => {
-  const script = "const {glob}=require('@yadriworks/ringwall-core'); for(const options of [{},{commandMode:true},{dnsMode:true},{anchored:false},{caseInsensitive:true}]) { if(glob.globMatch('b'+'a'.repeat(100),'*a'.repeat(10)+'*b*',options)) process.exit(1); }";
+  const script = "const {glob}=require('@yadriworks/secvelope-core'); for(const options of [{},{commandMode:true},{dnsMode:true},{anchored:false},{caseInsensitive:true}]) { if(glob.globMatch('b'+'a'.repeat(100),'*a'.repeat(10)+'*b*',options)) process.exit(1); }";
   execFileSync(process.execPath,['-e',script],{cwd:process.cwd(),timeout:3000});
   const patterns=['','*','**','**/x','a?b','*a*b*','A*','ſ','K','Σ','[a]+'];
   const values=['','x','a/x','A/b','aaab','a\nb','a\rb','a\u2028b','abc','ſ','s','K','k','ς','σ','Σ','[a]+'];

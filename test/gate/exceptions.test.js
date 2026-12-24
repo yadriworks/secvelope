@@ -6,7 +6,7 @@
 // whole command lines for Bash. An exception matches exactly one target, never
 // lifts a hard, built-in self-protection or secret entry (policy load refuses
 // one that would), is refused by the kernel compiler and is listed by
-// ringwall policy explain.
+// secvelope policy explain.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,11 +20,11 @@ const standard = require('../../packages/cli/lib/standard.cjs');
 
 const TEMPLATE_DIR = path.join(__dirname, '..', '..', 'packages', 'cli', 'lib', 'templates');
 const template = name => JSON.parse(fs.readFileSync(path.join(TEMPLATE_DIR, `${name}.json`), 'utf8'));
-const CLI = path.join(__dirname, '..', '..', 'packages', 'cli', 'bin', 'ringwall.cjs');
+const CLI = path.join(__dirname, '..', '..', 'packages', 'cli', 'bin', 'secvelope.cjs');
 const AT = '2026-10-12T00:00:00.000Z';
 
 // before runs ahead of the removal (node:test runs t.after hooks in registration order).
-function scratch(t, prefix = 'ringwall-exceptions-', before = null) {
+function scratch(t, prefix = 'secvelope-exceptions-', before = null) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   if (before) t.after(() => before(base));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
@@ -90,19 +90,19 @@ test('EXC-2: an exception that overlaps a protected entry fails loadPolicy with 
     [{ data: { readExceptions: ['keys/server.pem'] } }, '/dataAccess/readExceptions/0'],
     [{ data: { writeExceptions: ['.aws/credentials'] } }, '/dataAccess/writeExceptions/0'],
     // built-in self-protection (HARD_MINIMUM), case-folded as denies match
-    [{ data: { readExceptions: ['.ringwall/policy.json'] } }, '/dataAccess/readExceptions/0'],
-    [{ data: { readExceptions: ['.RINGWALL/runtime.json'] } }, '/dataAccess/readExceptions/0'],
-    [{ data: { writeExceptions: ['.ringwall/policy-accepted.json'] } }, '/dataAccess/writeExceptions/0'],
+    [{ data: { readExceptions: ['.secvelope/policy.json'] } }, '/dataAccess/readExceptions/0'],
+    [{ data: { readExceptions: ['.SECVELOPE/runtime.json'] } }, '/dataAccess/readExceptions/0'],
+    [{ data: { writeExceptions: ['.secvelope/policy-accepted.json'] } }, '/dataAccess/writeExceptions/0'],
     [{ data: { writeExceptions: ['.claude/settings.local.json'] } }, '/dataAccess/writeExceptions/0'],
     [{ data: { writeExceptions: ['.mcp.json'] } }, '/dataAccess/writeExceptions/0'],
     [{ data: { writeExceptions: ['.git/hooks/pre-commit'] } }, '/dataAccess/writeExceptions/0'],
     // a ~/ built-in entry, for a project kept in the home folder itself
     [{ data: { writeExceptions: ['.claude.json'] } }, '/dataAccess/writeExceptions/0'],
-    // the policy's own hard section (ringwall.policy.json is hard only in the template)
-    [{ data: { writeExceptions: ['ringwall.policy.json'] } }, '/dataAccess/writeExceptions/0'],
+    // the policy's own hard section (secvelope.policy.json is hard only in the template)
+    [{ data: { writeExceptions: ['secvelope.policy.json'] } }, '/dataAccess/writeExceptions/0'],
     // commands: built-in, token, policy hard and secret families
-    [{ bash: { exceptions: ['ringwall init --mode audit'] } }, '/toolActions/bash/exceptions/0'],
-    [{ bash: { exceptions: ['sh -c "ringwall hook claude --remove"'] } }, '/toolActions/bash/exceptions/0'],
+    [{ bash: { exceptions: ['secvelope init --mode audit'] } }, '/toolActions/bash/exceptions/0'],
+    [{ bash: { exceptions: ['sh -c "secvelope hook claude --remove"'] } }, '/toolActions/bash/exceptions/0'],
     [{ bash: { exceptions: ['security find-generic-password -w -s x'] } }, '/toolActions/bash/exceptions/0'],
     [{ bash: { exceptions: ['claude --bare -p hi'] } }, '/toolActions/bash/exceptions/0'],
     [{ bash: { exceptions: ['printenv'] } }, '/toolActions/bash/exceptions/0'],
@@ -237,7 +237,7 @@ test('EXC-9: the kernel compiler refuses a policy with exceptions', t => {
 
 function run(args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, RINGWALL_TOKEN: '', NO_COLOR: '1', PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1', PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, 30000);
     child.stdout.on('data', data => { stdout += data; });
@@ -247,12 +247,12 @@ function run(args) {
   });
 }
 
-test('EXC-10: ringwall policy explain lists each exception, in text and --json', async t => {
+test('EXC-10: secvelope policy explain lists each exception, in text and --json', async t => {
   // init starts the project's service; it is stopped before the folder is removed.
-  const root = scratch(t, 'ringwall-exceptions-cli-', folder => run(['stop', '--project', folder, '--json']).catch(() => {}));
+  const root = scratch(t, 'secvelope-exceptions-cli-', folder => run(['stop', '--project', folder, '--json']).catch(() => {}));
   const init = await run(['init', '--project', root, '--template', 'claude-code', '--no-hooks']);
   assert.equal(init.code, 0, init.stderr);
-  const file = path.join(root, '.ringwall', 'policy.json');
+  const file = path.join(root, '.secvelope', 'policy.json');
   const plain = JSON.parse((await run(['policy', 'explain', '--project', root, '--json'])).stdout);
   assert.deepEqual(plain.exceptions, []);
   assert.doesNotMatch((await run(['policy', 'explain', '--project', root])).stdout, /^except /m);

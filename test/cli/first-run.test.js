@@ -14,13 +14,13 @@ const state = require('../../packages/cli/lib/state.cjs');
 const claudeHook = require('../../packages/cli/lib/claude-hook.cjs');
 const { describeKernelError } = require('../../packages/cli/lib/kernel-messages.cjs');
 const root = path.resolve(__dirname, '../..');
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 const RUNTIME = process.platform === 'darwin' ? 'colima' : 'docker';
 const ROOT_ON_LINUX = process.platform !== 'darwin' && typeof process.getuid === 'function' && process.getuid() === 0;
 
 function spawnRun(command, args, { input = '', env = {}, timeoutMs = 30000, cwd } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, env: { ...process.env, RINGWALL_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { cwd, env: { ...process.env, SECVELOPE_TOKEN: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('CLI_TIMEOUT')); }, timeoutMs);
     child.stdout.on('data', data => { stdout += data; });
@@ -53,27 +53,27 @@ function assertRuntimeRefusal(result) {
   }
   assert.equal(answer.error, 'KERNEL_RUNTIME_NOT_INSTALLED');
   assert.ok(answer.message.includes(RUNTIME), answer.message);
-  assert.match(answer.next, /ringwall setup/);
+  assert.match(answer.next, /secvelope setup/);
   assert.doesNotMatch(result.stderr, /no description yet/);
   return { answer, lines };
 }
 
 test('B1 doctor names the missing kernel runtime and the next step', async t => {
   if (ROOT_ON_LINUX) { t.diagnostic('running as root on Linux: doctor refuses KERNEL_UNPRIVILEGED_CALLER_REQUIRED first; B2 covers the missing runtime'); return; }
-  const home = tempDir(t, 'ringwall-first-home-');
+  const home = tempDir(t, 'secvelope-first-home-');
   const { lines } = assertRuntimeRefusal(await run(['doctor', '--json'], { env: { PATH: '', HOME: home } }));
   assert.equal(lines.length, 1);
 });
 
 test('B2 setup names the missing kernel runtime and the next step', async t => {
-  const home = tempDir(t, 'ringwall-first-home-');
+  const home = tempDir(t, 'secvelope-first-home-');
   const { lines } = assertRuntimeRefusal(await run(['setup', '--json'], { env: { PATH: '', HOME: home } }));
   assert.equal(lines.length, 1);
 });
 
 test('B3 run names the missing kernel runtime as its last line', async t => {
   if (ROOT_ON_LINUX) { t.diagnostic('running as root on Linux: run refuses KERNEL_UNPRIVILEGED_CALLER_REQUIRED first; B2 covers the missing runtime'); return; }
-  const home = tempDir(t, 'ringwall-first-home-');
+  const home = tempDir(t, 'secvelope-first-home-');
   const project = path.join(home, 'project');
   fs.mkdirSync(path.join(project, 'src'), { recursive: true });
   fs.writeFileSync(path.join(project, 'src/app.js'), 'module.exports = 1;\n');
@@ -84,7 +84,7 @@ test('B3 run names the missing kernel runtime as its last line', async t => {
 });
 
 test('B4 a --project folder that does not exist is named, not a raw ENOENT', async t => {
-  const base = tempDir(t, 'ringwall-first-');
+  const base = tempDir(t, 'secvelope-first-');
   const missing = path.join(base, 'missing');
   for (const args of [['status', '--project', missing], ['init', '--project', missing, '--no-hooks']]) {
     const result = await run(args, { env: { HOME: base } });
@@ -116,7 +116,7 @@ test('B5 the missing-runtime message names the install step for each binary', ()
 // ------------------------------------------------------------------ C: removed CLI or node
 
 async function hookProject(t) {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-first-hook-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-first-hook-')));
   const project = path.join(home, 'project');
   // One cleanup, in this order: a service the hook started is stopped before the folder is removed.
   t.after(async () => { await run(['stop', '--project', project, '--json']).catch(() => {}); fs.rmSync(home, { recursive: true, force: true }); });
@@ -126,12 +126,12 @@ async function hookProject(t) {
   return { home, project };
 }
 function preToolUse(project) {
-  return JSON.stringify({ session_id: 'ringwall-first-run-test', transcript_path: '', cwd: project, permission_mode: 'default',
+  return JSON.stringify({ session_id: 'secvelope-first-run-test', transcript_path: '', cwd: project, permission_mode: 'default',
     hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path: path.join(project, '.env') }, tool_use_id: 'toolu-first-run-test' });
 }
 function installedCommands(project) {
   const settings = JSON.parse(fs.readFileSync(path.join(project, '.claude/settings.local.json'), 'utf8'));
-  const commandOf = event => new Map(Object.entries(settings.hooks)).get(event).find(group => group.hooks.some(hook => / # ringwall-managed:v\d+$/.test(hook.command))).hooks.at(0).command;
+  const commandOf = event => new Map(Object.entries(settings.hooks)).get(event).find(group => group.hooks.some(hook => / # secvelope-managed:v\d+$/.test(hook.command))).hooks.at(0).command;
   return { preToolUse: commandOf('PreToolUse'), sessionStart: commandOf('SessionStart'), settings };
 }
 const shell = (command, input, project) => spawnRun(posixSh, ['-c', command], { input, cwd: project, env: { CLAUDE_PROJECT_DIR: project } });
@@ -140,11 +140,11 @@ function assertGuidance(stderr) {
   assert.equal(lines.length, 2, `expected exactly one line, got: ${stderr}`);
   assert.equal(lines.at(1), '');
   const line = lines.at(0);
-  assert.match(line, /^ringwall denied /);
-  assert.match(line, /ringwall hook claude --remove/);
+  assert.match(line, /^secvelope denied /);
+  assert.match(line, /secvelope hook claude --remove/);
   assert.match(line, /settings\.local\.json/);
-  assert.match(line, /ringwall-managed:v1/);
-  assert.match(line, /ringwall init/);
+  assert.match(line, /secvelope-managed:v1/);
+  assert.match(line, /secvelope init/);
   assert.match(line, /This is final; tell the user\.$/);
   assert.doesNotMatch(line, /Cannot find module|at Module\.|node:internal/);
   assert.ok(line.length <= 600, `${line.length} characters`);
@@ -152,7 +152,7 @@ function assertGuidance(stderr) {
 
 test('C1 a PreToolUse hook whose CLI is gone denies with one actionable line', async t => {
   const { home, project } = await hookProject(t);
-  await claudeHook.installHook({ project, binPath: path.join(home, 'gone/ringwall.cjs'), nodePath: process.execPath, home });
+  await claudeHook.installHook({ project, binPath: path.join(home, 'gone/secvelope.cjs'), nodePath: process.execPath, home });
   const result = await shell(installedCommands(project).preToolUse, preToolUse(project), project);
   assert.equal(result.code, 2, result.stderr);
   assertGuidance(result.stderr);
@@ -160,8 +160,8 @@ test('C1 a PreToolUse hook whose CLI is gone denies with one actionable line', a
 
 test('C2 the SessionStart hook with the CLI gone exits 0 with the same guidance', async t => {
   const { home, project } = await hookProject(t);
-  await claudeHook.installHook({ project, binPath: path.join(home, 'gone/ringwall.cjs'), nodePath: process.execPath, home });
-  const result = await shell(installedCommands(project).sessionStart, JSON.stringify({ session_id: 'ringwall-first-run-test', hook_event_name: 'SessionStart' }), project);
+  await claudeHook.installHook({ project, binPath: path.join(home, 'gone/secvelope.cjs'), nodePath: process.execPath, home });
+  const result = await shell(installedCommands(project).sessionStart, JSON.stringify({ session_id: 'secvelope-first-run-test', hook_event_name: 'SessionStart' }), project);
   assert.equal(result.code, 0, result.stderr);
   assertGuidance(result.stderr);
 });
@@ -179,13 +179,13 @@ test('C4 the guard does not change a working hook', async t => {
   await claudeHook.installHook({ project, binPath: cli, nodePath: process.execPath, home });
   const result = await shell(installedCommands(project).preToolUse, preToolUse(project), project);
   assert.equal(result.code, 2, result.stderr);
-  assert.match(result.stderr, /^ringwall denied Read \.env: /);
+  assert.match(result.stderr, /^secvelope denied Read \.env: /);
 });
 
 test('C5 a hook written before the guard existed is stale and init rewrites it', async t => {
   const { home, project } = await hookProject(t);
   const q = value => `'${value.replaceAll("'", "'\\''")}'`;
-  const old = session => `${q(process.execPath)} ${q(cli)} gate --agent claude --project ${q(project)}${session ? ' --event session-start' : ''} || exit ${session ? 0 : 2} # ringwall-managed:v1`;
+  const old = session => `${q(process.execPath)} ${q(cli)} gate --agent claude --project ${q(project)}${session ? ' --event session-start' : ''} || exit ${session ? 0 : 2} # secvelope-managed:v1`;
   const settings = { env: { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: '1' }, hooks: {
     PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: old(false), timeout: 20 }] }],
     SessionStart: [{ matcher: '*', hooks: [{ type: 'command', command: old(true), timeout: 10 }] }] } };
@@ -198,7 +198,7 @@ test('C5 a hook written before the guard existed is stale and init rewrites it',
   assert.equal(installed.action, 'updated');
   const now = installedCommands(project);
   assert.ok(now.preToolUse.startsWith('[ -x '), now.preToolUse);
-  assert.ok(now.preToolUse.endsWith(' || exit 2 # ringwall-managed:v1'), now.preToolUse);
-  assert.ok(now.sessionStart.endsWith(' || exit 0 # ringwall-managed:v1'), now.sessionStart);
+  assert.ok(now.preToolUse.endsWith(' || exit 2 # secvelope-managed:v1'), now.preToolUse);
+  assert.ok(now.sessionStart.endsWith(' || exit 0 # secvelope-managed:v1'), now.sessionStart);
   assert.equal(claudeHook.inspect(project, { binPath: cli, nodePath: process.execPath, home }).status, 'pass');
 });

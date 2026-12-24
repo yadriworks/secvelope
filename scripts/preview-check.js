@@ -14,7 +14,7 @@ const checkout = path.resolve(__dirname, '..');
 const setup = 'node scripts/preview-check.js --setup';
 
 function nodeHelp() {
-  const lines = ['Ringwall needs Node.js ' + MIN_NODE_VERSION + ' or newer. You are running v' + process.versions.node + '.'];
+  const lines = ['Secvelope needs Node.js ' + MIN_NODE_VERSION + ' or newer. You are running v' + process.versions.node + '.'];
   if (process.platform === 'darwin' && !process.versions.node.startsWith('22.')) {
     const bin = ['/opt/homebrew/opt/node@22/bin', '/usr/local/opt/node@22/bin'].find(dir => fs.existsSync(path.join(dir, 'node')));
     if (bin) lines.push('To try the installed Homebrew Node 22 for this command only, run', '  PATH="' + bin + ':$PATH" ' + setup);
@@ -25,12 +25,12 @@ function nodeHelp() {
 }
 
 function demoEnv() {
-  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^RINGWALL_OTLP_/i.test(key)));
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^SECVELOPE_OTLP_/i.test(key)));
 }
 
 function verifyPreview(entry, parent = os.tmpdir()) {
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(parent, 'ringwall-preview-')));
-  const env = { ...demoEnv(), NODE_PATH: '', RINGWALL_TOKEN: '', NO_COLOR: '1' };
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(parent, 'secvelope-preview-')));
+  const env = { ...demoEnv(), NODE_PATH: '', SECVELOPE_TOKEN: '', NO_COLOR: '1' };
   // The demo needs only Node. Avoid discovery of unrelated agent installs
   // and resolve Windows temp aliases the same way as the test workers.
   delete env.Path;
@@ -42,7 +42,7 @@ function verifyPreview(entry, parent = os.tmpdir()) {
       input, cwd: root, env, encoding: 'utf8', timeout: 30000,
       stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
-    const step = 'ringwall ' + args[0] + ' failed: ';
+    const step = 'secvelope ' + args[0] + ' failed: ';
     if (result.error) throw new Error(step + result.error.message, { cause: result.error });
     assert.equal(result.status, expected, step + (result.stderr || result.stdout));
     return JSON.parse(result.stdout);
@@ -83,7 +83,7 @@ function verifyPreview(entry, parent = os.tmpdir()) {
     try {
       // Even a failed init can leave a service running. Keep the first error
       // visible if cleanup also fails.
-      if (fs.existsSync(path.join(root, '.ringwall', 'runtime.json'))) run(['stop']);
+      if (fs.existsSync(path.join(root, '.secvelope', 'runtime.json'))) run(['stop']);
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 6 });
     } catch (error) {
       if (!failure) throw error;
@@ -102,7 +102,7 @@ async function main(args) {
     try {
       runNpm(['ci', '--ignore-scripts'], { cwd: checkout, env: demoEnv(), stdio: 'inherit' });
     } catch (error) {
-      console.error(error.code === 'ENOENT' ? 'Ringwall needs npm. Install Node.js with npm and retry.' :
+      console.error(error.code === 'ENOENT' ? 'Secvelope needs npm. Install Node.js with npm and retry.' :
         'Dependency installation failed. Resolve the npm error above and retry ' + setup);
       return 1;
     }
@@ -110,15 +110,15 @@ async function main(args) {
     console.error('Usage: node scripts/preview-check.js [--setup | --sidecar]');
     return 1;
   }
-  if (!fs.existsSync(path.join(checkout, 'node_modules', '@yadriworks', 'ringwall-core', 'index.js'))) {
-    console.error('Ringwall workspace dependencies are missing. From the repository root, run\n  ' + setup);
+  if (!fs.existsSync(path.join(checkout, 'node_modules', '@yadriworks', 'secvelope-core', 'index.js'))) {
+    console.error('Secvelope workspace dependencies are missing. From the repository root, run\n  ' + setup);
     return 1;
   }
   if (args[0] === '--sidecar') {
     await require('./lib/preview-sidecar').verifySidecar();
     return 0;
   }
-  const result = verifyPreview(path.join(checkout, 'packages/cli/bin/ringwall.cjs'));
+  const result = verifyPreview(path.join(checkout, 'packages/cli/bin/secvelope.cjs'));
   console.log('ALLOWED   read ' + result.read[0] + ' and checked its contents');
   console.log('BLOCKED   read .env before execution (' + result.blocked + ')');
   console.log('VERIFIED  ' + result.verified + ' new signed decisions offline after stopping the service');

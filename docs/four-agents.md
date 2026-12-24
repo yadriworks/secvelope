@@ -4,7 +4,7 @@
 # Four agents. What can each one actually do?
 
 **Free for personal use.** Run all four checks locally without a login, model or API key.
-The examples use fictional data and exercise real Ringwall decisions.
+The examples use fictional data and exercise real Secvelope decisions.
 
 | Agent | Allowed | Denied | What to check |
 | --- | --- | --- | --- |
@@ -18,8 +18,8 @@ The examples use fictional data and exercise real Ringwall decisions.
 Use Node.js 22.14+ and Python 3.10+ in a fresh checkout.
 
 ```sh
-git clone https://github.com/yadriworks/ringwall.git
-cd ringwall
+git clone https://github.com/yadriworks/secvelope.git
+cd secvelope
 npm ci --ignore-scripts
 python3 -I -B examples/four_agents.py
 ```
@@ -39,7 +39,7 @@ python3 -m venv .venv
 ```
 
 The OpenAI Agents SDK runner and LangChain's prebuilt agent use scripted model turns.
-LangChain's tools call the support host, which asks the authenticated Ringwall sidecar on loopback.
+LangChain's tools call the support host, which asks the authenticated Secvelope sidecar on loopback.
 The host owns the case assignment. Tenant isolation belongs to your deployment.
 Only routed calls are checked. The examples share local processes and use disposable state.
 They test policy decisions and app behaviour. Production integrations need separate trusted
@@ -57,7 +57,7 @@ The model may stop early. Success requires the host to verify all six signed dec
 
 ## What costs money?
 
-Ringwall is [open source](../LICENSE) and free for personal use. You can also run the unmodified
+Secvelope is [open source](../LICENSE) and free for personal use. You can also run the unmodified
 software internally under the [open-source terms](../COMMERCIAL-LICENSE.md).
 [Commercial support](../COMMERCIAL-SUPPORT.md) includes weekly fixes for applicable CVEs
 and security rule updates. Your agreement defines response and patch commitments for known threats.

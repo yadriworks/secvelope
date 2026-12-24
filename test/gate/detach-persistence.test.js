@@ -19,7 +19,7 @@ function project(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(calibrationBase(), 'rw-detach-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, 'server.js'), 'x\n');
-  for (const dir of ['.ringwall', '.claude', '.git/hooks']) fs.mkdirSync(path.join(root, dir), { recursive: true });
+  for (const dir of ['.secvelope', '.claude', '.git/hooks']) fs.mkdirSync(path.join(root, dir), { recursive: true });
   return root;
 }
 function policyFor(name) {

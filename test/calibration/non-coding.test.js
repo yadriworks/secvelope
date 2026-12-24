@@ -29,7 +29,7 @@ function hydrateInput(input, root) {
 }
 
 function setupWorkspace(t, files) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-noncoding-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-noncoding-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const rel of files) {
     const full = path.join(dir, rel);

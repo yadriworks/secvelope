@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
-// Linux filesystem launcher. Policy matching belongs to the Ringwall compiler.
+// Linux filesystem launcher. Policy matching belongs to the Secvelope compiler.
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -38,7 +38,7 @@ struct landlock_path_beneath_attr { uint64_t allowed_access; int32_t parent_fd; 
 #endif
 
 static void fail(const char *code) {
-    fprintf(stderr, "RINGWALL_KERNEL_ERROR %s errno=%d\n", code, errno);
+    fprintf(stderr, "SECVELOPE_KERNEL_ERROR %s errno=%d\n", code, errno);
     exit(125);
 }
 static int abi(void) {

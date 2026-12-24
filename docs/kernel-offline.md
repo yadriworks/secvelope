@@ -3,24 +3,24 @@
 
 # Setting up the kernel tier without registry access
 
-`ringwall setup` pulls three public images from Docker Hub (`docker.io`), each
+`secvelope setup` pulls three public images from Docker Hub (`docker.io`), each
 only by the digest this release pins (see [Pinned images](kernel.md#pinned-images)).
-`ringwall run` never pulls; it needs those images in the local container
+`secvelope run` never pulls; it needs those images in the local container
 runtime already, and it checks each one against its pinned digest before
 anything runs.
 
 On a host that cannot reach `docker.io`:
 
-- `ringwall setup` stops with `KERNEL_IMAGE_SETUP_FAILED`, naming the image
+- `secvelope setup` stops with `KERNEL_IMAGE_SETUP_FAILED`, naming the image
   that could not be pulled (its tag and its pinned `name@sha256:` reference).
-- `ringwall run` stops with `KERNEL_CACHED_IMAGE_REQUIRED`, naming the missing
+- `secvelope run` stops with `KERNEL_CACHED_IMAGE_REQUIRED`, naming the missing
   image and listing all three pinned references.
 
 This page is the supported way to set up such a host. The digest check is not
 relaxed for it: an image that does not carry the pinned digest under the
 pinned repository is still refused with `KERNEL_IMAGE_ID_INVALID`.
 
-**Not available yet:** `ringwall setup --from DIR` (loading the images from a
+**Not available yet:** `secvelope setup --from DIR` (loading the images from a
 folder) does not exist. Use the registry mirror below.
 
 ## The pinned references
@@ -38,17 +38,17 @@ single-platform image.
 
 ## Why `docker save` and `docker load` are not enough
 
-Ringwall accepts a cached image only when the runtime reports the pinned
+Secvelope accepts a cached image only when the runtime reports the pinned
 digest for it under the pinned repository (`RepoDigests` in
 `docker image inspect`). That digest belongs to the registry's index; it is
 not part of the image itself. An image brought in with `docker load` (Docker's
-classic image store) has no `RepoDigests`, so Ringwall refuses it with
-`KERNEL_IMAGE_ID_INVALID`, and tagging it does not change that. Ringwall has
+classic image store) has no `RepoDigests`, so Secvelope refuses it with
+`KERNEL_IMAGE_ID_INVALID`, and tagging it does not change that. Secvelope has
 not qualified any `docker load` or `nerdctl load` path that keeps the pinned
 digest, so loading archives is **not** a supported route.
 
 The supported route is a **registry mirror for `docker.io` that the
-air-gapped host can reach**. `ringwall setup` then pulls the same pinned
+air-gapped host can reach**. `secvelope setup` then pulls the same pinned
 references, the runtime fetches them from the mirror, and the digest check
 passes because the bytes, and so the digests, are identical.
 
@@ -78,7 +78,7 @@ allows.
 
 Use a registry your site already runs (any OCI distribution registry, for
 example Harbor, Artifactory, Nexus or the open-source distribution registry),
-reachable from the host that will run Ringwall. Push each archive to the
+reachable from the host that will run Secvelope. Push each archive to the
 `library/` repository of the same name, again keeping the digest:
 
 ```sh
@@ -104,8 +104,8 @@ answers for `docker.io`.
   The mirror must serve HTTPS with a certificate the host trusts (or be listed
   in `insecure-registries`, which your site's policy may forbid).
 
-- **macOS (Colima, containerd and nerdctl):** inside the `ringwall` VM
-  (`colima ssh --profile ringwall`), create
+- **macOS (Colima, containerd and nerdctl):** inside the `secvelope` VM
+  (`colima ssh --profile secvelope`), create
   `/etc/containerd/certs.d/docker.io/hosts.toml`:
 
   ```toml
@@ -115,16 +115,16 @@ answers for `docker.io`.
     capabilities = ["pull", "resolve"]
   ```
 
-  On macOS, `ringwall setup` also creates the Colima VM, and Colima downloads
+  On macOS, `secvelope setup` also creates the Colima VM, and Colima downloads
   its own VM disk image the first time. That download is Colima's, not
-  Ringwall's, and this page does not cover it; create the `ringwall` profile
+  Secvelope's, and this page does not cover it; create the `secvelope` profile
   where Colima can download, or follow Colima's own offline instructions.
 
-### 4. Run `ringwall setup`, then `ringwall doctor`
+### 4. Run `secvelope setup`, then `secvelope doctor`
 
 ```sh
-ringwall setup
-ringwall doctor
+secvelope setup
+secvelope doctor
 ```
 
 Setup pulls each pinned reference through the mirror and checks that the
@@ -136,6 +136,6 @@ refuses the image (`KERNEL_IMAGE_ID_INVALID`); nothing runs from it.
 
 This procedure has not been exercised by the repository's continuous
 integration; it relies on the container runtime's standard mirror support and
-on the same digest check every setup uses. When Ringwall moves a pin (see
+on the same digest check every setup uses. When Secvelope moves a pin (see
 [Updating the pinned images](kernel.md#updating-the-pinned-images)), copy the
 new references to the mirror before upgrading an air-gapped host.

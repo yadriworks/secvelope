@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// A .ringwall made by `ringwall init` while a container image is built is used later in another
+// A .secvelope made by `secvelope init` while a container image is built is used later in another
 // container: another hostname, another PID namespace, a fresh process numbering, and an overlay
 // filesystem that copies a file up (with a new ctime) the first time it is opened for writing.
 // - a runtime.json and service.lock from the build are not trusted: their token is never sent, and
@@ -9,7 +9,7 @@
 // - after init and stop, the first check of a new process records its receipt (an overlay copy-up
 //   of the day file does not read as a damaged store), while a store that is really damaged still
 //   requires recovery;
-// - `ringwall init --for-image` leaves no runtime state behind.
+// - `secvelope init --for-image` leaves no runtime state behind.
 // HOME is an empty temporary folder for every CLI process.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -25,7 +25,7 @@ const service = require('../../packages/cli/lib/service.cjs');
 const { buildId } = require('../../packages/cli/lib/build-id.cjs');
 const processIdentity = require('../../packages/core/src/store/process-identity.js');
 const root = path.resolve(__dirname, '../..');
-const cli = path.join(root, 'packages/cli/bin/ringwall.cjs');
+const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 
 // Simulates an overlay filesystem's copy-up: the first open for writing of a day file that existed
 // before this process started gets a new ctime (chmod to the same mode), just before the open.
@@ -45,7 +45,7 @@ fs.openSync = function (file, flags, ...rest) {
 
 function run(args, { input = '', env = {}, home, timeoutMs = 45000 } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, HOME: home, RINGWALL_TOKEN: '', NO_COLOR: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, HOME: home, SECVELOPE_TOKEN: '', NO_COLOR: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`CLI_TIMEOUT ${args.join(' ')}`)); }, timeoutMs);
     child.stdout.on('data', data => { stdout += data; });
@@ -62,7 +62,7 @@ function lastJSON(text) {
   return line ? JSON.parse(line) : null;
 }
 async function project(t) {
-  const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ringwall-container-')));
+  const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-container-')));
   const dir = path.join(scratch, 'app'), home = path.join(scratch, 'home');
   fs.mkdirSync(dir); fs.mkdirSync(home);
   fs.writeFileSync(path.join(dir, 'README.md'), '# demo\n');
@@ -105,7 +105,7 @@ async function bakeStaleRuntime(made, { pid, port, host, process: identity }) {
   const bootId = crypto.randomUUID();
   await state.writeRuntime(made.dir, { port, pid, bootId, token: crypto.randomBytes(32).toString('hex'), build: buildId() });
   const lock = path.join(loaded.stateDir, 'service.lock');
-  fs.writeFileSync(lock, `${JSON.stringify({ version: 1, owner: 'ringwall-cli', enrollmentId: loaded.config.enrollmentId, bootId, pid, host, process: identity })}\n`, { mode: 0o600 });
+  fs.writeFileSync(lock, `${JSON.stringify({ version: 1, owner: 'secvelope-cli', enrollmentId: loaded.config.enrollmentId, bootId, pid, host, process: identity })}\n`, { mode: 0o600 });
   fs.chmodSync(lock, 0o600);
   return bootId;
 }
@@ -130,7 +130,7 @@ test('a stale runtime.json from a build container (dead pid) is not trusted; che
   assert.notEqual(runtime.port, listener.port);
 });
 
-test('ringwall stop never clears a build container\'s record: it is unavailable, untouched, and its token is not sent', async t => {
+test('secvelope stop never clears a build container\'s record: it is unavailable, untouched, and its token is not sent', async t => {
   const made = await init(t);
   await stop(made);
   const listener = await trap(t);
@@ -140,7 +140,7 @@ test('ringwall stop never clears a build container\'s record: it is unavailable,
   const before = { runtime: fs.readFileSync(runtime), lock: fs.readFileSync(lock) };
   const stopped = await run(['stop', '--project', made.dir, '--json'], { home: made.home });
   assert.equal(stopped.code, 1, stopped.stdout);
-  assert.match(stopped.stdout + stopped.stderr, /RINGWALL_SERVICE_UNAVAILABLE/);
+  assert.match(stopped.stdout + stopped.stderr, /SECVELOPE_SERVICE_UNAVAILABLE/);
   assert.deepEqual(fs.readFileSync(runtime), before.runtime);
   assert.deepEqual(fs.readFileSync(lock), before.lock);
   assert.equal(listener.seen.connections, 0);
@@ -179,11 +179,11 @@ test('a runtime.json that service.lock does not name is never dialed, whatever i
   const listener = await trap(t);
   await bakeStaleRuntime(made, { pid: process.pid, port: listener.port, host: `${os.hostname()}-build`, process: null });
   const loaded = await state.loadState(made.dir), lock = path.join(loaded.stateDir, 'service.lock');
-  const fresh = { version: 1, owner: 'ringwall-cli', enrollmentId: loaded.config.enrollmentId, bootId: crypto.randomUUID(), pid: process.pid, ...lockHolder.holderFields() };
+  const fresh = { version: 1, owner: 'secvelope-cli', enrollmentId: loaded.config.enrollmentId, bootId: crypto.randomUUID(), pid: process.pid, ...lockHolder.holderFields() };
   for (const [label, bytes] of [['another boot holds the lock', `${JSON.stringify(fresh)}\n`], ['the lock is being written', ''], ['no lock', null]]) {
     fs.rmSync(lock, { force: true });
     if (bytes !== null) fs.writeFileSync(lock, bytes, { mode: 0o600, flag: 'wx' });
-    await assert.rejects(service.requestService(made.dir, '/health', { timeoutMs: 2000 }), { code: 'RINGWALL_SERVICE_NOT_RUNNING', holderGone: true }, label);
+    await assert.rejects(service.requestService(made.dir, '/health', { timeoutMs: 2000 }), { code: 'SECVELOPE_SERVICE_NOT_RUNNING', holderGone: true }, label);
     assert.equal(listener.seen.connections, 0, label);
   }
   fs.rmSync(lock, { force: true });
@@ -195,7 +195,7 @@ test('otherContainer: a holder recorded in another container is gone; one on thi
   const { otherContainer } = lockHolder;
   // Another host, another PID namespace on the same kernel: a container built from this project.
   assert.equal(otherContainer({ pid: 7, host: 'buildkitsandbox', process: `linux:${boot}:4026532999:55` }, own), true);
-  // Another host, another boot: a .ringwall made on another machine.
+  // Another host, another boot: a .secvelope made on another machine.
   assert.equal(otherContainer({ pid: 7, host: 'ci-runner', process: `linux:${crypto.randomUUID()}:4026531836:55` }, own), true);
   // Another host, the same boot and PID namespace (a hostname change): the identity decides as before.
   assert.equal(otherContainer({ pid: 7, host: 'renamed', process: `linux:${boot}:4026531836:55` }, own), false);
@@ -208,7 +208,7 @@ test('otherContainer: a holder recorded in another container is gone; one on thi
   // A holder that names no host is never taken for another container's.
   assert.equal(otherContainer({ pid: 7, process: `linux:${boot}:4026532999:55` }, own), false);
   // holderGone with the live PID of this test runner: another host without identity keeps it alive,
-  // and ringwall stop's strict rule never reclaims another host's holder.
+  // and secvelope stop's strict rule never reclaims another host's holder.
   assert.equal(lockHolder.holderGone({ pid: process.pid, host: 'other-mac', process: null }), false);
   assert.equal(lockHolder.holderGone({ pid: process.pid, host: 'buildkitsandbox', process: `linux:${boot}:4026532999:55` }, { strict: true }), false);
 });

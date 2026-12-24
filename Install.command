@@ -14,5 +14,5 @@ trap pause_at_exit EXIT
 
 prefix="$HOME/.local"
 sh "$repo/scripts/install.sh" --source "$repo" --prefix "$prefix" --no-setup
-"$prefix/bin/ringwall" workflow --help >/dev/null
-printf 'Ringwall is installed. From the project you want to protect, run\n  "$HOME/.local/bin/ringwall" init\n'
+"$prefix/bin/secvelope" workflow --help >/dev/null
+printf 'Secvelope is installed. From the project you want to protect, run\n  "$HOME/.local/bin/secvelope" init\n'
