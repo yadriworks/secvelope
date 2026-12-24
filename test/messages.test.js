@@ -118,22 +118,81 @@ function listProcesses() {
     return out;
   }
   const { spawnSync } = require('node:child_process');
+  // ps prints one command text per process with no argument boundaries, so keep it intact.
   const ps = spawnSync('ps', ['-Aww', '-o', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (ps.status !== 0) return [];
   return ps.stdout.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
     const m = /^(\d+)\s+(.*)$/.exec(line);
-    return m ? { pid: Number(m[1]), args: m[2].split(/\s+/) } : null;
+    return m ? { pid: Number(m[1]), text: m[2] } : null;
   }).filter(Boolean);
 }
+// True for the path itself or anything beneath it; a sibling sharing the name prefix does not match.
+function pathWithin(dir, value) { return value === dir || value.startsWith(dir + '/'); }
+const NODE_FLAG = '--disable-sigusr1';
+const SCRIPT_MARK = '/bin/secvelope.cjs';
+// Linux: structured argv of `<node> [--disable-sigusr1] <.../bin/secvelope.cjs> serve [--project <dir>]`.
+// The service runs with this suite's own Node executable.
+function argvServesUnder(dir, args) {
+  if (args[0] !== process.execPath) return false;
+  const at = args.indexOf('serve');
+  if (at < 2 || (at > 2 && (at !== 3 || args[1] !== NODE_FLAG))) return false;
+  const script = args[at - 1];
+  if (!script.startsWith('/') || !script.endsWith(SCRIPT_MARK)) return false;
+  const pi = args.indexOf('--project', at), project = pi >= 0 ? args.at(pi + 1) || '' : '';
+  return pathWithin(dir, script) || pathWithin(dir, project);
+}
+// macOS: the intact command text, `<node> [--disable-sigusr1] <.../bin/secvelope.cjs> serve [--project <dir>]`,
+// matched with literal markers. The script and project paths may contain spaces.
+function textServesUnder(dir, text) {
+  let rest = process.execPath + ' ';
+  if (!text.startsWith(rest)) return false;
+  rest = text.slice(rest.length);
+  if (rest.startsWith(NODE_FLAG + ' ')) rest = rest.slice(NODE_FLAG.length + 1);
+  const end = rest.indexOf(SCRIPT_MARK + ' serve');
+  if (!rest.startsWith('/') || end < 0) return false;
+  const script = rest.slice(0, end + SCRIPT_MARK.length);
+  const after = rest.slice(script.length + ' serve'.length);
+  if (after !== '' && !after.startsWith(' --')) return false;
+  const project = after.startsWith(' --project ') ? after.slice(' --project '.length) : '';
+  return pathWithin(dir, script) || pathWithin(dir, project);
+}
+function servesUnder(dir, proc) { return proc.args ? argvServesUnder(dir, proc.args) : textServesUnder(dir, proc.text); }
 function stopServicesUnder(dir) {
-  for (const { pid, args } of listProcesses()) {
-    const name = String(pid);
-    const at = args.indexOf('serve');
-    if (at < 0 || !args.some(a => a.endsWith('secvelope.cjs'))) continue;
-    const pi = args.indexOf('--project', at), project = pi >= 0 ? args.at(pi + 1) || '' : '';
-    if (args.some(a => a.startsWith(dir + '/')) || project.startsWith(dir + '/')) { try { process.kill(pid, 'SIGTERM'); } catch {} }
+  for (const proc of listProcesses()) {
+    if (servesUnder(dir, proc)) { try { process.kill(proc.pid, 'SIGTERM'); } catch {} }
   }
 }
+
+test('service matcher takes only serve commands under the exact fixture directory, spaces included', () => {
+  const dir = '/volume/a b/secvelope-home-abc';
+  const script = `${dir}/.local/lib/node_modules/@scope/secvelope-cli/bin/secvelope.cjs`;
+  const other = '/opt/secvelope/bin/secvelope.cjs';
+  const node = process.execPath;
+  const flag = '--disable-sigusr1';
+  // Installed script under the fixture, project elsewhere; with and without the flag.
+  assert.equal(textServesUnder(dir, `${node} ${flag} ${script} serve --project /volume/a b/other/app`), true);
+  assert.equal(textServesUnder(dir, `${node} ${script} serve --project /volume/a b/other/app`), true);
+  // Project under the fixture, installed script elsewhere.
+  assert.equal(textServesUnder(dir, `${node} ${flag} ${other} serve --project ${dir}/proj one`), true);
+  assert.equal(textServesUnder(dir, `${node} ${other} serve --project ${dir}`), true);
+  // Executable alone under the fixture does not own the service.
+  assert.equal(textServesUnder(dir, `${node} ${flag} ${other} serve --project /volume/a b/other/app`), false);
+  // Sibling prefix, other subcommand, unknown flag, shell wrapper, other program.
+  assert.equal(textServesUnder(dir, `${node} ${flag} ${dir}-2/bin/secvelope.cjs serve --project ${dir}-2/proj`), false);
+  assert.equal(textServesUnder(dir, `${node} ${flag} ${script} status --project ${dir}/proj`), false);
+  assert.equal(textServesUnder(dir, `${node} --other-flag ${script} serve`), false);
+  assert.equal(textServesUnder(dir, `/bin/sh -c ${node} ${flag} ${script} serve`), false);
+  assert.equal(textServesUnder(dir, `/bin/sh ${script} serve`), false);
+  assert.equal(textServesUnder(dir, `/usr/bin/vim ${dir}/notes serve`), false);
+  assert.equal(textServesUnder(dir, '/usr/sbin/cupsd -l'), false);
+  // Linux structured argv keeps its boundaries and the optional flag.
+  assert.equal(argvServesUnder(dir, [node, flag, script, 'serve', '--project', '/elsewhere']), true);
+  assert.equal(argvServesUnder(dir, [node, script, 'serve']), true);
+  assert.equal(argvServesUnder(dir, [node, flag, other, 'serve', '--project', dir + '/p q']), true);
+  assert.equal(argvServesUnder(dir, [node, flag, other, 'serve', '--project', '/elsewhere']), false);
+  assert.equal(argvServesUnder(dir, [node, flag, dir + '-2/bin/secvelope.cjs', 'serve', '--project', dir + '-2']), false);
+  assert.equal(argvServesUnder(dir, ['/bin/sh', script, 'serve']), false);
+});
 function tmp(t, prefix) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   t.after(() => { stopServicesUnder(dir); fs.rmSync(dir, { recursive: true, force: true }); });
