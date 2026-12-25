@@ -19,6 +19,17 @@ function tmp(t) {
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   return directory;
 }
+// Linux checks Docker availability before validating container arguments.
+// Only the version probe should succeed. This fixture cannot start a workload.
+function containerProbe(t) {
+  if (process.platform !== 'linux') return {};
+  const bin = tmp(t);
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
+[ "$*" = 'version --format {{.Server.Version}}' ] || exit 1
+echo 29.1.3
+`, { mode: 0o755 });
+  return { SECVELOPE_BACKEND: 'container', PATH: bin };
+}
 async function initialized(t) {
   const root = tmp(t);
   await state.initialize(root);
@@ -207,7 +218,7 @@ test('secvelope run -- npx TOOL is refused with a next step that runs npx throug
   await state.initialize(root);
   const file = path.join(root, '.secvelope', 'policy.json');
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), mode: 'enforce' }));
-  const body = refusal(secvelope(['run', '--json', '--', 'npx', '--yes', 'vitest', 'run'], { cwd: root }));
+  const body = refusal(secvelope(['run', '--json', '--', 'npx', '--yes', 'vitest', 'run'], { cwd: root, env: containerProbe(t) }));
   if (process.platform === 'win32') {
     assert.equal(body.error, 'KERNEL_PLATFORM_UNSUPPORTED');
     assert.match(body.message, /Kernel confinement/);
@@ -267,12 +278,13 @@ test('run accepts only explicit exact HTTPS destinations and leaves unsupported 
   const root = fs.mkdtempSync(path.join(parent, 'run-options-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   await state.initialize(root, { mode: 'enforce' });
+  const env = containerProbe(t);
   for (const host of ['*', 'https://example.com', '127.0.0.1', 'example.com:8080']) {
-    const out = secvelope(['run', '--json', '--egress-allow', host, 'node', 'example.js'], { cwd: root });
+    const out = secvelope(['run', '--json', '--egress-allow', host, 'node', 'example.js'], { cwd: root, env });
     assert.equal(out.status, 1);
     assert.equal(JSON.parse(out.stderr).error, 'KERNEL_EGRESS_POLICY_INVALID');
   }
-  const refused = secvelope(['run', '--json', 'unsupported-runtime'], { cwd: root });
+  const refused = secvelope(['run', '--json', 'unsupported-runtime'], { cwd: root, env });
   assert.equal(refused.status, 1);
   assert.equal(JSON.parse(refused.stderr).error, 'KERNEL_NAMED_RUNTIME_REQUIRED');
 });

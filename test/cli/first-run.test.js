@@ -16,6 +16,8 @@ const { describeKernelError } = require('../../packages/cli/lib/kernel-messages.
 const root = path.resolve(__dirname, '../..');
 const cli = path.join(root, 'packages/cli/bin/secvelope.cjs');
 const RUNTIME = process.platform === 'darwin' ? 'colima' : 'docker';
+// These cases intentionally remove the container runtime from PATH.
+const missingRuntime = home => ({ PATH: '', HOME: home, ...(process.platform === 'linux' ? { SECVELOPE_BACKEND: 'container' } : {}) });
 const ROOT_ON_LINUX = process.platform !== 'darwin' && typeof process.getuid === 'function' && process.getuid() === 0;
 
 function spawnRun(command, args, { input = '', env = {}, timeoutMs = 30000, cwd } = {}) {
@@ -61,13 +63,13 @@ function assertRuntimeRefusal(result) {
 test('B1 doctor names the missing kernel runtime and the next step', async t => {
   if (ROOT_ON_LINUX) { t.diagnostic('running as root on Linux: doctor refuses KERNEL_UNPRIVILEGED_CALLER_REQUIRED first; B2 covers the missing runtime'); return; }
   const home = tempDir(t, 'secvelope-first-home-');
-  const { lines } = assertRuntimeRefusal(await run(['doctor', '--json'], { env: { PATH: '', HOME: home } }));
+  const { lines } = assertRuntimeRefusal(await run(['doctor', '--json'], { env: missingRuntime(home) }));
   assert.equal(lines.length, 1);
 });
 
 test('B2 setup names the missing kernel runtime and the next step', async t => {
   const home = tempDir(t, 'secvelope-first-home-');
-  const { lines } = assertRuntimeRefusal(await run(['setup', '--json'], { env: { PATH: '', HOME: home } }));
+  const { lines } = assertRuntimeRefusal(await run(['setup', '--json'], { env: missingRuntime(home) }));
   assert.equal(lines.length, 1);
 });
 
@@ -78,7 +80,7 @@ test('B3 run names the missing kernel runtime as its last line', async t => {
   fs.mkdirSync(path.join(project, 'src'), { recursive: true });
   fs.writeFileSync(path.join(project, 'src/app.js'), 'module.exports = 1;\n');
   await state.initialize(project, { mode: 'enforce', template: 'claude-code' });
-  const result = await run(['run', '--project', project, '--', 'sh', '-c', 'true'], { env: { PATH: '', HOME: home } });
+  const result = await run(['run', '--project', project, '--', 'sh', '-c', 'true'], { env: missingRuntime(home) });
   assert.equal(result.code, 1, result.stderr);
   assert.equal(lastJsonLine(result.stderr).error, process.platform === 'win32' ? 'KERNEL_PLATFORM_UNSUPPORTED' : 'KERNEL_RUNTIME_NOT_INSTALLED', result.stderr);
 });

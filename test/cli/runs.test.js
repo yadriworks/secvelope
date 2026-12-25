@@ -493,6 +493,7 @@ if (command.at(0) === 'sh' && command.at(1) === '-c') { process.stdout.write('50
 // nerdctl is addressed as: nerdctl --namespace <ns> <args>.
 if (command.at(0) === 'sudo') { process.stderr.write('fake runtime: sudo is not part of the contract\\n'); process.exit(1); }
 const words = command.at(0) === 'nerdctl' && command.at(1) === '--namespace' ? command.slice(3) : command;
+if (words.join(' ') === 'version --format {{.Server.Version}}') { process.stdout.write('29.1.3'); process.exit(0); }
 if (words.at(0) === 'info') { process.stdout.write('["name=seccomp,profile=builtin","name=rootless","name=cgroupns"]\\n'); process.exit(0); }
 const refs = JSON.parse(process.env.FAKE_REFS);
 const mountSource = dst => {
@@ -528,7 +529,7 @@ if (words.at(0) === 'run' && words.includes('/run/secvelope/landlock')) {
   if (!fs.lstatSync(report).isFIFO()) { process.stderr.write('fake runtime: report channel is not a FIFO\\n'); process.exit(125); }
   const digest = fs.readFileSync(path.join(mountSource('/run/secvelope'), 'landlock'), 'utf8').trim().split(' ').at(-1);
   const seccompArch = process.platform === 'darwin' ? 'aarch64' : process.arch === 'arm64' ? 'aarch64' : 'x86_64';
-  if (process.env.FAKE_MODE === 'ok') fs.writeFileSync(report, JSON.stringify({ restricted: true, abi: 4, handledAccessFs: 32767, handledAccessNet: 3, scoped: 0, ioctlDevMediated: false, netMediated: true, scopeMediated: false, enforcementTier: 'primary-abi4-5', uid, gid, qualified: false, seccomp: 'strict-allowlist-v1', seccompArch, seccompProfileSha256: digest }));
+  if (process.env.FAKE_MODE === 'ok') fs.writeFileSync(report, JSON.stringify({ restricted: true, tty: false, abi: 4, handledAccessFs: 32767, handledAccessNet: 3, scoped: 0, ioctlDevMediated: false, netMediated: true, scopeMediated: false, enforcementTier: 'primary-abi4-5', uid, gid, qualified: false, seccomp: 'strict-allowlist-v1', seccompArch, seccompProfileSha256: digest }));
   if (process.env.FAKE_MODE === 'invalid-report') fs.writeFileSync(report, JSON.stringify({ restricted: false, abi: 4, uid, gid, qualified: false }));
   process.exit(0);
 }
@@ -551,7 +552,7 @@ async function fakeRuntimeProject(t, mode) {
   fs.writeFileSync(fakeJs, FAKE_RUNTIME);
   for (const name of ['docker', 'colima']) fs.writeFileSync(path.join(bin, name), '#!/bin/sh\nexec "$FAKE_NODE" "$FAKE_JS" "$@"\n', { mode: 0o755 });
   const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, HOME: home, FAKE_NODE: process.execPath, FAKE_JS: fakeJs,
-    FAKE_LOG: path.join(dir, 'calls.jsonl'), FAKE_REFS: JSON.stringify(Object.values(kernel.IMAGES).map(image => image.ref)), FAKE_MODE: mode, SECVELOPE_BUILD_NATIVE: '1', NO_COLOR: '1', SECVELOPE_TOKEN: '' };
+    FAKE_LOG: path.join(dir, 'calls.jsonl'), FAKE_REFS: JSON.stringify(Object.values(kernel.IMAGES).map(image => image.ref)), FAKE_MODE: mode, SECVELOPE_BACKEND: 'container', SECVELOPE_BUILD_NATIVE: '1', NO_COLOR: '1', SECVELOPE_TOKEN: '' };
   delete env.SECVELOPE_VM_PROFILE;
   delete env.SECVELOPE_CONTAINER_NAMESPACE;
   t.after(async () => { await command(['stop', '--project', root, '--json']).catch(() => {}); fs.rmSync(dir, { recursive: true, force: true }); });
