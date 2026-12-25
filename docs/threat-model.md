@@ -475,6 +475,9 @@ Not bounded:
    guarded files rely on a **read-only parent** mount; it does not mediate
    `stat` either, so their metadata stays readable and their names show
    wherever their folder is listable (`docs/kernel.md:157-166`).
+   Below Landlock ABI 6 there is no kernel scoping of abstract UNIX sockets or
+   signals, below ABI 5 no device ioctl mediation, and below ABI 4 no TCP
+   mediation; the report states which apply (`LANDLOCK_ABI_DEGRADED_BELOW_6`).
 5. Denial counts come from the **workload's own output**: a workload can hide
    a denial by not printing it, or add one by printing a matching line; no
    kernel record is read (`docs/kernel.md:240-251`).

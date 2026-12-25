@@ -39,7 +39,7 @@ commands started with it, and both coding templates (`claude-code` and
   as root, so a kernel or container-runtime escape is not contained.
 - The Linux kernel must expose Landlock ABI 3 or newer. Unsupported or blocked
   Landlock system calls stop execution; no green skip or degraded write claim is
-  produced.
+  produced. See [Mediation by Landlock ABI](#mediation-by-landlock-abi).
 
 Run `secvelope setup`, then `secvelope doctor`. Setup may download the Linux VM
 and three public images, each pulled only by the digest this release pins (see
@@ -300,3 +300,14 @@ import seccomp filter from the wider launcher design is not implemented here;
 reports explicitly set `fdImportFilter:false`. Container namespace, private
 mount and descriptor sanitation controls are not a claim of complete IPC
 isolation.
+
+## Mediation by Landlock ABI
+
+Mediation depends on the negotiated ABI. ABI 3 handles filesystem access only.
+ABI 4 adds TCP bind/connect handling, which is denied by default for isolated
+runs. ABI 5 adds device ioctl handling. ABI 6 adds abstract UNIX socket and
+signal scoping. Below ABI 6 the report carries the caveat
+`LANDLOCK_ABI_DEGRADED_BELOW_6`, and `netMediated`, `ioctlDevMediated` and
+`scopeMediated` state exactly what the kernel enforces. The report also records
+the network and scoped masks, the mediation flags and the enforcement tier. The
+boundary stays unqualified (`qualified: false`).

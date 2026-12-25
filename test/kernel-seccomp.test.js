@@ -124,10 +124,15 @@ test('SECCOMP-4: the launcher installs the filter right after landlock_restrict_
   const main = LAUNCHER.slice(LAUNCHER.indexOf('int main('));
   assert.ok(LAUNCHER.indexOf('#include "seccomp_filter.h"') > LAUNCHER.indexOf('#define __NR_landlock_restrict_self'), 'the header sees the Landlock numbers');
   const order = ['prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)', 'syscall(__NR_landlock_restrict_self, ruleset, 0)', 'close(ruleset);',
-    'if (install_seccomp_filter()) fail("SECCOMP_INSTALL_FAILED");', 'dprintf(report,', 'close(report);', 'execv(argv[6], &argv[6]);'];
+    'if (install_seccomp_filter()) fail("SECCOMP_INSTALL_FAILED");', 'dprintf(report,', 'close(report);', 'execv(argv[command], &argv[command]);'];
   let at = -1;
   for (const step of order) { const next = main.indexOf(step, at + 1); assert.ok(next > at, step); at = next; }
   assert.equal(main.split('install_seccomp_filter(').length - 1, 1, 'one install, no alternative path');
+  // The command index is 6, or 7 with --deny-net-tcp; both must keep the "--" separator and a bounds check.
+  assert.match(main, /int command = 6;\s*if \(!strcmp\(argv\[5\], "--deny-net-tcp"\)\) command = 7;/);
+  assert.match(main, /argc < command \+ 1 \|\| strcmp\(argv\[command - 1\], "--"\)\) fail\("ARGUMENTS_INVALID"\)/);
+  assert.match(main, /argv\[command\]\[0\] != '\/'\) fail\("ABSOLUTE_COMMAND_REQUIRED"\)/);
+  assert.doesNotMatch(main, /argv\[6\]/);
   assert.match(main, /\\"seccomp\\":\\"%s\\",\\"seccompArch\\":\\"%s\\",\\"seccompProfileSha256\\":\\"%s\\"/);
   assert.match(main, /SECCOMP_PROFILE_NAME,SECCOMP_ARCH_NAME,seccomp_profile_sha256\)/);
   assert.match(HEADER, /#define SECCOMP_PROFILE_NAME "strict-allowlist-v1"/);

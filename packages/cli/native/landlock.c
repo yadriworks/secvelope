@@ -23,14 +23,22 @@
 #define LANDLOCK_ACCESS_FS_READ_DIR (1ULL << 3)
 #define LANDLOCK_ACCESS_FS_MAKE_DIR (1ULL << 7)
 #define LANDLOCK_ACCESS_FS_MAKE_REG (1ULL << 8)
-struct landlock_ruleset_attr { uint64_t handled_access_fs; };
+#define LANDLOCK_ACCESS_FS_REFER (1ULL << 13)            /* ABI 2 */
+#define LANDLOCK_ACCESS_FS_TRUNCATE (1ULL << 14)         /* ABI 3 */
+#define LANDLOCK_ACCESS_FS_IOCTL_DEV (1ULL << 15)        /* ABI 5 */
+#define LANDLOCK_ACCESS_NET_BIND_TCP (1ULL << 0)         /* ABI 4 */
+#define LANDLOCK_ACCESS_NET_CONNECT_TCP (1ULL << 1)      /* ABI 4 */
+#define LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET (1ULL << 0)  /* ABI 6 */
+#define LANDLOCK_SCOPE_SIGNAL (1ULL << 1)                /* ABI 6 */
+// Full ABI 6 layout. The size passed to landlock_create_ruleset is the prefix
+// understood by the probed ABI (8, 16 or 24 bytes), so older kernels accept it.
+struct landlock_ruleset_attr_v6 {
+    uint64_t handled_access_fs;
+    uint64_t handled_access_net;
+    uint64_t scoped;
+};
 struct landlock_path_beneath_attr { uint64_t allowed_access; int32_t parent_fd; } __attribute__((packed));
-#ifndef LANDLOCK_ACCESS_FS_REFER
-#define LANDLOCK_ACCESS_FS_REFER (1ULL << 13)
-#endif
-#ifndef LANDLOCK_ACCESS_FS_TRUNCATE
-#define LANDLOCK_ACCESS_FS_TRUNCATE (1ULL << 14)
-#endif
+_Static_assert(sizeof(struct landlock_ruleset_attr_v6) == 24, "ruleset attr layout");
 #ifndef __NR_landlock_create_ruleset
 #define __NR_landlock_create_ruleset 444
 #define __NR_landlock_add_rule 445
@@ -47,6 +55,33 @@ static int abi(void) {
     if (value < 3) fail("ABI3_REQUIRED");
     return value;
 }
+struct negotiated {
+    struct landlock_ruleset_attr_v6 attr;
+    size_t size;
+    const char *tier;
+};
+// Masks are built only from rights the probed ABI defines; nothing above the
+// probed version is requested and nothing it defines is silently left out.
+static struct negotiated negotiate(int version, int deny_net_tcp) {
+    struct negotiated n;
+    memset(&n, 0, sizeof(n));
+    if (version < 3) fail("ABI3_REQUIRED");
+    n.attr.handled_access_fs = version >= 5 ? (1ULL << 16) - 1 : (1ULL << 15) - 1;
+    n.size = sizeof(uint64_t);
+    n.tier = "degraded-abi3";
+    if (version >= 4) {
+        n.attr.handled_access_net = deny_net_tcp ? (LANDLOCK_ACCESS_NET_BIND_TCP | LANDLOCK_ACCESS_NET_CONNECT_TCP) : 0;
+        n.size = 2 * sizeof(uint64_t);
+        n.tier = "primary-abi4-5";
+    }
+    if (version >= 6) {
+        n.attr.scoped = LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | LANDLOCK_SCOPE_SIGNAL;
+        n.size = sizeof(struct landlock_ruleset_attr_v6);
+        n.tier = "primary-abi6";
+    }
+    return n;
+}
+static const char *flag(int value) { return value ? "true" : "false"; }
 static void identity(void) {
     uid_t r, e, s; gid_t gr, ge, gs;
     if (getresuid(&r, &e, &s) || getresgid(&gr, &ge, &gs) || !r || !gr || r != e || e != s || gr != ge || ge != gs)
@@ -94,21 +129,35 @@ static uint64_t permissions(char kind) {
 }
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--probe")) {
-        printf("{\"abi\":%d,\"qualified\":false}\n", abi()); return 0;
+        int probed = abi();
+        struct negotiated p = negotiate(probed, 1);
+        if (printf("{\"abi\":%d,\"qualified\":false,\"handledAccessFs\":%llu,\"handledAccessNet\":%llu,\"scoped\":%llu,"
+            "\"ioctlDevMediated\":%s,\"netMediated\":%s,\"scopeMediated\":%s,\"enforcementTier\":\"%s\"}\n",
+            probed,(unsigned long long)p.attr.handled_access_fs,(unsigned long long)p.attr.handled_access_net,
+            (unsigned long long)p.attr.scoped,flag(p.attr.handled_access_fs & LANDLOCK_ACCESS_FS_IOCTL_DEV),
+            flag(p.attr.handled_access_net == (LANDLOCK_ACCESS_NET_BIND_TCP | LANDLOCK_ACCESS_NET_CONNECT_TCP)),
+            flag(p.attr.scoped == (LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | LANDLOCK_SCOPE_SIGNAL)),p.tier) < 0 || fflush(stdout))
+            fail("PROBE_WRITE");
+        return 0;
     }
-    if (argc < 6 || strcmp(argv[1], "--plan") || strcmp(argv[3], "--report") || strcmp(argv[5], "--") || argc < 7)
-        fail("ARGUMENTS_INVALID");
+    // --plan P --report R [--deny-net-tcp] -- /command ...
+    // TCP denial is always on; the optional flag only restates the default.
+    if (argc < 7 || strcmp(argv[1], "--plan") || strcmp(argv[3], "--report")) fail("ARGUMENTS_INVALID");
+    int command = 6;
+    if (!strcmp(argv[5], "--deny-net-tcp")) command = 7;
+    if (argc < command + 1 || strcmp(argv[command - 1], "--")) fail("ARGUMENTS_INVALID");
+    int deny_net_tcp = 1;
     identity();
     clean_descriptors();
     int version = abi();
-    if (argv[6][0] != '/') fail("ABSOLUTE_COMMAND_REQUIRED");
+    struct negotiated negotiated = negotiate(version, deny_net_tcp);
+    if (argv[command][0] != '/') fail("ABSOLUTE_COMMAND_REQUIRED");
     FILE *plan = fopen(argv[2], "r");
     if (!plan) fail("PLAN_UNAVAILABLE");
     int report = open(argv[4], O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (report < 0) fail("REPORT_UNAVAILABLE");
-    uint64_t handled = (1ULL << 15) - 1;
-    struct landlock_ruleset_attr attr = { .handled_access_fs = handled };
-    int ruleset = syscall(__NR_landlock_create_ruleset, &attr, sizeof(attr), 0);
+    uint64_t handled = negotiated.attr.handled_access_fs;
+    int ruleset = syscall(__NR_landlock_create_ruleset, &negotiated.attr, negotiated.size, 0);
     if (ruleset < 0) fail("RULESET_CREATE");
     char line[8192]; unsigned count = 0; size_t bytes = 0;
     while (fgets(line, sizeof(line), plan)) {
@@ -141,12 +190,18 @@ int main(int argc, char **argv) {
     // This descriptor was opened by the launcher before restriction. The report
     // is written only after successful restrict_self and seccomp, and closed before exec.
     if (dprintf(report,"{\"abi\":%d,\"restricted\":true,\"qualified\":false,\"uid\":%u,\"gid\":%u,\"rules\":%u,\"handledAccessFs\":%llu,\"truncateMediated\":true,"
+        "\"handledAccessNet\":%llu,\"scoped\":%llu,\"ioctlDevMediated\":%s,\"netMediated\":%s,\"scopeMediated\":%s,\"enforcementTier\":\"%s\","
         "\"seccomp\":\"%s\",\"seccompArch\":\"%s\",\"seccompProfileSha256\":\"%s\"}\n",
-        version,getuid(),getgid(),count,(unsigned long long)handled,SECCOMP_PROFILE_NAME,SECCOMP_ARCH_NAME,seccomp_profile_sha256) < 0 || fsync(report)) fail("REPORT_WRITE");
+        version,getuid(),getgid(),count,(unsigned long long)handled,
+        (unsigned long long)negotiated.attr.handled_access_net,(unsigned long long)negotiated.attr.scoped,
+        flag(handled & LANDLOCK_ACCESS_FS_IOCTL_DEV),
+        flag(negotiated.attr.handled_access_net == (LANDLOCK_ACCESS_NET_BIND_TCP | LANDLOCK_ACCESS_NET_CONNECT_TCP)),
+        flag(negotiated.attr.scoped == (LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | LANDLOCK_SCOPE_SIGNAL)),negotiated.tier,
+        SECCOMP_PROFILE_NAME,SECCOMP_ARCH_NAME,seccomp_profile_sha256) < 0 || fsync(report)) fail("REPORT_WRITE");
     close(report);
     if (clearenv() || setenv("PATH","/usr/local/bin:/usr/bin:/bin",1) || setenv("LANG","C",1) ||
         setenv("LC_ALL","C",1) || setenv("HOME","/workspace",1) || setenv("TMPDIR","/workspace",1)) fail("ENVIRONMENT");
     umask(0077);
-    execv(argv[6], &argv[6]);
+    execv(argv[command], &argv[command]);
     fail("EXEC_FAILED");
 }

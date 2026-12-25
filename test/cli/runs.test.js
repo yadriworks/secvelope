@@ -520,7 +520,7 @@ if (words.at(0) === 'run' && words.includes('/run/secvelope/landlock')) {
   const report = path.join(mountSource('/run/secvelope'), 'report.json');
   const digest = fs.readFileSync(path.join(mountSource('/run/secvelope'), 'landlock'), 'utf8').trim().split(' ').at(-1);
   const seccompArch = process.platform === 'darwin' ? 'aarch64' : process.arch === 'arm64' ? 'aarch64' : 'x86_64';
-  if (process.env.FAKE_MODE === 'ok') fs.writeFileSync(report, JSON.stringify({ restricted: true, abi: 4, uid, gid, qualified: false, seccomp: 'strict-allowlist-v1', seccompArch, seccompProfileSha256: digest }));
+  if (process.env.FAKE_MODE === 'ok') fs.writeFileSync(report, JSON.stringify({ restricted: true, abi: 4, handledAccessFs: 32767, handledAccessNet: 3, scoped: 0, ioctlDevMediated: false, netMediated: true, scopeMediated: false, enforcementTier: 'primary-abi4-5', uid, gid, qualified: false, seccomp: 'strict-allowlist-v1', seccompArch, seccompProfileSha256: digest }));
   if (process.env.FAKE_MODE === 'invalid-report') fs.writeFileSync(report, JSON.stringify({ restricted: false, abi: 4, uid, gid, qualified: false }));
   process.exit(0);
 }
