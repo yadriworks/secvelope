@@ -80,9 +80,19 @@ function parse(text) {
   if (!clauses.length || clauses.length > 8) invalid();
   const rules = [];
   for (const clause of clauses) {
-    const rule = parseClause(clause.trim(), rules.at(-1)?.deny);
-    if (!rule.deny && rules.some(item => !item.deny && item.op === rule.op)) invalid(CONFLICT);
-    rules.push(rule);
+    const position = rules.length + 1;
+    let rule;
+    try {
+      rule = parseClause(clause.trim(), rules.at(-1)?.deny);
+    } catch (error) {
+      if (error.code !== 'POLICY_COMPILE_INVALID') throw error;
+      invalid('Clause ' + position + '. ' + error.message);
+    }
+    if (!rule.deny && rules.some(item => !item.deny && item.op === rule.op)) {
+      const scope = { read: 'read scope', write: 'edit scope', shell: 'command' }[rule.op];
+      invalid('Clause ' + position + '. Choose one ' + scope + ' for this draft.');
+    }
+    rules.push({ ...rule, position });
   }
   return rules;
 }
@@ -129,8 +139,14 @@ function compile(base, rules) {
   const grants = new Map(rules.filter(rule => !rule.deny).map(rule => [rule.op, rule]));
   const read = grants.get('read'), write = grants.get('write'), shell = grants.get('shell');
   const files = rules.some(rule => rule.op !== 'shell');
-  if ((read?.onlyRead && (write || shell)) || (shell && files && shell.command !== 'pwd'))
-    invalid('A read-only rule cannot grant edits or commands. Opaque commands cannot be confined to named files.');
+  if (read?.onlyRead && (write || shell)) {
+    const position = Math.max(read.position, (write || shell).position);
+    invalid('Clause ' + position + '. Keep the request read-only by removing edits and commands.');
+  }
+  if (shell && files && shell.command !== 'pwd') {
+    const position = Math.max(shell.position, rules.find(rule => rule.op !== 'shell').position);
+    invalid('Clause ' + position + '. File rules cannot limit this command. Remove the command to draft file permissions.');
+  }
   for (const rule of rules.filter(item => item.deny)) {
     if (rule.op === 'shell') {
       if (rule.command) {
@@ -181,7 +197,7 @@ function compile(base, rules) {
     if (rule.path === 'secrets' || !within(rule.path, allowed) || !name ||
         commandMatch(editing ? 'Write' : 'Read', tools.denied, true) ||
         (editing && commandMatch('Edit', tools.denied, true)) ||
-        (editing && ['read-only', 'monitor-only'].includes(policy.identity.authorityLevel))) invalid(CONFLICT);
+        (editing && ['read-only', 'monitor-only'].includes(policy.identity.authorityLevel))) invalid('Clause ' + rule.position + '. ' + CONFLICT + ' Choose a narrower path.');
     const pattern = pathPattern(rule.path);
     if (editing) {
       access.writeAllow = [pattern];
@@ -198,7 +214,7 @@ function compile(base, rules) {
   if (shell) {
     if (commandMatch('Bash', tools.denied, true) || commandMatch(shell.command, tools.bash.deny, true) ||
         !commandMatch(shell.command, tools.bash.allow, false) || ['read-only', 'advisory-only'].includes(policy.identity.authorityLevel) ||
-        (shell.command !== 'pwd' && policy.subprocessPolicy !== 'audit')) invalid(CONFLICT);
+        (shell.command !== 'pwd' && policy.subprocessPolicy !== 'audit')) invalid('Clause ' + shell.position + '. ' + CONFLICT + ' Remove the command.');
     // Redirections are separate from the normalised command segment.
     // Deny them on the whole line so a command cannot add a file operation.
     add(tools.bash.deny, '*<*', '*>*');

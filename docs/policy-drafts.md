@@ -5,6 +5,8 @@ policy. Should an agent be able to confirm an appointment while the customer
 has yet to reply? That decision also depends on state and independent
 evidence. Use a workflow with a trusted application writer.
 
+See the [worked example and proposed agent session](agent-experience.md) for the limits of each stage.
+
 ## Quick start with the built-in policy
 
 From your project folder on macOS or Linux, use the [one-line installer](../README.md#secvelope).

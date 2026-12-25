@@ -572,7 +572,6 @@ function describeDraft(report) {
   const active = report.stage === 'applied';
   const lines = [
     'Claude Code · policy v' + report.version + ' · ' + report.stage,
-    'Digest  ' + report.digest,
     active ? 'Applied. Project mode is ' + report.policy.mode + '.' :
       'The active policy has not changed. Project mode is ' + report.policy.mode + '.',
     ...report.summary.map(item => '  ' + item),
@@ -591,6 +590,7 @@ function describeDraft(report) {
   if (report.passed === false) lines.push('A check failed. Review the draft before continuing.');
   else if (next) lines.push('Next, run secvelope policy ' + next + '.');
   if (active) lines.push('Check the next routed calls with secvelope trust-view.');
+  lines.push('Digest  ' + report.digest);
   return lines.join('\n');
 }
 

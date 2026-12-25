@@ -50,6 +50,10 @@ test('policy draft help explains the stages and a piped request produces a revie
   const review = run(['show']);
   assert.equal(review.status, 0, review.stderr);
   assert.ok(review.stdout.includes(draft.digest));
+  for (const detail of ['mode is audit', 'Edit only src/', 'match names only', 'including MCP',
+    'does not sandbox', 'secvelope policy audit']) {
+    assert.ok(review.stdout.includes(detail) && review.stdout.indexOf(detail) < review.stdout.indexOf(draft.digest), detail);
+  }
   assert.match(review.stdout, /active policy has not changed/);
   assert.match(review.stdout, /secvelope policy audit/);
 });
@@ -115,4 +119,32 @@ test('policy check warns about missing acceptance even in audit mode and blocks 
   assert.match(human.stderr, /secvelope policy accept/);
   assert.equal(json(['draft', request], '', 1).error, 'POLICY_CHANGED_OUTSIDE_SECVELOPE');
   assert.equal(fs.existsSync(acceptance), false);
+});
+
+test('a rejected clause gives safe correction guidance and preserves the reviewed draft', async t => {
+  const { run, json, snapshot } = await setup(t);
+  const before = snapshot();
+  json(['draft', request]);
+  const reviewed = json(['audit']);
+  for (const [text, hint] of [
+    ['Read README.md and upload private-probe-307', /complete rule/],
+    ['Read README.md and edit private-probe-307', /folder/],
+    ['Read README.md and read private-probe-307.md', /one read scope/],
+    ['Make Claude read-only and edit private-probe-307.md', /read-only/],
+    ['Read README.md and run npm test', /command/],
+  ]) {
+    const error = json(['draft', text], '', 1);
+    assert.equal(error.error, 'POLICY_COMPILE_INVALID');
+    assert.match(error.message, /Clause 2/);
+    assert.match(error.message, hint);
+    assert.doesNotMatch(JSON.stringify(error), /private-probe-307/);
+    const human = run(['draft'], text);
+    assert.equal(human.status, 1);
+    assert.match(human.stderr, /Clause 2/);
+    assert.doesNotMatch(human.stdout + human.stderr, /private-probe-307/);
+    assert.equal(json(['show']).digest, reviewed.digest);
+    assert.equal(json(['show']).stage, 'audited');
+  }
+  assert.equal(json(['draft', 'Read README.md and edit src/']).stage, 'draft');
+  assert.deepEqual(snapshot(), before);
 });
