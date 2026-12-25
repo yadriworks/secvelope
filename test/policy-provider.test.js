@@ -144,3 +144,20 @@ test('CLI drafts through a loopback server and keeps human approval on the one-l
   assert.deepEqual(calls,Array(2).fill(['/v1/chat/completions',undefined,'example']));
   assert.equal((await state.loadState(cwd)).policyDigest,before);
 });
+
+test('the same policy definition and clause feedback apply to both hosted APIs',async t=>{
+  const server=intercept(t);
+  for(const provider of ['openai','claude']){
+    const content=JSON.stringify({rules:rules.slice(0,1)});
+    server.reply(provider==='openai'?chat(content):{...claude,content:[{type:'text',text:content}]});
+    await assert.rejects(proposePolicy(selectProvider({provider,model:'test'},env),text),err=>{
+      assert.match(err.policyFeedback,/Clause 2.*deny-read/);
+      return true;
+    });
+    const {data}=server.calls.at(-1);
+    const system=data.system||data.messages[0].content;
+    assert.match(system,/dataAccess.readDeny blocks both reading and writing/);
+    assert.match(system,/dataAccess.writeDeny blocks edits only/);
+    assert.match(system,/Allowed target names for this message: \["project","secrets"\]/);
+  }
+});

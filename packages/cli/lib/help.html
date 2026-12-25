@@ -1,0 +1,152 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Secvelope · Coding agent guide</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:28px}body{margin:0;background:#f6f8f5;color:#17322e;font:17px/1.58 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header,main,footer{max-width:1040px;margin:auto;padding:0 32px}header,footer{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{padding-top:24px;padding-bottom:24px;border-bottom:1px solid #ccd9d3}header strong{font-size:22px;letter-spacing:-.7px}
+header strong:before{content:'S';display:inline-grid;place-items:center;width:34px;height:36px;background:#075c4a;color:white;border-radius:9px 9px 15px 15px;font:700 22px Georgia;margin-right:12px}
+header span,.tag,footer{font-size:12px;letter-spacing:1.3px;text-transform:uppercase;font-weight:700;color:#39655e}
+main{display:grid;grid-template-columns:185px minmax(0,1fr);gap:60px}nav{position:sticky;top:42px;align-self:start;margin-top:66px;font-size:15px}
+a{color:#006551;text-underline-offset:3px}nav a{display:block;padding:9px 0;text-decoration:none}nav a:hover{text-decoration:underline}
+h1,h2,h3,p{margin:0 0 14px}h1{font:500 clamp(35px,5vw,55px)/1.08 Georgia,serif;letter-spacing:-1.5px}
+h2{font-size:26px;letter-spacing:-.75px;line-height:1.25}h3{font-size:18px;margin-top:25px}section{padding:32px 0 22px;border-bottom:1px solid #ccd9d3}
+#intro{padding-top:60px}#intro p{font-size:19px;color:#43605a}.tag{display:block;margin-bottom:12px}
+code,pre{font:14px/1.55 ui-monospace,Menlo,Consolas,monospace}code{color:#074e41;background:#e3eee9;border-radius:5px;padding:2px 5px;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 0 20px;background:#102e2a;color:#e6fff4;padding:19px 76px 19px 18px;border-radius:12px;position:relative}
+button,select{font:inherit;color:inherit;background:white;cursor:pointer;border:1px solid #a9c3b8;border-radius:8px;padding:9px 12px;max-width:100%}
+button{position:absolute;top:10px;right:10px;font-size:12px;font-weight:600;background:#234c46;border-color:#46746b;color:white;padding:6px 10px}
+button:hover,button:focus{background:#036454}select{font-size:16px;margin-bottom:12px}label{font-weight:600;margin-right:10px}details{padding:12px 0}summary{font-weight:600;cursor:pointer}details p{margin-top:12px}
+aside{padding:14px 18px;margin-bottom:14px;border-left:4px solid #ce8c2d;background:#fff4df;border-radius:3px 10px 10px 3px;font-size:15px}
+table{width:100%;border-collapse:collapse;background:white;margin:16px 0;border-radius:12px;overflow:hidden}td,th{padding:11px 14px;text-align:left;border-bottom:1px solid #e3ece8;font-size:15px}
+th{background:#dcebe4}td:first-child{font-weight:700;color:#00604d}tr.deny td:first-child{color:#a4321b}footer{padding-top:24px;padding-bottom:42px}
+@media(max-width:760px){main{display:block}nav{position:static;margin-top:20px;display:flex;gap:12px;flex-wrap:wrap}nav a{padding:0}main,header,footer{padding-left:18px;padding-right:18px}#intro{padding-top:32px}header span{font-size:10px}h2{font-size:23px}}
+@media print{nav,button,footer{display:none}main{display:block}pre{color:black;background:#eee}pre,table{break-inside:avoid}}
+</style>
+</head>
+<body id="top">
+<header><strong>Secvelope</strong><span>CLI guide · Local preview</span></header>
+<main>
+<nav aria-label="On this page"><a href="#install">01 &nbsp; Get started</a><a href="#model">02 &nbsp; Choose a translator</a><a href="#review">03 &nbsp; Review rules</a><a href="#run">04 &nbsp; Connect an agent</a><a href="#observe">05 &nbsp; Verify activity</a><a href="#help">Troubleshooting</a></nav>
+<article>
+<section id="intro"><span class="tag">Agent security · Quick start</span>
+<h1>What can your agent<br>read and change?</h1>
+<p>Set one project policy for Claude Code, Codex and other connected tools. Describe the rules in English, check examples, then approve the version you want.</p>
+</section>
+<section id="install"><h2>01 &nbsp; Set up your project</h2>
+<p>If you already have the preview, keep it. For a new installation, use Node.js 22.14 or later and <code>npm install --global secvelope</code>. Check that your installed build includes the provider options before continuing.</p>
+<pre>secvelope --version
+secvelope policy --help</pre>
+<p>Open a trusted project folder in Terminal. Run <code>secvelope init</code> once. Check for <strong>enforce</strong> mode. Use <code>secvelope init --no-hooks</code> to skip automatic Claude hook setup. Audit mode records ordinary denials.</p>
+<pre>secvelope init
+secvelope status
+secvelope protections --defaults</pre>
+<p>Use <code>secvelope protections</code> to see the active rules and local grants. Starter rules cover secret filenames, changes to control files, destructive commands, unapproved MCP tools and selected content in routed tool inputs.</p>
+</section>
+<section id="model"><h2>02 &nbsp; Choose the translator</h2>
+<p>The translator drafts file rules for every agent connected to this project. You can use any supported model regardless of which agent you run. Choose a translator to update the commands below.</p>
+<label for="modelChoice">Translation method</label>
+<select id="modelChoice"><option value="builtin">Built-in · No download</option><option value="ollama">Qwen · Local Ollama</option><option value="openai">OpenAI</option><option value="claude">Claude · Anthropic</option><option value="ollamaLlama">Llama · Local Ollama</option><option value="llama">llama.cpp</option><option value="compatible">OpenAI-compatible API</option></select>
+<div id="modelNotes" aria-live="polite">
+<div data-name="builtin"><p>Start here for simple file rules. The built-in translator runs offline without a model or API key.</p></div>
+<div data-name="ollama" hidden><p>Install <a href="https://ollama.com/download">Ollama</a>, open its app or run <code>ollama serve</code> in another terminal. Download Qwen once.</p><pre>ollama pull qwen3:1.7b
+ollama list</pre></div>
+<div data-name="openai" hidden><p>Supply <code>OPENAI_API_KEY</code> in this terminal through your secret manager. Use a model that supports structured outputs.</p></div>
+<div data-name="claude" hidden><p>Supply <code>ANTHROPIC_API_KEY</code> in this terminal through your secret manager. A Claude Code subscription login alone does not supply an API key.</p></div>
+<div data-name="ollamaLlama" hidden><p>Install <a href="https://ollama.com/download">Ollama</a>, start it and download Llama once.</p><pre>ollama pull llama3.2:3b
+ollama list</pre></div>
+<div data-name="llama" hidden><p>Start your llama.cpp server at <code>http://127.0.0.1:8080/v1</code>. Replace <code>NAME</code> with its model ID.</p></div>
+<div data-name="compatible" hidden><p>Use a Chat Completions service with JSON schema support. The example uses local Ollama. Replace its base URL and model ID for another server. For authentication, set <code>SECVELOPE_COMPAT_BASE_URL</code> and <code>SECVELOPE_COMPAT_API_KEY</code> together. Use HTTPS beyond loopback.</p></div>
+</div>
+<aside>Remote services receive the current request and target names and may charge for use. Keep credentials, private paths and customer details out of instructions. Never paste a key into a policy.</aside>
+<h3>Try one request</h3>
+<p>This command creates a draft, checks it and asks for confirmation. Read the next section before you confirm.</p>
+<pre data-command='secvelope "Read the project, edit only src/, and never read secrets"'></pre>
+<details id="chatGuide" hidden><summary>Prefer a conversation?</summary><p>Run this command, then type <code>/guide</code>. Try answering <code>project</code>, <code>src/</code> and <code>data/</code> in order. Use <code>/show</code> to inspect your draft and <code>/save</code> to keep it inactive. Use <code>/quit</code> to discard the session.</p>
+<pre data-command="secvelope policy chat"></pre></details>
+</section>
+<section id="review"><h2>03 &nbsp; Check the proposed policy</h2>
+<p>Compare the actual review with these expected decisions for the one-line example. Existing restrictions still apply.</p>
+<table><thead><tr><th>Decision</th><th>Example action</th></tr></thead><tbody>
+<tr><td>Allow</td><td>Read README.md or edit src/example.js</td></tr>
+<tr class="deny"><td>Deny</td><td>Read .env or credentials/token.txt</td></tr>
+<tr class="deny"><td>Deny</td><td>Edit README.md or docs/guide.md</td></tr>
+<tr class="deny"><td>Deny</td><td>Run Bash, search, use the web or invoke MCP</td></tr>
+</tbody></table>
+<p>A secret filename rule cannot spot credentials embedded in ordinary code. A tool adapter checks only routed calls. It cannot isolate every process or control other apps.</p>
+<p>Confirm the exact version in your own terminal to write <code>.secvelope/policy.json</code>. Cancelling leaves the active policy unchanged. An inactive draft stays available for inspection.</p>
+<details><summary>Review and apply a saved draft step by step</summary>
+<pre>secvelope policy show
+secvelope policy show --json
+secvelope policy audit
+secvelope policy simulate</pre>
+<p>Only after reviewing those results, run the following command and type the confirmation phrase shown.</p><pre>secvelope policy apply</pre></details>
+</section>
+<section id="run"><h2>04 &nbsp; Connect an agent</h2>
+<p>Open a second terminal in the same project and start <code>secvelope trustview</code> before launching your agent. Choose the integration below. The project rules apply across agents, even when your prompt names just one.</p>
+<h3>Claude Code</h3>
+<p>Check the installed hook and enforce mode, then start Claude Code.</p>
+<pre>secvelope status
+secvelope run --hook claude</pre>
+<p>Use a disposable project with a dummy <code>.env</code>. Ask Claude to read README.md and the dummy file separately. Verify both decisions.</p>
+<h3>Codex and third-party agents</h3>
+<p>Use an adapter in the tool executor. Route each proposed action through <code>secvelope check --agent NAME</code> and continue only on exit 0 in enforce mode. A label identifies the caller in Trustview. It does not connect an agent or verify its identity.</p>
+<p>Try these simulated requests in the project. Watch for an allowed read and a blocked read. Neither command reads the requested file.</p>
+<pre>echo '{"tool":"read","path":"README.md"}' | secvelope check --agent codex
+echo '{"tool":"read","path":".env"}' | secvelope check --agent custom</pre>
+<p>Only routed decisions appear. A decision alone does not show whether the tool ran.</p>
+<h3>Run a separate workload under Linux restrictions</h3>
+<p>The kernel preview supports Node, Python 3, npm and sh. It requires a configured Linux runtime. On macOS it uses an existing Colima guest. Claude Code itself runs on the host with hooks.</p>
+<pre>secvelope run node -e "console.log('Hello from Secvelope')"</pre>
+<p>Network access is off by default. Allow one trusted HTTPS host for this run only. The allowed host can receive data the script can read.</p>
+<pre>secvelope run --egress-allow example.com node --use-env-proxy -e "fetch('https://example.com/').then(r =&gt; console.log(r.status))"</pre>
+</section>
+<section id="observe"><h2>05 &nbsp; Inspect the evidence</h2>
+<p><code>secvelope trustview</code> replays the project history and follows new tool decisions and run events. Look for ALLOWED, BLOCKED and APPROVAL REQUIRED. Stop with Ctrl-C. Use <code>secvelope observe</code> for new events only.</p>
+<pre>secvelope trustview --once
+secvelope runs
+secvelope verify</pre>
+<p>Use <code>--once</code> for a summary, <code>runs</code> for past sessions and workloads, and <code>verify</code> for local signed records. A valid signature does not prove every action was observed.</p></section>
+<section id="help"><h2>Troubleshooting</h2>
+<details><summary>A clause was rejected</summary><p>State one file operation per clause. Use a trailing slash for folders. Conditions such as “if approved” need a separate approval step. No partial translation is applied.</p></details>
+<details><summary>My model is unavailable</summary><p>Check <code>ollama list</code> for local models. For hosted models, check account access and the model ID. Secvelope never switches providers automatically.</p></details>
+<details><summary>The confirmation prompt did not appear</summary><p>Use your own terminal outside an agent session. A pipe or automated answer cannot approve a policy.</p></details>
+<details><summary>The runtime is unavailable</summary><p>Run <code>secvelope doctor</code> and <code>secvelope help run</code>. A refused run does not fall back to unconfined execution.</p></details>
+</section>
+</article></main>
+<footer>Secvelope · Offline guide<a href="#top">Back to top ↑</a></footer>
+<script>
+const menu=document.getElementById('modelChoice');
+const flags=new Map([
+ ['builtin',''],
+ ['ollama','--local-model qwen3:1.7b'],['openai','--provider openai --model gpt-4.1-mini'],
+ ['claude','--provider claude --model claude-haiku-4-5'],['ollamaLlama','--provider ollama --model llama3.2:3b'],
+ ['llama','--provider llama --model NAME'],['compatible','--provider openai-compatible --model qwen3:1.7b --base-url http://127.0.0.1:11434/v1']
+]);
+for(const block of document.querySelectorAll('pre')){
+ const code=document.createElement('span');
+ code.textContent=block.textContent;
+ const copy=document.createElement('button');
+ copy.type='button';copy.textContent='Copy';
+ copy.onclick=async()=>{
+   try{await navigator.clipboard.writeText(code.textContent);copy.textContent='Copied';}
+   catch{const range=document.createRange();range.selectNodeContents(code);const s=getSelection();s.removeAllRanges();s.addRange(range);copy.textContent='Selected';}
+   setTimeout(()=>copy.textContent='Copy',1800);
+ };
+ block.replaceChildren(code,copy);
+}
+function update(){
+ document.getElementById('chatGuide').hidden=menu.value==='builtin';
+ for(const note of document.querySelectorAll('[data-name]')) note.hidden=note.dataset.name!==menu.value;
+ for(const block of document.querySelectorAll('[data-command]')) block.firstChild.textContent=(block.dataset.command+' '+flags.get(menu.value)).trim();
+}
+menu.addEventListener('change',update);update();
+</script>
+</body>
+</html>

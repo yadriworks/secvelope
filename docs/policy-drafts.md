@@ -1,6 +1,6 @@
 # Describe the job an agent may do
 
-Start with a question. Should Claude be able to edit a file? Use a project
+Start with a question. Should a coding agent be able to edit a file? Use a project
 policy. Should an agent be able to confirm an appointment while the customer
 has yet to reply? That decision also depends on state and independent
 evidence. Use a workflow with a trusted application writer.
@@ -18,6 +18,11 @@ curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/i
 secvelope status
 ```
 
+Run `secvelope trustview` in a second terminal. For Codex or a third-party
+agent, connect the [tool executor](any-agent.md) before launching the agent.
+The model that translates a policy can be different from the agent you run.
+Naming an agent in a request does not restrict the policy to that agent.
+
 For Claude Code, check that the hook is installed in this project and that
 the mode is enforce. Run `secvelope init` here if the hook needs setting up.
 Start `claude` and ask it to read README.md and then a dummy .env in a test
@@ -26,7 +31,7 @@ projects record most policy denials without blocking them.
 
 ## Choose a policy model
 
-The model translates file permissions for Claude Code. You can use a different
+The model translates project file permissions. All connected agents share these rules. You can use a different
 model from the agent doing the coding. Run `secvelope init` once in your project,
 then `secvelope policy --help`. If the help omits `--provider`, install the CLI
 from this checkout before using the provider examples.
@@ -43,6 +48,14 @@ and leave the draft inactive until you approve it.
 | [Llama with Ollama](#connect-a-local-model) | `--provider ollama --model llama3.2:3b` | The local model installed |
 | [llama.cpp](#openai-compatible-servers) | `--provider llama --model NAME` | A server on `127.0.0.1:8080` |
 | [Another compatible server](#openai-compatible-servers) | `--provider openai-compatible --model NAME --base-url URL` | Chat Completions with JSON schema support |
+
+**What does the model know?** Secvelope builds the system prompt from the file
+compiler's definitions. It explains the read and edit scopes, which denials take
+precedence, folder matching, secret names and tool limits. For example, “never
+edit src/generated/” keeps existing read access, while “never read data/” blocks
+both reading and writing. The model may propose only operations and targets from
+the request. Secvelope checks the proposal against the actual project policy
+locally, simulates decisions and requires human confirmation to apply changes.
 
 **What leaves the machine?** A remote provider receives your current instruction,
 formatting instructions and candidate target names. Secvelope does not attach
@@ -68,7 +81,7 @@ ollama list
    literal paths to your project. A trailing slash means a folder.
 
 ```sh
-secvelope policy draft "Claude may read the project, edit only src/, never read secrets, never read .git/, never read .claude/, never read data/, never read production/, and never edit src/generated/." --local-model qwen3:1.7b
+secvelope policy draft "The agent may read the project, edit only src/, never read secrets, never read .git/, never read .claude/, never read data/, never read production/, and never edit src/generated/." --local-model qwen3:1.7b
 ```
 
 To use Llama locally, run `ollama pull llama3.2:3b` and replace
@@ -87,7 +100,7 @@ Skip the first two lines if a secret manager already supplies the variable.
 ```sh
 printf 'OpenAI API key (hidden) ' && read -rs OPENAI_API_KEY && printf '\n'
 export OPENAI_API_KEY
-secvelope policy draft "Claude may read the project, edit only src/, and never read secrets" --provider openai --model gpt-4.1-mini
+secvelope policy draft "The agent may read the project, edit only src/, and never read secrets" --provider openai --model gpt-4.1-mini
 ```
 
 ## Claude
@@ -100,7 +113,7 @@ supply that key. Skip the first two lines if the variable is already set.
 ```sh
 printf 'Anthropic API key (hidden) ' && read -rs ANTHROPIC_API_KEY && printf '\n'
 export ANTHROPIC_API_KEY
-secvelope policy draft "Claude may read the project, edit only src/, and never read secrets" --provider claude --model claude-haiku-4-5
+secvelope policy draft "The agent may read the project, edit only src/, and never read secrets" --provider claude --model claude-haiku-4-5
 ```
 
 For either hosted service, use a model ID available to your account. Keep API
@@ -127,6 +140,21 @@ that same base. Secvelope never forwards OpenAI or Anthropic keys to a custom se
 
 ## Review and confirm the policy
 
+The translator checks every clause before accepting a proposal. For example,
+“Read the project and edit src/ if approved” fails at clause 2. This file policy
+cannot enforce a future approval condition. Keep the draft read-only if approval
+is required. Request a separate edit policy once you have permission.
+
+If a model changes a path, adds a permission or omits a denial, Secvelope
+rejects the entire proposal. Chat keeps the last good preview and requires
+`/show` before saving it. Rephrase the rejected clause in a new turn. A
+rejected draft does not replace the previous version.
+
+Run `secvelope policy show --json` to inspect the complete definition in
+`policy`, its sample checks in `probes`, the version and digest. Keep the
+output local because it may contain project paths. For a readable summary
+and an old-versus-new comparison, run the following commands.
+
 ```sh
 secvelope policy show
 secvelope policy audit
@@ -140,7 +168,7 @@ Bash, search, web access and MCP are unavailable under this example. The secret
 rule checks names. It cannot detect a password embedded in an ordinary file.
 
 If the scope is right, run these in your own terminal and confirm the displayed
-version. Check for enforce mode and the Claude hook before starting the agent.
+version. Check for enforce mode and the relevant tool adapter before starting the agent.
 
 ```sh
 secvelope policy apply
@@ -152,10 +180,15 @@ For a single command that drafts, audits, simulates and asks for confirmation,
 use the quoted form with any of the model flags above.
 
 ```sh
-secvelope "Claude may read the project, edit only src/, and never read secrets" --provider ollama --model qwen3:1.7b
+secvelope "The agent may read the project, edit only src/, and never read secrets" --provider ollama --model qwen3:1.7b
 ```
 
-Cancelling keeps the active policy unchanged. If translation fails, check the
+The confirmation screen names the project, lists the exact changes, shows
+sample decisions and explains the limits. Secvelope builds this review from
+the compiled rules and local checks. Type the displayed phrase to save the
+reviewed version to `.secvelope/policy.json`. Cancelling leaves the active
+file unchanged. The inactive version remains in `.secvelope/workflows/policy-drafts/`
+for review. If translation fails, check the
 model ID, API access and endpoint. Try one instruction per chat turn. The model
 can propose only supported file rules, up to eight per request. Approval does
 not grant the agent network access inside `secvelope run`.
@@ -168,10 +201,26 @@ In an initialised project, open a terminal chat. You can substitute any of the [
 secvelope policy chat --local-model qwen3:1.7b
 ```
 
-Type these lines one at a time and review the displayed changes after each.
+For a guided draft, type `/guide`. The three questions cover reading, editing
+and private paths. Secret filenames are always excluded in the guide. Try these
+answers one at a time in a new chat.
 
 ```text
-Claude may read the project, edit only src/, and never read secrets
+/guide
+project
+src/
+data/, production/
+```
+
+The guide combines your answers into one request for the selected model. Type
+`/cancel` during the questions to stop before sending. To add another restriction,
+try `Never edit src/generated/`. Use `/show` to review the decisions, then
+`/save` for an inactive draft or `/quit` to discard it.
+
+For a free-form draft, start a new chat and type these lines one at a time.
+
+```text
+The agent may read the project, edit only src/, and never read secrets
 Also forbid edits to src/private/
 /show
 /save
@@ -328,7 +377,7 @@ In the project where you ran `secvelope init`, the current policy lives in
 
 ```sh
 secvelope policy check
-secvelope policy draft "Claude may read the project, edit only src/, and never read secrets"
+secvelope policy draft "The agent may read the project, edit only src/, and never read secrets"
 secvelope policy show
 secvelope policy audit
 secvelope policy simulate
@@ -400,7 +449,7 @@ script and a `src/` directory. Run each command separately in your terminal.
 ```sh
 secvelope init
 secvelope protections --defaults
-secvelope "Claude may read the project, edit only src/, and never read secrets"
+secvelope "The agent may read the project, edit only src/, and never read secrets"
 secvelope protections
 secvelope run node agent.js
 secvelope trust view

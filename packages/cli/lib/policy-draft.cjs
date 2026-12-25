@@ -121,12 +121,27 @@ function append(ctx, loaded, { summary, policy, probes }) {
   return { version, digest, baseDigest, summary, policy, probes, stage: 'draft' };
 }
 
-function review(loaded, report) {
+// The review comes from the checked policy and gate decisions, never from
+// provider prose. Rebuild it at approval even for a previously saved draft.
+function review(loaded, report, rows) {
   const changes = state.policyChanges(loaded.policy, report.policy);
+  const decisions = rows.map(({actual,call}) =>
+    '  ' + actual.toUpperCase() + '  ' + call.tool + ' ' + JSON.stringify(call.path || call.command || ''));
   return ['Apply policy draft v' + report.version + ' in ' + report.policy.mode + ' mode?',
-    'Draft SHA-256 ' + report.digest, 'Base SHA-256 ' + report.baseDigest, ...report.summary,
-    'Policy changes', ...changes.map(change => JSON.stringify(change)),
-    'The project mode stays unchanged.'].join('\n');
+    'Project  ' + JSON.stringify(loaded.project),
+    'Scope  All agents routed through this project share these rules. Agent names do not grant separate permissions.',
+    'Proposed rules', ...report.summary,
+    'What this policy does under enforcement', ...decisions,
+    'What it does not do',
+    '  It cannot control calls outside the Secvelope gate or isolate a process.',
+    '  A filename rule cannot detect a credential inside an ordinary file.',
+    report.policy.mode === 'audit'
+      ? '  Audit mode records ordinary denials. It does not block them.'
+      : '  Enforce mode blocks denied calls routed through Secvelope.',
+    'Exact changes', ...changes.map(change => JSON.stringify(change)),
+    'Draft SHA-256 ' + report.digest, 'Base SHA-256 ' + report.baseDigest,
+    'Confirming saves this version to .secvelope/policy.json. The project mode stays unchanged.',
+    'Cancelling leaves the active policy unchanged. The inactive draft remains available for review.'].join('\n');
 }
 
 async function manageDraft(project, operation, text, confirm, expectedBase) {
@@ -176,7 +191,7 @@ async function manageDraft(project, operation, text, confirm, expectedBase) {
   const next = passed ? (operation === 'audit' ? 'audited' : 'simulated') : reset;
   locked(() => advance(next));
   if (operation !== 'apply' || !passed) return { ...report, stage: next, passed, rows };
-  requireDraft(typeof confirm === 'function' && await confirm(review(loaded, report)) === true,
+  requireDraft(typeof confirm === 'function' && await confirm(review(loaded, report, rows)) === true,
     'A person must confirm this exact policy draft before applying.', 'POLICY_DRAFT_CONFIRMATION_REQUIRED');
   // Consume eligibility inside the same policy lock as the final byte check.
   // If the write fails, an unchanged base must be audited and simulated again.

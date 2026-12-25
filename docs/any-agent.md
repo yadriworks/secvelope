@@ -17,6 +17,21 @@ echo '{"tool":"read","path":".env"}' | secvelope check          # exit 2: denied
 # secvelope denied read .env: secret files are off-limits to agents (PATH_READDENY, rule R-readDeny-…, receipt 1f2e3d4c). This is final; tell the user.
 ```
 
+## Watch multiple agents
+
+In a second terminal, run `secvelope trustview` in the same project. The list
+replays recorded decisions and then follows new events. Use `--once` for a
+summary. You can simulate two callers without connecting an agent.
+
+```sh
+echo '{"tool":"read","path":"README.md"}' | secvelope check --agent codex
+echo '{"tool":"read","path":".env"}' | secvelope check --agent custom
+```
+
+The label is supplied by the caller. It neither verifies identity nor installs
+an adapter. Codex and third-party agents need their executor to route calls
+before each action. A decision records permission, not completion.
+
 ## Scope: a cooperative gate
 
 `secvelope check` only sees the calls the agent routes through it. An agent (or a

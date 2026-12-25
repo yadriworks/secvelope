@@ -284,6 +284,17 @@ function whoOf(event) {
   if (event.selfTest) return 'self-test';
   return `session ${clean(event.sessionId, 12)}`;
 }
+// Keep raw inputs, filenames, shell text and provider payloads out of the live list.
+function trustLine(event) {
+  const label = event.decision === 'allow' ? 'ALLOWED' : event.decision === 'deny' ? 'BLOCKED' : 'APPROVAL REQUIRED';
+  const detail = event.originalDecision !== event.decision || event.class === 'advisory' || event.class === 'ran-unchecked'
+    ? ' · ' + event.class : '';
+  const code = event.reasonCode && /^[A-Z][A-Z0-9_]{0,79}$/.test(event.reasonCode) ? ' · ' + event.reasonCode : '';
+  const receipt = event.receiptId ? ' · receipt ' + event.receiptId.slice(0,8) : '';
+  const who = event.selfTest ? 'self-test' : whoOf(event);
+  return clock(event.at) + '  ' + label.padEnd(17) + '  ' + who + '  ' + event.tool + ' · ' +
+    (event.mode || 'unknown mode') + detail + code + receipt;
+}
 function gateLine(event, color) {
   const head = `${clock(event.at)}  ${whoOf(event)}  ${event.tool}`;
   const receipt = event.receiptId ? `receipt ${event.receiptId.slice(0, 8)}` : 'no receipt id';
@@ -294,6 +305,7 @@ function gateLine(event, color) {
   if (event.owasp.length) bits.push(`OWASP ${event.owasp.join(' ')}`);
   bits.push(receipt);
   const why = `${event.reason ? `${event.reason} ` : ''}(${bits.join(' · ')})`;
+  if (event.decision === 'approval-required') return head + '  APPROVAL REQUIRED  ' + why;
   if (event.decision === 'deny') return `${head}  ${paintDenied(color)}  ${why}`;
   if (event.class === 'ran-unchecked') return `${head}  ran unchecked (${event.mode || 'audit'} mode: allowed; enforce would deny it)  ${why}`;
   if (event.class === 'would-deny') return `${head}  would be denied (${event.mode || 'audit'} mode: allowed)  ${why}`;
@@ -572,7 +584,7 @@ async function observe(options) {
   }
 }
 
-async function observeStream({ loaded, id, since, json, env = process.env, out = process.stdout, err = process.stderr, pollMs, color, explain }, signal) {
+async function observeStream({ loaded, id, since, trustLive, json, env = process.env, out = process.stdout, err = process.stderr, pollMs, color, explain }, signal) {
   const useColor = color !== undefined ? color : Boolean(out.isTTY) && !(typeof env.NO_COLOR === 'string' && env.NO_COLOR.length > 0);
   const runsDir = path.join(loaded.stateDir, 'runs');
   const policyView = { policy: loaded.policy, digest: null };
@@ -582,7 +594,8 @@ async function observeStream({ loaded, id, since, json, env = process.env, out =
   signal.addEventListener('abort', () => finish(0), { once: true });
   const write = event => {
     if (stopped) return;
-    const line = json ? JSON.stringify(event) : humanLine(event, useColor);
+    const line = json ? JSON.stringify(event) :
+      trustLive && event.source === 'gate' ? trustLine(event) : humanLine(event, useColor);
     if (line === null) return;
     try { out.write(`${line}\n`); } catch (_) { finish(0); }
   };
@@ -661,7 +674,7 @@ async function observeStream({ loaded, id, since, json, env = process.env, out =
   // The banner goes to stderr in both modes: stdout carries only events.
   {
     const scope = filter ? `${filter.kind} ${filter.id}` : 'every gate decision and run in this project';
-    const from = since !== null ? `since ${new Date(since).toISOString()}` : filter ? 'from its start' : 'from now';
+    const from = trustLive && since === 0 ? 'history and live updates' : since !== null ? `since ${new Date(since).toISOString()}` : filter ? 'from its start' : 'from now';
     try { err.write(`Observing ${scope}, ${from}. Ctrl-C stops.\n`); } catch (_) { /* stderr gone: keep streaming */ }
   }
 

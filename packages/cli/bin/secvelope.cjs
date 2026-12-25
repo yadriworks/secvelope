@@ -43,6 +43,7 @@ const RUN_PREVIEW_NOTICE='secvelope run is a preview: no network; node, npm, pyt
 // Content guardrails read an agent's tool-call input in the hook; the kernel tier only sees file access.
 const RUN_GUARDRAILS_NOTICE='Content guardrails (prompt-injection, unsafe-content and personal-data checks) apply to agent tool calls through the hook only; they are not applied inside secvelope run.';
 const RUN_PREVIEW_HELP=['secvelope run -- COMMAND [ARGS...] is a preview. It starts the command under Linux kernel file restrictions. Known limits:',
+  '  secvelope run --hook claude starts Claude Code on the host with routed tool checks only.',
   '  secvelope run node app.js also works. Pass Secvelope options before the command.',
   '  - no network inside the run by default. Use --egress-allow HOST for HTTPS on port 443.',
   '    Use a client that reads HTTPS_PROXY, or CONNECT through SECVELOPE_PROXY_SOCKET.',
@@ -84,7 +85,7 @@ const SCOPES=new Map([
   ['hook',['--project','--remove','--json','--help']],
   ['check',['--project','--session','--agent','--approval-token','--json','--help']],
   ['approve',['--project','--json','--help']],
-  ['run',['--project','--events','--no-events','--json','--egress-allow','--help']],
+  ['run',['--hook','--project','--events','--no-events','--json','--egress-allow','--help']],
   ['wrap',['--project','--policy','--timeout-ms','--memory','--cpus','--pids-limit','--tty','--no-tty','--egress-allow','--json','--help']],
   ['setup',['--json','--help']],
   ['doctor',['--json','--help']],
@@ -116,6 +117,12 @@ function form(option){return VALUE_HINT.has(option)?`${option} ${VALUE_HINT.get(
 function usage(message,next){fail('E_USAGE',message,next);}
 function parse(argv) {
   const args=argv.slice();
+  if (args[0]==='trustview') {
+    if (args[1]==='--once') return parse(['trust-view',...args.slice(2)]);
+    const parsed = parse(['observe',...args.slice(1)]);
+    parsed.options.trustLive = true;
+    return parsed;
+  }
   if(args[0]==='trust' && args[1]==='view')args.splice(0,2,'trust-view');
   const command=args.shift() || 'help';
   const options={json:false,project:process.cwd(),projectExplicit:false,rest:[]};
@@ -138,7 +145,7 @@ function parse(argv) {
   if(!COMMANDS.includes(command)&&!TOP_LEVEL.includes(command))fail('E_UNKNOWN_COMMAND',`${wordName(command)||'That'} is not a Secvelope command.`);
   if(['help','--help','-h'].includes(command)&&args.length&&args[0]!=='--'&&!args[0].startsWith('-')){
     const topic=args.shift();
-    if(!COMMANDS.includes(topic))usage(`${wordName(topic)||'That'} is not a Secvelope command.`,'Run secvelope --help to list the commands.');
+    if(!COMMANDS.includes(topic)&&!['start','page','trustview'].includes(topic))usage(`${wordName(topic)||'That'} is not a Secvelope command.`,'Run secvelope --help to list the commands.');
     options.topic=topic;
   }
   // secvelope COMMAND --help (or -h) prints that command's help, the same text as secvelope help COMMAND,
@@ -256,6 +263,7 @@ function parse(argv) {
     seen.add(token);
     if(token==='--defaults') {options.defaults=true;continue;}
     if(token==='--json') {options.json=true;continue;}
+    if(token==='--hook'){options.hookRun=true;continue;}
     if(token==='--preflight') {options.preflight=true;continue;}
     if(token==='--workflow'){options.workflow=true;continue;}
     if(token==='--token-stdin') {options.tokenStdin=true;continue;}
@@ -557,12 +565,12 @@ function workflowInput(file, operation) {
 }
 const DRAFT_OPERATIONS = ['draft','chat','compile','show','audit','simulate','apply'];
 const DRAFT_HELP = [
-  'secvelope "Claude may read the project, edit only src/, and never read secrets"',
+  'secvelope "The agent may read the project, edit only src/, and never read secrets"',
   '  Review the simulated changes and confirm the exact draft in a personal terminal.',
-  'secvelope policy draft "Claude may read the project, edit only src/, and never read secrets"',
+  'secvelope policy draft "The agent may read the project, edit only src/, and never read secrets"',
   'secvelope policy show|audit|simulate|apply [--project DIR] [--json]',
   'secvelope policy chat --local-model qwen3:1.7b   (interactive local Ollama drafting)',
-  'secvelope policy draft "Let Claude read README.md" --local-model NAME   (one inactive draft)',
+  'secvelope policy draft "Let the agent read README.md" --local-model NAME   (one inactive draft)',
   'secvelope policy draft "Read the project and never read secrets" --provider openai --model gpt-4.1-mini',
   'secvelope policy chat --provider claude --model claude-haiku-4-5',
   'secvelope policy draft --provider openai-compatible --model NAME --base-url http://127.0.0.1:8080/v1',
@@ -570,8 +578,8 @@ const DRAFT_HELP = [
   '  For a compatible API key, set both SECVELOPE_COMPAT_BASE_URL and SECVELOPE_COMPAT_API_KEY.',
   '  Provider flags also work after a quoted one-line request. Remote requests can incur charges.',
   '  Start Ollama, run ollama pull qwen3:1.7b, then choose an installed name from ollama list.',
-  '  Use /show, /undo, /reset, /save or /quit. For stateful jobs use secvelope workflow draft.',
-  '  Draft a narrower Claude Code policy in supported English. Run draft alone for a prompt.',
+  '  Type /guide for three questions. Use /show, /undo, /reset, /save or /quit. For stateful jobs use secvelope workflow draft.',
+  '  Draft a narrower project policy in supported English. Run draft alone for a prompt.',
   '  Audit and simulate use local probes. Apply requires a person at a terminal.',
 ].join('\n');
 
@@ -581,7 +589,7 @@ async function draftInput(options, workflow=false) {
     const input = readline.createInterface({input:process.stdin,output:process.stderr});
     try {
       if(workflow)console.error('Describe the agent’s job, who verifies the outcome and when to stop. The local model receives this text and the catalogue.');
-      else console.error('Describe Claude’s permissions. For example, “Claude may read the project, edit only src/, and never read secrets”.');
+      else console.error('Describe the project permissions for all connected agents. For example, “The agent may read the project, edit only src/, and never read secrets”.');
       return await new Promise(resolve => {
         input.once('close', () => resolve(''));
         input.question(workflow ? 'What does the agent do? ' : 'What may Claude do? ', resolve);
@@ -621,7 +629,8 @@ function describeDraft(report, reviewing=false) {
   const next = new Map([['draft','audit'],['audited','simulate'],['simulated','apply']]).get(report.stage);
   if (report.passed === false) lines.push('A check failed. Review the draft before continuing.');
   else if (next && !reviewing) lines.push('Next, run secvelope policy ' + next + '.');
-  if (active) lines.push('Check the next routed calls with secvelope trust-view.');
+  if (active) lines.push('Saved to .secvelope/policy.json. Check the next routed calls with secvelope trust-view.');
+  else if (reviewing && report.passed) lines.push('Inactive draft. Inspect the full definition with secvelope policy show --json.');
   lines.push('Digest  ' + report.digest);
   return lines.join('\n');
 }
@@ -682,7 +691,7 @@ async function modelDraftCommand(options) {
       } finally { reader.close(); }
     }else{
       const text=await draftInput(options);
-      if(!text.trim())usage('Describe Claude file permissions.',DRAFT_HELP);
+      if(!text.trim())usage('Describe project file permissions.',DRAFT_HELP);
       result=await session.single(options.project,model,text);
     }
   }catch(error){
@@ -693,7 +702,8 @@ async function modelDraftCommand(options) {
       fail('POLICY_MODEL_UNAVAILABLE','Local Ollama did not finish the request.','Start Ollama and choose an installed model from ollama list. See docs/policy-drafts.md.');
     if(['WORKFLOW_MODEL_RESPONSE','WORKFLOW_MODEL_INVALID','POLICY_MODEL_UNCLEAR','POLICY_COMPILE_INVALID',
       'POLICY_CONVERSATION_INVALID','POLICY_CONVERSATION_FAILED'].includes(error.code))
-      fail('POLICY_MODEL_UNCLEAR','No validated file policy could be drafted.','Name a file or folder and an allowed operation. Run secvelope policy --help.');
+      fail('POLICY_MODEL_UNCLEAR','No validated file policy could be drafted.',error.policyFeedback ||
+        (error.code==='POLICY_COMPILE_INVALID' ? error.message : 'Check the current policy and name one allowed file operation. Run secvelope policy --help.'));
     if(error.code==='POLICY_CONVERSATION_STALE')
       fail(error.code,'The project changed during this session.','Review the baseline with secvelope policy check and start a fresh chat.');
     throw error;
@@ -710,7 +720,7 @@ async function draftCommand(options, translated) {
   const operation = options.sub === 'compile' ? 'draft' : options.sub;
   const input = operation === 'draft' ? await draftInput(options) : undefined;
   if (operation === 'draft' && (!input.trim() || Buffer.byteLength(input) > 4096))
-    usage('Enter a short permission request for Claude.','Run secvelope policy --help for examples.');
+    usage('Enter a short project permission request.','Run secvelope policy --help for examples.');
   let refused = false;
   try {
     let expected;
@@ -1296,6 +1306,31 @@ async function main() {
   const {command,options}=parse(process.argv.slice(2));
   if(command==='mcp'&&options.help)options.topic='mcp';
   if(options.topic){
+    if(options.topic==='start'||options.topic==='page'){
+      const page = path.join(__dirname,'../lib/help.html');
+      const url = require('node:url').pathToFileURL(page).href;
+      if(options.topic==='page')console.log(url);
+      else console.log([
+        'Secvelope · Quick start',
+        '1  Open a trusted project and run secvelope init, then secvelope status.',
+        '2  Use the built-in translator immediately. No model download or account required.',
+        '3  secvelope "Read the project, edit only src/, and never read secrets"',
+        '   Optional model assistance is available in secvelope help policy.',
+        '4  Review the simulated decisions and limits. Confirm in your terminal to save .secvelope/policy.json.',
+        '5  Open another terminal in this project and run secvelope trustview for live decisions.',
+        '6  Choose how to connect your agent. The rules apply to all routed calls in this project.',
+        '   Claude Code can use secvelope run --hook claude (host hooks only).',
+        '   Codex and third-party tools need an adapter using secvelope check --agent NAME before each action.',
+        '   For a kernel workload, use secvelope run node agent.js with a trusted script.',
+        '7  Use secvelope trustview --once for a summary and secvelope verify to check receipts.',
+        'Offline guide  '+url,
+      ].join('\n'));
+      return;
+    }
+    if(options.topic==='trustview'||options.trustLive){
+      console.log('secvelope trustview [ID] [--since 10m] [--project DIR] [--json]\nReplay recorded decisions and run events, then follow live. Ctrl-C stops.\nsecvelope trustview --once shows the signed summary. secvelope observe starts from now.');
+      return;
+    }
     const scope=SCOPES.get(options.topic)||DEFAULT_SCOPE;
     if(options.topic==='protections'){
       console.log('secvelope protections [--project DIR] [--json]\n  List configured project rules. Use --defaults for starter rules or --template NAME for a particular starter.');
@@ -1319,7 +1354,7 @@ async function main() {
     console.log(options.topic==='policy'?DRAFT_HELP+'\nsecvelope policy check|explain|test|accept [--project DIR] [--owasp] [--json]\nsecvelope policy export --sentinel [--project DIR] [--agent-id ID] [--environment ENV]... [--out FILE] [--check-corpus] [--json]   (--environment defaults to development, the Sentinel chart default; docs/sentinel-export.md)':`Options for secvelope ${options.topic}: ${scope.map(form).join(', ')}.\nRun secvelope help for every command and what it does.`);return;
   }
   if(['help','--help','-h'].includes(command)||options.help) {
-    console.log('Secvelope — policy controls and kernel-confined workloads\n\n  secvelope setup\n  secvelope protections [--defaults]\n  secvelope "Claude may read the project, edit only src/, and never read secrets"\n  secvelope run node app.js\n  secvelope trust view\n  secvelope init [--project DIR] [--bundle agent.json] [--mode audit|enforce] [--template default|claude-code|owasp-baseline] [--no-hooks] [--for-image]   (a new project starts in enforce: policy denies are blocked; --mode audit records them instead, as a trial; an existing project keeps its mode; --for-image stops the service afterwards so .secvelope can be baked into a container image: docs/kubernetes.md)\n  secvelope hook claude [--project DIR] [--remove]\n  secvelope gate --agent claude   (run by the Claude Code hook; reads the hook payload on stdin)\n  secvelope check [--project DIR] [--session ID] [--agent NAME] [--json]   (any agent: one tool call as JSON on stdin; docs/any-agent.md)\n  secvelope enforce [--project DIR] [--json]   (shows the audit-mode tally of the last 7 days, then blocks what the policy denies)\n  secvelope status [--project DIR] [--preflight] [--json]   (--preflight adds an offline boundary summary: platform, routed checks versus process scope, what is unverified; nothing is launched)\n  secvelope run [--project DIR] [--events TARGET|--no-events] [--json] -- COMMAND [ARGS...]   (preview: no network; node, npm, python3 and sh only; secvelope help run)\n  secvelope wrap [--project DIR] [--policy FILE] [--timeout-ms MS] [--memory SIZE] [--cpus N] [--pids-limit N] [--tty|--no-tty] [--egress-allow HOST[:PORT]]... [--json] -- COMMAND [ARGS...]   (runs any command and every process it starts under kernel confinement; refuses to start if confinement is unavailable; secvelope help wrap)\n  secvelope connect --url URL --tenant TENANT --agent ID --token-stdin [--developer LABEL] [--device LABEL] [--project-label LABEL]   (uploads decision metadata to the Sentinel control plane; the credential goes to the macOS Keychain; the local policy still decides)\n  secvelope disconnect   (terminal only; removes the connection and its Keychain credential)\n  secvelope policy chat [--local-model NAME]   (refine a draft in an interactive terminal)\n  secvelope policy draft [SENTENCE] [--local-model NAME]   (review Claude Code file permissions)\n  secvelope policy show|audit|simulate|apply\n  secvelope policy check\n  secvelope policy explain [--owasp]   (the OWASP Top 10 mapping of the policy)\n  secvelope policy test [--owasp]      (checks the mapped claims against the local gate)\n  secvelope policy accept              (after you review .secvelope/policy.json: shows what changed and records it; terminal only)\n  secvelope policy export --sentinel [--agent-id ID] [--environment ENV]... [--out FILE] [--json]   (the accepted policy as a Sentinel policy definition for POST /v1/deploy; read-only; rules Sentinel cannot express are listed and stay local; --check-corpus prints local verdicts to replay against /v1/evaluate; docs/sentinel-export.md)\n  secvelope test [--project DIR] [--skip-kernel] [--json]\n  secvelope runs [--project DIR] [--json]   (kernel runs, and agent sessions in the signed receipts)\n  secvelope runs show ID [--project DIR] [--json]\n  secvelope observe [ID] [--since DURATION|ISO] [--project DIR] [--json]   (every agent call, live: gate decisions and run events; secvelope help observe)\n  secvelope sync [--project DIR] [--json] [--quiet]   (uploads decision metadata to the connected control plane: no arguments, paths or commands)\n  secvelope allow RECEIPT [--exact] [--for DURATION]   (after a denial: shows the narrowest rule that allows that call and adds it once you confirm; terminal only; secvelope help allow)\n  secvelope verify [--expected-cut FILE]\n  secvelope workflow draft [JOB] --local-model NAME   (suggest a state machine and permissions)\n  secvelope workflow plan|show|confirm|audit|simulate|enforce [--project DIR] [--json]   (see secvelope workflow --help)\n  secvelope trust-view --workflow [--expected-cut FILE] [--json]\n  secvelope trust-view [--agent NAME | --session ID] [--expected-cut FILE] [--local-model NAME | --json]\n  secvelope retention status|rotate|prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--archive-sealed] [--dry-run] [--json]   (disk usage, service log rotation, operational artifact pruning and verified receipt archival; secvelope help retention)\n  secvelope relocate [--project DIR]   (after you move or rename the project folder: rebinds its state and hooks)\n  secvelope remove [--project DIR] [--purge]   (terminal only: removes the Claude Code hook, puts MCP entries back, stops the service, ends a connection (the control plane is told it was removed) and deletes the denial journal and session tally; --purge also deletes .secvelope after archiving its receipts)\n  secvelope doctor\n  secvelope serve\n  secvelope stop\n  secvelope local up|status|stop|demo --bundle DIR [--project NAME] [--app-image IMAGE] [--json]   (runs a trusted local bundle on this machine; starting a stack is not protection; secvelope help local)\n  secvelope mcp protect NAME|--all [--yes] [--project DIR]   (routes a stdio MCP server through the Secvelope gateway; its secrets move to the macOS Keychain)\n  secvelope mcp unprotect NAME [--project DIR]   (puts the recorded entry back; terminal only)\n  secvelope mcp trust NAME [--project DIR]   (after the gateway refused a changed server: pins it as it is now; terminal only)\n  secvelope mcp list [--project DIR] [--json]   (protected, direct or remote; scope; secret names in the Keychain; drift)\n  secvelope mcp test NAME [--project DIR] [--json]   (each tool of a server against the policy, and the argument checks; nothing is called)\n  secvelope approve APPROVAL_ID [--project DIR] [--json]   (after approval-required, exit 3: a person approves the pending call and gets a single-use token for secvelope check --approval-token TOKEN; terminal only)\n  secvelope sidecar [--port PORT] [--host HOST] --tenants-dir DIR [--token TOKEN | --token-env NAME] [--allow-unauthenticated] [--store-file FILE]   (multi-tenant HTTP gate for backend agents: POST /v1/tenants/TENANT/evaluate; requires a bearer token from --token, --token-env or SECVELOPE_SIDECAR_TOKEN unless --allow-unauthenticated; docs/setup-guides.md)\n  secvelope fleet keygen|sign-policy|verify-policy|enroll|repin|status|uninstall ...   (signed policy baselines for a fleet; secvelope help fleet)\n  secvelope keys rotate [--project DIR] [--json]   (rotates the receipt signing key and keeps the chain continuous; stops the project service so the next check uses the new key)\n  secvelope export --signed [--project DIR] [--out FILE] [--key-dir DIR] [--json]   (signed evidence bundle of the verified receipts, verifiable offline with secvelope-verify-standalone.cjs; --key-dir or SECVELOPE_KEY_DIR signs it with an external key)\n  secvelope --version [--json]\n\nCommands requiring a person (policy apply, policy accept, allow, remove, mcp unprotect, mcp trust, hook claude --remove, connect the first time or to another control plane, disconnect, and init --mode audit on an existing project) run only for a person at a terminal, outside any coding agent and outside the terminal panel of VS Code, Cursor or a JetBrains IDE, and ask for a phrase typed on that terminal.\n\nOptions go after the command. --json prints machine-readable output; color is off when NO_COLOR is set or output is not a terminal.\n\nKernel launch fails closed if isolation is unavailable. Mac workloads run inside Linux.');return;
+    console.log('Secvelope — policy controls and kernel-confined workloads\n\n  secvelope help start     Quick start and offline guide\n  secvelope trustview      Live decisions and run events\n  secvelope setup\n  secvelope protections [--defaults]\n  secvelope "The agent may read the project, edit only src/, and never read secrets"\n  secvelope run node app.js\n  secvelope trust view\n  secvelope init [--project DIR] [--bundle agent.json] [--mode audit|enforce] [--template default|claude-code|owasp-baseline] [--no-hooks] [--for-image]   (a new project starts in enforce: policy denies are blocked; --mode audit records them instead, as a trial; an existing project keeps its mode; --for-image stops the service afterwards so .secvelope can be baked into a container image: docs/kubernetes.md)\n  secvelope hook claude [--project DIR] [--remove]\n  secvelope gate --agent claude   (run by the Claude Code hook; reads the hook payload on stdin)\n  secvelope check [--project DIR] [--session ID] [--agent NAME] [--json]   (any agent: one tool call as JSON on stdin; docs/any-agent.md)\n  secvelope enforce [--project DIR] [--json]   (shows the audit-mode tally of the last 7 days, then blocks what the policy denies)\n  secvelope status [--project DIR] [--preflight] [--json]   (--preflight adds an offline boundary summary: platform, routed checks versus process scope, what is unverified; nothing is launched)\n  secvelope run [--project DIR] [--events TARGET|--no-events] [--json] -- COMMAND [ARGS...]   (preview: no network; node, npm, python3 and sh only; secvelope help run)\n  secvelope wrap [--project DIR] [--policy FILE] [--timeout-ms MS] [--memory SIZE] [--cpus N] [--pids-limit N] [--tty|--no-tty] [--egress-allow HOST[:PORT]]... [--json] -- COMMAND [ARGS...]   (runs any command and every process it starts under kernel confinement; refuses to start if confinement is unavailable; secvelope help wrap)\n  secvelope connect --url URL --tenant TENANT --agent ID --token-stdin [--developer LABEL] [--device LABEL] [--project-label LABEL]   (uploads decision metadata to the Sentinel control plane; the credential goes to the macOS Keychain; the local policy still decides)\n  secvelope disconnect   (terminal only; removes the connection and its Keychain credential)\n  secvelope policy chat [--local-model NAME]   (refine a draft in an interactive terminal)\n  secvelope policy draft [SENTENCE] [--local-model NAME]   (review Claude Code file permissions)\n  secvelope policy show|audit|simulate|apply\n  secvelope policy check\n  secvelope policy explain [--owasp]   (the OWASP Top 10 mapping of the policy)\n  secvelope policy test [--owasp]      (checks the mapped claims against the local gate)\n  secvelope policy accept              (after you review .secvelope/policy.json: shows what changed and records it; terminal only)\n  secvelope policy export --sentinel [--agent-id ID] [--environment ENV]... [--out FILE] [--json]   (the accepted policy as a Sentinel policy definition for POST /v1/deploy; read-only; rules Sentinel cannot express are listed and stay local; --check-corpus prints local verdicts to replay against /v1/evaluate; docs/sentinel-export.md)\n  secvelope test [--project DIR] [--skip-kernel] [--json]\n  secvelope runs [--project DIR] [--json]   (kernel runs, and agent sessions in the signed receipts)\n  secvelope runs show ID [--project DIR] [--json]\n  secvelope observe [ID] [--since DURATION|ISO] [--project DIR] [--json]   (every agent call, live: gate decisions and run events; secvelope help observe)\n  secvelope sync [--project DIR] [--json] [--quiet]   (uploads decision metadata to the connected control plane: no arguments, paths or commands)\n  secvelope allow RECEIPT [--exact] [--for DURATION]   (after a denial: shows the narrowest rule that allows that call and adds it once you confirm; terminal only; secvelope help allow)\n  secvelope verify [--expected-cut FILE]\n  secvelope workflow draft [JOB] --local-model NAME   (suggest a state machine and permissions)\n  secvelope workflow plan|show|confirm|audit|simulate|enforce [--project DIR] [--json]   (see secvelope workflow --help)\n  secvelope trust-view --workflow [--expected-cut FILE] [--json]\n  secvelope trust-view [--agent NAME | --session ID] [--expected-cut FILE] [--local-model NAME | --json]\n  secvelope retention status|rotate|prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--archive-sealed] [--dry-run] [--json]   (disk usage, service log rotation, operational artifact pruning and verified receipt archival; secvelope help retention)\n  secvelope relocate [--project DIR]   (after you move or rename the project folder: rebinds its state and hooks)\n  secvelope remove [--project DIR] [--purge]   (terminal only: removes the Claude Code hook, puts MCP entries back, stops the service, ends a connection (the control plane is told it was removed) and deletes the denial journal and session tally; --purge also deletes .secvelope after archiving its receipts)\n  secvelope doctor\n  secvelope serve\n  secvelope stop\n  secvelope local up|status|stop|demo --bundle DIR [--project NAME] [--app-image IMAGE] [--json]   (runs a trusted local bundle on this machine; starting a stack is not protection; secvelope help local)\n  secvelope mcp protect NAME|--all [--yes] [--project DIR]   (routes a stdio MCP server through the Secvelope gateway; its secrets move to the macOS Keychain)\n  secvelope mcp unprotect NAME [--project DIR]   (puts the recorded entry back; terminal only)\n  secvelope mcp trust NAME [--project DIR]   (after the gateway refused a changed server: pins it as it is now; terminal only)\n  secvelope mcp list [--project DIR] [--json]   (protected, direct or remote; scope; secret names in the Keychain; drift)\n  secvelope mcp test NAME [--project DIR] [--json]   (each tool of a server against the policy, and the argument checks; nothing is called)\n  secvelope approve APPROVAL_ID [--project DIR] [--json]   (after approval-required, exit 3: a person approves the pending call and gets a single-use token for secvelope check --approval-token TOKEN; terminal only)\n  secvelope sidecar [--port PORT] [--host HOST] --tenants-dir DIR [--token TOKEN | --token-env NAME] [--allow-unauthenticated] [--store-file FILE]   (multi-tenant HTTP gate for backend agents: POST /v1/tenants/TENANT/evaluate; requires a bearer token from --token, --token-env or SECVELOPE_SIDECAR_TOKEN unless --allow-unauthenticated; docs/setup-guides.md)\n  secvelope fleet keygen|sign-policy|verify-policy|enroll|repin|status|uninstall ...   (signed policy baselines for a fleet; secvelope help fleet)\n  secvelope keys rotate [--project DIR] [--json]   (rotates the receipt signing key and keeps the chain continuous; stops the project service so the next check uses the new key)\n  secvelope export --signed [--project DIR] [--out FILE] [--key-dir DIR] [--json]   (signed evidence bundle of the verified receipts, verifiable offline with secvelope-verify-standalone.cjs; --key-dir or SECVELOPE_KEY_DIR signs it with an external key)\n  secvelope --version [--json]\n\nCommands requiring a person (policy apply, policy accept, allow, remove, mcp unprotect, mcp trust, hook claude --remove, connect the first time or to another control plane, disconnect, and init --mode audit on an existing project) run only for a person at a terminal, outside any coding agent and outside the terminal panel of VS Code, Cursor or a JetBrains IDE, and ask for a phrase typed on that terminal.\n\nOptions go after the command. --json prints machine-readable output; color is off when NO_COLOR is set or output is not a terminal.\n\nKernel launch fails closed if isolation is unavailable. Mac workloads run inside Linux.');return;
   }
   if(['--version','version'].includes(command)){const report=cliVersion.versionReport();if(options.json)output(options,report);else console.log(cliVersion.versionLine(report));return;}
   // A --project folder that does not exist is named, not reported as a raw ENOENT (setup and doctor take no project).
@@ -1767,6 +1802,34 @@ async function main() {
   if(command==='relocate'){output(options,await relocateLib.relocate({project:options.project,binPath:__filename}));return;}
   if(command==='wrap'){await wrapCommand(options);return;}
   if(command==='run') {
+    if(options.hookRun){
+      if(options.rest.length!==1 || options.rest[0]!=='claude'||options.egressRaw||options.json||options.events!==undefined||options.noEvents)
+        usage('Hook mode starts only Claude Code without extra arguments or kernel options.','Use secvelope run --hook claude.');
+      const loaded = await state.loadState(options.project);
+      const project = loaded.project;
+      const hook = claudeHook.inspect(project,{binPath:__filename});
+      if(loaded.policy.mode!=='enforce'||loaded.policy.agentId!=='claude-code'||state.policyChanged(loaded))
+        fail('E_HOOK_POLICY','Claude requires an accepted Claude Code policy in enforce mode.','Review secvelope status and secvelope policy check.');
+      if(hook.status!=='pass'||hook.installedCommand!==hook.command||hook.disabledIn||hook.sharedUnreadable||
+          hook.nodeEnv.length||!agentHooks(project).wired||managedSettings.inspectManaged({project}).blocksProjectHooks)
+        fail('E_HOOK_UNAVAILABLE','The Claude Code hook is missing, disabled or out of date.','Review the project settings, then run secvelope init and secvelope status.');
+      const selfTest=await claudeHook.initSelfTest({project,command:hook.command});
+      if(!claudeHook.classifySelfTest({mode:'enforce',selfTest}).ok)
+        fail('E_HOOK_UNAVAILABLE','The Claude Code hook did not deny the test read.','Run secvelope test and check the project hook.');
+      console.error('Claude Code · host process · routed tool checks only. No kernel sandbox or network filter. Watch with secvelope trustview.');
+      const env={...process.env};
+      delete env.SECVELOPE_COMPAT_API_KEY;
+      delete env.OPENAI_API_KEY;
+      const child=spawn('claude',[],{cwd:project,stdio:'inherit',shell:false,env});
+      process.exitCode=await new Promise((resolve,reject)=>{
+        child.once('error',()=>reject(Object.assign(new Error('Claude Code could not start.'),{code:'E_CLAUDE_START',
+          publicMessage:'Claude Code could not start.',publicNext:'Install Claude Code and check your PATH.'})));
+        child.once('exit',(code,signal)=>resolve(code ?? (signal==='SIGINT'?130:1)));
+      });
+      return;
+    }
+    if(options.rest[0]==='codex'&&!options.json)usage('Codex needs an adapter for tool checks.','Route each proposed tool call through secvelope check --agent codex. See secvelope help page.');
+    if(options.rest[0]==='claude'&&!options.json)usage('Claude Code requires explicit host hook mode.','Use secvelope run --hook claude for routed tool checks without a kernel sandbox.');
     if(!options.rest.length)usage('secvelope run needs a command after --: secvelope run -- COMMAND [ARGS...]','For example: secvelope run -- node script.js. The kernel tier runs node, npm, python3 and sh.');
     if(options.events!==undefined&&options.noEvents)usage('--events and --no-events cannot be combined; give one.','Events go to .secvelope/runs/<runId>.ndjson by default; --events TARGET redirects them and --no-events turns them off.');
     if(!options.json)process.stderr.write((options.egressRaw ?
@@ -1910,9 +1973,9 @@ async function main() {
   }
   if(command==='observe') {
     const loaded=await state.loadState(options.project);
-    const since=observeLib.parseSince(options.since);
+    const since=options.trustLive && !options.since ? 0 : observeLib.parseSince(options.since);
     if(Number.isNaN(since))usage('--since takes a duration such as 30s, 10m, 2h or 1d, or an ISO time such as 2026-09-27T14:00:00Z.','secvelope observe [<run or session id prefix>] [--since DURATION|ISO] [--project DIR] [--json]');
-    process.exitCode=await observeLib.observe({loaded,id:options.observeId,since,json:options.json,env:process.env});
+    process.exitCode=await observeLib.observe({loaded,id:options.observeId,since,trustLive:options.trustLive,json:options.json,env:process.env});
     return;
   }
   // secvelope sync: decision metadata to the connected control plane (lib/upload.cjs). --quiet prints

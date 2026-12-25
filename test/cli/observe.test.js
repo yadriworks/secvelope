@@ -39,7 +39,7 @@ async function project(t) {
   return root;
 }
 // A running `secvelope observe`: its stdout lines as they arrive, and a way to wait for one.
-function observe(args, { env = {} } = {}) {
+function observe(args, { env = {}, verb = 'observe' } = {}) {
   // child.kill('SIGINT') terminates a Windows process without calling its
   // listener. Use IPC to deliver the same event to the CLI in the child.
   const windows = process.platform === 'win32';
@@ -47,7 +47,7 @@ function observe(args, { env = {} } = {}) {
   const prefix = windows ? ['--import', 'data:text/javascript,' + encodeURIComponent(relay)] : [];
   const stdio = ['ignore', 'pipe', 'pipe'];
   if (windows) stdio.push('ipc');
-  const child = spawn(process.execPath, [...prefix, cli, 'observe', ...args], { env: { ...BASE_ENV, ...env }, stdio });
+  const child = spawn(process.execPath, [...prefix, cli, verb, ...args], { env: { ...BASE_ENV, ...env }, stdio });
   const view = { child, lines: [], stderr: '', code: null, closed: null };
   let buffer = '';
   child.stdout.on('data', data => {
@@ -465,13 +465,17 @@ async function replayInProcess(options) {
 
 test('observe --since and observe <session>: verified rows that are not decisions are counted before the replay', async t => {
   const root = await project(t);
+  assert.equal((await check(root, 'other', { tool: 'read', path: 'README.md' })).code, 0);
   await check(root, 'alpha', { tool: 'read', path: '.env' });
   await check(root, 'alpha', { tool: 'shell', command: 'ls' });
   await command(['stop', '--project', root, '--json']);
   const loaded = await state.loadState(root);
   const { receipts } = require('../../packages/core/index.js');
-  // The first row read does not decode as a decision; every other row does.
-  const oneUndecodable = () => { let calls = 0; return (raw, options) => { calls += 1; return calls === 1 ? { valid: false } : receipts.explain(raw, options); }; };
+  // Simulate a missing decision outside alpha without relying on receipt ordering.
+  const oneUndecodable = () => (raw, options) => {
+    const decoded = receipts.explain(raw, options);
+    return decoded.record && decoded.record.sessionId.startsWith('other-') ? { valid: false } : decoded;
+  };
   const all = await replayInProcess({ loaded, id: undefined, since: Date.now() - 86400000, explain: oneUndecodable() });
   assert.deepEqual([all.at(0).type, all.at(0).code, all.at(0).count], ['observe.notice', 'OBSERVE_RECEIPT_UNDECODED', 1]);
   assert.match(all.at(0).message, /^1 verified receipt row could not be decoded as a decision; not shown$/);
@@ -792,4 +796,16 @@ test('observe: --since parsing, refused-path extraction, help', async () => {
   assert.equal(help.code, 0);
   assert.match(help.stdout, /secvelope observe \[<run or session id prefix>\]/);
   assert.doesNotMatch(help.stdout, /protect|secure/i);
+});
+
+test('trustview replays named decisions and streams new ones without paths', async t => {
+  const root = await project(t);
+  assert.equal((await check(root, 'codex', { tool: 'read', path: 'README.md' })).code, 0);
+  const view = observe(['--project', root], { verb: 'trustview' });
+  t.after(() => view.stop());
+  await view.waitFor(v => v.lines.some(line => /ALLOWED.*codex  Read.*receipt/.test(line)));
+  assert.equal((await check(root, 'custom', { tool: 'read', path: '.env' })).code, 2);
+  await view.waitFor(v => v.lines.some(line => /BLOCKED.*custom  Read.*PATH_READDENY/.test(line)));
+  assert.doesNotMatch(view.lines.join('\n'), /README\.md|\.env/);
+  assert.equal((await command(['trustview', '--once', '--project', root])).code, 0);
 });

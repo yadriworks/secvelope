@@ -79,3 +79,31 @@ test('model chat refuses scripts and does not use the workflow drafter or accept
   assert.match(result.stdout,/policy chat --local-model/);
   assert.match(result.stdout,/ollama pull/);
 });
+
+test('guided answers produce one reviewed request, and cancellation sends nothing',async t=>{
+  const {session,asked,output,project,original}=await fixture(t);
+  await session('/guide','project','/cancel','/quit');
+  assert.equal(asked.length,0);
+  const lines=['/guide','project','../src/','src/','data/, production/','/show','/save'];
+  const draft=await chat({project,model:'example',input:async()=>lines.shift(),print:line=>output.push(line),
+    propose:async(model,message)=>{
+      asked.push(message);
+      return [{op:'read',target:'project'},{op:'write',target:'src/'},{op:'deny-read',target:'secrets'},
+        {op:'deny-read',target:'data/'},{op:'deny-read',target:'production/'}];
+    }});
+  assert.deepEqual(asked,['The agent may read the project, edit only src/, never read secrets, never read data/, never read production/']);
+  assert.equal(draft.stage,'draft');
+  assert.deepEqual(draft.policy.dataAccess.writeAllow,['src/**']);
+  assert.ok(draft.policy.dataAccess.readDeny.includes('data/**'));
+  assert.equal((await state.loadState(project)).policyDigest,original.policyDigest);
+});
+
+test('a translation error gives specific feedback and leaves the last good preview untouched',async t=>{
+  const {project,output}=await fixture(t);
+  const lines=['Read the project','Edit src/ if approved','/save','/show','/quit'];
+  const model={destination:'test',request:async()=>({rules:[{op:'read',target:'project'}]})};
+  await chat({project,model,input:async()=>lines.shift(),print:line=>output.push(line)});
+  assert.match(output.join('\n'),/Clause 1.*condition/);
+  assert.match(output.join('\n'),/last request was rejected/);
+  assert.match(output.join('\n'),/Closed without saving/);
+});

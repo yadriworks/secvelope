@@ -11,7 +11,7 @@ const SECRET_NAMES = ['**/.env', '**/.env.*', '**/secrets/**', '**/credentials/*
   '**/secrets', '**/credentials', '**/secret.*', '**/secrets.*', '**/credentials.*', '**/*.pem', '**/*.key'];
 const FILE_WRITERS = ['Write', 'Edit', 'MultiEdit'];
 const SPECIAL_TOOLS = ['Read', ...FILE_WRITERS, 'Grep', 'Glob', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Bash'];
-const UNSUPPORTED = 'Use a complete rule such as "Allow Claude to read README.md and deny reading .env".';
+const UNSUPPORTED = 'Use a complete rule such as "Allow the agent to read README.md and deny reading .env".';
 const CONFLICT = 'The request conflicts with another rule or exceeds the current policy.';
 function invalid(message = UNSUPPORTED) {
   throw Object.assign(new Error(message), { code: 'POLICY_COMPILE_INVALID' });
@@ -42,15 +42,15 @@ function target(value) {
 
 function parseClause(clause, afterDeny) {
   const text = clause.replace(/^please /i, '').replace(/^only allow /i, 'allow only ');
-  const view = text.match(/^(?:(?:make |keep )?claude(?: code)? (?:(?:is|should be|must be) )?)?read[ -]only(?: access)?(?: (?:to|for) (.+))?$/i);
+  const view = text.match(/^(?:(?:make |keep )?(?:claude(?: code)?|codex|(?:the |my |a |an )?(?:coding |third-party )?agent) (?:(?:is|should be|must be) )?)?read[ -]only(?: access)?(?: (?:to|for) (.+))?$/i);
   if (view) return { op: 'read', path: target(view[1] || 'project'), onlyRead: true };
-  const body = text.replace(/^claude(?: code)? /i, '');
+  const body = text.replace(/^(?:claude(?: code)?|codex|(?:the |my |a |an )?(?:coding |third-party )?agent) /i, '');
   const negative = /^(?:deny|block|forbid|disable|no|(?:never|do not|don't)(?: allow)?|cannot|can't|may not|must not|should not|can not) /i;
   const positive = /^(?:allow|let|permit|may|can|should|is allowed to) /i;
   const deny = negative.test(body);
   if (!deny && afterDeny && !positive.test(body)) invalid();
   const rest = body.replace(deny ? negative : positive, '')
-    .replace(/^claude(?: code)? (?:to |from )?/i, '');
+    .replace(/^(?:claude(?: code)?|codex|(?:the |my |a |an )?(?:coding |third-party )?agent) (?:to |from )?/i, '');
   if (deny && /(?:^| )only(?: |$)/i.test(rest)) invalid();
   if (deny && /^(?:(?:use|using|run|running) )?(?:the )?(?:bash|shell)(?: commands?)?$/i.test(rest))
     return { op: 'shell', deny: true, shell: /\bshell\b/i.test(rest) };
@@ -78,6 +78,9 @@ function parse(text) {
   const clauses = text.trim().replace(/\.$/, '').replace(/ +/g, ' ')
     .split(/(?:[,;\n]|\. | (?:and|but) ) *(?:(?:and|but) )?/i);
   if (!clauses.length || clauses.length > 8) invalid();
+  const named = new Set(clauses.flatMap(clause =>
+    [...clause.matchAll(/(?:^| )(codex|claude)(?= |$)/gi)].map(match => match[1].toLowerCase())));
+  if (named.size > 1) invalid('One project policy applies to all connected agents. Describe a single shared set of permissions.');
   const rules = [];
   for (const clause of clauses) {
     const position = rules.length + 1;
@@ -239,4 +242,27 @@ function compilePolicy(basePolicy, text) {
   }
 }
 
-module.exports = { compilePolicy };
+// Keep the model's vocabulary alongside the compiler. Only public definitions
+// enter its prompt. The caller's actual policy and local grants stay here.
+const FILE_POLICY = Object.freeze({
+  read: 'dataAccess.readAllow limits Read to the requested scope',
+  write: 'dataAccess.writeAllow limits ' + FILE_WRITERS.join(', ') + ' to the requested scope',
+  'deny-read': 'dataAccess.readDeny blocks both reading and writing the target',
+  'deny-write': 'dataAccess.writeDeny blocks edits only, leaving existing read rights unchanged',
+});
+function describeFilePolicy() {
+  return [
+    'Secvelope policy definition for routed file tools. One project policy applies to all connected agents:',
+    ...Object.entries(FILE_POLICY).map(([op,meaning]) => op + ' = ' + meaning + '.'),
+    'project covers the repository. A trailing / covers a folder recursively. Other paths are literal files.',
+    'secrets is a deny target matching these names at any depth: ' + SECRET_NAMES.join(', ') + '.',
+    'Use the word secrets as the target. Never expand it to patterns or inspect file contents.',
+    'A denial overrides a grant. A narrower edit ban inside a writable folder is deny-write, not deny-read.',
+    'One read scope and one write scope at most. A new grant replaces that scope. Denials accumulate.',
+    'Permission to read does not authorize editing. For explicit read and write, return separate rules.',
+    'Existing hard rules and scope limits remain in force. Preserve audit or enforce mode.',
+    'File policies disable Bash, search, web and MCP tools. They do not control network routes or sandbox a process.',
+    'No commands, tool calls, approval, policy replacement, invented permissions or clearing previous exclusions.',
+  ].join('\n');
+}
+module.exports = { compilePolicy, FILE_POLICY, describeFilePolicy };

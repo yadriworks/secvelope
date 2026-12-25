@@ -52,6 +52,13 @@ for (const mode of ['audit', 'enforce']) {
     const report = await manage('apply', undefined, async review => {
       assert.ok(review.includes('v1') && review.includes(draft.digest) && review.includes(mode));
       assert.ok(draft.summary.every(line => review.includes(line)));
+      assert.match(review, /ALLOW  write "src\/example.js"/);
+      assert.match(review, /DENY  read ".env"/);
+      assert.match(review, /What it does not do/);
+      assert.match(review, /Confirming saves this version to .secvelope\/policy.json/);
+      assert.match(review, /Cancelling leaves the active policy unchanged/);
+      assert.match(review, mode === 'audit' ? /Audit mode records/ : /Enforce mode blocks/);
+      assert.equal((await state.loadState(project)).policyDigest, loaded.policyDigest);
       return true;
     });
     assert.equal(report.stage, 'applied');

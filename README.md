@@ -106,7 +106,7 @@ For a desktop install, extract the source ZIP and double-click `Install.command`
 
 ## Command reference
 
-[Open the full reference](docs/reference.md) · [Try the local preview](docs/policy-drafts.md#try-the-local-preview) · [Allow HTTPS for one run](docs/policy-drafts.md#allow-https-for-one-run)
+Run `secvelope help start` for a walkthrough or `secvelope help page` for the offline guide. [Full reference](docs/reference.md) · [Try the local preview](docs/policy-drafts.md#try-the-local-preview) · [Allow HTTPS for one run](docs/policy-drafts.md#allow-https-for-one-run)
 
 ### Connecting the CLI
 

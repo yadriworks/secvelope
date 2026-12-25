@@ -132,3 +132,41 @@ test('malformed model responses never supply tools, free prose or fallback grant
   }
   await refused(run('Please read the project', 'PRIVATE_MARKER', 503), 'WORKFLOW_MODEL_UNAVAILABLE');
 });
+
+test('the prompt defines file rule semantics and a missing denial identifies the affected clause', async t => {
+  const {seen,run}=await fixture(t);
+  await assert.rejects(run(three,{rules:[read,write]}), error=>{
+    assert.equal(error.code,'POLICY_MODEL_UNCLEAR');
+    assert.match(error.policyFeedback,/Clause 3.*deny-read/);
+    return true;
+  });
+  const {system}=seen[0].body;
+  for(const term of ['dataAccess.readAllow','dataAccess.writeAllow','dataAccess.readDeny','dataAccess.writeDeny',
+    'denial overrides a grant','Bash','MCP','hard rules','**/*.pem','Allowed target names']) assert.ok(system.includes(term), term);
+});
+
+test('ambiguous or conflicting clauses get local feedback without a provider request',async t=>{
+  const {seen,run}=await fixture(t);
+  for (const [message,feedback] of [
+    ['Read the project and edit src/ if approved',/Clause 2.*condition/],
+    ['Read README.md and run npm test',/Clause 2.*commands/],
+    ['Read the project and read docs/',/Clause 2.*one allowed scope/],
+    ['Read PRIVATE_MARKER.txt and never read PRIVATE_MARKER.txt',/Clause 2.*denial/],
+    ['Read .env',/Clause 1.*secret/],
+  ]) await assert.rejects(run(message,{rules:[]}),err=>{
+    assert.match(err.policyFeedback,feedback);
+    assert.doesNotMatch(err.message,/PRIVATE_MARKER/);
+    return true;
+  });
+  assert.equal(seen.length,0);
+});
+
+test('the translator uses the same shared project rules across agents', async t => {
+  const { run, seen } = await fixture(t);
+  const rules = [read, write, secrets];
+  for (const agent of ['The agent', 'Codex', 'A third-party agent']) {
+    assert.deepEqual(await run(agent + ' may read the project, edit only src/, and never read secrets', { rules }), rules);
+  }
+  await refused(run('Codex may read the project and Claude may edit src/', { rules }));
+  assert.equal(seen.length, 3);
+});

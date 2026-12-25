@@ -152,3 +152,13 @@ test('invalid, ambiguous, unparsed or unenforceable constraints fail closed with
   refuses('Read README.md', { ...base, mode: 'frozen' });
   refuses('Read README.md', { ...base, dataAccess: { ...base.dataAccess, readExceptions: ['allowed.md'] } });
 });
+
+test('one project rule works for generic, Codex and Claude requests without merging different agents', () => {
+  for (const basePolicy of [base, standard, require('../packages/cli/lib/state.cjs').templatePolicy('default', 'enforce')]) {
+    const reference = compilePolicy(basePolicy, projectRule);
+    for (const agent of ['The agent', 'My coding agent', 'A third-party agent', 'Codex']) {
+      assert.deepEqual(compilePolicy(basePolicy, projectRule.replace('Claude', agent)), reference);
+    }
+  }
+  refuses('Codex may read the project and Claude may edit src/');
+});

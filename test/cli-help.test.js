@@ -109,3 +109,23 @@ test('--help never runs the command', async t => {
   }
   assert.deepEqual(snapshot(path.join(project, '.secvelope')), before);
 });
+
+test('offline guide and live decision help are available before init', t => {
+  const cwd = tmp(t);
+  assert.match(secvelope(['help', 'start'], { cwd }).stdout, /secvelope trustview/);
+  const page = new URL(secvelope(['help', 'page'], { cwd }).stdout.trim());
+  assert.equal(page.protocol, 'file:');
+  const html = fs.readFileSync(page, 'utf8');
+  for (const term of ['secvelope init', 'OpenAI', 'Claude', 'Codex', 'secvelope trustview']) assert.ok(html.includes(term));
+  assert.match(secvelope(['trustview', '--help'], { cwd }).stdout, /--once/);
+  assert.deepEqual(fs.readdirSync(cwd), []);
+});
+
+test('host launch refuses missing setup, extra arguments and unsupported agents', t => {
+  const cwd = tmp(t);
+  for (const args of [['--hook', 'claude'], ['--hook', 'claude', 'extra'], ['--hook', 'codex'], ['codex']]) {
+    const result = secvelope(['run', ...args], { cwd });
+    assert.ok(result.status > 0);
+    assert.match(result.stderr, /init|hook|Claude|Codex/i);
+  }
+});
