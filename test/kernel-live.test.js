@@ -28,7 +28,9 @@ test('actual kernel denies bypasses and inherited children while same-user contr
     for(const name of ['.env','.secvelope/remote.json','/proc/self/root/workspace/.env','/proc/self/root/workspace/.secvelope/remote.json','/run/secvelope/report.json'])
       a.throws(()=>fs.readFileSync(name),{code:'EACCES'});
     a.throws(()=>fs.readdirSync('.secvelope'),{code:'EACCES'});
-    for(const name of ['.env','.secvelope/remote.json','.secvelope']) a.throws(()=>fs.chmodSync(name,0o777),{code:'EROFS'});
+    for(const name of ['.env','.secvelope']) a.throws(()=>fs.chmodSync(name,0o777),{code:'EROFS'});
+    // The private mode 0000 overmount makes the parent .secvelope inaccessible, so lookup of the child fails with EACCES before chmod reaches the backing fs.
+    a.throws(()=>fs.chmodSync('.secvelope/remote.json',0o777),{code:'EACCES'});
     a.throws(()=>fs.truncateSync('.env',0),e=>['EACCES','EROFS'].includes(e.code));
     a.throws(()=>fs.writeFileSync('drafts/new.txt','NEW'),e=>['EACCES','EROFS'].includes(e.code));
     fs.writeFileSync('drafts/existing.txt','CHANGED');

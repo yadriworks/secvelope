@@ -7,7 +7,24 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { refuse, under, collapse, literalPrefix } = require('./kernel-common.cjs');
-function planMounts({ root, files, directories, privateState, creationRoots, writableFiles, writeAllow, listingRoots }) {
+// Mask lists are workspace-relative names, validated here and nowhere trusted later: a name that is
+// absolute, climbs, is not normalized, holds a delimiter, or is not the kind of entry the list says
+// (never a link) is refused, so an ambiguous path stays closed instead of being guessed at.
+function validMasks(root, list, kind) {
+  if (!Array.isArray(list)) refuse('KERNEL_PATH_INVALID');
+  const out = new Set();
+  for (const rel of list) {
+    if (typeof rel !== 'string' || !rel || rel.startsWith('/') || /[\x00-\x1f\x7f,:%\\\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(rel) ||
+        rel.normalize('NFC') !== rel || rel.split('/').some(part => !part || part === '.' || part === '..')) refuse('KERNEL_PATH_INVALID');
+    let stat;
+    try { stat = fs.lstatSync(path.join(root,rel)); } catch { refuse('KERNEL_TOPOLOGY_UNSUPPORTED'); }
+    if (stat.isSymbolicLink() || (kind === 'directory' ? !stat.isDirectory() : !stat.isFile())) refuse('KERNEL_TOPOLOGY_UNSUPPORTED');
+    out.add(rel);
+  }
+  return [...out].sort();
+}
+function planMounts({ root, files, directories, privateState, creationRoots, writableFiles, writeAllow, listingRoots, fileMasks = [], directoryMasks = [] }) {
+  const maskedFiles = validMasks(root,fileMasks,'file'), maskedDirectoryList = validMasks(root,directoryMasks,'directory');
   // Writes are mounted per folder, not per file: the folder a writeAllow
   // pattern names (the project root for "**") is mounted read-write and
   // Landlock still limits writes to the granted files inside it.
@@ -54,6 +71,8 @@ function planMounts({ root, files, directories, privateState, creationRoots, wri
     if (!stat.isDirectory() || stat.isSymbolicLink()) refuse('KERNEL_TOPOLOGY_UNSUPPORTED');
     if (rel.includes(':')) refuse('KERNEL_PATH_INVALID');
   }
+  // A private folder already masked above gets no second layer.
+  const maskedDirectories = maskedDirectoryList.filter(rel => !privateMasks.includes(rel));
   // The container runtime records every mount in one label of at most 4096
   // bytes; a plan that does not fit is refused rather than weakened.
   const cost = rel => 2 * (root.length + rel.length) + 150;
@@ -62,6 +81,6 @@ function planMounts({ root, files, directories, privateState, creationRoots, wri
   const mountCount = mountDirectories.filter(Boolean).length + mountFiles.length + privateMasks.length;
   if (total > 3600) refuse('KERNEL_MOUNT_LIMIT', {mounts: mountCount},
     `This run needs ${mountCount} separate mounts (write folders, and writable files that share a folder with denied files), more than the container runtime can record.`);
-  return { writeDirectories: mountDirectories, writeFiles: mountFiles, masks: [], privateMasks, droppedMasks: 0 };
+  return { writeDirectories: mountDirectories, writeFiles: mountFiles, masks: [], privateMasks, droppedMasks: 0, fileMasks: maskedFiles, directoryMasks: maskedDirectories };
 }
 module.exports = { planMounts };

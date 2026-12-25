@@ -62,6 +62,24 @@ test('the template lists granted folders, masks private state and mounts writes 
     } finally { fs.rmSync(outside,{force:true}); }
   } finally { fs.rmSync(root,{recursive:true,force:true}); }
 });
+test('MOUNTS-2: mask lists are validated workspace-relative names; links, absent and mistyped entries are refused',()=>{
+  const {planMounts}=require('../packages/cli/lib/kernel-mounts.cjs');
+  const root=project({'a/.env':'S','b/c.txt':'1'});
+  const run=extra=>planMounts({root,files:[],directories:new Set(['']),privateState:[],creationRoots:[],writableFiles:[],writeAllow:[],listingRoots:[],...extra});
+  try {
+    const ok=run({fileMasks:['b/c.txt','a/.env','a/.env'],directoryMasks:['b']});
+    assert.deepEqual(ok.fileMasks,['a/.env','b/c.txt']);
+    assert.deepEqual(ok.directoryMasks,['b']);
+    for (const bad of ['/etc/passwd','../x','a/../a/.env','a//.env','','a\\.env','a,b'])
+      assert.throws(()=>run({fileMasks:[bad]}),{code:'KERNEL_PATH_INVALID'},bad);
+    assert.throws(()=>run({fileMasks:['missing']}),{code:'KERNEL_TOPOLOGY_UNSUPPORTED'});
+    assert.throws(()=>run({fileMasks:['b']}),{code:'KERNEL_TOPOLOGY_UNSUPPORTED'});
+    assert.throws(()=>run({directoryMasks:['a/.env']}),{code:'KERNEL_TOPOLOGY_UNSUPPORTED'});
+    fs.symlinkSync('c.txt',path.join(root,'b/link'));
+    assert.throws(()=>run({fileMasks:['b/link']}),{code:'KERNEL_TOPOLOGY_UNSUPPORTED'});
+    assert.throws(()=>run({fileMasks:'a/.env'}),{code:'KERNEL_PATH_INVALID'});
+  } finally { fs.rmSync(root,{recursive:true,force:true}); }
+});
 test('MOUNTS-1: the mount estimator admits exactly the plans that fit the runtime label and refuses one more', () => {
   const { planMounts } = require('../packages/cli/lib/kernel-mounts.cjs');
   const base = 2 * 6 + 150 + 2 * os.homedir().length + 200;
@@ -73,7 +91,7 @@ test('MOUNTS-1: the mount estimator admits exactly the plans that fit the runtim
   };
   const ok = plan(fit);
   assert.ok(ok.names.every(name => name.length === 3));
-  assert.deepEqual(ok.run(), { writeDirectories: [], writeFiles: ok.names, masks: [], privateMasks: [], droppedMasks: 0 });
+  assert.deepEqual(ok.run(), { writeDirectories: [], writeFiles: ok.names, masks: [], privateMasks: [], droppedMasks: 0, fileMasks: [], directoryMasks: [] });
   const over = plan(fit + 1);
   assert.throws(over.run, error => error.code === 'KERNEL_MOUNT_LIMIT' && JSON.stringify(error.detail) === JSON.stringify({ mounts: fit + 1 }));
 });

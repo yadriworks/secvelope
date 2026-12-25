@@ -10,6 +10,11 @@ const { refuse, beneath, collapse, literalPrefix } = require('./kernel-common.cj
 const { planMounts } = require('./kernel-mounts.cjs');
 // Never grant access to private state from current or earlier installations.
 const PRIVATE_DIRS = new Set(['.secvelope', '.ringwall']);
+// Entries the project walk examines before it refuses, and the file count at which a provably clean
+// folder is granted by one directory rule instead of one rule per file. Smaller folders keep per-file
+// rules and the 4,096-rule limit.
+const TREE_ENTRY_LIMIT = 500000;
+const COMPACT_MIN_FILES = 8192;
 function isPrivateDir(name) { return PRIVATE_DIRS.has(name); }
 function cleanRelative(value) {
   if (typeof value !== 'string' || !value || value.startsWith('/') || /[\x00-\x1f\x7f%\\\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(value) || value.normalize('NFC') !== value ||
@@ -69,9 +74,42 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
   const writeAllow = readOnly ? [] : [...access.writeAllow, ...editAllowPaths];
   const writeDeny = [...new Set([...readDeny, ...access.writeDeny, ...hardWrite, ...policy.toolActions.edit.denyPaths])];
   for (const pattern of [...writeAllow,...writeDeny]) cleanRelative(pattern);
-  const matches = (name, patterns, deny = false) => patterns.some(pattern =>
-    glob.globMatch(name,pattern,{caseInsensitive:deny}) ||
-    (pattern.startsWith('**/') && glob.globMatch(path.join(root,name),pattern,{caseInsensitive:deny})));
+  const readDenySet = new Set(readDeny), writeDenyRest = writeDeny.filter(pattern => !readDenySet.has(pattern));
+  // Every pattern that can reach a match is validated here, up front, by the canonical glob guards
+  // (a malformed pattern throws whether or not any file exists or an earlier pattern matches).
+  for (const pattern of [...access.readAllow,...writeAllow,...readDeny,...writeDeny]) glob.compileGlobProgram(pattern);
+  // Prefilter: for simple ASCII patterns compared with printable ASCII text, each nonempty literal run
+  // between '*', '?' or '/' must occur in the text (case-folded for denies, as the canonical matcher
+  // folds ASCII). It only ever skips a comparison that cannot match; every possible match, and every
+  // non-ASCII, control-character or unusual input, is decided by glob.globMatch.
+  const SIMPLE_PATTERN = /^[A-Za-z0-9._\-/*?]+$/, PLAIN_TEXT = /^[\x20-\x5b\x5d-\x7e]*$/;
+  const compiledPatterns = new Map();
+  const patternEntry = (pattern, deny) => {
+    const key = (deny ? 'd' : 'a') + pattern;
+    let entry = compiledPatterns.get(key);
+    if (entry === undefined) {
+      const simple = SIMPLE_PATTERN.test(pattern) && !pattern.startsWith('./') && !pattern.includes('//') && !pattern.endsWith('/');
+      const runs = simple ? pattern.split(/[*?/]+/).filter(run => run.length > 0).map(run => deny ? run.toLowerCase() : run) : [];
+      entry = {pattern, runs, anyDepth: pattern.startsWith('**/'), options: deny ? {caseInsensitive:true} : {caseInsensitive:false}, deny};
+      compiledPatterns.set(key,entry);
+    }
+    return entry;
+  };
+  // One context per filename: the joined absolute path and the lowercase forms are computed once.
+  const context = name => ({name, lower: null, plain: null, absolute: null, absoluteLower: null, absolutePlain: null});
+  const possible = (entry, text, lower, plain) => !plain || entry.runs.every(run => (entry.deny ? lower : text).includes(run));
+  const matchEntry = (entry, ctx) => {
+    if (ctx.plain === null) { ctx.plain = PLAIN_TEXT.test(ctx.name); ctx.lower = ctx.plain ? ctx.name.toLowerCase() : ctx.name; }
+    if (possible(entry,ctx.name,ctx.lower,ctx.plain) && glob.globMatch(ctx.name,entry.pattern,entry.options)) return true;
+    if (!entry.anyDepth) return false;
+    if (ctx.absolute === null) {
+      ctx.absolute = path.join(root,ctx.name);
+      ctx.absolutePlain = PLAIN_TEXT.test(ctx.absolute);
+      ctx.absoluteLower = ctx.absolutePlain ? ctx.absolute.toLowerCase() : ctx.absolute;
+    }
+    return possible(entry,ctx.absolute,ctx.absoluteLower,ctx.absolutePlain) && glob.globMatch(ctx.absolute,entry.pattern,entry.options);
+  };
+  const matches = (ctx, patterns, deny = false) => patterns.some(pattern => matchEntry(patternEntry(pattern,deny),ctx));
   const rules = [], creationRoots = [], writableFiles = [], subtreeReadRoots = new Set();
   const creationDenies = [...new Set([...access.writeDeny,...hardWrite,...policy.toolActions.edit.denyPaths])];
   const rootDevice = fs.statSync(root).dev;
@@ -136,7 +174,7 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
   function visit(directory, relative, depth) {
     if (depth > 48) refuse('KERNEL_TREE_LIMIT');
     for (const entry of fs.readdirSync(directory,{withFileTypes:true})) {
-      if (++count > 16384) refuse('KERNEL_TREE_LIMIT');
+      if (++count > TREE_ENTRY_LIMIT) refuse('KERNEL_TREE_LIMIT');
       const rel = relative ? relative + '/' + entry.name : entry.name;
       if (/[\x00-\x1f\x7f,%\\\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(rel) || rel.normalize('NFC') !== rel) refuse('KERNEL_PATH_INVALID');
       if (isPrivateDir(entry.name)) {
@@ -150,20 +188,22 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
       if (stat.isDirectory()) { directories.add(rel); visit(full,rel,depth+1); continue; }
       if (!stat.isFile()) refuse('KERNEL_TOPOLOGY_UNSUPPORTED', {path: rel});
       const owner = creationRoots.find(prefix => beneath(rel,prefix));
+      const ctx = context(rel);
       if (owner !== undefined) {
         // Inside a creation grant every name is writable, so a second name for
         // an outside file would carry that grant to the outside file.
         if (stat.nlink !== 1) refuse('KERNEL_TOPOLOGY_UNSUPPORTED', {file: rel},
           `The file ${JSON.stringify(rel)} inside the creation-granted subtree ${JSON.stringify(owner)} has hard links; a creation grant would reach every name of that file.`,
           `Replace ${JSON.stringify(rel)} with a copy (cp, then remove the link), or turn allowCreate off.`);
-        const deniedWrite = creationDenies.find(deny => matches(rel,[deny],true));
+        const deniedWrite = creationDenies.find(deny => matches(ctx,[deny],true));
         if (deniedWrite !== undefined) refuse('KERNEL_CREATION_DENY_CONFLICT', {prefix: owner, pattern: deniedWrite, kind: 'write', file: rel});
-        const deniedRead = subtreeReadRoots.has(owner) ? access.readDeny.find(deny => matches(rel,[deny],true)) : undefined;
+        const deniedRead = subtreeReadRoots.has(owner) ? access.readDeny.find(deny => matches(ctx,[deny],true)) : undefined;
         if (deniedRead !== undefined) refuse('KERNEL_CREATION_DENY_CONFLICT', {prefix: owner, pattern: deniedRead, kind: 'read', file: rel});
       }
-      const readDenied = matches(rel,readDeny,true), writeDenied = matches(rel,writeDeny,true);
+      // writeDeny contains every readDeny pattern, so only its remainder needs testing when the read deny missed.
+      const readDenied = matches(ctx,readDeny,true), writeDenied = readDenied || matches(ctx,writeDenyRest,true);
       files.push({rel, ino: stat.ino, nlink: stat.nlink, readDenied, guarded: readDenied || writeDenied,
-        read: matches(rel,access.readAllow) && !readDenied, write: matches(rel,writeAllow) && !writeDenied});
+        read: !readDenied && matches(ctx,access.readAllow), write: !writeDenied && matches(ctx,writeAllow)});
     }
   }
   visit(root,'',0);
@@ -180,7 +220,52 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
     // re-mount; one linked from outside (a package store) is withheld alone.
     for (const file of group) { file.read = read; file.write = write; if (unsafe) { file.guarded = true; file.readDenied = file.readDenied || denied; withheld.push(file.rel); } }
   }
+  // Compaction: a large folder is granted by one directory rule only when the grant can be proven
+  // equal to what the per-file rules would give. Every file beneath it must be read-allowed, not
+  // denied, uniformly read-only or uniformly writable, and the only name of its inode (so no hard-link carries a denied or
+  // outside name); the folder holds no private state and lies outside every creation root, and
+  // none of those roots lies inside it. Anything else keeps per-file rules, so no denied name,
+  // linked file or protected inode is ever covered by a directory grant. A readable file guarded only by a
+  // write deny (never writable, never read-denied, never withheld) counts as read-only: a read-only folder
+  // rule gives it exactly the read it already has and no write, so it never blocks a read-only folder.
+  const ancestorsOf = rel => { const out = ['']; for (let at = rel.indexOf('/'); at !== -1; at = rel.indexOf('/',at + 1)) out.push(rel.slice(0,at)); return out; };
+  const folderStats = new Map(), withheldSet = new Set(withheld);
+  for (const dir of directories) folderStats.set(dir,{files:0,clean:true,readOnly:0,readWrite:0});
+  const dirty = dir => { const stat = folderStats.get(dir); if (stat) stat.clean = false; };
+  for (const file of files) {
+    const clean = !file.readDenied && file.read && file.nlink === 1 && !withheldSet.has(file.rel) && !(file.guarded && file.write);
+    for (const dir of ancestorsOf(file.rel)) {
+      const stat = folderStats.get(dir);
+      if (!stat) continue;
+      stat.files++;
+      if (!clean) stat.clean = false;
+      else if (file.write) stat.readWrite++;
+      else stat.readOnly++;
+    }
+  }
+  for (const rel of privateState) for (const dir of ancestorsOf(rel)) dirty(dir);
+  for (const prefix of creationRoots) {
+    for (const dir of ancestorsOf(prefix)) dirty(dir);
+    for (const dir of directories) if (beneath(dir,prefix)) dirty(dir);
+  }
+  // A uniformly read-only folder is one 'd' rule; a uniformly readable and writable one is one 'b' rule
+  // (read, write and truncate of existing files; no creation, listing or execute). A folder mixing the two
+  // keeps per-file rules. Writable files under a 'b' folder still count as writableFiles.
+  const compacted = [];
+  for (const dir of [...directories].sort((a,b) => a.split('/').length - b.split('/').length || a.length - b.length)) {
+    const stat = folderStats.get(dir);
+    if (dir === '' && privateState.length) continue;
+    const uniform = (stat.readOnly > 0) !== (stat.readWrite > 0);
+    if (stat.clean && uniform && stat.files >= COMPACT_MIN_FILES && !compacted.some(outer => outer.dir === '' || beneath(dir,outer.dir)))
+      compacted.push({dir, rule: stat.readWrite > 0 ? 'b' : 'd'});
+  }
+  for (const entry of compacted) rules.push(`${entry.rule}\t/workspace${entry.dir ? '/' + entry.dir : ''}`);
+  const covered = rel => compacted.some(entry => entry.dir === '' || beneath(rel,entry.dir));
   for (const {rel,read,write} of files) {
+    if (covered(rel)) {
+      if (write && !creationRoots.some(prefix=>beneath(rel,prefix))) writableFiles.push(rel);
+      continue;
+    }
     if (read || write) rules.push(`${read && write ? 'b' : read ? 'r' : 'w'}\t/workspace/${rel}`);
     if (write && !creationRoots.some(prefix=>beneath(rel,prefix))) writableFiles.push(rel);
   }
@@ -192,9 +277,14 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
   // never file contents), so test runners and importers can discover files.
   // The grant covers every folder beneath; file contents stay per-file grants.
   const listingRoots = collapse(access.readAllow.map(literalPrefix).filter(prefix => prefix !== null && directories.has(prefix) &&
-    !prefix.split('/').some(isPrivateDir) && !matches(prefix,readDeny,true)));
+    !prefix.split('/').some(isPrivateDir) && !matches(context(prefix),readDeny,true)));
   for (const prefix of listingRoots) rules.push(`l\t/workspace${prefix ? '/' + prefix : ''}`);
-  const mounts = planMounts({ root, files, directories, privateState, creationRoots, writableFiles, writeAllow, listingRoots });
+  // Runtime masks: every denied file under every one of its in-project names (a denied name taints the
+  // whole hard-link group above), and private state at every depth. Both come from the walk, which never
+  // follows a symlink; the planner validates the names and drops directories it already masks.
+  const fileMasks = files.filter(file => file.readDenied).map(file => file.rel);
+  const directoryMasks = [...privateState];
+  const mounts = planMounts({ root, files, directories, privateState, creationRoots, writableFiles, writeAllow, listingRoots, fileMasks, directoryMasks });
   if (rules.length > 4096) refuse('KERNEL_GRANT_LIMIT');
   return {rules,policy,writableFiles,creationRoots,entriesExamined:count,creation:allowCreation ? 'safe-subtrees' : 'existing-files-only',hookOnly,
     mounts,
