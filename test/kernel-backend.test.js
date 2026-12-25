@@ -68,6 +68,9 @@ test('BACKEND-1: every image literal stays in the backend module that the supply
 // the way an unreachable registry does, and an image inspect finds nothing, or
 // (FAKE_INSPECT=other) finds the image under a digest that is not the pin.
 const OFFLINE_FAKE = `const args = process.argv.slice(2);
+if (args[0] === 'version' && args[1] === '--format' && args[2] === '{{.Server.Version}}') {
+  process.stdout.write('29.1.3'); process.exit(0);
+}
 if (['list', 'start'].some(verb => args.includes(verb))) process.exit(0);
 if (args.includes('pull')) { process.stderr.write('dial tcp: lookup registry-1.docker.io: no such host\\n'); process.exit(1); }
 const at = args.indexOf('inspect');
@@ -87,7 +90,8 @@ const ROOT = path.join(__dirname, '..');
 const offlineSkip = ['darwin', 'linux'].includes(process.platform) ? false : 'secvelope setup runs on macOS and Linux only';
 test('setup failure names the image and the offline doc', { skip: offlineSkip }, t => {
   const { IMAGES } = require('../packages/cli/lib/kernel.cjs');
-  const { env, home } = offlineRuntime(t);
+  // Exercise the container pull on Linux regardless of host user namespace policy.
+  const { env, home } = offlineRuntime(t, { SECVELOPE_BACKEND: 'container' });
   const result = require('node:child_process').spawnSync(process.execPath, [path.join(ROOT, 'packages/cli/bin/secvelope.cjs'), 'setup'], { cwd: home, env, encoding: 'utf8', timeout: 60000 });
   assert.notEqual(result.status, 0, result.stdout);
   const refusal = JSON.parse(result.stderr.trim().split('\n').at(-1));
