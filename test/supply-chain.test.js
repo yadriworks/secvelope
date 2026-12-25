@@ -80,6 +80,7 @@ test('every GitHub Action is pinned by full commit SHA with its release in a com
 // \`sh -c\` answers the guest identity probe; everything else fails.
 const FAKE = `const fs = require('node:fs'); const args = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(args) + '\\n');
+if (args.join(' ') === 'version --format {{.Server.Version}}') { process.stdout.write('29.1.3'); process.exit(0); }
 const store = process.env.FAKE_LOG + '.pulled';
 const pulled = fs.existsSync(store) ? fs.readFileSync(store, 'utf8').split('\\n').filter(Boolean) : [];
 if (['list', 'start'].some(verb => args.includes(verb))) process.exit(0);
@@ -105,7 +106,7 @@ function withFakeRuntime(t, digest, entry) {
   const bin = path.join(dir, 'bin'), home = path.join(dir, 'home'), log = path.join(dir, 'calls.jsonl');
   fs.mkdirSync(bin); fs.mkdirSync(home, { mode: 0o700 }); fs.writeFileSync(path.join(dir, 'fake.js'), FAKE);
   for (const name of ['docker', 'colima']) fs.writeFileSync(path.join(bin, name), '#!/bin/sh\nexec "$FAKE_NODE" "$FAKE_JS" "$@"\n', { mode: 0o755 });
-  const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, HOME: home, FAKE_LOG: log, FAKE_NODE: process.execPath, FAKE_JS: path.join(dir, 'fake.js'), FAKE_DIGEST: digest };
+  const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, HOME: home, SECVELOPE_BACKEND: 'container', FAKE_LOG: log, FAKE_NODE: process.execPath, FAKE_JS: path.join(dir, 'fake.js'), FAKE_DIGEST: digest };
   delete env.SECVELOPE_VM_PROFILE; delete env.SECVELOPE_CONTAINER_NAMESPACE;
   const driver = `require(${JSON.stringify(path.join(ROOT, 'packages/cli/lib/kernel.cjs'))}).${entry}().then(() => process.stdout.write('RESOLVED'), error => process.stdout.write(String(error.code)));`;
   const result = spawnSync(process.execPath, ['-e', driver], { env, encoding: 'utf8', timeout: 60000 });
