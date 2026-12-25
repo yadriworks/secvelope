@@ -108,6 +108,43 @@ For a desktop install, extract the source ZIP and double-click `Install.command`
 
 Prefer a searchable page without expandable sections? [Open the full reference](docs/reference.md).
 
+### Try the local preview
+
+With the CLI from this checkout installed, open a project with a trusted Node
+script and a `src/` directory. Run each command separately in your terminal.
+
+```sh
+secvelope init
+secvelope protections --defaults
+secvelope "Claude may read the project, edit only src/, and never read secrets"
+secvelope protections
+secvelope run node agent.js
+secvelope trust view
+secvelope runs
+secvelope verify
+```
+
+The quoted request uses supported English. Review the simulated decisions and
+confirm the exact draft at the terminal. Cancelling leaves the active policy
+unchanged. The command preserves the project mode. Kernel runs require enforce mode.
+Use `secvelope protections --json` for the full configured policy. The defaults
+view shows the starter template before local grants or changes.
+
+For a live activity feed, start `secvelope observe` in another terminal in the
+same project before the run. Stop observing with Ctrl-C. The existing
+`secvelope run -- node agent.js` and `secvelope trust-view` forms also work.
+The offline kernel preview accepts Node, npm, Python 3 and sh. It does not
+launch a fresh VM per command. Use the Claude Code hook described below for
+routed tool checks in a live Claude Code session.
+
+For a proxy-aware client, use `secvelope run --egress-allow example.com node agent.js`.
+Repeat the option for each exact DNS name. Only HTTPS on port 443 is permitted.
+On macOS the preview uses the existing rootless Colima guest and its SSH control
+socket. The client must send authenticated CONNECT through the Unix socket
+named by `SECVELOPE_PROXY_SOCKET`, using the per-run proxy credentials supplied
+in `HTTPS_PROXY`. Direct TCP remains blocked. Ordinary clients that only support
+a TCP proxy cannot use this path. Avoid sending sensitive data to permitted hosts.
+
 ### Connecting the CLI
 
 Build and install from [this checkout](#install-and-start) before connecting an agent.

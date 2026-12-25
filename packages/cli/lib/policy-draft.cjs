@@ -145,6 +145,9 @@ async function manageDraft(project, operation, text, confirm, expectedBase) {
   }
   const ctx = locked(() => open(loaded));
   const { report } = ctx;
+  // A shortcut spans several calls. Refuse a replacement between stages.
+  if (expectedBase?.digest !== undefined)
+    requireDraft(report.digest === expectedBase.digest, changed, 'SECVELOPE_STATE_CONFLICT');
   if (operation === 'show') return report;
   const { version, digest, policy, probes, stage } = report;
   requireDraft(stage !== 'applied', 'This draft is already applied. Create another draft for changes.');

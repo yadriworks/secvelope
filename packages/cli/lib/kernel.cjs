@@ -130,14 +130,14 @@ async function probeContainer() {
 }
 // Opt-in egress. options.egress is absent by default, and the run then has no network at all. When present it is
 // {allow:[exact host names]}; the container still gets `--network none` and reaches the host proxy only through one
-// Unix socket. Anything unsupported is refused, never downgraded. Linux only: the socket cannot be shared into the VM.
+// Unix socket. Anything unsupported is refused, never downgraded. macOS uses a private guest socket forwarded by Colima.
 const EGRESS_HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/;
 function egressAllowList(egress) {
   if (egress === undefined || egress === null || egress === false) return null;
   if (typeof egress !== 'object' || !Array.isArray(egress.allow) || egress.allow.length < 1 || egress.allow.length > 32) refuse('KERNEL_EGRESS_POLICY_INVALID');
   const hosts = egress.allow.map(host => typeof host === 'string' ? host.toLowerCase() : '');
   if (hosts.some(host => !EGRESS_HOST.test(host) || net.isIP(host))) refuse('KERNEL_EGRESS_POLICY_INVALID');
-  if (process.platform !== 'linux') refuse('KERNEL_EGRESS_UNSUPPORTED');
+  if (!['linux','darwin'].includes(process.platform)) refuse('KERNEL_EGRESS_UNSUPPORTED');
   return [...new Set(hosts)];
 }
 // Opt-in credential bindings: options.credentials is a list of strict bindings (see kernel-credentials). They are resolved
@@ -148,7 +148,7 @@ function credentialSet(options) {
   if (process.platform !== 'linux') refuse('KERNEL_CREDENTIALS_UNSUPPORTED');
   return resolveCredentials(options.credentials,process.env);
 }
-async function startEgress(allow, credentials = null) {
+async function startEgress(allow, credentials, info) {
   let module_;
   try { module_ = require('./kernel-egress-proxy.cjs'); } catch (_) { refuse('KERNEL_EGRESS_UNSUPPORTED'); }
   if (!module_ || typeof module_.startEgressProxy !== 'function') refuse('KERNEL_EGRESS_UNSUPPORTED');
@@ -162,6 +162,17 @@ async function startEgress(allow, credentials = null) {
   if (credentials && (proxy.credentialsBound !== true || !Number.isInteger(proxy.bridgePort))) {
     try { await proxy.close(); } catch (_) { /* nothing more to release */ }
     refuse('KERNEL_CREDENTIALS_UNSUPPORTED');
+  }
+  if (process.platform === 'darwin') {
+    try {
+      const relay = await require('./kernel-colima-egress.cjs').colimaEgress(proxy,info);
+      return { ...proxy, socketPath: relay.socketPath, async close() {
+        try { await proxy.close(); } finally { await relay.close(); }
+      } };
+    } catch {
+      await proxy.close();
+      refuse('KERNEL_EGRESS_PROXY_UNAVAILABLE');
+    }
   }
   return proxy;
 }
@@ -281,7 +292,7 @@ async function runContainer({options,root,selected,allowCreation}) {
   try {
     // Refused before any proxy starts when the bridge helper is not in the private state folder.
     if (egressAllow && !fs.existsSync(path.join(built.state,EGRESS_BRIDGE))) refuse('KERNEL_EGRESS_BRIDGE_UNAVAILABLE');
-    const proxy = egressAllow ? await startEgress(egressAllow,credentials) : null;
+    const proxy = egressAllow ? await startEgress(egressAllow,credentials,info) : null;
     let watch = null;
     try {
       watch = proxy ? watchProxy(proxy) : null;

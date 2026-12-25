@@ -824,4 +824,4 @@ async function recordAgentHook(project, agent, record) {
     pause(crypto.randomInt(1, Math.min(25, 5 * attempt) + 1));
   }
 }
-module.exports = { discoverProjectRoot, TALLY, TALLY_SHOWN, writeTallyFile, readTallyFile, removeTallyFile, policyChanged, reviewPolicy, acceptPolicy, policyChanges, DEFAULT_INIT_MODE, templateVersion, recordAgentHook, findDecision, initialize, initGrants, systemTempRoot, status, setMode, loadState, readRuntime, writeRuntime, clearRuntime, verifySegments, rebindProject, rewritePolicy, applyPolicyDraft, withPolicyLock, readOwnedBytes, readAccepted, writeNew, replaceJSON };
+module.exports = { discoverProjectRoot, TALLY, TALLY_SHOWN, writeTallyFile, readTallyFile, removeTallyFile, policyChanged, reviewPolicy, acceptPolicy, policyChanges, DEFAULT_INIT_MODE, templatePolicy, templateVersion, recordAgentHook, findDecision, initialize, initGrants, systemTempRoot, status, setMode, loadState, readRuntime, writeRuntime, clearRuntime, verifySegments, rebindProject, rewritePolicy, applyPolicyDraft, withPolicyLock, readOwnedBytes, readAccepted, writeNew, replaceJSON };

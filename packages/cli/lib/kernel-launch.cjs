@@ -164,7 +164,7 @@ function egressEnv(egress) {
   const checked = egressOption(egress);
   if (!checked) return [];
   const url = `http://secvelope:${checked.token}@127.0.0.1:${EGRESS_PORT}`;
-  return [`HTTPS_PROXY=${url}`,`HTTP_PROXY=${url}`,`https_proxy=${url}`,`http_proxy=${url}`];
+  return [`SECVELOPE_PROXY_SOCKET=${EGRESS_SOCKET}`,`HTTPS_PROXY=${url}`,`HTTP_PROXY=${url}`,`https_proxy=${url}`,`http_proxy=${url}`];
 }
 // Optional generated environment input for the sandbox: one fixed file in the read-only private state folder holding
 // placeholder and plain settings only. The launcher validates and bounds it (4 KB, 32 names, no raw credential values)

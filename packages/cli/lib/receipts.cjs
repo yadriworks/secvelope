@@ -98,6 +98,12 @@ const hexMask = value => (Number.isSafeInteger(value) && value >= 0 && value <= 
 const MAX_DENIAL_COUNT = 2147483647;
 function denialFields(kernel) {
   const t = kernel.denialTelemetry;
+  // The proxy reports only egress. Unavailable filesystem and syscall counts
+  // stay unknown, and never become evidence for or against a denial.
+  if (kernel.network === 'filtered-proxy' && t?.denialSignal === 'proxy-authoritative' &&
+      Number.isSafeInteger(t.denialCount) && t.denialCount >= 0 && t.denialCount <= MAX_DENIAL_COUNT &&
+      t.denialBreakdown?.egress === t.denialCount)
+    return { denialCount: t.denialCount, denialSignal: 'proxy-authoritative' };
   if (!t || typeof t !== 'object' || t.available !== true || !t.breakdown || typeof t.breakdown !== 'object') return { denialCount: 0, denialSignal: 'none' };
   const { fs: fsCount, syscall, egress } = t.breakdown;
   if (![fsCount, syscall, egress].every(value => Number.isSafeInteger(value) && value >= 0)) return { denialCount: 0, denialSignal: 'none' };

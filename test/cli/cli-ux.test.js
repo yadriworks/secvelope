@@ -53,7 +53,6 @@ test('usage errors name the offending option and the correct form', async t => {
     [['status', '--json=yes'], '--json takes no value: secvelope status --json'],
     [['policy', 'replace'], 'replace is not a policy subcommand; run secvelope policy --help to list the available subcommands'],
     [['policy', '--json', 'check'], '--json must follow the subcommand: secvelope policy check --json'],
-    [['run', 'node', 'x.js'], 'Put the workload command after --: secvelope run -- COMMAND [ARGS...]'],
     [['run'], 'secvelope run needs a command after --: secvelope run -- COMMAND [ARGS...]'],
     [['run', '--events', 'x.ndjson', '--no-events', '--', 'sh'], '--events and --no-events cannot be combined; give one.'],
     [['disconnect', '--', 'x'], 'A command after -- is accepted only by secvelope run and secvelope wrap.'],
@@ -251,4 +250,29 @@ test('a hook is detected only as a real command inside a real project file', asy
   assert.deepEqual(wired(), { wired: false, files: [] });
   fs.writeFileSync(path.join(root, '.claude', 'settings.json'), hooks('secvelope gate # secvelope-managed:v1'));
   assert.deepEqual(wired(), { wired: true, files: ['.claude/settings.json'] });
+});
+
+test('run accepts a bare command and passes the rest through as workload arguments', async t => {
+  const root = await initialized(t);
+  for (const args of [['node', 'x.js'], ['node', '--help', '--json', '--project', 'ignored'], ['--', 'node', 'x.js']]) {
+    const result = secvelope(['run', '--json', ...args], { cwd: root });
+    assert.equal(result.status, 1);
+    assert.equal(JSON.parse(result.stderr).error, 'E_AUDIT_MODE');
+  }
+});
+
+test('run accepts only explicit exact HTTPS destinations and leaves unsupported runtimes blocked', async t => {
+  const parent = path.join(os.homedir(), '.secvelope-kernel-tests');
+  fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
+  const root = fs.mkdtempSync(path.join(parent, 'run-options-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  await state.initialize(root, { mode: 'enforce' });
+  for (const host of ['*', 'https://example.com', '127.0.0.1', 'example.com:8080']) {
+    const out = secvelope(['run', '--json', '--egress-allow', host, 'node', 'example.js'], { cwd: root });
+    assert.equal(out.status, 1);
+    assert.equal(JSON.parse(out.stderr).error, 'KERNEL_EGRESS_POLICY_INVALID');
+  }
+  const refused = secvelope(['run', '--json', 'unsupported-runtime'], { cwd: root });
+  assert.equal(refused.status, 1);
+  assert.equal(JSON.parse(refused.stderr).error, 'KERNEL_NAMED_RUNTIME_REQUIRED');
 });

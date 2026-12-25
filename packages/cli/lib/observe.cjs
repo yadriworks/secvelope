@@ -364,7 +364,9 @@ function createGateReader(loaded, { explain = receipts.explain } = {}) {
       if (seen.has(row.eventId)) continue;
       remember(row);
       const explained = explain(row.raw, { publicKeys, expectedStreamId: streamId });
-      if (explained && explained.valid) out.push({ record: explained.record, row }); else unexplained += 1;
+      // Kernel launches are already shown on the run stream, never as tool calls.
+      if (explained?.valid && explained.kernel) continue;
+      if (explained?.valid && explained.record) out.push({ record: explained.record, row }); else unexplained += 1;
     }
     return { entries: out, unexplained };
   }

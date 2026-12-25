@@ -220,3 +220,12 @@ test('malformed and frozen base policies never create a draft', async t => {
   await assert.rejects(manage('draft', request), { code: 'SECVELOPE_STATE_INVALID' });
   assert.equal(fs.existsSync(dir), false);
 });
+
+test('the single-command review cannot switch to a replacement draft', async t => {
+  const { project } = await setup(t);
+  const first = await manageDraft(project, 'draft', request);
+  await manageDraft(project, 'draft', 'Read README.md');
+  await assert.rejects(manageDraft(project, 'audit', undefined, undefined, { digest: first.digest }),
+    { code: 'SECVELOPE_STATE_CONFLICT' });
+  assert.equal((await manageDraft(project, 'show')).stage, 'draft');
+});

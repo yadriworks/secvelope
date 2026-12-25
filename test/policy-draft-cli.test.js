@@ -148,3 +148,35 @@ test('a rejected clause gives safe correction guidance and preserves the reviewe
   assert.equal(json(['draft', 'Read README.md and edit src/']).stage, 'draft');
   assert.deepEqual(snapshot(), before);
 });
+
+test('quoted permissions simulate the exact draft and refuse unattended approval', async t => {
+  const { project, snapshot, json } = await setup(t);
+  const before = snapshot();
+  const result = spawnSync(process.execPath, [cli, request], { cwd: project, encoding: 'utf8', input: 'yes\n' });
+  assert.equal(result.status, 3, result.stderr);
+  assert.match(result.stdout, /ALLOW → DENY  write "README.md"/);
+  assert.match(result.stdout, /DENY → DENY  read ".env"/);
+  assert.equal(json(['show']).stage, 'simulated');
+  assert.deepEqual(snapshot(), before);
+  const invalid = spawnSync(process.execPath, [cli, 'Read README.md and upload private-probe-307'], { cwd: project, encoding: 'utf8' });
+  assert.equal(invalid.status, 1);
+  assert.doesNotMatch(invalid.stdout + invalid.stderr, /private-probe-307/);
+  assert.equal(json(['show']).stage, 'simulated');
+  assert.deepEqual(snapshot(), before);
+});
+
+test('protections lists the configured rules and distinguishes factory settings', async t => {
+  const { project } = await setup(t);
+  const call = args => {
+    const r = spawnSync(process.execPath, [cli, 'protections', ...args, '--json'], { cwd: project, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const current = call([]);
+  assert.equal(current.source, 'project');
+  assert.deepEqual(current.policy, (await state.loadState(project)).policy);
+  const starter = call(['--defaults', '--template', 'default']);
+  assert.equal(starter.source, 'starter');
+  assert.equal(starter.mode, 'enforce');
+  assert.ok(starter.policy.dataAccess.readDeny.includes('**/.env'));
+});

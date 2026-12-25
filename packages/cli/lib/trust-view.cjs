@@ -86,9 +86,13 @@ async function build(loaded, { agentId, session } = {}, expectedCut) {
   const mode = loaded.policy.mode;
   const needsReview = summary.advisory || summary.allowedDespiteDenial || summary.allowedDespiteApproval ||
     summary.unchecked || summary.refused || summary.approvalRequired;
-  const review = changed ? 'policy-changed' : mode === 'frozen' ? 'frozen' : !summary.decisions ? 'no-evidence' :
+  // A kernel receipt is scoped to the project, without agent or session identity.
+  const kernel = scope === 'project' ? proof.kernel : null;
+  const review = changed ? 'policy-changed' : mode === 'frozen' ? 'frozen' : !summary.decisions ? (kernel ? 'kernel-only' : 'no-evidence') :
     mode !== 'enforce' ? mode : summary.otherPolicy ? 'retest' : needsReview ? 'review' : 'limited-evidence';
   return { ...base, verified: true, review, mode, policyChanged: changed, externalCutVerified: proof.externalCutVerified === true,
+    ...(kernel ? { kernel: { launches: kernel.launches, exits: kernel.exits, unmatchedLaunches: kernel.unmatchedLaunches,
+      latestAbi: kernel.latestLaunch.landlockAbi, reportedDenials: kernel.denials, qualified: false } } : {}),
     verifiedRecords: proof.recordCount, excludedSelfTests, summary,
     actions: Array.from(byAction, ([name, values]) => ({ name, ...values })) };
 }
@@ -141,6 +145,7 @@ function chooseWords(model, port = 11434) {
 
 const advice = new Map(Object.entries({
   'policy-changed': 'The current policy differs from its acceptance record or that record is missing. Review it before continuing.',
+  'kernel-only': 'Run secvelope runs for individual results and secvelope verify for signed launch details.',
   'no-evidence': 'There is no matching activity to assess. Try one harmless request and one request that should be refused.',
   audit: 'Audit mode can let restricted requests through. Test the policy in enforce mode before running tools.',
   shadow: 'Shadow mode can let restricted requests through. Test the policy in enforce mode before running tools.',
@@ -162,6 +167,13 @@ async function describe(report, model) {
   const lines = [labels.question];
   lines.push('The current project policy is in ' + report.mode + ' mode.');
   if (s.decisions) lines.push('I found ' + quantity(s.decisions, 'decision') + ' for ' + where + '.');
+  if (report.kernel) {
+    const k = report.kernel;
+    lines.push('Signed kernel receipts · ' + k.launches + ' launched · ' + k.exits + ' exited · ' + k.unmatchedLaunches +
+      ' unmatched. Latest launch used Landlock ABI ' + k.latestAbi + ' (preview).');
+    if (k.reportedDenials) lines.push('Denials reported in signed exit receipts: ' + k.reportedDenials + '. Coverage is partial.');
+    if (k.unmatchedLaunches) lines.push('An exit receipt is missing. Check whether the workload is still running.');
+  }
   if (!s.decisions) lines.push('No signed tool decisions matched ' + where + '.');
   for (const row of report.actions) {
     const noun = nouns.get(row.name);

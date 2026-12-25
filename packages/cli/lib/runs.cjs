@@ -292,7 +292,7 @@ async function readGateDecisions(loaded) {
       const manifest = JSON.parse(bundle.toString('utf8')).manifest;
       for (const file of manifest.files) for (const row of file.records) {
         const explained = receipts.explain(Buffer.from(row.rawBytes, 'base64'), { publicKeys: authority.publicKeys, expectedStreamId: streamId });
-        if (explained && explained.valid) records.push(explained.record);
+        if (explained?.valid && explained.record) records.push(explained.record);
       }
     }
     if (newestIndex > MAX_SEGMENTS_READ) scope = 'recent-segments';
@@ -303,7 +303,7 @@ async function readGateDecisions(loaded) {
     const manifest = JSON.parse(bundle.toString('utf8')).manifest;
     for (const file of manifest.files) for (const row of file.records) {
       const explained = receipts.explain(Buffer.from(row.rawBytes, 'base64'), { publicKeys: authority.publicKeys, expectedStreamId: streamId });
-      if (explained && explained.valid) records.push(explained.record);
+      if (explained?.valid && explained.record) records.push(explained.record);
     }
   }
   records.sort((a, b) => (a.occurredAt < b.occurredAt ? -1 : a.occurredAt > b.occurredAt ? 1 : 0));
@@ -322,7 +322,7 @@ async function readGateDecisionsLive(loaded) {
     const segment = index === newest.index ? newest : await receipts.readSegment(store, index);
     for (const row of segment.rows) {
       const explained = receipts.explain(row.raw, { publicKeys: segment.publicKeys, expectedStreamId: streamId });
-      if (explained && explained.valid) records.push(explained.record);
+      if (explained?.valid && explained.record) records.push(explained.record);
     }
   }
   records.sort((a, b) => (a.occurredAt < b.occurredAt ? -1 : a.occurredAt > b.occurredAt ? 1 : 0));

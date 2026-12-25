@@ -121,3 +121,37 @@ test('Offline export verifies every signature and the kernel pair after a signin
   assert.equal(offline.recordsVerified, local.recordCount);
   assert.equal(offline.signaturesVerified, local.recordCount);
 });
+
+test('project trust and run history separate kernel receipts from tool decisions', async t => {
+  const trust = require('../packages/cli/lib/trust-view.cjs');
+  const runs = require('../packages/cli/lib/runs.cjs');
+  const project = root(t);
+  await state.initialize(project, { mode: 'enforce' });
+  const loaded = await state.loadState(project);
+  await appendKernelLaunchReceipt({ project, kernel, runId });
+  await appendKernelExitReceipt({ project, kernel, runId, exitCode: 0 });
+  const report = await trust.build(loaded);
+  assert.ok(report.verified);
+  assert.equal(report.kernel.launches, 1);
+  assert.equal(report.kernel.exits, 1);
+  assert.equal(report.kernel.qualified, false);
+  assert.match(await trust.describe(report), /1 launched · 1 exited · 0 unmatched/);
+  assert.equal((await trust.build(loaded, { session: 'example' })).kernel, undefined);
+  for (const read of [runs.readGateDecisions, runs.readGateDecisionsLive]) {
+    const { records } = await read(loaded);
+    assert.ok(records.length > 0 && records.every(row => row && row.decisionId));
+  }
+});
+
+test('signed kernel exits attribute proxy denials even with unknown filesystem telemetry', async t => {
+  const project = root(t);
+  await state.initialize(project);
+  const filtered = { ...kernel, network: 'filtered-proxy', egressPolicySha256: '1'.repeat(64) };
+  await appendKernelLaunchReceipt({ project, kernel: filtered, runId });
+  const denialTelemetry = { denialSignal: 'proxy-authoritative', denialCount: 1,
+    denialBreakdown: { fs: null, syscall: null, egress: 1 } };
+  await appendKernelExitReceipt({ project, kernel: { ...filtered, denialTelemetry }, runId, exitCode: 0 });
+  const proof = await state.verifySegments(await state.loadState(project));
+  assert.ok(proof.valid);
+  assert.equal(proof.kernel.denials, 1);
+});
