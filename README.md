@@ -28,7 +28,7 @@ The installer sets up the policy, runs sample calls and verifies signed receipts
 [Run all four examples](docs/four-agents.md) with fictional data. The examples use a hook replay, fixed code candidates and scripted tool calls. No real messages are sent.
 
 ### Draft a policy in English
-Keep the starter policy or [connect a local model](docs/policy-drafts.md#connect-a-local-model). With Ollama running and `qwen3:1.7b` installed, try this in a disposable project with a `src/` folder.
+After `secvelope init`, [install Qwen with Ollama](docs/policy-drafts.md#connect-a-local-model) or [choose OpenAI, Claude or an OpenAI-compatible server](docs/policy-drafts.md#choose-a-policy-model). Try this example with local Qwen in a project with a `src/` folder.
 
 ```sh
 secvelope policy draft "Claude may read the project, edit only src/, and never read secrets" --local-model qwen3:1.7b
@@ -106,56 +106,7 @@ For a desktop install, extract the source ZIP and double-click `Install.command`
 
 ## Command reference
 
-Prefer a searchable page without expandable sections? [Open the full reference](docs/reference.md).
-
-### Try the local preview
-
-With the CLI from this checkout installed, open a project with a trusted Node
-script and a `src/` directory. Run each command separately in your terminal.
-
-```sh
-secvelope init
-secvelope protections --defaults
-secvelope "Claude may read the project, edit only src/, and never read secrets"
-secvelope protections
-secvelope run node agent.js
-secvelope trust view
-secvelope runs
-secvelope verify
-```
-
-The quoted request uses supported English. Review the simulated decisions and
-confirm the exact draft at the terminal. Cancelling leaves the active policy
-unchanged. The command preserves the project mode. Kernel runs require enforce mode.
-Use `secvelope protections --json` for the full configured policy. The defaults
-view shows the starter template before local grants or changes.
-
-For a live activity feed, start `secvelope observe` in another terminal in the
-same project before the run. Stop observing with Ctrl-C. The existing
-`secvelope run -- node agent.js` and `secvelope trust-view` forms also work.
-The kernel preview accepts Node, npm, Python 3 and sh. It does not
-launch a fresh VM per command. Use the Claude Code hook described below for
-routed tool checks in a live Claude Code session.
-
-### Allow HTTPS for one run
-
-By default a run stays offline. Give a proxy-aware client access to an exact
-hostname with `--egress-allow`. Repeat the flag for additional names. The proxy
-accepts authenticated CONNECT for HTTPS on port 443. An approved host can receive
-data the workload can read. Allow only destinations you trust.
-
-```sh
-secvelope run --egress-allow example.com node --use-env-proxy -e "fetch('https://example.com/').then(r => console.log(r.status))"
-secvelope run --egress-allow example.com python3 -c "import urllib.request as u; print(u.urlopen('https://example.com/').status)"
-```
-
-These examples use Node with environment proxy support and Python's standard
-library. The launcher supplies a temporary `HTTPS_PROXY` URL containing a per-run
-credential. Keep it out of logs. Clients can also use `SECVELOPE_PROXY_SOCKET`
-for authenticated CONNECT. On macOS, the preview uses the existing rootless
-Colima guest and its SSH control socket. Filtered runs require Landlock ABI 4
-or higher. The container has no external route. The only TCP connection the
-workload can open is to the local bridge port.
+[Open the full reference](docs/reference.md) · [Try the local preview](docs/policy-drafts.md#try-the-local-preview) · [Allow HTTPS for one run](docs/policy-drafts.md#allow-https-for-one-run)
 
 ### Connecting the CLI
 

@@ -79,7 +79,7 @@ const SCOPES=new Map([
   ['keys',['--project','--json','--help']],
   ['export',['--project','--signed','--out','--key-dir','--json','--help']],
   ['sidecar',['--port','--host','--tenants-dir','--token','--token-env','--allow-unauthenticated','--store-file','--json','--help']],
-  ['policy',['--project','--local-model','--owasp','--sentinel','--agent-id','--environment','--out','--check-corpus','--json','--help']],
+  ['policy',['--project','--local-model','--provider','--model','--base-url','--owasp','--sentinel','--agent-id','--environment','--out','--check-corpus','--json','--help']],
   ['connect',['--project','--url','--tenant','--agent','--token-env','--token-stdin','--developer','--device','--project-label','--allow-loopback-http','--json','--help']],
   ['hook',['--project','--remove','--json','--help']],
   ['check',['--project','--session','--agent','--approval-token','--json','--help']],
@@ -106,7 +106,7 @@ const SCOPES=new Map([
   ['local',localLib.OPTIONS],
 ]);
 const DEFAULT_SCOPE=['--project','--json','--help'];
-const VALUE_HINT=new Map([['--local-model','NAME'],['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--approval-token','TOKEN'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--bundle','FILE'],['--app-image','IMAGE'],['--accept-policy','FILE'],['--public-key','FILE'],['--policy','FILE'],['--key','FILE'],['--out-dir','DIR'],['--issuer','NAME'],['--baseline-id','ID'],['--registry','FILE|URL'],['--key-dir','DIR'],['--port','PORT'],['--host','HOST'],['--tenants-dir','DIR'],['--store-file','FILE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR'],['--timeout-ms','MS'],['--memory','SIZE'],['--cpus','N'],['--pids-limit','N'],['--egress-allow','HOST[:PORT]']]);
+const VALUE_HINT=new Map([['--provider','NAME'],['--model','NAME'],['--base-url','URL'],['--local-model','NAME'],['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--approval-token','TOKEN'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--bundle','FILE'],['--app-image','IMAGE'],['--accept-policy','FILE'],['--public-key','FILE'],['--policy','FILE'],['--key','FILE'],['--out-dir','DIR'],['--issuer','NAME'],['--baseline-id','ID'],['--registry','FILE|URL'],['--key-dir','DIR'],['--port','PORT'],['--host','HOST'],['--tenants-dir','DIR'],['--store-file','FILE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR'],['--timeout-ms','MS'],['--memory','SIZE'],['--cpus','N'],['--pids-limit','N'],['--egress-allow','HOST[:PORT]']]);
 const ALL_OPTIONS=new Set([...DEFAULT_SCOPE,...Array.from(SCOPES.values()).flat()]);
 const TOP_LEVEL=['--help','-h','--version'];
 // Only option-shaped or word-shaped tokens are ever echoed back: any other value could be a credential.
@@ -120,9 +120,10 @@ function parse(argv) {
   const command=args.shift() || 'help';
   const options={json:false,project:process.cwd(),projectExplicit:false,rest:[]};
   // A quoted request is one argument. Never interpret it as a shell command.
-  if (!args.length && !command.startsWith('-') && /\S\s+\S/.test(command)) {
-    return {command:'policy',options:{...options,project:state.discoverProjectRoot(options.project),
-      sub:'draft',sentence:command,reviewNow:true}};
+  if (!command.startsWith('-') && /\S\s+\S/.test(command)) {
+    const parsed = parse(['policy','draft',command,...args]);
+    parsed.options.reviewNow = true;
+    return parsed;
   }
   if(command.startsWith('-')&&!TOP_LEVEL.includes(command)){
     const name=optionName(command);
@@ -287,6 +288,9 @@ function parse(argv) {
     if(token==='--tenant')options.tenant=value;
     if(token==='--agent')options.agentId=value;
     if(token==='--session')options.session=value;
+    if(token==='--provider')options.provider=value;
+    if(token==='--model')options.model=value;
+    if(token==='--base-url')options.baseUrl=value;
     if(token==='--local-model')options.localModel=value;
     if(token==='--token-env')options.tokenEnv=value;
     if(token==='--token')options.token=value;
@@ -325,6 +329,10 @@ function parse(argv) {
     if(token==='--for'){if(Number.isNaN(allowLib.parseDuration(value)))usage('--for takes a duration such as 30m, 8h or 2d, at most 30d.','secvelope allow RECEIPT --for 8h');options.forDuration=value;}
   }
   if(command==='policy'){
+    if(options.provider||options.model||options.baseUrl) {
+      if(!['draft','chat'].includes(options.sub)||options.localModel||!options.provider||!options.model)
+        usage('Use --provider NAME with --model NAME on policy draft or chat. Use --local-model separately.',DRAFT_HELP);
+    }
     if(options.localModel&&!['draft','chat'].includes(options.sub))usage('Choose policy draft or policy chat for a local model.',DRAFT_HELP);
     if(options.sub==='chat'&&options.json)usage('Chat is interactive. For JSON, use policy draft with --local-model NAME.',DRAFT_HELP);
     if(DRAFT_OPERATIONS.includes(options.sub)&&seen.has('--owasp'))usage('--owasp does not select a draft template.',DRAFT_HELP);
@@ -555,6 +563,12 @@ const DRAFT_HELP = [
   'secvelope policy show|audit|simulate|apply [--project DIR] [--json]',
   'secvelope policy chat --local-model qwen3:1.7b   (interactive local Ollama drafting)',
   'secvelope policy draft "Let Claude read README.md" --local-model NAME   (one inactive draft)',
+  'secvelope policy draft "Read the project and never read secrets" --provider openai --model gpt-4.1-mini',
+  'secvelope policy chat --provider claude --model claude-haiku-4-5',
+  'secvelope policy draft --provider openai-compatible --model NAME --base-url http://127.0.0.1:8080/v1',
+  '  Providers: ollama, openai (OPENAI_API_KEY), claude (ANTHROPIC_API_KEY), llama, openai-compatible.',
+  '  For a compatible API key, set both SECVELOPE_COMPAT_BASE_URL and SECVELOPE_COMPAT_API_KEY.',
+  '  Provider flags also work after a quoted one-line request. Remote requests can incur charges.',
   '  Start Ollama, run ollama pull qwen3:1.7b, then choose an installed name from ollama list.',
   '  Use /show, /undo, /reset, /save or /quit. For stateful jobs use secvelope workflow draft.',
   '  Draft a narrower Claude Code policy in supported English. Run draft alone for a prompt.',
@@ -651,9 +665,12 @@ async function workflowPreview(options) {
 
 async function modelDraftCommand(options) {
   const session = require('../lib/policy-chat.cjs');
-  const model = options.localModel || 'qwen3:1.7b';
   let result;
   try {
+    const model = options.provider ? require('../lib/policy-provider.cjs').selectProvider(options)
+      : options.localModel || 'qwen3:1.7b';
+    if(model.destination && !options.json)
+      console.error('Policy translation sends the current request and target names to ' + model.destination + '. Avoid sensitive data.');
     if(options.sub==='chat'){
       if(!process.stdin.isTTY||!process.stdout.isTTY)usage('Policy chat requires an interactive terminal.',DRAFT_HELP);
       const reader=readline.createInterface({input:process.stdin,output:process.stdout,historySize:0});
@@ -669,6 +686,9 @@ async function modelDraftCommand(options) {
       result=await session.single(options.project,model,text);
     }
   }catch(error){
+    if(error.code==='POLICY_PROVIDER_CONFIG')usage(error.message,DRAFT_HELP);
+    if(error.code==='POLICY_PROVIDER_AUTH'||error.code==='POLICY_PROVIDER_UNAVAILABLE')
+      fail(error.code,error.message,'Check the provider, model ID, credentials and endpoint. No fallback was attempted.');
     if(error.code==='WORKFLOW_MODEL_UNAVAILABLE')
       fail('POLICY_MODEL_UNAVAILABLE','Local Ollama did not finish the request.','Start Ollama and choose an installed model from ollama list. See docs/policy-drafts.md.');
     if(['WORKFLOW_MODEL_RESPONSE','WORKFLOW_MODEL_INVALID','POLICY_MODEL_UNCLEAR','POLICY_COMPILE_INVALID',
@@ -679,12 +699,13 @@ async function modelDraftCommand(options) {
     throw error;
   }
   if(!result)return;
+  if(options.reviewNow)return draftCommand(options, result);
   if(options.json)output(options,result);
   else console.log(describeDraft(result));
 }
 
-async function draftCommand(options) {
-  if(options.localModel||options.sub==='chat')return modelDraftCommand(options);
+async function draftCommand(options, translated) {
+  if(!translated && (options.provider||options.localModel||options.sub==='chat'))return modelDraftCommand(options);
   const {manageDraft} = require('../lib/policy-draft.cjs');
   const operation = options.sub === 'compile' ? 'draft' : options.sub;
   const input = operation === 'draft' ? await draftInput(options) : undefined;
@@ -694,7 +715,7 @@ async function draftCommand(options) {
   try {
     let expected;
     if (options.reviewNow) {
-      const draft = await manageDraft(options.project, 'draft', input);
+      const draft = translated || await manageDraft(options.project, 'draft', input);
       expected = { digest: draft.digest };
       for (const step of ['audit', 'simulate']) {
         const result = await manageDraft(options.project, step, undefined, undefined, expected);

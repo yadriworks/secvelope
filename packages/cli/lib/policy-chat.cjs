@@ -24,8 +24,8 @@ async function chat({ project, model, input, print, propose = proposePolicy }) {
   if (state.policyChanged(loaded)) {
     throw Object.assign(new Error('Review the project policy first.'), {code:'POLICY_CHANGED_OUTSIDE_SECVELOPE'});
   }
-  print('Claude Code · ' + loaded.policy.mode + ' mode · local policy chat');
-  print('Only your current message and derived target names go to local Ollama. Avoid sensitive data.');
+  print('Claude Code · ' + loaded.policy.mode + ' mode · policy chat');
+  print('Only your current message and derived target names go to ' + (model.destination || 'local Ollama') + '. Avoid sensitive data.');
   print('Example  Let Claude read README.md but never access .env');
   print('Add restrictions one message at a time. A new read or edit scope replaces the previous one.');
   print('Commands  /show  /undo  /reset  /save  /quit');

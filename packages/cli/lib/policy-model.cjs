@@ -154,7 +154,11 @@ async function proposePolicy(model, text, port = 11434) {
   const schema = format([...new Set(mentions.map(item => item.target))], count);
   const prompt = SYSTEM + '\nExtract exactly ' + count + ' rule(s) from the task, including all exclusions.';
   let reply;
-  try { reply = await requestLocal(model, text, prompt, schema, port); }
+  try {
+    reply = typeof model?.request === 'function'
+      ? await model.request(text, prompt, schema)
+      : await requestLocal(model, text, prompt, schema, port);
+  }
   catch (error) {
     if (error?.code === 'WORKFLOW_MODEL_RESPONSE') unclear();
     throw error;
