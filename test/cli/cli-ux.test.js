@@ -10,6 +10,7 @@ const { spawnSync } = require('node:child_process');
 const state = require('../../packages/cli/lib/state.cjs');
 
 const cli = path.resolve(__dirname, '../../packages/cli/bin/secvelope.cjs');
+const { containerProbe } = require('../helpers/container-probe.cjs');
 const managedFixture = require('../helpers/managed-fixture.cjs');
 function secvelope(args, { cwd, env = {}, input = '', nodeArgs = [] } = {}) {
   return spawnSync(process.execPath, [...nodeArgs, cli, ...args], { encoding: 'utf8', cwd, env: { ...process.env, SECVELOPE_TOKEN: '', ...env }, input });
@@ -18,17 +19,6 @@ function tmp(t) {
   const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-cli-ux-')));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   return directory;
-}
-// Linux checks Docker availability before validating container arguments.
-// Only the version probe should succeed. This fixture cannot start a workload.
-function containerProbe(t) {
-  if (process.platform !== 'linux') return {};
-  const bin = tmp(t);
-  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
-[ "$*" = 'version --format {{.Server.Version}}' ] || exit 1
-echo 29.1.3
-`, { mode: 0o755 });
-  return { SECVELOPE_BACKEND: 'container', PATH: bin };
 }
 async function initialized(t) {
   const root = tmp(t);
