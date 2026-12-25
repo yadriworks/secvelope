@@ -38,6 +38,7 @@ const TEST_LIST = Object.freeze([
   'kernel-overmount',
   'kernel-path-filter',
   'kernel-qualification',
+  'kernel-receipt-store',
   'kernel-report',
   'kernel-seccomp',
   'kernel-session',
