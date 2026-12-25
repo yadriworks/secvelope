@@ -276,7 +276,11 @@ test('installer warns when another secvelope earlier on PATH shadows the install
   const result = install(project, home, path.join(home, '.local'), other);
   const out = result.stdout + result.stderr;
   assert.equal(result.status, 0, out);
-  assert.match(out, /Warning: 'secvelope' on your PATH runs .*secvelope-other-.*not the secvelope 0\.3\.0/);
+  const expected = require('../packages/cli/package.json').version;
+  const warning = out.split('\n').find(line => line.startsWith("Warning: 'secvelope' on your PATH runs "));
+  assert.ok(warning, out);
+  assert.match(warning, /secvelope-other-.*not the secvelope /);
+  assert.ok(warning.includes('not the secvelope ' + expected + ' '), warning);
 });
 
 test('secvelope init in the home folder gives a clear, actionable error', t => {

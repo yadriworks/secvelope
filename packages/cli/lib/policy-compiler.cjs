@@ -89,7 +89,7 @@ function parse(text) {
       invalid('Clause ' + position + '. ' + error.message);
     }
     if (!rule.deny && rules.some(item => !item.deny && item.op === rule.op)) {
-      const scope = { read: 'read scope', write: 'edit scope', shell: 'command' }[rule.op];
+      const scope = rule.op === 'read' ? 'read scope' : rule.op === 'write' ? 'edit scope' : 'command';
       invalid('Clause ' + position + '. Choose one ' + scope + ' for this draft.');
     }
     rules.push({ ...rule, position });

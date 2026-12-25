@@ -52,6 +52,7 @@ what it only records, and the known bypasses.
 
 | Version | Supported |
 |---|---|
+| `0.4.x` | Preview only. Please report security issues privately. |
 | `0.3.x` | Yes |
 | Older | No |
 
