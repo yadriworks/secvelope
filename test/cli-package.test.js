@@ -251,7 +251,7 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
   const bundledCore = path.join(root, 'node_modules', '@yadriworks', 'secvelope-core');
   assert.equal(JSON.parse(fs.readFileSync(path.join(bundledCore, 'package.json'), 'utf8')).version, '0.4.0-rc.0');
 
-  const allowed = /^(?:package\.json|README\.md|LICENSE|NOTICE|COMMERCIAL-LICENSE\.md|bin\/secvelope\.cjs|bin\/secvelope-verify-standalone\.cjs|lib\/(?:ai\/)?[a-z-]+\.cjs|lib\/envelope\/(?:compiler|index)\.js|lib\/build-info\.json|lib\/help\.html|lib\/templates\/[a-z0-9-]+\.json|lib\/standards\/[a-z0-9-]+\.json|lib\/seccomp-profile\.json|native\/landlock\.c|native\/seccomp_filter\.h|native\/manifest\.json|lib\/kernel-backend-wsl2\.cjs|native\/denial_monitor\.c|native\/uds-loopback-bridge\.c|node_modules\/@yadriworks\/secvelope-core\/.+)$/;
+  const allowed = /^(?:package\.json|README\.md|LICENSE|NOTICE|COMMERCIAL-LICENSE\.md|bin\/secvelope\.cjs|bin\/secvelope-verify-standalone\.cjs|lib\/(?:ai\/)?[a-z-]+\.cjs|lib\/envelope\/(?:compiler|index)\.js|lib\/build-info\.json|lib\/help\.html|lib\/secvelope-runc\.py|lib\/templates\/[a-z0-9-]+\.json|lib\/standards\/[a-z0-9-]+\.json|lib\/seccomp-profile\.json|native\/landlock\.c|native\/seccomp_filter\.h|native\/manifest\.json|lib\/kernel-backend-wsl2\.cjs|native\/denial_monitor\.c|native\/uds-loopback-bridge\.c|node_modules\/@yadriworks\/secvelope-core\/.+)$/;
   const files = [];
   (function walk(directory) {
     for (const name of fs.readdirSync(directory)) {
@@ -261,7 +261,7 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
     }
   })(root);
   for (const file of files) assert.match(file, allowed);
-  for (const name of ['help.html', 'workflow.cjs', 'workflow-simulation.cjs', 'envelope/compiler.js', 'envelope/index.js']) {
+  for (const name of ['help.html', 'secvelope-runc.py', 'workflow.cjs', 'workflow-simulation.cjs', 'envelope/compiler.js', 'envelope/index.js']) {
     assert.ok(files.includes('lib/' + name), name);
   }
   const coreRoot = path.join(REPOSITORY, 'packages', 'core');

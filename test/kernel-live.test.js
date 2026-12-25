@@ -149,3 +149,16 @@ test('actual chmod and utimes on another spelling of .env, the policy file or an
     assert.equal(fs.readFileSync(path.join(root,'package.json'),'utf8'),'{"ok":1}');
   } finally { fs.rmSync(root,{recursive:true,force:true}); fs.rmSync(outside,{recursive:true,force:true}); }
 });
+
+test('a stock proc mount fails the preflight before executing the workload', {skip:!live,timeout:60000},async()=>{
+  const { PROC_CHECK } = require('../packages/cli/lib/kernel-launch.cjs');
+  const { nerdctl, runtimeInfo } = require('../packages/cli/lib/kernel-backend.cjs');
+  const info = await runtimeInfo();
+  // Run only a fixed sentinel in a disposable image without any project mounts.
+  const result = await nerdctl(['run','--rm','--pull=never','--network','none','--cap-drop','ALL',
+    '--security-opt','no-new-privileges','--read-only','--user',info.uid+':'+info.gid,
+    await imageIdentity(IMAGES.node),'sh','-c',PROC_CHECK+'echo SHOULD_NOT_EXECUTE']);
+  assert.equal(result.exitCode,125);
+  assert.match(result.stderr,/SECVELOPE_KERNEL_ERROR PROC_ISOLATION/);
+  assert.equal(result.stdout,'');
+});

@@ -189,6 +189,18 @@ function ttyOption(value) {
   if (value === true) return true;
   return refuse('KERNEL_ARGUMENTS_INVALID');
 }
+// The runtime consumes this exact OCI annotation before it starts the image.
+// Independently check the resulting mounts from the sandbox, before any user code.
+const PROC_POLICY = 'ai.secvelope.proc=hidepid=2,masked-paths=/proc/kcore:/proc/sys:/proc/self/mem';
+const PROC_CHECK = [
+  "/usr/bin/awk '",
+  '$5=="/proc" && $(NF-2)=="proc" && $NF ~ /(^|,)hidepid=(2|invisible)(,|$)/ {hidden=1}',
+  '$5=="/proc/sys" && $(NF-2)=="tmpfs" && $6 ~ /^ro,nosuid,nodev,noexec(,|$)/ {sealed=1}',
+  '$5=="/proc/kcore" && $4=="/null" {core=1}',
+  '$5=="/proc/1/mem" && $4=="/null" {mem=1}',
+  'END {exit !(hidden && sealed && core && mem)}',
+  "' /proc/self/mountinfo && [ ! -r /proc/sys ] || { echo SECVELOPE_KERNEL_ERROR PROC_ISOLATION >&2; exit 125; }; ",
+].join('\n');
 function runArgs({ name, info, root, mounts, state, runtimeImage, selected, args, maskSource, reportDir, opensslConfig, egress, credentialEnv = [], envFile, timeoutMs, tty }) {
   const report = reportArgs(reportDir);
   const envArgs = envFileArgs(envFile);
@@ -203,11 +215,13 @@ function runArgs({ name, info, root, mounts, state, runtimeImage, selected, args
   const proxyEnv = [...egressEnv(egress), ...credentialEnv];
   return ['run','--rm','--pull=never','--name',name,'--network','none','--cap-drop','ALL',
       '--security-opt','no-new-privileges','--security-opt',seccompOption(state),'--user',`${info.uid}:${info.gid}`,
+      '--runtime', reportDir === undefined ? 'secvelope-runc' : reportDir + '/secvelope-runc',
+      '--annotation', PROC_POLICY,
       '--read-only','--pids-limit','128','--memory','512m','--cpus','1','--workdir','/workspace',
       ...(interactive ? ['--interactive','--tty'] : []),...workspaceMountArgs(root, mounts, state, maskSource),...scratchArgs(info),...(openssl ? opensslArgs(info) : []),
       '--mount',`type=bind,src=${state},dst=/run/secvelope,ro=true`,...report.mounts,...egressMountArgs(egress),runtimeImage,
-      'sh','-c',(openssl ? OPENSSL_PREPARE : '') + supervisedWrapper(egress, report.wrapper),'sh',...deadline,'/run/secvelope/landlock',...envArgs,...(interactive ? ['--allow-tty'] : []),'--plan','/run/secvelope/plan.txt','--report-fd',REPORT_FD,'--',
+      'sh','-c',PROC_CHECK + (openssl ? OPENSSL_PREPARE : '') + supervisedWrapper(egress, report.wrapper),'sh',...deadline,'/run/secvelope/landlock',...envArgs,...(interactive ? ['--allow-tty'] : []),'--plan','/run/secvelope/plan.txt','--report-fd',REPORT_FD,'--',
       // The launcher clears the environment. Supply only the fixed config path and, when egress is on, the proxy variables.
       ...(openssl || proxyEnv.length ? ['/usr/bin/env',...(openssl ? [`OPENSSL_CONF=${OPENSSL_COPY}`] : []),...proxyEnv] : []),selected.at(1),...selected.slice(2),...args];
 }
-module.exports = { ttyOption, SANDBOX_ENV_FILE, EGRESS_BRIDGE, EGRESS_SOCKET, egressOption, egressRules, REPORT_FIFO, GUEST_REPORT_DIR, MASK_LIMIT, MASK_SENTINEL, maskPlan, scratchRules, runtimeFor, opensslConfigFor, planText, seccompOption, probeArgs, workspaceMountArgs, runArgs };
+module.exports = { PROC_CHECK, ttyOption, SANDBOX_ENV_FILE, EGRESS_BRIDGE, EGRESS_SOCKET, egressOption, egressRules, REPORT_FIFO, GUEST_REPORT_DIR, MASK_LIMIT, MASK_SENTINEL, maskPlan, scratchRules, runtimeFor, opensslConfigFor, planText, seccompOption, probeArgs, workspaceMountArgs, runArgs };

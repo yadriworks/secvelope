@@ -205,3 +205,11 @@ test('REPORT-3: the run result keeps every kernel field, value and caveat in ord
   assert.equal(abi6.caveats.includes('LANDLOCK_ABI_DEGRADED_BELOW_6'), false);
   assert.equal(out.kernel.qualified, false);
 });
+
+test('missing proc isolation fails closed before the launcher can report', () => {
+  const { readReport } = require('../packages/cli/lib/kernel-report.cjs');
+  for (const stderr of ['SECVELOPE_KERNEL_ERROR PROC_ISOLATION\n','unknown or invalid runtime name: secvelope-runc']) {
+    assert.throws(() => readReport({result:{exitCode:125,stderr},info,built:{reportChannel:'fd'}}),
+      {code:'KERNEL_PROC_ISOLATION_REQUIRED'});
+  }
+});

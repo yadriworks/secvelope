@@ -11,11 +11,11 @@ test('LAUNCH-1: the probe argv loads the strict seccomp profile from the state f
     ['run','--rm','--pull=never','--name','secvelope-probe-0123456789abcdef','--network','none','--cap-drop','ALL','--security-opt','no-new-privileges','--security-opt','seccomp=/srv/state/seccomp-profile.json','--user','1000:1000','--mount','type=bind,src=/srv/state,dst=/run/secvelope,ro=true',image,'/run/secvelope/landlock','--probe']);
 });
 test('LAUNCH-2: the run argv loads the strict seccomp profile from the state folder', () => {
-  const { runArgs } = require('../packages/cli/lib/kernel-launch.cjs');
+  const { runArgs, PROC_CHECK } = require('../packages/cli/lib/kernel-launch.cjs');
   assert.deepEqual(runArgs({ name: 'secvelope-run-0123456789abcdef', info: { uid: 1000, gid: 1000 }, root: '/srv/p',
     mounts: { writeDirectories: ['src','lib/deep'], writeFiles: ['package.json'], masks: [], privateMasks: ['.secvelope'], droppedMasks: 0 },
     state: '/srv/state', runtimeImage: image, selected: [IMAGES.node,'/usr/local/bin/node'], args: ['-e','x'] }),
-  ['run','--rm','--pull=never','--name','secvelope-run-0123456789abcdef','--network','none','--cap-drop','ALL','--security-opt','no-new-privileges','--security-opt','seccomp=/srv/state/seccomp-profile.json','--user','1000:1000','--read-only','--pids-limit','128','--memory','512m','--cpus','1','--workdir','/workspace','--mount','type=bind,src=/srv/p,dst=/workspace,ro=true','--mount','type=bind,src=/srv/p/src,dst=/workspace/src','--mount','type=bind,src=/srv/p/package.json,dst=/workspace/package.json','--mount','type=bind,src=/srv/p/lib/deep,dst=/workspace/lib/deep','--tmpfs','/workspace/.secvelope:ro,mode=0000,size=4k','--tmpfs','/tmp:rw,nosuid,nodev,noexec,size=128m,mode=1777','--tmpfs','/run/secvelope-home:rw,nosuid,nodev,noexec,size=64m,mode=0700,uid=1000,gid=1000','--env','HOME=/run/secvelope-home','--env','TMPDIR=/tmp','--mount','type=bind,src=/srv/state,dst=/run/secvelope,ro=true',image,'sh','-c','set -o pipefail; exec 4>/run/secvelope/report.fifo 5>&1; "$@" 3>&1 1>&5 4>&- 5>&- | cat >&4 4>&- 5>&-','sh','/run/secvelope/landlock','--plan','/run/secvelope/plan.txt','--report-fd','3','--','/usr/local/bin/node','-e','x']);
+  ['run','--rm','--pull=never','--name','secvelope-run-0123456789abcdef','--network','none','--cap-drop','ALL','--security-opt','no-new-privileges','--security-opt','seccomp=/srv/state/seccomp-profile.json','--user','1000:1000','--runtime','secvelope-runc','--annotation','ai.secvelope.proc=hidepid=2,masked-paths=/proc/kcore:/proc/sys:/proc/self/mem','--read-only','--pids-limit','128','--memory','512m','--cpus','1','--workdir','/workspace','--mount','type=bind,src=/srv/p,dst=/workspace,ro=true','--mount','type=bind,src=/srv/p/src,dst=/workspace/src','--mount','type=bind,src=/srv/p/package.json,dst=/workspace/package.json','--mount','type=bind,src=/srv/p/lib/deep,dst=/workspace/lib/deep','--tmpfs','/workspace/.secvelope:ro,mode=0000,size=4k','--tmpfs','/tmp:rw,nosuid,nodev,noexec,size=128m,mode=1777','--tmpfs','/run/secvelope-home:rw,nosuid,nodev,noexec,size=64m,mode=0700,uid=1000,gid=1000','--env','HOME=/run/secvelope-home','--env','TMPDIR=/tmp','--mount','type=bind,src=/srv/state,dst=/run/secvelope,ro=true',image,'sh','-c',PROC_CHECK + 'set -o pipefail; exec 4>/run/secvelope/report.fifo 5>&1; "$@" 3>&1 1>&5 4>&- 5>&- | cat >&4 4>&- 5>&-','sh','/run/secvelope/landlock','--plan','/run/secvelope/plan.txt','--report-fd','3','--','/usr/local/bin/node','-e','x']);
   const argv = runArgs({ name: 'n', info: { uid: 1000, gid: 1000 }, root: '/srv/p', mounts: { writeDirectories: [], writeFiles: [], masks: [], privateMasks: [], droppedMasks: 0 },
     state: '/srv/state', runtimeImage: image, selected: [IMAGES.node,'/usr/local/bin/node'], args: [] });
   const stateMounts = argv.filter(arg => arg.includes('dst=/run/secvelope,') || arg.endsWith('dst=/run/secvelope'));
@@ -75,4 +75,18 @@ test('LAUNCH-5: the plan puts the runtime rules before the compiled rules', () =
   const lines = plan.split('\n');
   for (const broad of ['d\t/etc','d\t/proc','r\t/etc','r\t/proc','x\t/etc','x\t/proc','b\t/etc','b\t/proc']) assert.ok(!lines.includes(broad), broad);
   for (const denied of ['/proc/self/mem','/proc/self/environ','/proc/sys','/proc/kcore','/run/secvelope']) assert.ok(!plan.includes(denied), denied);
+});
+
+test('the guest uses a private OCI adapter and requests the same policy as Linux', () => {
+  const {runArgs, PROC_CHECK} = require('../packages/cli/lib/kernel-launch.cjs');
+  const opts = {name:'n',info:{uid:501,gid:1000},root:'/srv/p',state:'/srv/state',runtimeImage:image,
+    mounts:{writeDirectories:[],writeFiles:[],masks:[],privateMasks:[],droppedMasks:0},selected:[IMAGES.node,'/bin/sh'],args:[]};
+  const dir = '/var/tmp/secvelope-report.ABCDEF1234';
+  const guest = runArgs({...opts,reportDir:dir}), linux = runArgs(opts);
+  for (const [args, runtime] of [[guest, dir + '/secvelope-runc'], [linux, 'secvelope-runc']]) {
+    assert.equal(args.at(args.indexOf('--runtime') + 1), runtime);
+    assert.equal(args.at(args.indexOf('--annotation') + 1), 'ai.secvelope.proc=hidepid=2,masked-paths=/proc/kcore:/proc/sys:/proc/self/mem');
+    assert.ok(args.indexOf('--annotation') < args.indexOf(image));
+    assert.ok(args.at(args.indexOf(image) + 3).startsWith(PROC_CHECK));
+  }
 });

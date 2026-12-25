@@ -61,6 +61,8 @@ function readReport({ state, result, info, built, reportBytes, tty }) {
     // launcher never established enforcement.
     if (viaPipe && error && error.code === 'KERNEL_REPORT_INVALID') throw error;
     const exit = Number.isInteger(result && result.exitCode) ? {exitCode: result.exitCode} : undefined;
+    if (typeof result?.stderr === 'string' && /SECVELOPE_KERNEL_ERROR PROC_ISOLATION|(?:unknown|invalid|missing).*runtime.*secvelope-runc/i.test(result.stderr))
+      refuse('KERNEL_PROC_ISOLATION_REQUIRED', exit);
     if (result && typeof result.stderr === 'string' && SECCOMP_INSTALL_FAILED.test(result.stderr)) refuse('KERNEL_SECCOMP_REQUIRED', {...exit, launcherError: 'SECCOMP_INSTALL_FAILED'});
     refuse('KERNEL_ENFORCEMENT_NOT_ESTABLISHED', exit);
   }
