@@ -10,7 +10,10 @@ This document describes what data Secvelope stores locally, what leaves the mach
 Secvelope operates **100% locally by default**:
 
 - No background telemetry, crash reporting, analytics, or phone-home requests are sent during `secvelope init`, `secvelope check`, `secvelope gate`, `secvelope run`, `secvelope verify`, or `secvelope observe`.
-- No outbound network connections are initiated unless an operator explicitly connects a project to a Sentinel control plane with `secvelope connect` and uploads metadata via `secvelope sync`.
+- Connecting a project to Sentinel enables optional metadata uploads with `secvelope sync`. See the upload scope below.
+- [Model-assisted drafting](policy-drafts.md) sends the instruction, format guidance and candidate target names to the selected provider. A remote provider can receive sensitive names you include. The built-in file grammar works offline.
+- The [kernel preview](policy-drafts.md#allow-https-for-one-run) defaults to offline execution. An explicit `--egress-allow` option lets a proxy-aware workload send data to an approved HTTPS host. Choose destinations that may receive the data the workload can read.
+- These defaults describe Secvelope. A separately launched agent may have its own network access.
 
 ## 2. Local Data Stored in `.secvelope/`
 

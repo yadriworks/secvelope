@@ -6,6 +6,9 @@ runtime dependencies and no agent-host integration of its own; for that, use
 [@yadriworks/secvelope-cli](https://www.npmjs.com/package/@yadriworks/secvelope-cli),
 which bundles this package.
 
+**Using Secvelope at work?** [Contact us about a pilot, deployment support or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20for%20our%20team).
+Tell us which agents you use and what you need to protect. Unmodified internal use is free under the [published terms](https://github.com/yadriworks/secvelope/blob/main/COMMERCIAL-LICENSE.md).
+
 ## Install
 
 ```sh

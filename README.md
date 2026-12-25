@@ -2,6 +2,9 @@
 
 **Agent security. Verifiable trust.** Check shell, file and MCP calls before an agent runs them. Local rules allow or deny each routed call. Verify signed decisions offline.
 
+**Using Secvelope at work?** [Contact us about a pilot, deployment support or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20for%20our%20team).
+Tell us which agents you use and what you need to protect. Unmodified internal use is free under the [published terms](COMMERCIAL-LICENSE.md).
+
 [Run the demo](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1)
 
 ### Install in one line
