@@ -619,3 +619,48 @@ test('the policy accept classifier: tighten only when every change makes the pol
     assert.equal(classifyChanges(changes, after), 'loosen', JSON.stringify(changes));
   assert.equal(classifyChanges([list('dataAccess.readDeny', ['x']), list('toolActions.allowed', [], ['Write']), { path: 'mode', from: 'audit', to: 'enforce' }], after), 'tighten');
 });
+
+test('Enter ends a confirmation line even if the parent disabled CR translation', { timeout: 15000 }, t => {
+  if (!['darwin', 'linux'].includes(process.platform)) return t.skip('POSIX terminal');
+  if (spawnSync('python3', ['-V']).error?.code === 'ENOENT') return t.skip('python3 provides the pseudo-terminal');
+  // Exercise only the reader. No permission is granted and no real policy is loaded.
+  const reader = `
+    const term = require(process.argv[1]).openTerminal();
+    try { term.write('ready> '); term.write('answer=' + JSON.stringify(term.readLine()) + '\\n'); }
+    finally { term.close(); }
+  `;
+  const driver = String.raw`
+import os, pty, select, signal, sys, termios, time
+pid, master = pty.fork()
+if pid == 0:
+    attrs = termios.tcgetattr(0)
+    attrs[0] &= ~(termios.ICRNL | termios.IGNCR | termios.INLCR)
+    attrs[3] |= termios.ICANON | termios.ECHO
+    termios.tcsetattr(0, termios.TCSANOW, attrs)
+    os.execv(sys.argv[1], sys.argv[1:])
+def until(marker):
+    buf = b''
+    end = time.monotonic() + 4
+    while marker not in buf:
+        assert select.select([master], [], [], max(0, end-time.monotonic()))[0], repr(buf)
+        chunk = os.read(master, 4096)
+        assert chunk, repr(buf)
+        buf += chunk
+try:
+    until(b'ready> ')
+    os.write(master, b'no\r')
+    until(b'answer="no"')
+    _, status = os.waitpid(pid, 0)
+    pid = None
+    assert status == 0
+    assert not termios.tcgetattr(master)[0] & termios.ICRNL
+finally:
+    if pid:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+    os.close(master)
+`;
+  const result = spawnSync('python3', ['-I', '-B', '-c', driver, process.execPath, '-e', reader,
+    require.resolve('../packages/cli/lib/presence.cjs')], { encoding: 'utf8', timeout: 12000 });
+  assert.equal(result.status, 0, result.stderr);
+});
