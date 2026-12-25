@@ -15,6 +15,7 @@
 #include <sys/statfs.h>
 #include <sys/statvfs.h>
 #include <sys/syscall.h>
+#include <sys/sysmacros.h>
 #include <sys/types.h>
 #include <unistd.h>
 // Linux UAPI filesystem ABI (same numeric contract as the existing Sentinel
@@ -108,16 +109,6 @@ static void identity(void) {
     fclose(f);
     if (found != 4) fail("CAPABILITY_STATUS_REQUIRED");
 }
-static void clean_descriptors(void) {
-    int input = open("/dev/null", O_RDONLY | O_CLOEXEC);
-    if (input < 0 || dup2(input, 0) < 0) fail("STDIN_SANITIZE");
-    if (input > 2) close(input);
-    for (int fd = 1; fd <= 2; fd++) {
-        struct stat s;
-        if (fstat(fd, &s) || !S_ISFIFO(s.st_mode)) fail("OUTPUT_PIPE_REQUIRED");
-    }
-    if (syscall(SYS_close_range, 3u, ~0u, 0u)) fail("DESCRIPTOR_SANITIZE");
-}
 static uint64_t permissions(char kind) {
     uint64_t read = LANDLOCK_ACCESS_FS_READ_FILE;
     uint64_t write = LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_TRUNCATE;
@@ -147,6 +138,15 @@ static uint64_t permissions(char kind) {
 #define RUNTIME_MASK_LIMIT 64
 #define RUNTIME_MASK_SENTINEL "/run/secvelope/mask-empty"
 #define SV_TMPFS_MAGIC 0x01021994UL
+#define SV_PIPEFS_MAGIC 0x50495045UL
+#ifndef F_GET_SEALS
+#define F_GET_SEALS 1034
+#endif
+#define SV_SEAL_GROW 0x0004
+#define SV_SEAL_WRITE 0x0008
+#define SV_SEAL_FUTURE_WRITE 0x0010
+#define REPORT_FD_MAX 65535
+#define METADATA_PATH_MAX 4096
 #define SV_CAPABILITY_VERSION_3 0x20080522u
 struct mask { char kind; const char *rel; dev_t dev; ino_t ino; nlink_t nlink; };
 static struct mask masks[MASK_RECORDS_MAX];
@@ -363,25 +363,84 @@ static int stage_and_mask(int root, struct stat *sentinel_out) {
     close(stage);
     return 1;
 }
+// Launcher metadata folders: where the plan, the mask manifest and a report
+// file live. The workload is never granted any of them, and each must be
+// read-only before the plan is applied. An empty string means "not used".
+static char plan_dir[METADATA_PATH_MAX], report_dir[METADATA_PATH_MAX], manifest_dir[METADATA_PATH_MAX], env_dir[METADATA_PATH_MAX];
+static void parent_dir(const char *path, char *out, size_t size) {
+    if (path[0] != '/' || !relative_path_valid(path + 1)) fail("ARGUMENTS_INVALID");
+    const char *slash = strrchr(path, '/');
+    size_t n = (size_t)(slash - path);
+    if (!n || n >= size) fail("METADATA_DIRECTORY_INVALID");
+    memcpy(out, path, n);
+    out[n] = 0;
+}
+static int metadata_read_only(const char *dir) {
+    struct statvfs vfs;
+    if (!dir[0]) return 1;
+    int fd = open(dir, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0 || fstatvfs(fd, &vfs)) fail("METADATA_DIRECTORY_INVALID");
+    close(fd);
+    return (vfs.f_flag & ST_RDONLY) ? 1 : 0;
+}
+static int metadata_all_read_only(void) {
+    return metadata_read_only(plan_dir) && metadata_read_only(report_dir) && metadata_read_only(manifest_dir) &&
+        metadata_read_only(env_dir);
+}
+// Inside the private namespace: put a fresh bind of a writable metadata folder
+// over itself and make that top mount read-only, keeping its nosuid, nodev and
+// noexec flags. A report file already open stays on the covered mount and is
+// closed before exec. Returns 0, with nothing changed, when binds are refused.
+static int seal_one(const char *dir) {
+    char where[64]; struct statvfs vfs;
+    if (!dir[0]) return 1;
+    int below = open(dir, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (below < 0 || fstatvfs(below, &vfs)) fail("METADATA_SEAL");
+    if (vfs.f_flag & ST_RDONLY) { close(below); return 1; }
+    fd_path(where, sizeof(where), below);
+    if (mount(where, where, NULL, MS_BIND, NULL)) {
+        if (errno == EPERM || errno == EACCES) { close(below); return 0; }
+        fail("METADATA_SEAL");
+    }
+    unsigned long flags = MS_REMOUNT | MS_BIND | MS_RDONLY | ((vfs.f_flag & ST_NOSUID) ? MS_NOSUID : 0) |
+        ((vfs.f_flag & ST_NODEV) ? MS_NODEV : 0) | ((vfs.f_flag & ST_NOEXEC) ? MS_NOEXEC : 0);
+    int top = open(dir, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (top < 0 || mount_id(top) == mount_id(below)) fail("METADATA_SEAL");
+    fd_path(where, sizeof(where), top);
+    if (mount(NULL, where, NULL, flags, NULL)) fail("METADATA_SEAL");
+    close(top);
+    close(below);
+    return 1;
+}
+static int seal_metadata(void) {
+    return seal_one(plan_dir) && seal_one(report_dir) && seal_one(manifest_dir) && seal_one(env_dir);
+}
 // Applies the manifest before any restriction. With a private namespace the
 // launcher mounts the masks itself and then drops every capability; without
 // one the container runtime must already have mounted each mask exactly.
-// Either way every record is checked, and the launch ends on any gap.
-static const char *enforce_masks(const char *path) {
-    load_manifest(path);
-    if (!mask_count) return "none";
-    int root = open(WORKSPACE_ROOT, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (root < 0) fail("WORKSPACE_UNAVAILABLE");
+// Either way every record is checked, and the launch ends on any gap. When
+// seal is set a metadata folder is still writable, and the same namespace
+// must make it read-only; a host that refuses the namespace ends the launch.
+static const char *enforce_masks(const char *path, int seal) {
+    if (path) load_manifest(path);
+    if (!mask_count && !seal) return "none";
+    int root = -1;
+    if (mask_count && (root = open(WORKSPACE_ROOT, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)) < 0)
+        fail("WORKSPACE_UNAVAILABLE");
     struct stat sentinel;
     memset(&sentinel, 0, sizeof(sentinel));
-    int applied = 0, have_sentinel = 0, private_ns = enter_private_namespace();
+    int applied = 0, sealed = 0, have_sentinel = 0, private_ns = enter_private_namespace();
     if (private_ns) {
-        if (!mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL)) applied = stage_and_mask(root, &sentinel);
-        else if (errno != EPERM && errno != EACCES) fail("MASK_PROPAGATION");
+        if (!mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL)) {
+            if (mask_count) applied = stage_and_mask(root, &sentinel);
+            if (seal) sealed = seal_metadata();
+        } else if (errno != EPERM && errno != EACCES) fail("MASK_PROPAGATION");
         drop_capabilities();
         identity();
         bounding_set_cleared();
     }
+    if (seal && !sealed) fail("METADATA_MOUNT_WRITABLE");
+    if (!mask_count) return "none";
     if (applied) {
         have_sentinel = 1;
     } else {
@@ -408,6 +467,211 @@ static void verify_scratch(const char *name, int fd) {
         fail("SCRATCH_MOUNT_INSECURE");
     close(parent);
 }
+// The report channel is held only by the launcher: a private anonymous pipe or
+// an unlinked memfd passed as --report-fd N, or, for compatibility, a fresh
+// file created by --report in a private metadata folder. Its identity is
+// recorded once and checked again before the write; it is close-on-exec,
+// explicitly closed, and confirmed gone before the workload starts.
+struct report_channel { int fd; int sync; dev_t dev; ino_t ino; };
+static struct report_channel channel = { -1, 0, 0, 0 };
+static int parse_report_fd(const char *text) {
+    long value = 0;
+    if (text[0] < '1' || text[0] > '9') { errno = EINVAL; fail("REPORT_FD_INVALID"); }
+    for (const char *c = text; *c; c++) {
+        if (*c < '0' || *c > '9') { errno = EINVAL; fail("REPORT_FD_INVALID"); }
+        value = value * 10 + (*c - '0');
+        if (value > REPORT_FD_MAX) { errno = EINVAL; fail("REPORT_FD_INVALID"); }
+    }
+    if (value < 3) { errno = EINVAL; fail("REPORT_FD_INVALID"); }
+    return (int)value;
+}
+static void validate_report_fd(int fd) {
+    struct stat info, other; struct statfs fs;
+    int flags = fcntl(fd, F_GETFL);
+    if (flags < 0 || fstat(fd, &info) || fstatfs(fd, &fs)) fail("REPORT_FD_INVALID");
+    int mode = flags & O_ACCMODE;
+    if (info.st_uid != getuid()) fail("REPORT_FD_IDENTITY");
+    if (S_ISFIFO(info.st_mode)) {
+        // Only the write end of an anonymous pipe; a named FIFO could be opened again by path.
+        if ((unsigned long)fs.f_type != SV_PIPEFS_MAGIC || mode != O_WRONLY) fail("REPORT_FD_NOT_PRIVATE");
+        channel.sync = 0;
+    } else if (S_ISREG(info.st_mode)) {
+        // An unlinked, empty, unsealed in-memory file such as a memfd; nothing else.
+        int seals = fcntl(fd, F_GET_SEALS);
+        if ((unsigned long)fs.f_type != SV_TMPFS_MAGIC || info.st_nlink != 0 || info.st_size != 0 || mode == O_RDONLY ||
+            seals < 0 || (seals & (SV_SEAL_GROW | SV_SEAL_WRITE | SV_SEAL_FUTURE_WRITE))) fail("REPORT_FD_NOT_PRIVATE");
+        channel.sync = 1;
+    } else {
+        fail("REPORT_FD_INVALID");
+    }
+    // The workload inherits stdout and stderr, so neither may be the report channel.
+    for (int out = 1; out <= 2; out++)
+        if (fstat(out, &other) || (other.st_dev == info.st_dev && other.st_ino == info.st_ino)) fail("REPORT_FD_SHARED");
+    channel.fd = fd; channel.dev = info.st_dev; channel.ino = info.st_ino;
+}
+static void verify_channel(void) {
+    struct stat info;
+    int flags = fcntl(channel.fd, F_GETFD);
+    if (channel.fd < 3 || flags < 0 || !(flags & FD_CLOEXEC) || fstat(channel.fd, &info) ||
+        info.st_dev != channel.dev || info.st_ino != channel.ino) fail("REPORT_CHANNEL_CHANGED");
+}
+// Optional interactive mode (--allow-tty): descriptors 0, 1 and 2 must all be
+// the one same pseudo-terminal slave (Unix98 majors 136..143) that the runtime
+// allocated; any other device, a missing terminal or a mix is refused, never
+// downgraded. No terminal is opened by path, and no other device is accepted.
+#define SV_PTY_SLAVE_MAJOR_FIRST 136u
+#define SV_PTY_SLAVE_MAJOR_LAST 143u
+static void require_terminal(void) {
+    struct stat first;
+    memset(&first, 0, sizeof(first));
+    for (int fd = 0; fd <= 2; fd++) {
+        struct stat s;
+        if (fstat(fd, &s) || !S_ISCHR(s.st_mode) || !isatty(fd)) { errno = ENOTTY; fail("TTY_REQUIRED"); }
+        if (major(s.st_rdev) < SV_PTY_SLAVE_MAJOR_FIRST || major(s.st_rdev) > SV_PTY_SLAVE_MAJOR_LAST) {
+            errno = ENOTTY; fail("TTY_NOT_PSEUDO_TERMINAL");
+        }
+        if (fd == 0) first = s;
+        else if (s.st_rdev != first.st_rdev || s.st_dev != first.st_dev || s.st_ino != first.st_ino) {
+            errno = EINVAL; fail("TTY_MISMATCH");
+        }
+    }
+}
+// Default: stdin becomes /dev/null, stdout and stderr must be pipes. With
+// allow_tty the three standard descriptors must be one pseudo-terminal instead.
+// Either way every other descriptor is closed: all of them from 3, or all but
+// a validated report_fd.
+static void clean_descriptors(int report_fd, int allow_tty) {
+    if (allow_tty) {
+        require_terminal();
+    } else {
+        int input = open("/dev/null", O_RDONLY | O_CLOEXEC);
+        if (input < 0 || dup2(input, 0) < 0) fail("STDIN_SANITIZE");
+        if (input > 2) close(input);
+        for (int fd = 1; fd <= 2; fd++) {
+            struct stat s;
+            if (fstat(fd, &s) || !S_ISFIFO(s.st_mode)) fail("OUTPUT_PIPE_REQUIRED");
+        }
+    }
+    if (report_fd < 0) {
+        if (syscall(SYS_close_range, 3u, ~0u, 0u)) fail("DESCRIPTOR_SANITIZE");
+        return;
+    }
+    validate_report_fd(report_fd);
+    if ((report_fd > 3 && syscall(SYS_close_range, 3u, (unsigned)report_fd - 1u, 0u)) ||
+        syscall(SYS_close_range, (unsigned)report_fd + 1u, ~0u, 0u)) fail("DESCRIPTOR_SANITIZE");
+    if (fcntl(report_fd, F_SETFD, FD_CLOEXEC)) fail("REPORT_FD_INVALID");
+    verify_channel();
+}
+// Compatibility file report: created fresh, not through a link, in a folder
+// private to this user, owned by this user and with a single name.
+static int open_report_path(const char *path) {
+    struct stat folder, info;
+    int parent = open(report_dir, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (parent < 0 || fstat(parent, &folder) || !S_ISDIR(folder.st_mode) || folder.st_uid != getuid() ||
+        (folder.st_mode & (S_IWGRP | S_IWOTH))) fail("REPORT_DESTINATION_INSECURE");
+    int fd = openat(parent, strrchr(path, '/') + 1, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC, 0600);
+    if (fd < 0) fail("REPORT_UNAVAILABLE");
+    close(parent);
+    if (fstat(fd, &info) || !S_ISREG(info.st_mode) || info.st_nlink != 1 || info.st_uid != getuid() || info.st_size != 0)
+        fail("REPORT_DESTINATION_INSECURE");
+    channel.fd = fd; channel.sync = 1; channel.dev = info.st_dev; channel.ino = info.st_ino;
+    return fd;
+}
+// Rules the launcher refuses whatever the plan says: anything that is not a
+// clean absolute path, any grant over or beneath a metadata folder, every
+// /proc grant except the few runtime files below, a blanket /etc grant, and
+// any /etc grant that could write or execute.
+static void rule_policy(char kind, const char *name) {
+    if (name[0] != '/' || !relative_path_valid(name + 1)) fail("RULE_PATH_INVALID");
+    const char *metadata[4] = { plan_dir, report_dir, manifest_dir, env_dir };
+    for (unsigned i = 0; i < 4; i++)
+        if (metadata[i][0] && (covers(name, metadata[i]) || covers(metadata[i], name))) fail("RULE_METADATA_FORBIDDEN");
+    if (covers("/proc", name)) {
+        int allowed = (kind == 'r' && (!strcmp(name, "/proc/self/stat") || !strcmp(name, "/proc/self/maps"))) ||
+            (kind == 'l' && !strcmp(name, "/proc/self/fd"));
+        if (!allowed) fail("PROC_RULE_FORBIDDEN");
+    } else if (covers("/etc", name)) {
+        if (!strcmp(name, "/etc") || (kind != 'r' && kind != 'd' && kind != 'l')) fail("ETC_RULE_FORBIDDEN");
+    }
+}
+// Optional --env-file: a small, explicit list of NAME=VALUE lines (placeholders and
+// plain settings only) supplied by the supervisor. It is read once before any
+// restriction, checked line by line, and applied after clearenv(). Nothing from
+// the launcher's own environment is ever passed on. Variables whose names look
+// credential-bearing must carry the managed placeholder prefix; values that look
+// like raw credentials are refused outright, as are names that steer loaders,
+// runtimes, proxies or the fixed launcher variables.
+#define ENV_FILE_BYTES_MAX 4096
+#define ENV_VARS_MAX 32
+#define ENV_NAME_MAX 64
+#define ENV_PLACEHOLDER_PREFIX "secvelope-managed-"
+struct env_entry { const char *name; const char *value; };
+static struct env_entry env_entries[ENV_VARS_MAX];
+static unsigned env_count;
+static int has_prefix(const char *text, const char *prefix) { return !strncmp(text, prefix, strlen(prefix)); }
+static int env_name_valid(const char *name, size_t length) {
+    if (!length || length > ENV_NAME_MAX || name[0] < 'A' || name[0] > 'Z') return 0;
+    for (size_t i = 0; i < length; i++)
+        if (!((name[i] >= 'A' && name[i] <= 'Z') || (name[i] >= '0' && name[i] <= '9') || name[i] == '_')) return 0;
+    return 1;
+}
+static int env_name_reserved(const char *name) {
+    static const char *const prefixes[] = { "LD_", "DYLD_", "NODE_", "PYTHON", "BASH", "OPENSSL", "SSL_", "LC_", "SECVELOPE_", "NPM_CONFIG_" };
+    static const char *const exact[] = { "PATH", "LANG", "HOME", "TMPDIR", "IFS", "ENV", "SHELL", "PWD", "OLDPWD", "GCONV_PATH",
+        "LOCPATH", "NLSPATH", "HOSTALIASES", "RES_OPTIONS", "TZDIR", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE" };
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) if (has_prefix(name, prefixes[i])) return 1;
+    for (size_t i = 0; i < sizeof(exact) / sizeof(exact[0]); i++) if (!strcmp(name, exact[i])) return 1;
+    return 0;
+}
+static int env_name_sensitive(const char *name) {
+    static const char *const words[] = { "KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "AUTH", "COOKIE", "SESSION", "PRIVATE" };
+    for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++) if (strstr(name, words[i])) return 1;
+    return 0;
+}
+static int env_value_raw_secret(const char *value) {
+    static const char *const prefixes[] = { "sk-", "sk_", "pk_live", "rk_live", "ghp_", "gho_", "ghs_", "ghu_", "ghr_", "github_pat_",
+        "glpat-", "xox", "AKIA", "ASIA", "AIza", "eyJ", "hf_", "npm_", "-----BEGIN", "Bearer ", "Basic " };
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) if (has_prefix(value, prefixes[i])) return 1;
+    return strstr(value, "://") && strchr(value, '@');
+}
+static void load_env_file(const char *path) {
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC);
+    if (fd < 0) fail("ENV_FILE_UNAVAILABLE");
+    struct stat info;
+    if (fstat(fd, &info) || !S_ISREG(info.st_mode) || info.st_uid != getuid() || (info.st_mode & (S_IWGRP | S_IWOTH)) ||
+        info.st_size < 2 || info.st_size > ENV_FILE_BYTES_MAX) fail("ENV_FILE_BOUNDS");
+    static char text[ENV_FILE_BYTES_MAX + 1];
+    size_t size = (size_t)info.st_size, got = 0;
+    char extra;
+    while (got < size) {
+        ssize_t n = read(fd, text + got, size - got);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) fail("ENV_FILE_READ");
+        got += (size_t)n;
+    }
+    if (read(fd, &extra, 1) != 0) fail("ENV_FILE_BOUNDS");
+    close(fd);
+    text[size] = 0;
+    if (memchr(text, 0, size) || text[size - 1] != '\n') fail("ENV_FILE_BOUNDS");
+    for (char *line = text; line < text + size;) {
+        char *end = strchr(line, '\n');
+        *end = 0;
+        char *equals = strchr(line, '=');
+        if (!equals || env_count >= ENV_VARS_MAX) fail("ENV_FILE_BOUNDS");
+        size_t name_length = (size_t)(equals - line);
+        *equals = 0;
+        const char *name = line, *value = equals + 1;
+        if (!env_name_valid(name, name_length) || env_name_reserved(name)) fail("ENV_NAME_FORBIDDEN");
+        for (const unsigned char *c = (const unsigned char *)value; *c; c++) if (*c < 0x20 || *c > 0x7e) fail("ENV_VALUE_FORBIDDEN");
+        if (env_value_raw_secret(value)) fail("ENV_VALUE_FORBIDDEN");
+        if (env_name_sensitive(name) && !has_prefix(value, ENV_PLACEHOLDER_PREFIX)) fail("ENV_VALUE_FORBIDDEN");
+        for (unsigned i = 0; i < env_count; i++) if (!strcmp(env_entries[i].name, name)) fail("ENV_NAME_FORBIDDEN");
+        env_entries[env_count].name = name;
+        env_entries[env_count].value = value;
+        env_count++;
+        line = end + 1;
+    }
+}
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--probe")) {
         int probed = abi();
@@ -421,8 +685,10 @@ int main(int argc, char **argv) {
             fail("PROBE_WRITE");
         return 0;
     }
-    // [--mask-manifest M] --plan P --report R [--deny-net-tcp] -- /command ...
+    // [--mask-manifest M] [--env-file E] [--allow-tty] --plan P (--report-fd N | --report R) [--deny-net-tcp] -- /command ...
     // TCP denial is always on; the optional flag only restates the default.
+    // --report-fd is the private channel; --report is kept for compatibility.
+    // --allow-tty accepts one pseudo-terminal on 0..2 instead of /dev/null and pipes.
     const char *manifest = NULL;
     if (argc > 3 && !strcmp(argv[1], "--mask-manifest")) {
         if (argv[2][0] != '/') fail("ARGUMENTS_INVALID");
@@ -430,22 +696,48 @@ int main(int argc, char **argv) {
         argv += 2;
         argc -= 2;
     }
-    if (argc < 7 || strcmp(argv[1], "--plan") || strcmp(argv[3], "--report")) fail("ARGUMENTS_INVALID");
+    const char *env_file = NULL;
+    if (argc > 3 && !strcmp(argv[1], "--env-file")) {
+        if (argv[2][0] != '/') fail("ARGUMENTS_INVALID");
+        env_file = argv[2];
+        argv += 2;
+        argc -= 2;
+    }
+    int allow_tty = 0;
+    if (argc > 2 && !strcmp(argv[1], "--allow-tty")) {
+        allow_tty = 1;
+        argv += 1;
+        argc -= 1;
+    }
+    if (argc < 7 || strcmp(argv[1], "--plan") || (strcmp(argv[3], "--report") && strcmp(argv[3], "--report-fd")))
+        fail("ARGUMENTS_INVALID");
     int command = 6;
     if (!strcmp(argv[5], "--deny-net-tcp")) command = 7;
     if (argc < command + 1 || strcmp(argv[command - 1], "--")) fail("ARGUMENTS_INVALID");
     int deny_net_tcp = 1;
+    int report_fd = !strcmp(argv[3], "--report-fd") ? parse_report_fd(argv[4]) : -1;
+    parent_dir(argv[2], plan_dir, sizeof(plan_dir));
+    if (manifest) parent_dir(manifest, manifest_dir, sizeof(manifest_dir));
+    if (env_file) parent_dir(env_file, env_dir, sizeof(env_dir));
+    if (report_fd < 0) parent_dir(argv[4], report_dir, sizeof(report_dir));
     identity();
-    clean_descriptors();
+    clean_descriptors(report_fd, allow_tty);
+    // Read and validated before any restriction; applied only after clearenv().
+    if (env_file) load_env_file(env_file);
     int version = abi();
     struct negotiated negotiated = negotiate(version, deny_net_tcp);
     if (argv[command][0] != '/') fail("ABSOLUTE_COMMAND_REQUIRED");
+    // A compatibility report file is created before any namespace step, because
+    // its folder is sealed read-only next. Every metadata folder must end up
+    // read-only: already so from the runtime, or sealed in a private namespace.
+    int report = report_fd >= 0 ? report_fd : open_report_path(argv[4]);
     // Masks go in before the plan is read, so grants name what stays visible.
-    const char *mask_mode = manifest ? enforce_masks(manifest) : "none";
+    const char *mask_mode = enforce_masks(manifest, !metadata_all_read_only());
+    if (!metadata_all_read_only()) fail("METADATA_MOUNT_WRITABLE");
+    if (report != channel.fd) fail("REPORT_CHANNEL_CHANGED");
+    verify_channel();
     FILE *plan = fopen(argv[2], "r");
     if (!plan) fail("PLAN_UNAVAILABLE");
-    int report = open(argv[4], O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
-    if (report < 0) fail("REPORT_UNAVAILABLE");
     uint64_t handled = negotiated.attr.handled_access_fs;
     int ruleset = syscall(__NR_landlock_create_ruleset, &negotiated.attr, negotiated.size, 0);
     if (ruleset < 0) fail("RULESET_CREATE");
@@ -458,6 +750,7 @@ int main(int argc, char **argv) {
         char *name = line + 2;
         if (*name != '/' || strstr(name,"/../") || strstr(name,"/./") || strchr(name,'\r') || strchr(name,'\t'))
             fail("RULE_PATH_INVALID");
+        rule_policy(line[0], name);
         int fd = open(name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
         if (fd < 0) fail("RULE_OPEN");
         struct stat info;
@@ -491,23 +784,31 @@ int main(int argc, char **argv) {
     // permits the report write, fsync, close and execve below. There is no
     // unfiltered path: a failure here ends the launch before the workload.
     if (install_seccomp_filter()) fail("SECCOMP_INSTALL_FAILED");
-    // This descriptor was opened by the launcher before restriction. The report
-    // is written only after successful restrict_self and seccomp, and closed before exec.
+    // The report channel was validated before restriction and is checked again
+    // here. The report is written only after successful restrict_self and
+    // seccomp, synced when it is a file (a pipe cannot be), and closed before exec.
+    verify_channel();
     if (dprintf(report,"{\"abi\":%d,\"restricted\":true,\"qualified\":false,\"uid\":%u,\"gid\":%u,\"rules\":%u,\"handledAccessFs\":%llu,\"truncateMediated\":true,"
         "\"handledAccessNet\":%llu,\"scoped\":%llu,\"ioctlDevMediated\":%s,\"netMediated\":%s,\"scopeMediated\":%s,\"enforcementTier\":\"%s\","
-        "\"masks\":%u,\"maskMode\":\"%s\",\"scratch\":%s,"
+        "\"masks\":%u,\"maskMode\":\"%s\",\"scratch\":%s,\"tty\":%s,"
         "\"seccomp\":\"%s\",\"seccompArch\":\"%s\",\"seccompProfileSha256\":\"%s\"}\n",
         version,getuid(),getgid(),count,(unsigned long long)handled,
         (unsigned long long)negotiated.attr.handled_access_net,(unsigned long long)negotiated.attr.scoped,
         flag(handled & LANDLOCK_ACCESS_FS_IOCTL_DEV),
         flag(negotiated.attr.handled_access_net == (LANDLOCK_ACCESS_NET_BIND_TCP | LANDLOCK_ACCESS_NET_CONNECT_TCP)),
         flag(negotiated.attr.scoped == (LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | LANDLOCK_SCOPE_SIGNAL)),negotiated.tier,
-        mask_count,mask_mode,flag(scratch == 3u),
-        SECCOMP_PROFILE_NAME,SECCOMP_ARCH_NAME,seccomp_profile_sha256) < 0 || fsync(report)) fail("REPORT_WRITE");
-    close(report);
+        mask_count,mask_mode,flag(scratch == 3u),flag(allow_tty),
+        SECCOMP_PROFILE_NAME,SECCOMP_ARCH_NAME,seccomp_profile_sha256) < 0 || (channel.sync && fsync(report))) fail("REPORT_WRITE");
+    int closed = close(report);
+    if (closed) fail("REPORT_CLOSE");
+    // The workload must never hold the report channel or any other inherited descriptor.
+    if (fcntl(report, F_GETFD) != -1 || errno != EBADF) fail("REPORT_DESCRIPTOR_LEAK");
+    if (syscall(SYS_close_range, 3u, ~0u, 0u)) fail("DESCRIPTOR_SANITIZE");
     if (clearenv() || setenv("PATH","/usr/local/bin:/usr/bin:/bin",1) || setenv("LANG","C",1) ||
         setenv("LC_ALL","C",1) || setenv("HOME",scratch ? SCRATCH_HOME : WORKSPACE_ROOT,1) ||
         setenv("TMPDIR",scratch ? SCRATCH_TMP : WORKSPACE_ROOT,1)) fail("ENVIRONMENT");
+    for (unsigned i = 0; i < env_count; i++)
+        if (setenv(env_entries[i].name, env_entries[i].value, 0)) fail("ENVIRONMENT");
     umask(0077);
     execv(argv[command], &argv[command]);
     fail("EXEC_FAILED");

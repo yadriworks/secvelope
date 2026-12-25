@@ -311,3 +311,64 @@ signal scoping. Below ABI 6 the report carries the caveat
 `scopeMediated` state exactly what the kernel enforces. The report also records
 the network and scoped masks, the mediation flags and the enforcement tier. The
 boundary stays unqualified (`qualified: false`).
+
+## Platform tiers and backends
+
+This table states what the code in this tree does, not what a platform could
+do. Every row stays `qualified: false`.
+
+| Host | Backend | Enforcement tier | Status in this tree |
+| --- | --- | --- | --- |
+| Linux, Docker | `linux-container-landlock` | per negotiated ABI | Existing backend, described above. |
+| Linux, no Docker | `linux-native-landlock` | per negotiated ABI | Draft backend, unverified on any platform; see the requirements below. |
+| macOS | `colima-container-landlock` | `delegated-vm-macos` | Colima VM only; native macOS processes are not confined. |
+| Windows | `wsl2-landlock` | `delegated-vm-wsl2` | Provisional delegation module only, unverified; cannot complete a run without a safe report channel. |
+
+Native Windows host processes, and native macOS host processes outside the VM,
+are never Landlock-confined and are never reported as such.
+
+### WSL2 delegation
+
+`packages/cli/lib/kernel-backend-wsl2.cjs` delegates to a prebuilt Linux
+launcher inside a WSL2 guest through `wsl.exe --exec`, always with fixed
+argument arrays and no shell. Before a launch it requires, in order:
+
+1. `wsl.exe --exec uname -r` reports a WSL2 kernel; otherwise `KERNEL_WSL2_UNAVAILABLE`.
+2. `<launcher> --probe` reports Landlock ABI 3 or newer; otherwise
+   `KERNEL_ABI3_REQUIRED` (or `KERNEL_WSL2_UNAVAILABLE` when there is no answer).
+3. The launcher's SHA-256 inside the guest equals the expected value.
+4. `wslpath -a -u` translates the Windows project path.
+
+The receipt fields are `backend: 'wsl2-landlock'` and
+`enforcementTier: 'delegated-vm-wsl2'`.
+
+Unmet prerequisites, stated plainly:
+
+- `wsl.exe` cannot pass an extra inherited descriptor into the guest, so a
+  `--report-fd` launcher argument is refused with
+  `KERNEL_WSL2_REPORT_CHANNEL_UNAVAILABLE`. A guest-side report channel does not
+  exist yet, so no complete WSL2 run is possible.
+- The `--probe` output format (one JSON object with an integer `abi`) is an
+  assumption about the launcher; it is not verified here.
+- The new refusal codes have no entry in the message tables yet.
+- Nothing has been exercised on a real Windows host.
+
+### Native Linux and Kubernetes pod requirements
+
+The native backend is a draft and no platform is verified for it. The
+requirements it is designed against are listed so that deployments do not
+widen them:
+
+- The pod must not set `privileged: true`, must not add `CAP_SYS_ADMIN`, and
+  must set `allowPrivilegeEscalation: false`.
+- Also expected: `runAsNonRoot: true`, `capabilities.drop: ["ALL"]` and
+  `seccompProfile.type: RuntimeDefault`.
+- Where unprivileged user namespaces are restricted (for example an AppArmor
+  restriction on Ubuntu 24.04, or a pod runtime that disables them), automatic
+  Linux selection may fall back only for that reason, and only to the container
+  backend with Docker verified present. The fallback is reported explicitly
+  (the reason `KERNEL_USERNS_RESTRICTED`, the backend used instead and the
+  image digest). With no verified Docker, or for any other failure, the
+  launch refuses with an actionable diagnostic and never retries silently.
+- If a writable directory holds an unmasked secret and masks cannot be applied,
+  the launch refuses.

@@ -87,6 +87,10 @@ function denialPhrase(denials) {
   const where = first ? ` (first: ${first})` : (firstLine ? ` (first: "${firstLine}")` : '');
   return `${denials.count} ${noun} refused by the sandbox${where}`;
 }
+function structuredPhrase(info) {
+  const layers = info.breakdown ? ` (fs ${info.breakdown.fs}, syscall ${info.breakdown.syscall}, egress ${info.breakdown.egress})` : '';
+  return `${info.count} denial${info.count === 1 ? '' : 's'} recorded by ${info.signal}${layers}${info.complete ? '' : ', not a complete list'}`;
+}
 function printable(text) { return String(text).replace(/[\x00-\x1f\x7f-\x9f]/g, ' '); }
 
 // ---------------------------------------------------------------- reading
@@ -166,6 +170,26 @@ function eventDenials(finished) {
   const denials = finished && plainObject(finished.denials) ? finished.denials : null;
   return denials && Number.isSafeInteger(denials.count) && denials.count >= 0 ? denials : null;
 }
+// Structured telemetry (supervisor or egress proxy) is the primary source of a denial count. Only
+// 'kernel-native' and 'proxy-authoritative' name such a source; every other value, including the
+// legacy 'workload-output', is the output-scraping fallback and is always reported as incomplete.
+const AUTHORITATIVE_SIGNALS = new Set(['kernel-native', 'proxy-authoritative']);
+const MAX_DENIAL_TOTAL = 2147483647;
+function counter(value) { return Number.isSafeInteger(value) && value >= 0 && value <= MAX_DENIAL_TOTAL ? value : null; }
+// A recorded denials object reduced to bounded, fixed fields: no path, host or text is carried over here.
+function denialTelemetry(denials) {
+  if (!plainObject(denials) || counter(denials.count) === null) return null;
+  const authoritative = AUTHORITATIVE_SIGNALS.has(denials.signal);
+  const signal = authoritative ? denials.signal : 'workload-output-inferred';
+  let breakdown = null;
+  if (authoritative && plainObject(denials.breakdown)) {
+    const fsCount = counter(denials.breakdown.fs), syscall = counter(denials.breakdown.syscall), egress = counter(denials.breakdown.egress);
+    if (fsCount !== null && syscall !== null && egress !== null && fsCount + syscall + egress === denials.count) breakdown = { fs: fsCount, syscall, egress };
+  }
+  // Complete only when the recorder claims it, names an authoritative source and the layers add up.
+  const complete = authoritative && denials.complete === true && breakdown !== null;
+  return { count: denials.count, signal, complete, breakdown };
+}
 // A recorded event is one line (or one chunk) of output as the event
 // writer stored it, so each is counted on its own: joining them could merge
 // two lines into one.
@@ -194,6 +218,7 @@ function buildRunSummary(runsDir, runId) {
   const reportDenials = report && report.denials && Number.isInteger(report.denials.count) ? report.denials : null;
   const runDenials = reportDenials || eventDenials(finished);
   const inferredKernelBlocks = runDenials ? runDenials.count : (inferred ? inferred.count : null);
+  const telemetry = denialTelemetry(runDenials) || (inferred ? { count: inferred.count, signal: 'workload-output-inferred', complete: false, breakdown: null } : null);
   const firstDenied = safeDenied(runDenials ? runDenials.first : (inferred ? inferred.first : null));
   const refused = report && report.refused && typeof report.refused.code === 'string' ? report.refused : eventRefusal(finished);
   let at = null;
@@ -205,6 +230,7 @@ function buildRunSummary(runsDir, runId) {
     exitCode: report && Number.isInteger(report.exitCode) ? report.exitCode : null,
     signal: report ? (report.signal ?? null) : null,
     complete, eventsRecorded, inferredKernelBlocks, firstDenied, refused,
+    denialSignal: telemetry ? telemetry.signal : null, denialComplete: telemetry ? telemetry.complete : null, denialBreakdown: telemetry ? telemetry.breakdown : null,
     policySha256: report ? (report.policySha256 ?? null) : null,
     policySource: report ? (report.policySource ?? null) : null,
     unreadable: (reportInfo.present && reportInfo.unreadable) || eventsInfo.unreadable,
@@ -226,8 +252,11 @@ function readRun(stateDir, runId) {
   const events = eventsInfo.events.filter(event => event.type === 'workload.stdout' || event.type === 'workload.stderr')
     .map(event => ({ type: event.type, text: event.text }));
   const inferredKernelBlocks = events.filter(event => isInferredKernelBlock(event.text));
+  const recorded = report && plainObject(report.denials) ? report.denials : eventDenials(finished);
+  const denialInfo = denialTelemetry(recorded) || { count: null, signal: 'workload-output-inferred', complete: false, breakdown: null };
   return {
     kind: 'kernel-run', runId, report,
+    denialSignal: denialInfo.signal, denialComplete: denialInfo.complete, denialBreakdown: denialInfo.breakdown,
     reportUnreadable: reportInfo.present && reportInfo.unreadable,
     ruleset, finished,
     eventsRecorded: eventsInfo.present && !eventsInfo.unreadable,
@@ -382,7 +411,9 @@ function finishedLine(report, finished, inferredCount) {
   }
   const parts = [`exit ${exitCode}`];
   const denials = report ? (report.denials && Number.isInteger(report.denials.count) ? report.denials : null) : eventDenials(finished);
-  const phrase = denialPhrase(denials);
+  const structured = denialTelemetry(denials);
+  const phrase = structured && structured.signal !== 'workload-output-inferred' && structured.count > 0
+    ? structuredPhrase(structured) : denialPhrase(denials);
   if (phrase) parts.push(`${phrase} — check the output; a test runner may have run nothing`);
   else if (inferredCount > 0) parts.push(`${inferredCount} line${inferredCount === 1 ? '' : 's'} blocked by kernel (inferred)`);
   return parts.join(' · ');
@@ -475,7 +506,10 @@ function runListLine(run) {
   // so its 'incomplete' state must not be explained as an ordinary "no
   // finish recorded" — that would name the wrong cause.
   if (run.unreadable) detail = 'unreadable (not a private file)';
-  else if (run.complete && run.inferredKernelBlocks > 0 && !run.eventsRecorded) {
+  else if (run.complete && run.denialSignal && run.denialSignal !== 'workload-output-inferred' && run.inferredKernelBlocks !== null) {
+    const layers = run.denialBreakdown ? ` (fs ${run.denialBreakdown.fs}, syscall ${run.denialBreakdown.syscall}, egress ${run.denialBreakdown.egress})` : '';
+    detail = `${run.inferredKernelBlocks} denial${run.inferredKernelBlocks === 1 ? '' : 's'} recorded by ${run.denialSignal}${layers}${run.denialComplete ? '' : ', not a complete list'}`;
+  } else if (run.complete && run.inferredKernelBlocks > 0 && !run.eventsRecorded) {
     detail = `${denialPhrase({ count: run.inferredKernelBlocks, first: run.firstDenied })} (inferred from output)`;
   } else if (!run.eventsRecorded) detail = 'events not recorded here (sent elsewhere or turned off)';
   else if (!run.complete) detail = 'no finish recorded (interrupted or still running)';

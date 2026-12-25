@@ -177,11 +177,11 @@ test('packed CLI installs offline with bundled exact core and runs the installed
   assert.equal(fs.lstatSync(coreRoot).isSymbolicLink(), false);
   checkBin(binary, packageRoot);
   const metadata = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
-  assert.deepEqual(metadata.dependencies, { '@yadriworks/secvelope-core': '0.3.0' });
+  assert.deepEqual(metadata.dependencies, { '@yadriworks/secvelope-core': '0.4.0-rc.0' });
   assert.deepEqual(metadata.bundledDependencies, ['@yadriworks/secvelope-core']);
   assert.equal(Object.hasOwn(metadata, 'scripts'), false);
   const core = JSON.parse(fs.readFileSync(path.join(coreRoot, 'package.json'), 'utf8'));
-  assert.equal(core.version, '0.3.0');
+  assert.equal(core.version, '0.4.0-rc.0');
   for (const name of ['dependencies', 'optionalDependencies', 'peerDependencies', 'scripts']) {
     assert.equal(Object.keys(new Map(Object.entries(core)).get(name) || {}).length, 0);
   }
@@ -231,7 +231,7 @@ test('packed CLI installs offline with bundled exact core and runs the installed
 
 test('the packed tarball is publish-ready and contains nothing else', { timeout: 180000 }, t => {
   const { fixture, pack } = offlineFixture(t, 'pack-contents');
-  assert.equal(path.basename(pack.cli), 'yadriworks-secvelope-cli-0.3.0.tgz');
+  assert.equal(path.basename(pack.cli), 'yadriworks-secvelope-cli-0.4.0-rc.0.tgz');
   assert.equal(pack.commit, expectedHead());
   assert.equal(typeof pack.dirty, pack.commit ? 'boolean' : 'object');
   if (!pack.commit) assert.equal(pack.dirty, null);
@@ -242,16 +242,16 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
   const source = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'packages', 'cli', 'package.json'), 'utf8'));
   const packed = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   assert.deepEqual(packed, source);
-  assert.equal(packed.version, '0.3.0');
+  assert.equal(packed.version, '0.4.0-rc.0');
   assert.deepEqual(packed.publishConfig, { access: 'public' });
   assert.deepEqual(packed.repository, { type: 'git', url: 'git+https://github.com/yadriworks/secvelope.git', directory: 'packages/cli' });
   assert.equal(packed.homepage, 'https://github.com/yadriworks/secvelope#readme');
   assert.deepEqual(packed.bugs, { url: 'https://github.com/yadriworks/secvelope/issues' });
-  assert.deepEqual(packed.dependencies, { '@yadriworks/secvelope-core': '0.3.0' });
+  assert.deepEqual(packed.dependencies, { '@yadriworks/secvelope-core': '0.4.0-rc.0' });
   const bundledCore = path.join(root, 'node_modules', '@yadriworks', 'secvelope-core');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(bundledCore, 'package.json'), 'utf8')).version, '0.3.0');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(bundledCore, 'package.json'), 'utf8')).version, '0.4.0-rc.0');
 
-  const allowed = /^(?:package\.json|README\.md|LICENSE|NOTICE|COMMERCIAL-LICENSE\.md|bin\/secvelope\.cjs|bin\/secvelope-verify-standalone\.cjs|lib\/(?:ai\/)?[a-z-]+\.cjs|lib\/envelope\/(?:compiler|index)\.js|lib\/build-info\.json|lib\/templates\/[a-z0-9-]+\.json|lib\/standards\/[a-z0-9-]+\.json|lib\/seccomp-profile\.json|native\/landlock\.c|native\/seccomp_filter\.h|node_modules\/@yadriworks\/secvelope-core\/.+)$/;
+  const allowed = /^(?:package\.json|README\.md|LICENSE|NOTICE|COMMERCIAL-LICENSE\.md|bin\/secvelope\.cjs|bin\/secvelope-verify-standalone\.cjs|lib\/(?:ai\/)?[a-z-]+\.cjs|lib\/envelope\/(?:compiler|index)\.js|lib\/build-info\.json|lib\/templates\/[a-z0-9-]+\.json|lib\/standards\/[a-z0-9-]+\.json|lib\/seccomp-profile\.json|native\/landlock\.c|native\/seccomp_filter\.h|native\/manifest\.json|lib\/kernel-backend-wsl2\.cjs|native\/denial_monitor\.c|native\/uds-loopback-bridge\.c|node_modules\/@yadriworks\/secvelope-core\/.+)$/;
   const files = [];
   (function walk(directory) {
     for (const name of fs.readdirSync(directory)) {
@@ -269,8 +269,8 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
   const coreFiles = files.filter(file => file.startsWith(corePrefix));
   assert.ok(coreFiles.length > 0);
   for (const file of coreFiles) assert.equal(sha256(path.join(root, file)), sha256(path.join(coreRoot, file.slice(corePrefix.length))), file);
-  for (const name of ['native/seccomp_filter.h', 'lib/seccomp-profile.json']) assert.ok(files.includes(name), `${name} ships with the launcher`);
-  for (const name of ['bin/secvelope.cjs', 'native/landlock.c', 'native/seccomp_filter.h', 'lib/seccomp-profile.json', 'LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md']) {
+  for (const name of ['native/manifest.json', 'native/uds-loopback-bridge.c', 'native/denial_monitor.c', 'lib/kernel-backend-wsl2.cjs', 'native/seccomp_filter.h', 'lib/seccomp-profile.json']) assert.ok(files.includes(name), `${name} ships with the launcher`);
+  for (const name of ['bin/secvelope.cjs', 'native/landlock.c', 'native/manifest.json', 'native/uds-loopback-bridge.c', 'native/denial_monitor.c', 'lib/kernel-backend-wsl2.cjs', 'native/seccomp_filter.h', 'lib/seccomp-profile.json', 'LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md']) {
     assert.equal(sha256(path.join(root, name)), sha256(path.join(REPOSITORY, 'packages', 'cli', name)), name);
   }
   const stamp = path.join(root, 'lib', 'build-info.json');
@@ -295,7 +295,7 @@ test('a global install from the tarball alone works offline and ignores a malfor
   checkBin(binary, installedRoot);
 
   assert.equal(run(['--version']).trim(), expectedVersionLine(pack));
-  assert.deepEqual(JSON.parse(run(['--version', '--json'])), { name: '@yadriworks/secvelope-cli', version: '0.3.0', commit: pack.commit, dirty: pack.dirty });
+  assert.deepEqual(JSON.parse(run(['--version', '--json'])), { name: '@yadriworks/secvelope-cli', version: '0.4.0-rc.0', commit: pack.commit, dirty: pack.dirty });
   assert.match(run(['--help']), /secvelope init/);
   const metadata = file => JSON.parse(fs.readFileSync(path.join(project, '.secvelope', file), 'utf8'));
   let bootId;
@@ -324,7 +324,7 @@ test('a global install from the tarball alone works offline and ignores a malfor
   const validCommit = 'a'.repeat(40);
   for (const bad of ['{"commit":"not-a-commit","dirty":false}', `{"commit":"${validCommit}","dirty":false,"release":true}`, 'not json']) {
     fs.writeFileSync(path.join(installedRoot, 'lib', 'build-info.json'), bad);
-    assert.equal(run(['--version']).trim(), 'secvelope 0.3.0');
+    assert.equal(run(['--version']).trim(), 'secvelope 0.4.0-rc.0');
     assert.equal(JSON.parse(run(['--version', '--json'])).commit, null);
   }
 });
@@ -337,7 +337,7 @@ test('npm exec runs the tarball from an empty cache, which is the future npx pat
   const exec = extra => runNpm(['exec', '--yes', '--offline', '--no-update-notifier', `--package=${pack.cli}`, '--', 'secvelope', '--version', ...extra],
     { cwd: elsewhere, env: execEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
   assert.equal(exec([]).trim(), expectedVersionLine(pack));
-  assert.equal(JSON.parse(exec(['--json'])).version, '0.3.0');
+  assert.equal(JSON.parse(exec(['--json'])).version, '0.4.0-rc.0');
 });
 
 test('reader check proves the public path and fails closed on missing controls', { timeout: 180000 }, async () => {

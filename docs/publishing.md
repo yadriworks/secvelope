@@ -2,11 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 # Publishing the npm packages
 
+This candidate is on hold. The owner must approve the exact release artifacts and distribution tag. The examples use `next` for the prerelease. Keep `latest` on the stable version. Set `NATIVE_DIR` to the verified native staging directory with both architectures before packing.
+
 This page is the owner's release procedure for the two
 packages, `@yadriworks/secvelope-core` and `@yadriworks/secvelope-cli` (the `secvelope`
 command), and for the unscoped `secvelope` launcher.
 
-Both packages are version 0.3.0, the MVP-2 release, and both stay `"private": true`
+Both packages are version 0.4.0-rc.0, a proposed kernel preview, and both stay `"private": true`
 until the owner flips them in the release commit below. The first 0.x publish is made
 by hand from the owner's machine and **carries no npm provenance**: see
 [Provenance](#provenance).
@@ -97,10 +99,10 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    ```json
    {
      "name": "secvelope",
-     "version": "0.3.0",
+     "version": "0.4.0-rc.0",
      "bin": {"secvelope": "secvelope.cjs"},
      "engines": {"node": ">=22.14.0"},
-     "dependencies": {"@yadriworks/secvelope-cli": "0.3.0"},
+     "dependencies": {"@yadriworks/secvelope-cli": "0.4.0-rc.0"},
      "description": "Command-line launcher for @yadriworks/secvelope-cli",
      "license": "AGPL-3.0-only",
      "repository": {"type": "git", "url": "git+https://github.com/yadriworks/secvelope.git"},
@@ -139,7 +141,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    ```sh
    npm login
    npm whoami
-   npm publish --dry-run --ignore-scripts
+   npm publish --dry-run --tag next --ignore-scripts
    ```
 
    Check that the dry run lists only `LICENSE`, `README.md`, `secvelope.cjs` and `package.json`, and that
@@ -150,7 +152,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
 ## The release commit
 
 1. On a release branch from a clean checkout of `main` (for example
-   `release/secvelope-v0.3.0`), change `"private": true` to `"private": false` in
+   `release/secvelope-v0.4.0-rc.0`), change `"private": true` to `"private": false` in
    `packages/core/package.json` and `packages/cli/package.json`, and make the same
    change to `CORE_PACKAGE` and `CLI_PACKAGE` in `scripts/check-scaffold.js` (the gate
    pins both manifests exactly). Change nothing else in that commit. Keep it local
@@ -160,7 +162,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    ```sh
    git switch main
    git status --short
-   git switch --create release/secvelope-v0.3.0
+   git switch --create release/secvelope-v0.4.0-rc.0
    node -e '
    const fs = require("node:fs");
    for (const [file, from, count] of [
@@ -174,7 +176,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
      fs.writeFileSync(file, text.split(from).join(from.replace("true", "false")));
    }'
    git diff --stat
-   git -c user.name=YadriWorks -c user.email=support@yadriworks.ai commit --all --message "release: v0.3.0 publishable manifests"
+   git -c user.name=YadriWorks -c user.email=support@yadriworks.ai commit --all --message "release: v0.4.0-rc.0 publishable manifests"
    ```
 
    `git status --short` must print nothing before you branch. `git diff --stat` must end
@@ -215,7 +217,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
 
    ```sh
    git rev-parse HEAD
-   git push origin release/secvelope-v0.3.0
+   git push origin release/secvelope-v0.4.0-rc.0
    ```
 
    Wait for the hosted checks on that exact SHA, including the test matrix and native
@@ -226,8 +228,8 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    tag check also needs explicit approval for macOS minutes.
 
    ```sh
-   GIT_COMMITTER_NAME=YadriWorks GIT_COMMITTER_EMAIL=support@yadriworks.ai git tag --annotate v0.3.0+secvelope --message "Secvelope 0.3.0 (MVP-2)"
-   git push origin v0.3.0+secvelope
+   GIT_COMMITTER_NAME=YadriWorks GIT_COMMITTER_EMAIL=support@yadriworks.ai git tag --annotate v0.4.0-rc.0+secvelope --message "Secvelope 0.4.0-rc.0 (kernel preview)"
+   git push origin v0.4.0-rc.0+secvelope
    ```
 
    Verify the tag resolves to the checked commit and wait for its hosted checks to
@@ -240,8 +242,8 @@ Build the tarballs into an empty `./dist` from the tagged release commit:
 
 ```sh
 rm -rf dist
-node scripts/pack-cli.js ./dist
-git rev-parse v0.3.0+secvelope^{commit}
+node scripts/pack-cli.js ./dist --native-dir "${NATIVE_DIR:?set NATIVE_DIR}"
+git rev-parse v0.4.0-rc.0+secvelope^{commit}
 ```
 
 The pack prints one JSON line. Before any `npm publish`, confirm that its `"commit"` is
@@ -255,10 +257,10 @@ Publish the tarballs, core first, because the CLI depends on it:
 
 ```sh
 npm whoami
-npm publish --dry-run --ignore-scripts --access public ./dist/yadriworks-secvelope-core-0.3.0.tgz
-npm publish --access public --otp <6-digit code> ./dist/yadriworks-secvelope-core-0.3.0.tgz
-npm publish --dry-run --ignore-scripts --access public ./dist/yadriworks-secvelope-cli-0.3.0.tgz
-npm publish --access public --otp <6-digit code> ./dist/yadriworks-secvelope-cli-0.3.0.tgz
+npm publish --dry-run --tag next --ignore-scripts --access public ./dist/yadriworks-secvelope-core-0.4.0-rc.0.tgz
+npm publish --tag next --access public --otp <6-digit code> ./dist/yadriworks-secvelope-core-0.4.0-rc.0.tgz
+npm publish --dry-run --tag next --ignore-scripts --access public ./dist/yadriworks-secvelope-cli-0.4.0-rc.0.tgz
+npm publish --tag next --access public --otp <6-digit code> ./dist/yadriworks-secvelope-cli-0.4.0-rc.0.tgz
 ```
 
 Each dry run lists the files and says "public access". Check that it lists `LICENSE`,
@@ -276,8 +278,8 @@ launcher from its directory outside the repository, with separate approval:
 
 ```sh
 npm whoami
-npm publish --dry-run --ignore-scripts
-npm publish --otp <6-digit code from the authenticator>
+npm publish --dry-run --tag next --ignore-scripts
+npm publish --otp <6-digit code from the authenticator> --tag next
 ```
 
 Check that this dry run still lists only `LICENSE`, `README.md`, `secvelope.cjs` and `package.json`.
@@ -302,10 +304,10 @@ npx --yes @yadriworks/secvelope-cli --version
 npm view @yadriworks/secvelope-cli license
 npm view @yadriworks/secvelope-core license
 npm view secvelope description
-npx --yes secvelope --version
+npx --yes secvelope@0.4.0-rc.0 --version
 ```
 
-The first line prints `secvelope 0.3.0 (commit <first 12 characters of the release
+The first line prints `secvelope 0.4.0-rc.0 (commit <first 12 characters of the release
 commit>)` and never "plus uncommitted changes". Both licences print `AGPL-3.0-only`.
 On npmjs.com, check that each package page shows its short README, and that the Code
 tab lists `LICENSE`, `NOTICE` and `COMMERCIAL-LICENSE.md`.

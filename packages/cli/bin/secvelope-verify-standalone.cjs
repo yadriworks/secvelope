@@ -74,6 +74,66 @@ function verifyKeyContinuity(links) {
   return { valid: true, linksVerified: links.length };
 }
 
+const K_TIERS = new Set(['primary-abi6', 'primary-abi4-5', 'degraded-abi3', 'delegated-vm-macos', 'delegated-vm-wsl2']);
+const K_BACKENDS = new Set(['linux-native-landlock', 'linux-container-landlock', 'colima-container-landlock', 'wsl2-landlock']);
+const K_SIGNALS = new Set(['kernel-native', 'proxy-authoritative', 'none']);
+const K_ATTESTED = ['enforcementTier', 'backend', 'landlockAbi', 'handledAccessFs', 'handledAccessNet', 'scoped',
+  'seccompProfile', 'seccompProfileSha256', 'launcherBinarySha256', 'rulesetSha256', 'policyDigest',
+  'egressMode', 'egressPolicySha256', 'qualified'];
+const isHex = (v, n) => typeof v === 'string' && v.length === n && /^[0-9a-f]+$/.test(v);
+
+function abiMatchesTier(tier, abi) {
+  if (tier === 'primary-abi6') return abi >= 6;
+  if (tier === 'primary-abi4-5') return abi === 4 || abi === 5;
+  if (tier === 'degraded-abi3') return abi === 3;
+  return true;
+}
+
+function kernelEventFault(e) {
+  if (e.version !== 1 || (e.eventKind !== 'kernel.launch' && e.eventKind !== 'kernel.exit')) return false;
+  if (!isHex(e.runId, 32) || !K_TIERS.has(e.enforcementTier) || !K_BACKENDS.has(e.backend)) return false;
+  if (!Number.isSafeInteger(e.landlockAbi) || e.landlockAbi < 3 || !abiMatchesTier(e.enforcementTier, e.landlockAbi)) return false;
+  for (const m of [e.handledAccessFs, e.handledAccessNet, e.scoped]) if (typeof m !== 'string' || !/^0x[0-9a-f]{16}$/.test(m)) return false;
+  if (typeof e.seccompProfile !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(e.seccompProfile)) return false;
+  for (const d of [e.seccompProfileSha256, e.launcherBinarySha256, e.rulesetSha256, e.policyDigest]) if (!isHex(d, 64)) return false;
+  if (e.egressMode === 'none' ? e.egressPolicySha256 !== null : !(e.egressMode === 'uds-proxy-allowlist' && isHex(e.egressPolicySha256, 64))) return false;
+  if (e.qualified !== false || !Number.isSafeInteger(e.denialCount) || e.denialCount < 0 || !K_SIGNALS.has(e.denialSignal)) return false;
+  if (e.eventKind === 'kernel.launch') return e.exitCode === null;
+  return Number.isSafeInteger(e.exitCode) && e.exitCode >= 0 && e.exitCode <= 255;
+}
+
+// Returns an error code for a malformed or unverifiable kernel record, else null.
+// Non-kernel envelopes are ignored so existing exports verify unchanged.
+function checkKernelRecord(envelope, keyMap, state) {
+  if (typeof envelope.eventBytes !== 'string') return null;
+  let inner;
+  try { inner = JSON.parse(Buffer.from(envelope.eventBytes, 'base64').toString('utf8')); } catch { return null; }
+  if (!inner || inner.type !== 'secvelope-kernel-event') return null;
+  const pub = keyMap.get(envelope.key_id);
+  const sig = typeof envelope.signature === 'string' && envelope.signature.startsWith('ed25519:') ? envelope.signature.slice(8) : null;
+  if (!pub || !sig) return 'KERNEL_SIGNATURE_INVALID';
+  const preimage = Buffer.from(canonicalStringify({ type: envelope.type, version: envelope.version, key_id: envelope.key_id, eventBytes: envelope.eventBytes }), 'utf8');
+  let ok = false;
+  try { ok = crypto.verify(null, preimage, pub, Buffer.from(sig, 'base64')); } catch { ok = false; }
+  if (!ok) return 'KERNEL_SIGNATURE_INVALID';
+  if (!kernelEventFault(inner)) return 'KERNEL_ATTESTATION_INVALID';
+  if (inner.eventKind === 'kernel.launch') {
+    if (state.launches.has(inner.runId)) return 'KERNEL_DUPLICATE_RUN';
+    state.launches.set(inner.runId, inner);
+    state.tail = inner.runId;
+    return null;
+  }
+  const launch = state.launches.get(inner.runId);
+  if (!launch) return 'UNMATCHED_KERNEL_EXIT';
+  if (state.exited.has(inner.runId)) return 'KERNEL_DUPLICATE_RUN';
+  const actualFields = new Map(Object.entries(inner)), launchFields = new Map(Object.entries(launch));
+  for (const name of K_ATTESTED) if (actualFields.get(name) !== launchFields.get(name)) return 'KERNEL_ATTESTATION_MISMATCH';
+  state.exited.add(inner.runId);
+  state.exits += 1;
+  state.denials += inner.denialCount;
+  return null;
+}
+
 function verifySignedExport(doc, { pinnedPublicKeyPem = null } = {}) {
   if (!doc || typeof doc !== 'object' || !SIGNED_EXPORT_SCHEMAS.has(doc.schema) || doc.manifest?.schema !== doc.schema || typeof doc.signature !== 'string') {
     return { valid: false, error: 'EXPORT_SCHEMA_INVALID', reason: 'Not a secvelope.signed-export.v1 bundle.' };
@@ -110,6 +170,7 @@ function verifySignedExport(doc, { pinnedPublicKeyPem = null } = {}) {
   let signaturesVerified = 0;
   let previousHash = null;
   let segmentCount = 0;
+  const kernel = { launches: new Map(), exited: new Set(), exits: 0, denials: 0, tail: null };
 
   if (!Array.isArray(manifest.segments) || !manifest.segments.length) {
     return { valid: false, error: 'EXPORT_NO_SEGMENTS', reason: 'Bundle contains no receipt segments.' };
@@ -140,6 +201,8 @@ function verifySignedExport(doc, { pinnedPublicKeyPem = null } = {}) {
         if (previousHash !== null && typeof envelope.previousHash === 'string' && envelope.previousHash !== previousHash) {
           return { valid: false, error: 'CHAIN_LINK_BROKEN', reason: `Broken previousHash link at record ${rec.eventId || recordsVerified}.` };
         }
+        const kernelFault = checkKernelRecord(envelope, keyMap, kernel);
+        if (kernelFault) return { valid: false, error: kernelFault, reason: `Kernel receipt check failed at record ${rec.eventId || recordsVerified}.` };
         const sigStr = typeof envelope.signature === 'string' ? envelope.signature : (typeof rec.signature === 'string' ? rec.signature : null);
         const keyId = typeof envelope.keyId === 'string' ? envelope.keyId : (typeof rec.keyId === 'string' ? rec.keyId : null);
         if (sigStr && sigStr.startsWith('ed25519:') && keyId && keyMap.has(keyId)) {
@@ -151,8 +214,19 @@ function verifySignedExport(doc, { pinnedPublicKeyPem = null } = {}) {
     }
   }
 
+  let unmatched = 0;
+  for (const runId of kernel.launches.keys()) {
+    if (kernel.exited.has(runId)) continue;
+    // Only a trailing launch may still be running; it is reported, not failed.
+    if (runId !== kernel.tail) return { valid: false, error: 'UNMATCHED_KERNEL_LAUNCH', reason: `Kernel launch ${runId} has no kernel.exit.` };
+    unmatched += 1;
+  }
+  const kernelSummary = kernel.launches.size === 0 && kernel.exits === 0 ? null :
+    { launches: kernel.launches.size, exits: kernel.exits, unmatchedLaunches: unmatched, denials: kernel.denials, qualified: false };
+
   return {
     valid: true,
+    kernel: kernelSummary,
     streamId: manifest.streamId,
     segmentCount,
     recordsVerified,
@@ -190,6 +264,9 @@ if (require.main === module) {
   if (jsonMode) console.log(JSON.stringify(result, null, 2));
   else if (result.valid) {
     console.log(`ok ${result.recordsVerified} receipts across ${result.segmentCount} segment(s) verified offline (${result.continuityLinksVerified} key rotation link(s))`);
+    if (result.kernel) {
+      console.log(`kernel: ${result.kernel.launches} launch, ${result.kernel.exits} exit, ${result.kernel.unmatchedLaunches} active, ${result.kernel.denials} denial(s), qualified=false`);
+    }
   } else {
     console.error(`FAIL [${result.error}]: ${result.reason}`);
   }

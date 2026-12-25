@@ -11,3 +11,9 @@ node_modules/
 
 __pycache__/
 *.pyc
+
+# Compiled launchers are verified against the committed native manifest during distribution staging.
+/packages/cli/native/bin/landlock-linux-arm64
+/packages/cli/native/bin/landlock-linux-x64
+/packages/cli/native/bin/uds-loopback-bridge-linux-x64
+/packages/cli/native/bin/uds-loopback-bridge-linux-arm64

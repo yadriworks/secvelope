@@ -33,7 +33,7 @@ function section(text, heading) {
 }
 
 test('both packages carry one version, the CLI pins core to it exactly, and only explicit release runs accept publishable manifests', () => {
-  assert.equal(VERSION, '0.3.0');
+  assert.equal(VERSION, '0.4.0-rc.0');
   assert.equal(core.version, VERSION);
   assert.deepEqual(cli.dependencies, { '@yadriworks/secvelope-core': VERSION });
   assert.deepEqual(cli.bundledDependencies, ['@yadriworks/secvelope-core']);
@@ -149,11 +149,20 @@ test('the CHANGELOG has a 0.2.0 entry that names the MVP-1 set and the missing p
   assert.ok(changelog.indexOf('## [0.2.0]') < changelog.indexOf('## [Unreleased]'));
 });
 
-test('the CHANGELOG has an entry for this version, MVP-2, above 0.2.0, naming what it adds and what is never uploaded', () => {
+test('the pending preview precedes MVP-2 and states the qualification limits', () => {
   const changelog = read('CHANGELOG.md');
-  const entry = section(changelog, `## [${VERSION}] - MVP-2, 2026-12-24`);
-  for (const command of MVP2) assert.ok(entry.includes(`secvelope ${command}`), `CHANGELOG ${VERSION} names secvelope ${command}`);
+  const entry = section(changelog, `## [${VERSION}] - Unreleased kernel preview`);
+  assert.match(entry, /Procfs isolation/);
+  assert.match(entry, /no npm provenance/);
+  assert.match(entry, /no qualification claim/);
+  assert.ok(changelog.indexOf(`## [${VERSION}]`) < changelog.indexOf('## [0.3.0]'));
+});
+
+test('the CHANGELOG has an entry for the previous MVP-2 release, above 0.2.0, naming what it adds and what is never uploaded', () => {
+  const changelog = read('CHANGELOG.md');
+  const entry = section(changelog, `## [0.3.0] - MVP-2, 2026-12-24`);
+  for (const command of MVP2) assert.ok(entry.includes(`secvelope ${command}`), `CHANGELOG 0.3.0 names secvelope ${command}`);
   assert.match(entry, /no npm provenance/);
   assert.match(entry, /input digest/, 'the entry says the input digest is never uploaded');
-  assert.ok(changelog.indexOf(`## [${VERSION}]`) < changelog.indexOf('## [0.2.0]'));
+  assert.ok(changelog.indexOf(`## [0.3.0]`) < changelog.indexOf('## [0.2.0]'));
 });

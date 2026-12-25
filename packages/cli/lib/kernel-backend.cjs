@@ -118,12 +118,63 @@ async function guest(args, options) {
 }
 async function nerdctl(args, options) {
   if (process.platform === 'linux') return execute('docker',args,options);
-  return guest(['sudo','nerdctl','--namespace',namespace(),...args],options);
+  // Rootless only: the guest user's own nerdctl, never sudo. A missing rootless runtime is an explicit failure.
+  return guest(['nerdctl','--namespace',namespace(),...args],options);
 }
+// A project folder that Colima may share: never the home folder or the filesystem root.
+function colimaProjectRoot(projectRoot) {
+  if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot) || projectRoot.includes('\0') || projectRoot.includes(',') || projectRoot.includes(':')) refuse('KERNEL_SHARED_HOME_PROJECT_REQUIRED');
+  const resolved = path.resolve(projectRoot);
+  if (resolved === path.resolve(os.homedir()) || path.dirname(resolved) === resolved) refuse('KERNEL_MACOS_HOMEDIR_MOUNT_FORBIDDEN');
+  return resolved;
+}
+// The only host folders the VM shares: the active project (writable) and the run state parent (read-only).
+// A null project root (setup started outside any project) shares the run state parent alone, never the home folder.
+function colimaMountArgs(projectRoot, runStateDir) {
+  const root = projectRoot === null ? null : colimaProjectRoot(projectRoot);
+  if (typeof runStateDir !== 'string' || !path.isAbsolute(runStateDir) || runStateDir.includes(',') || runStateDir.includes(':') || path.dirname(path.resolve(runStateDir)) === path.resolve(runStateDir) ||
+      path.resolve(runStateDir) === path.resolve(os.homedir())) refuse('KERNEL_MACOS_HOMEDIR_MOUNT_FORBIDDEN');
+  return [...(root === null ? [] : ['--mount',`${root}:w`]),'--mount',`${path.resolve(runStateDir)}:ro`];
+}
+// The mounts an existing profile reports, as sorted paths with access modes. Missing evidence returns null.
+function reportedColimaMounts(profileInfo) {
+  const mounts = profileInfo && profileInfo.mounts;
+  if (!Array.isArray(mounts)) return null;
+  const entries = [];
+  for (const mount of mounts) {
+    let location, writable;
+    if (typeof mount === 'string') {
+      const match = /^(.+):(w|ro)$/.exec(mount);
+      if (!match) return null;
+      location = match[1]; writable = match[2] === 'w';
+    } else if (mount && typeof mount === 'object' && typeof mount.location === 'string' && typeof mount.writable === 'boolean' &&
+        (mount.mountPoint === undefined || mount.mountPoint === mount.location)) {
+      location = mount.location; writable = mount.writable;
+    } else return null;
+    if (!path.isAbsolute(location)) return null;
+    entries.push(`${path.resolve(location)}:${writable ? 'w' : 'ro'}`);
+  }
+  return entries.sort();
+}
+// Refuse (fail closed, no recreation) unless the existing profile's effective mounts equal the expected set.
+function verifyColimaMounts(profileInfo, projectRoot, runStateDir) {
+  const expected = colimaMountArgs(projectRoot, runStateDir).filter(entry => entry !== '--mount').sort();
+  const actual = reportedColimaMounts(profileInfo);
+  if (actual === null || actual.length !== expected.length || actual.some((entry, index) => entry !== expected.at(index)))
+    refuse('KERNEL_VM_MOUNTS_MISMATCH');
+}
+// A killed `--rm` container can still be listed while the runtime finishes removing it, and a forced removal issued
+// during that window can fail. Removal is retried a bounded number of times; cleanup counts as proven only when the
+// runtime successfully lists no container of this name. Anything else is still refused.
+const CLEANUP_ATTEMPTS = 10, CLEANUP_PAUSE_MS = 500;
 async function removeOwned(name) {
-  await nerdctl(['rm','-f',name],{timeoutMs:5000});
-  const remaining = await nerdctl(['ps','-a','--filter',`name=${name}`,'--format','{{.Names}}'],{timeoutMs:5000});
-  if (insistSuccess(remaining,'KERNEL_CLEANUP_UNPROVEN') !== '') refuse('KERNEL_CLEANUP_UNPROVEN');
+  for (let attempt = 1; ; attempt++) {
+    await nerdctl(['rm','-f',name],{timeoutMs:5000});
+    const remaining = await nerdctl(['ps','-a','--filter',`name=${name}`,'--format','{{.Names}}'],{timeoutMs:5000});
+    if (insistSuccess(remaining,'KERNEL_CLEANUP_UNPROVEN') === '') return;
+    if (attempt >= CLEANUP_ATTEMPTS) refuse('KERNEL_CLEANUP_UNPROVEN');
+    await new Promise(resolve => setTimeout(resolve, CLEANUP_PAUSE_MS));
+  }
 }
 async function runtimeInfo() {
   if (!['linux', 'darwin'].includes(process.platform)) refuse('KERNEL_PLATFORM_UNSUPPORTED');
@@ -135,6 +186,9 @@ async function runtimeInfo() {
   const lines = insistSuccess(result,'KERNEL_VM_UNAVAILABLE').split('\n');
   const uid = Number(lines.at(0)), gid = Number(lines.at(1));
   if (!Number.isSafeInteger(uid) || !uid || !Number.isSafeInteger(gid) || !gid) refuse('KERNEL_VM_IDENTITY_INVALID');
+  // The guest runtime must report itself rootless; anything else, or no answer, is refused.
+  const security = await nerdctl(['info','--format','{{json .SecurityOptions}}'],{timeoutMs:15000});
+  if (security.exitCode !== 0 || !/rootless/.test(security.stdout)) refuse('KERNEL_ROOTLESS_RUNTIME_REQUIRED');
   return {uid,gid,kernel:lines.at(2),architecture:lines.at(3)};
 }
 async function imageIdentity(image) {
@@ -161,8 +215,9 @@ async function imageIdentity(image) {
   return executionId;
 }
 // The macOS VM (owned Colima profile) or the Linux check, before any image is pulled.
-async function setupBackend() {
+async function setupBackend(options = {}) {
   if (process.platform === 'darwin') {
+    const mounts = colimaMountArgs(options.projectRoot, options.runStateDir);
     if (profile() !== 'secvelope') refuse('KERNEL_SETUP_ONLY_OWNED_PROFILE');
     const ownerDirectory = path.join(os.homedir(),'.secvelope');
     try { fs.mkdirSync(ownerDirectory,{mode:0o700}); } catch(error) { if(error.code!=='EEXIST') throw error; }
@@ -171,7 +226,9 @@ async function setupBackend() {
       refuse('KERNEL_CACHE_OWNER_REQUIRED');
     const marker = path.join(ownerDirectory,'kernel-vm-owner.json');
     const observed = insistSuccess(await execute('colima',['list','--json'],{timeoutMs:10000}),'KERNEL_VM_DISCOVERY_FAILED');
-    const existing = observed.split('\n').filter(Boolean).map(line=>JSON.parse(line)).some(item=>item.name==='secvelope');
+    const profiles = observed.split('\n').filter(Boolean).map(line=>JSON.parse(line));
+    const existingProfile = profiles.find(item=>item && item.name==='secvelope');
+    const existing = existingProfile !== undefined;
     if (fs.existsSync(marker)) {
       const stat = fs.lstatSync(marker);
       if (!stat.isFile() || stat.isSymbolicLink() || stat.uid!==process.getuid() || (stat.mode&0o777)!==0o600 || stat.size>1024)
@@ -183,8 +240,10 @@ async function setupBackend() {
       if (existing) refuse('KERNEL_VM_ALREADY_EXISTS_NOT_OWNED');
       fs.writeFileSync(marker,JSON.stringify({owner:'secvelope-local-kernel-v1',profile:'secvelope',uid:process.getuid()}),{flag:'wx',mode:0o600});
     }
+    // Reuse is allowed only when the profile's reported mounts are exactly the expected ones.
+    if (existing) verifyColimaMounts(existingProfile, options.projectRoot, options.runStateDir);
     const startArguments = existing ? ['start','--profile','secvelope'] : ['start','--profile','secvelope','--cpu','2','--memory','4','--disk','20',
-      '--runtime','containerd','--mount',`${os.homedir()}:w`];
+      '--runtime','containerd',...mounts];
     const started = await execute('colima',startArguments,{timeoutMs:300000});
     insistSuccess(started,'KERNEL_VM_SETUP_FAILED');
   } else if (process.platform !== 'linux') refuse('KERNEL_PLATFORM_UNSUPPORTED');
@@ -197,4 +256,104 @@ async function pullImages() {
     await imageIdentity(image);
   }
 }
-module.exports = { IMAGES, profile, namespace, stripBackendFatalLine, backendStderrRelay, execute, guest, nerdctl, removeOwned, runtimeInfo, imageIdentity, setupBackend, pullImages };
+// Backend selection. The choice is explicit: options.backend, else SECVELOPE_BACKEND, else 'auto'. Descriptors are
+// frozen, always report qualified:false, and name the backend a receipt may carry. Nothing here installs software or
+// changes a VM. The two delegated modules (kernel-backend-native.cjs, kernel-backend-wsl2.cjs) each export one factory,
+// nativeBackend(options) and wslBackend(options). A factory returns an object with a string `backend`, an async
+// `probe()` resolving {available:boolean, abi?:integer, code?:string}, and an async `run(request)`; a missing module,
+// a factory that throws a non-refusal error, or a malformed object is refused, never replaced by another backend.
+const BACKEND_CHOICES = new Set(['native', 'container', 'auto']);
+const BACKEND_NAMES = new Map([['native', 'linux-native-landlock'], ['wsl2', 'wsl2-landlock'], ['linux-container', 'linux-container-landlock'], ['colima-container', 'colima-container-landlock']]);
+const DELEGATED_TIERS = new Map([['wsl2', 'delegated-vm-wsl2']]);
+// Probe outcomes the selector passes through as their own refusal; anything else becomes the generic unavailable code.
+const PASS_THROUGH_CODES = new Set(['KERNEL_USERNS_RESTRICTED', 'KERNEL_ABI3_REQUIRED', 'KERNEL_LANDLOCK_UNAVAILABLE', 'KERNEL_WSL2_UNAVAILABLE', 'KERNEL_PLATFORM_UNSUPPORTED']);
+function describeBackend(kind, extra = {}) {
+  const name = BACKEND_NAMES.get(kind);
+  if (name === undefined) refuse('KERNEL_BACKEND_UNAVAILABLE');
+  return Object.freeze({ kind, backend: name, enforcementTier: DELEGATED_TIERS.get(kind) ?? null, delegated: DELEGATED_TIERS.has(kind), qualified: false, ...extra });
+}
+function requestedBackend(options) {
+  const value = options && options.backend !== undefined ? options.backend : (process.env.SECVELOPE_BACKEND || 'auto');
+  if (typeof value !== 'string' || !BACKEND_CHOICES.has(value)) refuse('KERNEL_BACKEND_INVALID');
+  return value;
+}
+function checkedHelper(helper, code = 'KERNEL_BACKEND_UNAVAILABLE') {
+  if (!helper || typeof helper !== 'object' || typeof helper.backend !== 'string' || typeof helper.probe !== 'function' || typeof helper.run !== 'function') refuse(code);
+  return helper;
+}
+// The factories come from the caller (kernel.cjs supplies the shipped modules), so this module never loads the
+// delegated modules and the module graph stays acyclic. A missing factory is refused, never replaced.
+function loadNative(options, deps) {
+  const factory = deps.nativeBackend;
+  if (typeof factory !== 'function') refuse('KERNEL_BACKEND_UNAVAILABLE');
+  const helper = checkedHelper(factory(options));
+  if (helper.backend !== BACKEND_NAMES.get('native')) refuse('KERNEL_BACKEND_UNAVAILABLE');
+  return helper;
+}
+function loadWsl(options, deps) {
+  const factory = deps.wslBackend;
+  if (typeof factory !== 'function') refuse('KERNEL_WSL2_UNAVAILABLE');
+  const helper = checkedHelper(factory(options), 'KERNEL_WSL2_UNAVAILABLE');
+  if (helper.backend !== BACKEND_NAMES.get('wsl2')) refuse('KERNEL_WSL2_UNAVAILABLE');
+  return helper;
+}
+// Runs a helper's probe. Success needs available === true and an integer Landlock ABI of at least 3; every other
+// outcome is a refusal carrying a stable code.
+async function confirmHelper(helper, fallbackCode) {
+  let outcome;
+  try { outcome = await helper.probe(); } catch (error) {
+    if (error && typeof error.code === 'string' && PASS_THROUGH_CODES.has(error.code)) throw error;
+    refuse(fallbackCode);
+  }
+  if (!outcome || typeof outcome !== 'object' || outcome.available !== true) {
+    refuse(outcome && typeof outcome.code === 'string' && PASS_THROUGH_CODES.has(outcome.code) ? outcome.code : fallbackCode);
+  }
+  if (!Number.isSafeInteger(outcome.abi) || outcome.abi < 3) refuse('KERNEL_ABI3_REQUIRED');
+  return outcome;
+}
+// The Docker runtime must answer before the Linux container backend is chosen, explicitly or as a fallback. Resolves
+// null when it answered, or the refusal code that explains why not (a missing binary, or a runtime that did not
+// answer). Under auto a failure keeps the original, actionable restriction as the refusal.
+async function verifyContainerRuntime(deps) {
+  const probe = deps.execute || execute;
+  try { insistSuccess(await probe('docker', ['version', '--format', '{{.Server.Version}}'], {timeoutMs: 10000}), 'KERNEL_VM_UNAVAILABLE'); } catch (error) {
+    return error && error.code === 'KERNEL_RUNTIME_NOT_INSTALLED' ? error.code : 'KERNEL_VM_UNAVAILABLE';
+  }
+  return null;
+}
+// Returns {descriptor, helper, fallback}. helper is null for the container backends. The two factories are always
+// passed in by the caller; platform and execute can be injected for local checks.
+async function selectBackend(options = {}, deps = {}) {
+  const platform = deps.platform || process.platform, choice = requestedBackend(options);
+  if (platform === 'win32') {
+    // Windows host processes are never confined; only delegation into WSL2, and only through the auto choice.
+    if (choice !== 'auto') refuse('KERNEL_BACKEND_UNSUPPORTED', {platform, backend: choice});
+    const helper = loadWsl(options, deps);
+    const probe = await confirmHelper(helper, 'KERNEL_WSL2_UNAVAILABLE');
+    return {descriptor: describeBackend('wsl2'), helper, probe, fallback: null};
+  }
+  if (platform === 'darwin') {
+    if (choice === 'native') refuse('KERNEL_BACKEND_UNSUPPORTED', {platform, backend: choice});
+    return {descriptor: describeBackend('colima-container'), helper: null, fallback: null};
+  }
+  if (platform !== 'linux') refuse('KERNEL_PLATFORM_UNSUPPORTED');
+  if (choice === 'container') {
+    // An explicit container request is honoured only when Docker answers; otherwise it is refused, never replaced.
+    const missing = await verifyContainerRuntime(deps);
+    if (missing !== null) refuse(missing, missing === 'KERNEL_RUNTIME_NOT_INSTALLED' ? {binary: 'docker'} : undefined);
+    return {descriptor: describeBackend('linux-container'), helper: null, fallback: null};
+  }
+  const helper = loadNative(options, deps);
+  let probe;
+  try {
+    probe = await confirmHelper(helper, 'KERNEL_BACKEND_UNAVAILABLE');
+  } catch (error) {
+    // Only restricted user namespaces, and only under auto, may continue on a verified container runtime, and the
+    // run result names that. Every other cause, and an explicit native request, is refused.
+    if (choice === 'auto' && error && error.code === 'KERNEL_USERNS_RESTRICTED' && await verifyContainerRuntime(deps) === null)
+      return {descriptor: describeBackend('linux-container'), helper: null, fallback: Object.freeze({from: BACKEND_NAMES.get('native'), reason: 'KERNEL_USERNS_RESTRICTED'})};
+    throw error;
+  }
+  return {descriptor: describeBackend('native'), helper, probe, fallback: null};
+}
+module.exports = { IMAGES, profile, namespace, stripBackendFatalLine, backendStderrRelay, execute, guest, nerdctl, removeOwned, colimaMountArgs, runtimeInfo, imageIdentity, setupBackend, pullImages, selectBackend, describeBackend, requestedBackend };

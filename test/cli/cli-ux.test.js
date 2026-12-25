@@ -56,7 +56,7 @@ test('usage errors name the offending option and the correct form', async t => {
     [['run', 'node', 'x.js'], 'Put the workload command after --: secvelope run -- COMMAND [ARGS...]'],
     [['run'], 'secvelope run needs a command after --: secvelope run -- COMMAND [ARGS...]'],
     [['run', '--events', 'x.ndjson', '--no-events', '--', 'sh'], '--events and --no-events cannot be combined; give one.'],
-    [['disconnect', '--', 'x'], 'A command after -- is accepted only by secvelope run.'],
+    [['disconnect', '--', 'x'], 'A command after -- is accepted only by secvelope run and secvelope wrap.'],
     [['connect', '--url', 'https://example.test', '--token-stdin'], 'secvelope connect needs --tenant and --agent.'],
     [['connect', '--url', 'https://example.test', '--tenant', 't', '--agent', 'a1', '--token-stdin', '--token-env', 'X'], '--token-stdin and --token-env both supply the credential; give only one.'],
   ];

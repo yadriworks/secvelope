@@ -80,4 +80,71 @@ function saveCutHint(stateDir, receipt) {
   fs.renameSync(temporary, file);
   return file;
 }
-module.exports = { findReceipt, receiptForDecision, cutFor, saveCutHint };
+// Lifecycle receipts for a kernel run. Each one is a signed record in the same stream as the tool decisions, written
+// through the core writer's kernel-event method. When core does not offer that method, or the report is missing any
+// field the record needs, nothing is written and the call refuses (fail closed); no weaker record is substituted.
+const HEX64 = /^[0-9a-f]{64}$/;
+const RUN_ID = /^[0-9a-f]{32}$/;
+const TIERS = new Set(['primary-abi6', 'primary-abi4-5', 'degraded-abi3', 'delegated-vm-macos', 'delegated-vm-wsl2']);
+const BACKENDS = new Set(['linux-native-landlock', 'linux-container-landlock', 'colima-container-landlock', 'wsl2-landlock']);
+const REASON = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const hexMask = value => (Number.isSafeInteger(value) && value >= 0 && value <= 0xffff) ? '0x' + value.toString(16).padStart(16, '0') : null;
+// The denial fields a signed record may carry. The signed schema is closed: it holds one count and one signal
+// ('kernel-native', 'proxy-authoritative' or 'none') and has no per-layer breakdown or inferred-signal field, so a
+// breakdown is never written and output-inferred counts are recorded as 'none' (never as a denial count).
+// When both kernel layers and the egress proxy reported, one signal cannot name both: the count then covers
+// only the kernel layers (fs, syscall) and the egress denials are left out rather than attributed to the wrong source.
+// Only bounded integers from a validated telemetry summary are read; no path, host or file content can reach a receipt.
+const MAX_DENIAL_COUNT = 2147483647;
+function denialFields(kernel) {
+  const t = kernel.denialTelemetry;
+  if (!t || typeof t !== 'object' || t.available !== true || !t.breakdown || typeof t.breakdown !== 'object') return { denialCount: 0, denialSignal: 'none' };
+  const { fs: fsCount, syscall, egress } = t.breakdown;
+  if (![fsCount, syscall, egress].every(value => Number.isSafeInteger(value) && value >= 0)) return { denialCount: 0, denialSignal: 'none' };
+  const kernelCount = fsCount + syscall;
+  if (t.signal === 'kernel-native' && kernelCount <= MAX_DENIAL_COUNT) return { denialCount: kernelCount, denialSignal: 'kernel-native' };
+  if (t.signal === 'proxy-authoritative' && egress <= MAX_DENIAL_COUNT) return { denialCount: egress, denialSignal: 'proxy-authoritative' };
+  return { denialCount: 0, denialSignal: 'none' };
+}
+function kernelBody(runId, kernel, eventKind) {
+  if (typeof runId !== 'string' || !RUN_ID.test(runId) || !kernel || typeof kernel !== 'object') throw failure('E_KERNEL_RECEIPT_INPUT');
+  const filtered = kernel.network === 'filtered-proxy';
+  const egressPolicySha256 = filtered ? kernel.egressPolicySha256 : null;
+  const body = { version: 1, eventKind, runId, eventId: `kernel-${eventKind === 'kernel.launch' ? 'launch' : 'exit'}-${runId}`,
+    enforcementTier: kernel.enforcementTier, backend: kernel.backend, landlockAbi: kernel.abi,
+    handledAccessFs: hexMask(kernel.handledAccessFs), handledAccessNet: hexMask(kernel.handledAccessNet), scoped: hexMask(kernel.scoped),
+    seccompProfile: kernel.seccomp, seccompProfileSha256: kernel.seccompProfileSha256, launcherBinarySha256: kernel.binarySha256,
+    rulesetSha256: kernel.rulesetFingerprint, policyDigest: kernel.policySha256,
+    egressMode: filtered ? 'uds-proxy-allowlist' : 'none', egressPolicySha256: egressPolicySha256 === undefined ? null : egressPolicySha256,
+    qualified: false, ...(eventKind === 'kernel.exit' ? denialFields(kernel) : { denialCount: 0, denialSignal: 'none' }) };
+  if (!TIERS.has(body.enforcementTier) || !BACKENDS.has(body.backend) || !Number.isSafeInteger(body.landlockAbi) || body.landlockAbi < 3 ||
+      body.handledAccessFs === null || body.handledAccessNet === null || body.scoped === null || body.seccompProfile !== 'strict-allowlist-v1' ||
+      kernel.qualified !== false || ![body.seccompProfileSha256, body.launcherBinarySha256, body.rulesetSha256, body.policyDigest].every(value => HEX64.test(value || '')) ||
+      (filtered && !HEX64.test(egressPolicySha256 || ''))) throw failure('E_KERNEL_RECEIPT_INPUT');
+  return body;
+}
+async function appendKernelEvent(project, body) {
+  const loadedState = await loaded(project);
+  const authority = await receipts.keys.open({ root: loadedState.storeDir, streamId: loadedState.config.streamId });
+  const writer = receipts.createWriter(authority);
+  try {
+    if (typeof writer.writeKernelEvent !== 'function') throw failure('E_KERNEL_RECEIPT_UNSUPPORTED');
+    const ack = await writer.writeKernelEvent({ ...body, occurredAt: new Date().toISOString() });
+    if (!ack || ack.committed !== true) throw failure('E_KERNEL_RECEIPT_NOT_COMMITTED');
+    return ack;
+  } finally { await writer.close(); }
+}
+// Signed kernel.launch for a run whose launcher report was validated. `kernel` is the run result's kernel summary.
+async function appendKernelLaunchReceipt({ project = process.cwd(), runId, kernel } = {}) {
+  return appendKernelEvent(project, kernelBody(runId, kernel, 'kernel.launch'));
+}
+// Signed kernel.exit. A run stopped by the timeout or the egress watchdog (killed, no exit code) is recorded as exit
+// code 137 with the termination reason; any other missing exit code is recorded as 1 with the reason 'abnormal-exit'.
+async function appendKernelExitReceipt({ project = process.cwd(), runId, kernel, exitCode = null, signal = null, stopped = null } = {}) {
+  const killed = signal === 'SIGKILL' || (typeof stopped === 'string' && stopped.length > 0);
+  const code = Number.isInteger(exitCode) && exitCode >= 0 && exitCode <= 255 ? exitCode : killed ? 137 : 1;
+  const raw = typeof stopped === 'string' && stopped ? stopped.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 64) : killed ? 'sigkill' : Number.isInteger(exitCode) ? 'exited' : 'abnormal-exit';
+  const terminationReason = REASON.test(raw) ? raw : 'unspecified';
+  return appendKernelEvent(project, { ...kernelBody(runId, kernel, 'kernel.exit'), exitCode: code, terminationReason });
+}
+module.exports = { findReceipt, receiptForDecision, cutFor, saveCutHint, appendKernelLaunchReceipt, appendKernelExitReceipt };

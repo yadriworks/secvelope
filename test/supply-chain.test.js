@@ -84,6 +84,9 @@ const store = process.env.FAKE_LOG + '.pulled';
 const pulled = fs.existsSync(store) ? fs.readFileSync(store, 'utf8').split('\\n').filter(Boolean) : [];
 if (['list', 'start'].some(verb => args.includes(verb))) process.exit(0);
 if (args.includes('pull')) { if (process.env.FAKE_DIGEST !== 'absent') fs.appendFileSync(store, args.at(-1) + '\\n'); process.exit(0); }
+if (args.includes('nerdctl') && args.includes('info') && args.includes('--format')) {
+  process.stdout.write(JSON.stringify(['name=rootless'])); process.exit(0);
+}
 if (args.includes('sh') && args.at(args.indexOf('sh') + 1) === '-c') { process.stdout.write('501\\n1000\\n6.8.0\\naarch64\\n'); process.exit(0); }
 const at = args.indexOf('inspect');
 if (at > 0 && args.at(at - 1) === 'image') {

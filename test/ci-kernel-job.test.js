@@ -18,6 +18,7 @@ const WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'u
 const PREPARE = 'Prepare kernel compiler and workload images';
 const RUN = 'Run real kernel syscall, CLI run and self-test tests';
 const GUARD = 'Fail on any skipped, cancelled or failing test';
+const SCORECARD = 'Print offline defensive scorecard';
 const LIVE_FILES = 'test/kernel.test.js test/cli/events.test.js test/cli/selftest.test.js';
 
 // From the exact two-space job key through the next two-space job key or EOF.
@@ -106,7 +107,7 @@ test('CIK-1: the kernel job runs the library, CLI events and self-test live test
   const lines = jobLines(WORKFLOW, 'kernel');
   assert.ok(lines.length > 0, 'the workflow has a kernel job');
   const steps = lines.filter(line => line.startsWith('      - name: ')).map(line => line.slice('      - name: '.length));
-  assert.deepEqual(steps, ['Checkout', 'Setup Node', 'Install dependencies', 'Verify native Linux runner and Docker backend', PREPARE, RUN, GUARD]);
+  assert.deepEqual(steps, ['Checkout', 'Setup Node', 'Install dependencies', 'Verify native Linux runner and Docker backend', PREPARE, RUN, GUARD, SCORECARD]);
   assert.ok(lines.includes('    timeout-minutes: 20'));
   const strategy = lines.slice(lines.indexOf('    strategy:'), lines.indexOf('    steps:'));
   assert.deepEqual(strategy, [
@@ -284,6 +285,37 @@ test('CIK-4: the prepare step prints the kernel and an integer Landlock ABI, and
   assert.equal(abi, 4);
   assert.notEqual(check(missing).status, 0);
   assert.notEqual(check({ ...setup, abi: '4' }).status, 0);
+});
+
+test('CIK-6: the scorecard is offline, read-only, keeps qualified false and needs real TAP evidence', t => {
+  const lines = jobLines(WORKFLOW, 'kernel');
+  const scorecard = stepScript(lines, SCORECARD);
+  assert.ok(scorecard, 'the scorecard step has a run script');
+  assert.ok(lines.indexOf(`      - name: ${SCORECARD}`) > lines.indexOf(`      - name: ${GUARD}`), 'the scorecard follows the guard');
+  assert.equal(scorecard.split(/\r?\n/).at(0), 'tap="$RUNNER_TEMP/kernel-live.tap"');
+  assert.doesNotMatch(scorecard, />|curl|wget|\bgh\b|secrets|\btoken\b/i);
+  assert.doesNotMatch(WORKFLOW, /qualified=true/);
+  assert.match(WORKFLOW, /^on:\n {2}workflow_dispatch:\n\npermissions:\n {2}contents: read$/m);
+
+  const { dir } = generate(t, guardScript(), { 'a.test.js': HEADER + "test('passes', () => {});\n" });
+  const ok = runScript(scorecard, dir);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /^# skipped 0$/m);
+  assert.match(ok.stdout, /^qualified=false$/m);
+
+  const missing = runScript(scorecard, freshDir(t));
+  assert.notEqual(missing.status, 0);
+  assert.doesNotMatch(missing.stdout, /qualified=/);
+
+  const empty = freshDir(t);
+  fs.writeFileSync(path.join(empty, 'kernel-live.tap'), '');
+  assert.notEqual(runScript(scorecard, empty).status, 0);
+
+  const partial = freshDir(t);
+  fs.writeFileSync(path.join(partial, 'kernel-live.tap'), '# tests 1\n# pass 1\n');
+  const incomplete = runScript(scorecard, partial);
+  assert.notEqual(incomplete.status, 0);
+  assert.doesNotMatch(incomplete.stdout, /qualified=/);
 });
 
 test('CIK-5: the ordinary test job is unchanged and never sets the live flag', () => {

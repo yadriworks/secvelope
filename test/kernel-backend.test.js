@@ -113,3 +113,70 @@ b.imageIdentity(b.IMAGES.node).then(() => process.stdout.write('{}'), error => p
   assert.match(said.next, /docs\/kernel-offline\.md/);
   assert.equal(run({ FAKE_INSPECT: 'other' }).code, 'KERNEL_IMAGE_ID_INVALID', 'the digest check is not relaxed');
 });
+// ── AC-104-4: an existing VM profile that is not provably owned is never accepted ──
+// A fake colima that logs every invocation and reports one existing profile by name.
+const LOGGING_FAKE = `const fs = require('node:fs');
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(args) + '\\n');
+if (args[0] === 'list') { if (process.env.FAKE_LIST_NAME) process.stdout.write(JSON.stringify({ name: process.env.FAKE_LIST_NAME }) + '\\n'); process.exit(0); }
+process.exit(0);`;
+function setupAttempt(t, { listName, marker, profileName }) {
+  const extra = {};
+  const { env, home } = offlineRuntime(t, extra);
+  const dir = path.dirname(home);
+  const log = path.join(dir, 'calls.log');
+  fs.writeFileSync(log, '');
+  fs.writeFileSync(env.FAKE_JS, LOGGING_FAKE);
+  env.FAKE_LOG = log;
+  if (listName) env.FAKE_LIST_NAME = listName;
+  if (profileName) env.SECVELOPE_VM_PROFILE = profileName;
+  const project = path.join(dir, 'project'), state = path.join(dir, 'state');
+  fs.mkdirSync(project); fs.mkdirSync(state);
+  const ownerDirectory = path.join(home, '.secvelope');
+  if (marker !== undefined) {
+    fs.mkdirSync(ownerDirectory, { mode: 0o700 }); fs.chmodSync(ownerDirectory, 0o700);
+    fs.writeFileSync(path.join(ownerDirectory, 'kernel-vm-owner.json'), marker, { mode: 0o600 }); fs.chmodSync(path.join(ownerDirectory, 'kernel-vm-owner.json'), 0o600);
+  }
+  const driver = `Object.defineProperty(process, 'platform', { value: 'darwin' });
+const b = require(${JSON.stringify(path.join(ROOT, 'packages/cli/lib/kernel-backend.cjs'))});
+b.setupBackend({ projectRoot: ${JSON.stringify(project)}, runStateDir: ${JSON.stringify(state)} }).then(() => process.stdout.write('{}'), error => process.stdout.write(JSON.stringify({ code: error.code })));`;
+  const out = require('node:child_process').spawnSync(process.execPath, ['-e', driver], { env, encoding: 'utf8', timeout: 60000 });
+  const calls = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+  return { result: JSON.parse(out.stdout), calls, markerPath: path.join(ownerDirectory, 'kernel-vm-owner.json') };
+}
+test('AC-104-4: an existing profile with no ownership marker is refused, never started, and never claimed', { skip: offlineSkip }, t => {
+  const attempt = setupAttempt(t, { listName: 'secvelope' });
+  assert.equal(attempt.result.code, 'KERNEL_VM_ALREADY_EXISTS_NOT_OWNED');
+  assert.ok(!attempt.calls.some(call => call[0] === 'start'), 'the unowned profile is not started');
+  assert.ok(!fs.existsSync(attempt.markerPath), 'no ownership marker is written for a profile that was not created here');
+});
+test('AC-104-4: an ownership marker for another profile or owner is refused before any start', { skip: offlineSkip }, t => {
+  const wrongProfile = setupAttempt(t, { listName: 'secvelope', marker: JSON.stringify({ owner: 'secvelope-local-kernel-v1', profile: 'other', uid: process.getuid() }) });
+  assert.equal(wrongProfile.result.code, 'KERNEL_VM_OWNERSHIP_INVALID');
+  assert.ok(!wrongProfile.calls.some(call => call[0] === 'start'));
+  const wrongOwner = setupAttempt(t, { listName: 'secvelope', marker: JSON.stringify({ owner: 'someone-else', profile: 'secvelope', uid: process.getuid() }) });
+  assert.equal(wrongOwner.result.code, 'KERNEL_VM_OWNERSHIP_INVALID');
+  assert.ok(!wrongOwner.calls.some(call => call[0] === 'start'));
+  const wrongUid = setupAttempt(t, { listName: 'secvelope', marker: JSON.stringify({ owner: 'secvelope-local-kernel-v1', profile: 'secvelope', uid: process.getuid() + 1 }) });
+  assert.equal(wrongUid.result.code, 'KERNEL_VM_OWNERSHIP_INVALID');
+  assert.ok(!wrongUid.calls.some(call => call[0] === 'start'));
+  const oversized = setupAttempt(t, { listName: 'secvelope', marker: ' '.repeat(2048) });
+  assert.equal(oversized.result.code, 'KERNEL_VM_OWNERSHIP_INVALID');
+  assert.ok(!oversized.calls.some(call => call[0] === 'start'));
+});
+test('AC-104-4: setup never operates on a profile other than the owned one', { skip: offlineSkip }, t => {
+  const attempt = setupAttempt(t, { listName: 'other-project', profileName: 'other-project' });
+  assert.equal(attempt.result.code, 'KERNEL_SETUP_ONLY_OWNED_PROFILE');
+  assert.ok(!attempt.calls.some(call => call[0] === 'start'));
+});
+test('AC-104-4: the VM mounts are exactly the project (writable) and the run state (read-only), and nothing broader', () => {
+  const { colimaMountArgs } = require('../packages/cli/lib/kernel-backend.cjs');
+  const os = require('node:os');
+  const project = path.join(path.sep, 'tmp', 'project-a'), state = path.join(path.sep, 'tmp', 'state-a');
+  assert.deepEqual(colimaMountArgs(project, state), ['--mount', `${project}:w`, '--mount', `${state}:ro`]);
+  assert.deepEqual(colimaMountArgs(null, state), ['--mount', `${state}:ro`], 'no project means no project mount and never the home folder');
+  for (const bad of [os.homedir(), path.sep, 'relative/dir', `${project},extra`, `${project}:rw`, `${project}\0x`, undefined])
+    assert.throws(() => colimaMountArgs(bad, state), error => typeof error.code === 'string' && /^KERNEL_/.test(error.code), String(bad));
+  for (const bad of [os.homedir(), path.sep, 'relative/dir', `${state},extra`, `${state}:rw`, undefined])
+    assert.throws(() => colimaMountArgs(project, bad), error => error.code === 'KERNEL_MACOS_HOMEDIR_MOUNT_FORBIDDEN', String(bad));
+});

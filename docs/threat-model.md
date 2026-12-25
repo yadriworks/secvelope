@@ -239,7 +239,7 @@ receipt), **Enforced (tier 2 only)** (only inside a `secvelope run` workload),
 |---|---|
 | Secret-file reads through tools and listed readers (`Read .env`, `cat .env`, `git show HEAD:.env`) | **Enforced** |
 | `git grep`, and a secret the agent stages with `git add` | A word a deny pattern matches as written (`git grep TOKEN -- .env`, `git grep TOKEN -- '*.pem'`, `git grep TOKEN HEAD:.env`, `git add .env`; other glob pathspecs are not expanded), and a `--no-index` or `--untracked` search, or one outside a git repository (found as git finds it, from the folder git runs in: a `.git` folder git passes over, such as an empty one, does not count, nor a repository whose config declares a format some git release refuses, such as `refStorage` at version 0, and then the whole folder holding it is checked, as git, run there or below, searches all of it, also with `--no-index`; nor a `.git` that is a symbolic link), of a folder holding a denied file: **Enforced**; such a search in a repository git declines to use (another user's, outside `safe.directory`, or above a `GIT_CEILING_DIRECTORIES` entry), which still counts as one, and one after an earlier command of the same call changed what git finds (a `git init`, or a `HEAD` or `config` it writes), since the gate reads it as it is when the call is made: **Not addressed**; a secret git tracks, which `git grep` in its default mode searches with the other files git tracks (the gate does not see which those are), as `git log -p` prints it: **Not addressed**. That includes a secret the agent stages itself: under either template in enforce mode, `git add -A`, `git add .`, `git add --all`, `git add -- .`, `git add <folder>`, `git add ':/'` and `git add -N .` stage an untracked one and `git add -f`, `git add -Af` and `git add --force --all` an ignored one, outside any repository after `git init`; `git grep` and `git diff --cached` then print it, and after `git commit` so do `git log -p` and `git show HEAD`: **Not addressed** (KNOWN-ISSUES.md, DEV-21) |
-| Deletes outside the project, `git push --force`, `git reset --hard` | **Enforced** |
+| Deletes outside the project, force-pushing to a Git remote, `git reset --hard` | **Enforced** |
 | Agent-config and hook edits through tools (`.claude/settings.local.json`, `.mcp.json`, `.secvelope`) | **Enforced** |
 | Hard links: making one to a write- or read-denied file (`ln .mcp.json m.txt`, `cp -al .claude x`), writing into any file that has other hard-linked names (`PATH_WRITEDENY`, rule `PATH_HARDLINK_ALIAS`), and writing through a name that another part of the same command links or moves (`ln x y && echo > y`, `ln -s .claude c && echo > c/settings.json`, rule `PATH_LINKED_IN_CALL`) | **Enforced** for the commands the gate parses; writes by commands it cannot see into: known bypass 1; reading a hard link that already exists to a read-denied file, through its other name: **Not addressed** |
 | Scripts the agent writes and runs (`python3 src/t.py`, `node src/a.js`) | **Recorded** (`SUBPROCESS_AUDIT`); what the script does: **Not addressed** (the agent's scripts run outside `secvelope run`; see [Tier 2 known limits](#tier-2-known-limits)) |
@@ -523,6 +523,17 @@ Not bounded:
 16. The launcher is **compiled from source** on every run, with no release
     digest to compare it with, and launch folders holding every granted path
     are never removed (`docs/kernel.md:57-63`).
+17. **Windows and WSL2.** Native Windows host processes are never confined.
+    The WSL2 delegation module is provisional: it validates a guest and builds
+    fixed-argument `wsl.exe` launches (`docs/kernel.md:330-343`), but no report
+    channel exists yet, so no run can complete, and nothing has been run on a
+    real Windows host. No WSL2 boundary is claimed (`docs/kernel.md:345-354`).
+18. **Native Linux and Kubernetes.** The native backend is a draft and no
+    platform is verified. Its documented pod requirements (no
+    `privileged: true`, no `CAP_SYS_ADMIN`, `allowPrivilegeEscalation: false`)
+    are requirements, not a claim that a pod meeting them is confined. Automatic
+    selection falls back, with an explicit report, only on restricted user
+    namespaces and only to verified Docker (`docs/kernel.md:358-372`).
 
 ## Reporting
 

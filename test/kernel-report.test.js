@@ -147,14 +147,28 @@ test('REPORT-3: the run result keeps every kernel field, value and caveat in ord
     compiled, plan, allowCreation: false };
   const out = runResult(input);
   assert.deepEqual(Object.keys(out), ['exitCode','signal','stdout','stderr','kernel']);
-  assert.deepEqual(Object.keys(out.kernel), ['restricted','abi','uid','gid','qualified','rules',...NEG_KEYS,'seccomp','seccompArch','seccompProfileSha256','kernel','architecture','backend','runtimeImage','binarySha256','sourceSha256','compilerImage','policySha256','rulesetFingerprint','creation','entriesExamined','reportPath','network','capabilities','fdImportFilter','workspaceMounts','policyScope','resourceLimits','caveats']);
+  assert.deepEqual(Object.keys(out.kernel), ['restricted','abi','uid','gid','qualified','rules',...NEG_KEYS,'seccomp','seccompArch','seccompProfileSha256','kernel','architecture','backend','runtimeImage','binarySha256','sourceSha256','compilerImage','policySha256','rulesetFingerprint','creation','entriesExamined','reportChannel','reportPath','network','capabilities','fdImportFilter','workspaceMounts','policyScope','resourceLimits','caveats']);
   assert.equal(out.kernel.seccomp, 'strict-allowlist-v1');
   assert.equal(out.kernel.seccompArch, 'x86_64');
   assert.equal(out.kernel.seccompProfileSha256, PROFILE);
   assert.equal(out.kernel.policySha256, policyDigest(compiled.policy));
   assert.equal(out.kernel.rulesetFingerprint, crypto.createHash('sha256').update(plan).digest('hex'));
+  // Legacy mode (no descriptor transport): the file channel and its unchanged path.
+  assert.equal(out.kernel.reportChannel, 'file');
   assert.equal(out.kernel.reportPath, path.join('/srv/state', 'report.json'));
+  // Descriptor transport: no on-disk report path exists, and the channel says so; field order is unchanged.
+  const fdKernel = runResult({ ...input, built: { ...input.built, reportChannel: 'fd' } }).kernel;
+  assert.deepEqual(Object.keys(fdKernel), Object.keys(out.kernel));
+  assert.equal(fdKernel.reportChannel, 'fd');
+  assert.equal(fdKernel.reportPath, null);
   assert.equal(out.kernel.network, 'container-none');
+  assert.ok(!Object.hasOwn(out.kernel, 'egressPolicySha256'));
+  const filtered = runResult({ ...input, egressPolicySha256: 'a'.repeat(64) }).kernel;
+  assert.equal(filtered.network, 'filtered-proxy');
+  assert.equal(filtered.egressPolicySha256, 'a'.repeat(64));
+  assert.ok(filtered.caveats.includes('FILTERED_PROXY_EGRESS_ENABLED'));
+  assert.equal(filtered.qualified, false);
+  assert.throws(() => runResult({ ...input, egressPolicySha256: 'invalid' }), { code: 'KERNEL_REPORT_INVALID' });
   assert.equal(out.kernel.capabilities, 'dropped');
   assert.equal(out.kernel.fdImportFilter, false);
   assert.deepEqual(out.kernel.workspaceMounts, { root: 'read-only', writeDirectories: 1, writeFiles: 1, readOnlyMasks: 0, privateStateMasks: 1, listingRoots: 1, symlinks: 0, withheldHardLinks: 0 });

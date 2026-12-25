@@ -69,7 +69,7 @@ async function needsHuman(command,options,preamble){
 }
 function fail(code,message,next) { const error=new Error(message||code); error.code=code; if(message)error.publicMessage=message; if(next)error.publicNext=next; throw error; }
 // Commands and the options each one accepts.
-const COMMANDS=['setup','init','check','enforce','status','run','connect','disconnect','policy','hook','verify','trust-view','workflow','retention','relocate','doctor','serve','stop','test','runs','observe','sync','allow','approve','local','remove','mcp','fleet','keys','export','sidecar','help','version'];
+const COMMANDS=['setup','init','check','enforce','status','run','wrap','connect','disconnect','policy','hook','verify','trust-view','workflow','retention','relocate','doctor','serve','stop','test','runs','observe','sync','allow','approve','local','remove','mcp','fleet','keys','export','sidecar','help','version'];
 const SCOPES=new Map([
   ['init',['--project','--bundle','--mode','--template','--no-hooks','--for-image','--accept-policy','--public-key','--json','--help']],
   ['fleet',['--project','--policy','--key','--public-key','--bundle','--out','--out-dir','--issuer','--baseline-id','--registry','--agent-id','--token-env','--purge','--json','--help']],
@@ -82,6 +82,7 @@ const SCOPES=new Map([
   ['check',['--project','--session','--agent','--approval-token','--json','--help']],
   ['approve',['--project','--json','--help']],
   ['run',['--project','--events','--no-events','--json','--help']],
+  ['wrap',['--project','--policy','--timeout-ms','--memory','--cpus','--pids-limit','--tty','--no-tty','--egress-allow','--json','--help']],
   ['setup',['--json','--help']],
   ['doctor',['--json','--help']],
   ['verify',['--project','--expected-cut','--json','--help']],
@@ -100,7 +101,7 @@ const SCOPES=new Map([
   ['local',localLib.OPTIONS],
 ]);
 const DEFAULT_SCOPE=['--project','--json','--help'];
-const VALUE_HINT=new Map([['--local-model','NAME'],['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--approval-token','TOKEN'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--bundle','FILE'],['--app-image','IMAGE'],['--accept-policy','FILE'],['--public-key','FILE'],['--policy','FILE'],['--key','FILE'],['--out-dir','DIR'],['--issuer','NAME'],['--baseline-id','ID'],['--registry','FILE|URL'],['--key-dir','DIR'],['--port','PORT'],['--host','HOST'],['--tenants-dir','DIR'],['--store-file','FILE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR']]);
+const VALUE_HINT=new Map([['--local-model','NAME'],['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--approval-token','TOKEN'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--bundle','FILE'],['--app-image','IMAGE'],['--accept-policy','FILE'],['--public-key','FILE'],['--policy','FILE'],['--key','FILE'],['--out-dir','DIR'],['--issuer','NAME'],['--baseline-id','ID'],['--registry','FILE|URL'],['--key-dir','DIR'],['--port','PORT'],['--host','HOST'],['--tenants-dir','DIR'],['--store-file','FILE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR'],['--timeout-ms','MS'],['--memory','SIZE'],['--cpus','N'],['--pids-limit','N'],['--egress-allow','HOST[:PORT]']]);
 const ALL_OPTIONS=new Set([...DEFAULT_SCOPE,...Array.from(SCOPES.values()).flat()]);
 const TOP_LEVEL=['--help','-h','--version'];
 // Only option-shaped or word-shaped tokens are ever echoed back: any other value could be a credential.
@@ -231,12 +232,12 @@ function parse(argv) {
   while(args.length) {
     const token=args.shift();
     if(token==='--') { options.rest=args.slice(); break; }
-    if(!token.startsWith('-'))usage(command==='run'?'Put the workload command after --: secvelope run -- COMMAND [ARGS...]':`secvelope ${command} got an unexpected value (not shown, in case it is a credential); a value only follows its option.`,forms);
+    if(!token.startsWith('-'))usage(command==='run'?'Put the workload command after --: secvelope run -- COMMAND [ARGS...]':command==='wrap'?'Put the command after --: secvelope wrap [OPTIONS] -- COMMAND [ARGS...]':`secvelope ${command} got an unexpected value (not shown, in case it is a credential); a value only follows its option.`,forms);
     const name=optionName(token);
     if(name&&token.includes('=')&&supported.includes(name))usage(VALUE_HINT.has(name)?`${name} takes its value after a space: secvelope ${command} ${form(name)}`:`${name} takes no value: secvelope ${command} ${name}`,forms);
     if(!name||!supported.includes(token))usage(`${name||'That option'} is not an option of secvelope ${command}.`,forms);
     // --environment is the one option given once per value (secvelope policy export --sentinel).
-    if(seen.has(token)&&token!=='--environment')usage(`${token} is given more than once; give it once.`,forms);
+    if(seen.has(token)&&token!=='--environment'&&token!=='--egress-allow')usage(`${token} is given more than once; give it once.`,forms);
     seen.add(token);
     if(token==='--json') {options.json=true;continue;}
     if(token==='--workflow'){options.workflow=true;continue;}
@@ -260,6 +261,8 @@ function parse(argv) {
     if(token==='--signed') {options.signed=true;continue;}
     if(token==='--allow-unauthenticated') {options.allowUnauthenticated=true;continue;}
     if(token==='--help') {options.help=true;continue;}
+    if(token==='--tty') {options.ttyFlag=true;continue;}
+    if(token==='--no-tty') {options.noTtyFlag=true;continue;}
     const value=args.shift(); if(!value || value.startsWith('--')) usage(`${token} needs a value: secvelope ${command} ${form(token)}`,forms);
     if(token==='--project'){options.project=path.resolve(value);options.projectExplicit=true;}
     if(token==='--mode')options.mode=value;
@@ -287,6 +290,11 @@ function parse(argv) {
     if(token==='--accept-policy')options.acceptPolicy=value;
     if(token==='--public-key')options.publicKey=value;
     if(token==='--policy')options.policyFile=value;
+    if(token==='--timeout-ms')options.timeoutRaw=value;
+    if(token==='--memory')options.memoryRaw=value;
+    if(token==='--cpus')options.cpusRaw=value;
+    if(token==='--pids-limit')options.pidsRaw=value;
+    if(token==='--egress-allow')(options.egressRaw||=[]).push(value);
     if(token==='--key')options.keyFile=value;
     if(token==='--bundle')options.bundleFile=value;
     if(token==='--out-dir')options.outDir=value;
@@ -328,11 +336,123 @@ function parse(argv) {
   }
   if(options.workflow&&(options.agentId||options.session||options.localModel))
     usage('The workflow view covers the project workflow history.', 'Use secvelope trust-view --workflow [--project DIR] [--expected-cut FILE] [--json].');
-  if(options.rest.length && command!=='run')usage('A command after -- is accepted only by secvelope run.','secvelope run -- COMMAND [ARGS...]');
+  if(command==='wrap'&&!options.help)options.wrap=validateWrapOptions(options,seen);
+  if(options.rest.length && command!=='run' && command!=='wrap')usage('A command after -- is accepted only by secvelope run and secvelope wrap.','secvelope run -- COMMAND [ARGS...]');
   if(!options.projectExplicit && !['init','remove','help','--help','-h','--version','-v','local','check','gate','mcp-proxy'].includes(command)) {
     options.project=state.discoverProjectRoot(options.project);
   }
   return {command,options};
+}
+// secvelope wrap: exit codes are fixed. 0..124 is the command's own code; 125 means setup or enforcement
+// failed and the command never started (this includes every usage error); 126 not executable or blocked
+// by policy; 127 not found; 137 stopped by the timeout, the memory limit or the egress watchdog.
+const WRAP_EXIT_SETUP=125,WRAP_EXIT_BLOCKED=126,WRAP_EXIT_NOT_FOUND=127,WRAP_EXIT_STOPPED=137;
+const WRAP_DEFAULT_TIMEOUT_MS=1800000,WRAP_MAX_TIMEOUT_MS=7*24*3600*1000;
+const WRAP_DEFAULT_MEMORY='2g',WRAP_DEFAULT_CPUS='2',WRAP_DEFAULT_PIDS=512;
+const WRAP_MIN_MEMORY_BYTES=16*1024*1024,WRAP_MAX_MEMORY_BYTES=2**40;
+const WRAP_MAX_ARGS=4096,WRAP_MAX_ARGV_BYTES=131072,WRAP_MAX_EGRESS=64;
+const WRAP_FORMS='secvelope wrap [--project DIR] [--policy FILE] [--timeout-ms MS] [--memory SIZE] [--cpus N] [--pids-limit N] [--tty|--no-tty] [--egress-allow HOST[:PORT]]... [--json] -- COMMAND [ARGS...]';
+const WRAP_HELP=[WRAP_FORMS,
+  '  Runs COMMAND, and every process it starts, under kernel confinement. If confinement cannot be established, COMMAND does not start.',
+  '  --project DIR          workspace root (default: the current project)',
+  '  --policy FILE          policy file (default: .secvelope/policy.json in the project)',
+  `  --timeout-ms MS        execution budget in milliseconds (default ${WRAP_DEFAULT_TIMEOUT_MS}; 0 turns the budget off; at most ${WRAP_MAX_TIMEOUT_MS})`,
+  `  --memory SIZE          memory limit, a whole number with an optional k, m or g (default ${WRAP_DEFAULT_MEMORY}; 16m to 1024g)`,
+  `  --cpus N              CPU quota, above 0 and at most 256 (default ${WRAP_DEFAULT_CPUS})`,
+  `  --pids-limit N         most processes and threads in the tree, 1 to 4194304 (default ${WRAP_DEFAULT_PIDS})`,
+  '  --tty / --no-tty       interactive terminal passthrough or plain streaming (default: detected from this terminal)',
+  `  --egress-allow HOST[:PORT]   a host the command may reach through the egress proxy; repeat for more (at most ${WRAP_MAX_EGRESS}; default: none)`,
+  '  --json                 print a launch and exit summary as one JSON line on stderr',
+  'Exit codes: 0..124 the command\'s own code; 125 setup or enforcement failed (the command never started); 126 not executable or blocked by policy;',
+  '  127 not found; 137 stopped by the timeout, the memory limit or the egress watchdog. A command that exits with 125, 126 or 127 itself is reported as 1.'].join('\n');
+function wrapDecimal(value,pattern){return typeof value==='string'&&pattern.test(value)?Number(value):null;}
+function validateWrapOptions(options,seen){
+  const usageNext=WRAP_FORMS;
+  if(!options.rest.length)usage('secvelope wrap needs a command after --: secvelope wrap [OPTIONS] -- COMMAND [ARGS...]',usageNext);
+  const [commandName,...args]=options.rest;
+  if(typeof commandName!=='string'||commandName===''||commandName.includes('\0'))usage('The command after -- must be a non-empty word without NUL bytes.',usageNext);
+  if(args.length>WRAP_MAX_ARGS||[commandName,...args].some(value=>typeof value!=='string'||value.includes('\0')))usage(`The command takes at most ${WRAP_MAX_ARGS} arguments, none containing a NUL byte.`,usageNext);
+  if([commandName,...args].reduce((total,value)=>total+Buffer.byteLength(value)+1,0)>WRAP_MAX_ARGV_BYTES)usage(`The command and its arguments are limited to ${WRAP_MAX_ARGV_BYTES} bytes.`,usageNext);
+  if(seen.has('--tty')&&seen.has('--no-tty'))usage('--tty and --no-tty cannot be combined; give one.',usageNext);
+  let timeoutMs=WRAP_DEFAULT_TIMEOUT_MS;
+  if(options.timeoutRaw!==undefined){
+    timeoutMs=wrapDecimal(options.timeoutRaw,/^(0|[1-9][0-9]{0,15})$/);
+    if(timeoutMs===null||!Number.isSafeInteger(timeoutMs)||timeoutMs>WRAP_MAX_TIMEOUT_MS)usage(`--timeout-ms takes whole milliseconds from 0 to ${WRAP_MAX_TIMEOUT_MS}; 0 turns the budget off.`,usageNext);
+  }
+  let memoryBytes;
+  {
+    const match=/^([1-9][0-9]{0,12})([kKmMgG]?)$/.exec(options.memoryRaw===undefined?WRAP_DEFAULT_MEMORY:options.memoryRaw);
+    const unit=match?match[2].toLowerCase():'';
+    const factor=unit==='k'?1024:unit==='m'?1024**2:unit==='g'?1024**3:1;
+    memoryBytes=match?Number(match[1])*factor:null;
+    if(memoryBytes===null||!Number.isSafeInteger(memoryBytes)||memoryBytes<WRAP_MIN_MEMORY_BYTES||memoryBytes>WRAP_MAX_MEMORY_BYTES)usage('--memory takes a whole number with an optional k, m or g, from 16m to 1024g, for example --memory 2g.',usageNext);
+  }
+  const cpus=wrapDecimal(options.cpusRaw===undefined?WRAP_DEFAULT_CPUS:options.cpusRaw,/^[0-9]{1,3}(\.[0-9]{1,3})?$/);
+  if(cpus===null||!(cpus>0)||cpus>256)usage('--cpus takes a number above 0 and at most 256, for example --cpus 2.',usageNext);
+  const pidsLimit=options.pidsRaw===undefined?WRAP_DEFAULT_PIDS:wrapDecimal(options.pidsRaw,/^[1-9][0-9]{0,6}$/);
+  if(pidsLimit===null||pidsLimit>4194304)usage('--pids-limit takes a whole number from 1 to 4194304.',usageNext);
+  const egressAllow=[];
+  for(const raw of options.egressRaw||[]){
+    const match=/^((?:\*\.)?[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(?::([0-9]{1,5}))?$/.exec(raw);
+    const port=match&&match[2]!==undefined?Number(match[2]):null;
+    if(!match||match[1].includes('..')||(port!==null&&(port<1||port>65535)))usage('--egress-allow takes a host name or IPv4 address with an optional port, for example --egress-allow api.example.com:443.',usageNext);
+    const entry=port===null?match[1].toLowerCase():`${match[1].toLowerCase()}:${port}`;
+    if(!egressAllow.includes(entry))egressAllow.push(entry);
+  }
+  if(egressAllow.length>WRAP_MAX_EGRESS)usage(`--egress-allow can be given at most ${WRAP_MAX_EGRESS} times.`,usageNext);
+  if(options.policyFile!==undefined&&(options.policyFile===''||options.policyFile.includes('\0')))usage('--policy needs a file path.',usageNext);
+  const policyPath=options.policyFile===undefined?path.join(options.project,'.secvelope','policy.json'):path.resolve(options.policyFile);
+  const tty=seen.has('--tty')?true:seen.has('--no-tty')?false:'auto';
+  return {command:commandName,args,timeoutMs,memoryBytes,cpus,pidsLimit,egressAllow,policyPath,tty};
+}
+// The one place that turns a wrap failure into an exit code: only these codes (or an explicit 126 or 127 on
+// the error) leave the generic 125, so a refusal never looks like a command's own exit.
+function wrapFailureExit(error){
+  const code=error&&typeof error.code==='string'?error.code:'';
+  if(error&&error.exitCode===WRAP_EXIT_NOT_FOUND||code==='WRAP_COMMAND_NOT_FOUND')return WRAP_EXIT_NOT_FOUND;
+  if(error&&error.exitCode===WRAP_EXIT_BLOCKED||code==='WRAP_COMMAND_NOT_EXECUTABLE'||code==='WRAP_COMMAND_BLOCKED')return WRAP_EXIT_BLOCKED;
+  return WRAP_EXIT_SETUP;
+}
+function wrapReportFailure(error){
+  const code=error&&typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{1,80}$/.test(error.code)?error.code:'E_SECVELOPE';
+  const described=describeError(code,error&&error.detail);
+  console.error(JSON.stringify({error:code,message:(error&&error.publicMessage)||described.message,next:(error&&error.publicNext)||described.next}));
+  process.exitCode=wrapFailureExit(error);
+}
+function wrapExitCode(result){
+  if(result.stopped)return WRAP_EXIT_STOPPED;
+  const code=result.exitCode;
+  if(!Number.isInteger(code)||code<0||code>255)return 1;
+  if(code>=WRAP_EXIT_SETUP&&code<=WRAP_EXIT_NOT_FOUND)return 1;
+  return code;
+}
+async function wrapCommand(options){
+  const wrap=options.wrap;
+  let kernelWrap;
+  try{kernelWrap=require('../lib/kernel-wrap.cjs');}catch{kernelWrap=null;}
+  if(!kernelWrap||typeof kernelWrap.wrapKernel!=='function')return wrapReportFailure(Object.assign(new Error('WRAP_UNAVAILABLE'),{code:'WRAP_UNAVAILABLE',publicMessage:'secvelope wrap is not available in this installation, so nothing was started.',publicNext:'Reinstall Secvelope, then run the command again.'}));
+  let result;
+  try{
+    // No environment is passed on: the credentials the command may see are decided by the kernel layer alone.
+    // The policy comes from the project state unless --policy names a file; either way it is validated, and the
+    // wrapper itself refuses anything that is not in enforce mode.
+    const policy=options.policyFile===undefined?(await state.loadState(options.project)).policy:loadPolicy(wrap.policyPath,{root:options.project});
+    // Budgets are passed on only when given on the command line: the kernel tier enforces fixed budgets and refuses any
+    // different request instead of recording it as applied.
+    const budgets={};
+    if(options.timeoutRaw!==undefined)budgets.timeoutMs=wrap.timeoutMs;
+    if(options.memoryRaw!==undefined)budgets.memory=wrap.memoryBytes;
+    if(options.cpusRaw!==undefined)budgets.cpus=wrap.cpus;
+    if(options.pidsRaw!==undefined)budgets.pidsLimit=wrap.pidsLimit;
+    result=await kernelWrap.wrapKernel({project:options.project,policy,runKernel:kernel.runKernel,argv:[wrap.command,...wrap.args],...budgets,
+      tty:wrap.tty===true,egress:wrap.egressAllow.length?{allow:wrap.egressAllow}:undefined});
+  }catch(error){return wrapReportFailure(error);}
+  // Fail closed on a result that does not prove confinement: the code is reported as a setup failure.
+  if(!result||typeof result!=='object'||result.kernel===null||typeof result.kernel!=='object')
+    return wrapReportFailure(Object.assign(new Error('WRAP_NOT_CONFINED'),{code:'WRAP_NOT_CONFINED',publicMessage:'The kernel layer did not report confinement for this command, so its result is not trusted.',publicNext:'Run secvelope doctor, then run the command again.'}));
+  const exitCode=wrapExitCode(result);
+  if(options.json)console.error(JSON.stringify({secvelope:{wrap:{exitCode,commandExitCode:Number.isInteger(result.exitCode)?result.exitCode:null,signal:typeof result.signal==='string'?result.signal:null,stopped:typeof result.stopped==='string'?result.stopped:null,runId:typeof result.runId==='string'?result.runId:null}}}));
+  process.exitCode=exitCode;
 }
 function privateJsonOrPlain(file) {
   let raw;
@@ -1128,6 +1248,7 @@ async function main() {
   if(command==='mcp'&&options.help)options.topic='mcp';
   if(options.topic){
     const scope=SCOPES.get(options.topic)||DEFAULT_SCOPE;
+    if(options.topic==='wrap'){console.log(WRAP_HELP);return;}
     if(options.topic==='run')console.log(RUN_PREVIEW_HELP);
     if(options.topic==='init'){
       console.log('secvelope init [--bundle agent.json]\n  Stage a reviewed workflow against the existing project grants. No automatic activation.');
@@ -1145,7 +1266,7 @@ async function main() {
     console.log(options.topic==='policy'?DRAFT_HELP+'\nsecvelope policy check|explain|test|accept [--project DIR] [--owasp] [--json]\nsecvelope policy export --sentinel [--project DIR] [--agent-id ID] [--environment ENV]... [--out FILE] [--check-corpus] [--json]   (--environment defaults to development, the Sentinel chart default; docs/sentinel-export.md)':`Options for secvelope ${options.topic}: ${scope.map(form).join(', ')}.\nRun secvelope help for every command and what it does.`);return;
   }
   if(['help','--help','-h'].includes(command)||options.help) {
-    console.log('Secvelope — policy controls and kernel-confined workloads\n\n  secvelope setup\n  secvelope init [--project DIR] [--bundle agent.json] [--mode audit|enforce] [--template default|claude-code|owasp-baseline] [--no-hooks] [--for-image]   (a new project starts in enforce: policy denies are blocked; --mode audit records them instead, as a trial; an existing project keeps its mode; --for-image stops the service afterwards so .secvelope can be baked into a container image: docs/kubernetes.md)\n  secvelope hook claude [--project DIR] [--remove]\n  secvelope gate --agent claude   (run by the Claude Code hook; reads the hook payload on stdin)\n  secvelope check [--project DIR] [--session ID] [--agent NAME] [--json]   (any agent: one tool call as JSON on stdin; docs/any-agent.md)\n  secvelope enforce [--project DIR] [--json]   (shows the audit-mode tally of the last 7 days, then blocks what the policy denies)\n  secvelope status [--project DIR] [--json]\n  secvelope run [--project DIR] [--events TARGET|--no-events] [--json] -- COMMAND [ARGS...]   (preview: no network; node, npm, python3 and sh only; secvelope help run)\n  secvelope connect --url URL --tenant TENANT --agent ID --token-stdin [--developer LABEL] [--device LABEL] [--project-label LABEL]   (uploads decision metadata to the Sentinel control plane; the credential goes to the macOS Keychain; the local policy still decides)\n  secvelope disconnect   (terminal only; removes the connection and its Keychain credential)\n  secvelope policy chat [--local-model NAME]   (refine a draft in an interactive terminal)\n  secvelope policy draft [SENTENCE] [--local-model NAME]   (review Claude Code file permissions)\n  secvelope policy show|audit|simulate|apply\n  secvelope policy check\n  secvelope policy explain [--owasp]   (the OWASP Top 10 mapping of the policy)\n  secvelope policy test [--owasp]      (checks the mapped claims against the local gate)\n  secvelope policy accept              (after you review .secvelope/policy.json: shows what changed and records it; terminal only)\n  secvelope policy export --sentinel [--agent-id ID] [--environment ENV]... [--out FILE] [--json]   (the accepted policy as a Sentinel policy definition for POST /v1/deploy; read-only; rules Sentinel cannot express are listed and stay local; --check-corpus prints local verdicts to replay against /v1/evaluate; docs/sentinel-export.md)\n  secvelope test [--project DIR] [--skip-kernel] [--json]\n  secvelope runs [--project DIR] [--json]   (kernel runs, and agent sessions in the signed receipts)\n  secvelope runs show ID [--project DIR] [--json]\n  secvelope observe [ID] [--since DURATION|ISO] [--project DIR] [--json]   (every agent call, live: gate decisions and run events; secvelope help observe)\n  secvelope sync [--project DIR] [--json] [--quiet]   (uploads decision metadata to the connected control plane: no arguments, paths or commands)\n  secvelope allow RECEIPT [--exact] [--for DURATION]   (after a denial: shows the narrowest rule that allows that call and adds it once you confirm; terminal only; secvelope help allow)\n  secvelope verify [--expected-cut FILE]\n  secvelope workflow draft [JOB] --local-model NAME   (suggest a state machine and permissions)\n  secvelope workflow plan|show|confirm|audit|simulate|enforce [--project DIR] [--json]   (see secvelope workflow --help)\n  secvelope trust-view --workflow [--expected-cut FILE] [--json]\n  secvelope trust-view [--agent NAME | --session ID] [--expected-cut FILE] [--local-model NAME | --json]\n  secvelope retention status|rotate|prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--archive-sealed] [--dry-run] [--json]   (disk usage, service log rotation, operational artifact pruning and verified receipt archival; secvelope help retention)\n  secvelope relocate [--project DIR]   (after you move or rename the project folder: rebinds its state and hooks)\n  secvelope remove [--project DIR] [--purge]   (terminal only: removes the Claude Code hook, puts MCP entries back, stops the service, ends a connection (the control plane is told it was removed) and deletes the denial journal and session tally; --purge also deletes .secvelope after archiving its receipts)\n  secvelope doctor\n  secvelope serve\n  secvelope stop\n  secvelope local up|status|stop|demo --bundle DIR [--project NAME] [--app-image IMAGE] [--json]   (runs a trusted local bundle on this machine; starting a stack is not protection; secvelope help local)\n  secvelope mcp protect NAME|--all [--yes] [--project DIR]   (routes a stdio MCP server through the Secvelope gateway; its secrets move to the macOS Keychain)\n  secvelope mcp unprotect NAME [--project DIR]   (puts the recorded entry back; terminal only)\n  secvelope mcp trust NAME [--project DIR]   (after the gateway refused a changed server: pins it as it is now; terminal only)\n  secvelope mcp list [--project DIR] [--json]   (protected, direct or remote; scope; secret names in the Keychain; drift)\n  secvelope mcp test NAME [--project DIR] [--json]   (each tool of a server against the policy, and the argument checks; nothing is called)\n  secvelope approve APPROVAL_ID [--project DIR] [--json]   (after approval-required, exit 3: a person approves the pending call and gets a single-use token for secvelope check --approval-token TOKEN; terminal only)\n  secvelope sidecar [--port PORT] [--host HOST] --tenants-dir DIR [--token TOKEN | --token-env NAME] [--allow-unauthenticated] [--store-file FILE]   (multi-tenant HTTP gate for backend agents: POST /v1/tenants/TENANT/evaluate; requires a bearer token from --token, --token-env or SECVELOPE_SIDECAR_TOKEN unless --allow-unauthenticated; docs/setup-guides.md)\n  secvelope fleet keygen|sign-policy|verify-policy|enroll|repin|status|uninstall ...   (signed policy baselines for a fleet; secvelope help fleet)\n  secvelope keys rotate [--project DIR] [--json]   (rotates the receipt signing key and keeps the chain continuous; stops the project service so the next check uses the new key)\n  secvelope export --signed [--project DIR] [--out FILE] [--key-dir DIR] [--json]   (signed evidence bundle of the verified receipts, verifiable offline with secvelope-verify-standalone.cjs; --key-dir or SECVELOPE_KEY_DIR signs it with an external key)\n  secvelope --version [--json]\n\nCommands requiring a person (policy apply, policy accept, allow, remove, mcp unprotect, mcp trust, hook claude --remove, connect the first time or to another control plane, disconnect, and init --mode audit on an existing project) run only for a person at a terminal, outside any coding agent and outside the terminal panel of VS Code, Cursor or a JetBrains IDE, and ask for a phrase typed on that terminal.\n\nOptions go after the command. --json prints machine-readable output; color is off when NO_COLOR is set or output is not a terminal.\n\nKernel launch fails closed if isolation is unavailable. Mac workloads run inside Linux.');return;
+    console.log('Secvelope — policy controls and kernel-confined workloads\n\n  secvelope setup\n  secvelope init [--project DIR] [--bundle agent.json] [--mode audit|enforce] [--template default|claude-code|owasp-baseline] [--no-hooks] [--for-image]   (a new project starts in enforce: policy denies are blocked; --mode audit records them instead, as a trial; an existing project keeps its mode; --for-image stops the service afterwards so .secvelope can be baked into a container image: docs/kubernetes.md)\n  secvelope hook claude [--project DIR] [--remove]\n  secvelope gate --agent claude   (run by the Claude Code hook; reads the hook payload on stdin)\n  secvelope check [--project DIR] [--session ID] [--agent NAME] [--json]   (any agent: one tool call as JSON on stdin; docs/any-agent.md)\n  secvelope enforce [--project DIR] [--json]   (shows the audit-mode tally of the last 7 days, then blocks what the policy denies)\n  secvelope status [--project DIR] [--json]\n  secvelope run [--project DIR] [--events TARGET|--no-events] [--json] -- COMMAND [ARGS...]   (preview: no network; node, npm, python3 and sh only; secvelope help run)\n  secvelope wrap [--project DIR] [--policy FILE] [--timeout-ms MS] [--memory SIZE] [--cpus N] [--pids-limit N] [--tty|--no-tty] [--egress-allow HOST[:PORT]]... [--json] -- COMMAND [ARGS...]   (runs any command and every process it starts under kernel confinement; refuses to start if confinement is unavailable; secvelope help wrap)\n  secvelope connect --url URL --tenant TENANT --agent ID --token-stdin [--developer LABEL] [--device LABEL] [--project-label LABEL]   (uploads decision metadata to the Sentinel control plane; the credential goes to the macOS Keychain; the local policy still decides)\n  secvelope disconnect   (terminal only; removes the connection and its Keychain credential)\n  secvelope policy chat [--local-model NAME]   (refine a draft in an interactive terminal)\n  secvelope policy draft [SENTENCE] [--local-model NAME]   (review Claude Code file permissions)\n  secvelope policy show|audit|simulate|apply\n  secvelope policy check\n  secvelope policy explain [--owasp]   (the OWASP Top 10 mapping of the policy)\n  secvelope policy test [--owasp]      (checks the mapped claims against the local gate)\n  secvelope policy accept              (after you review .secvelope/policy.json: shows what changed and records it; terminal only)\n  secvelope policy export --sentinel [--agent-id ID] [--environment ENV]... [--out FILE] [--json]   (the accepted policy as a Sentinel policy definition for POST /v1/deploy; read-only; rules Sentinel cannot express are listed and stay local; --check-corpus prints local verdicts to replay against /v1/evaluate; docs/sentinel-export.md)\n  secvelope test [--project DIR] [--skip-kernel] [--json]\n  secvelope runs [--project DIR] [--json]   (kernel runs, and agent sessions in the signed receipts)\n  secvelope runs show ID [--project DIR] [--json]\n  secvelope observe [ID] [--since DURATION|ISO] [--project DIR] [--json]   (every agent call, live: gate decisions and run events; secvelope help observe)\n  secvelope sync [--project DIR] [--json] [--quiet]   (uploads decision metadata to the connected control plane: no arguments, paths or commands)\n  secvelope allow RECEIPT [--exact] [--for DURATION]   (after a denial: shows the narrowest rule that allows that call and adds it once you confirm; terminal only; secvelope help allow)\n  secvelope verify [--expected-cut FILE]\n  secvelope workflow draft [JOB] --local-model NAME   (suggest a state machine and permissions)\n  secvelope workflow plan|show|confirm|audit|simulate|enforce [--project DIR] [--json]   (see secvelope workflow --help)\n  secvelope trust-view --workflow [--expected-cut FILE] [--json]\n  secvelope trust-view [--agent NAME | --session ID] [--expected-cut FILE] [--local-model NAME | --json]\n  secvelope retention status|rotate|prune [--project DIR] [--max-age-days DAYS] [--max-log-mb MB] [--archive-sealed] [--dry-run] [--json]   (disk usage, service log rotation, operational artifact pruning and verified receipt archival; secvelope help retention)\n  secvelope relocate [--project DIR]   (after you move or rename the project folder: rebinds its state and hooks)\n  secvelope remove [--project DIR] [--purge]   (terminal only: removes the Claude Code hook, puts MCP entries back, stops the service, ends a connection (the control plane is told it was removed) and deletes the denial journal and session tally; --purge also deletes .secvelope after archiving its receipts)\n  secvelope doctor\n  secvelope serve\n  secvelope stop\n  secvelope local up|status|stop|demo --bundle DIR [--project NAME] [--app-image IMAGE] [--json]   (runs a trusted local bundle on this machine; starting a stack is not protection; secvelope help local)\n  secvelope mcp protect NAME|--all [--yes] [--project DIR]   (routes a stdio MCP server through the Secvelope gateway; its secrets move to the macOS Keychain)\n  secvelope mcp unprotect NAME [--project DIR]   (puts the recorded entry back; terminal only)\n  secvelope mcp trust NAME [--project DIR]   (after the gateway refused a changed server: pins it as it is now; terminal only)\n  secvelope mcp list [--project DIR] [--json]   (protected, direct or remote; scope; secret names in the Keychain; drift)\n  secvelope mcp test NAME [--project DIR] [--json]   (each tool of a server against the policy, and the argument checks; nothing is called)\n  secvelope approve APPROVAL_ID [--project DIR] [--json]   (after approval-required, exit 3: a person approves the pending call and gets a single-use token for secvelope check --approval-token TOKEN; terminal only)\n  secvelope sidecar [--port PORT] [--host HOST] --tenants-dir DIR [--token TOKEN | --token-env NAME] [--allow-unauthenticated] [--store-file FILE]   (multi-tenant HTTP gate for backend agents: POST /v1/tenants/TENANT/evaluate; requires a bearer token from --token, --token-env or SECVELOPE_SIDECAR_TOKEN unless --allow-unauthenticated; docs/setup-guides.md)\n  secvelope fleet keygen|sign-policy|verify-policy|enroll|repin|status|uninstall ...   (signed policy baselines for a fleet; secvelope help fleet)\n  secvelope keys rotate [--project DIR] [--json]   (rotates the receipt signing key and keeps the chain continuous; stops the project service so the next check uses the new key)\n  secvelope export --signed [--project DIR] [--out FILE] [--key-dir DIR] [--json]   (signed evidence bundle of the verified receipts, verifiable offline with secvelope-verify-standalone.cjs; --key-dir or SECVELOPE_KEY_DIR signs it with an external key)\n  secvelope --version [--json]\n\nCommands requiring a person (policy apply, policy accept, allow, remove, mcp unprotect, mcp trust, hook claude --remove, connect the first time or to another control plane, disconnect, and init --mode audit on an existing project) run only for a person at a terminal, outside any coding agent and outside the terminal panel of VS Code, Cursor or a JetBrains IDE, and ask for a phrase typed on that terminal.\n\nOptions go after the command. --json prints machine-readable output; color is off when NO_COLOR is set or output is not a terminal.\n\nKernel launch fails closed if isolation is unavailable. Mac workloads run inside Linux.');return;
   }
   if(['--version','version'].includes(command)){const report=cliVersion.versionReport();if(options.json)output(options,report);else console.log(cliVersion.versionLine(report));return;}
   // A --project folder that does not exist is named, not reported as a raw ENOENT (setup and doctor take no project).
@@ -1576,6 +1697,7 @@ async function main() {
     return;
   }
   if(command==='relocate'){output(options,await relocateLib.relocate({project:options.project,binPath:__filename}));return;}
+  if(command==='wrap'){await wrapCommand(options);return;}
   if(command==='run') {
     if(!options.rest.length)usage('secvelope run needs a command after --: secvelope run -- COMMAND [ARGS...]','For example: secvelope run -- node script.js. The kernel tier runs node, npm, python3 and sh.');
     if(options.events!==undefined&&options.noEvents)usage('--events and --no-events cannot be combined; give one.','Events go to .secvelope/runs/<runId>.ndjson by default; --events TARGET redirects them and --no-events turns them off.');
@@ -1605,8 +1727,12 @@ async function main() {
     // counted apart so a line is never joined across the two.
     const outDenials=runsLib.createDenialCounter(),errDenials=runsLib.createDenialCounter();
     let result,stderrTail='';
+    const kernelReceipts=require('../lib/receipts.cjs');
+    let launchedKernel=null;
     try{
       result=await kernel.runKernel({root:loaded.project,policy,command:commandName,args,allowCreation:policy.dataAccess.allowCreate===true,
+        // The signed kernel.launch is written as soon as the launcher report is validated; if it cannot be written the run fails closed.
+        onLaunchReport:async summary=>{await kernelReceipts.appendKernelLaunchReceipt({project:loaded.project,runId,kernel:summary});launchedKernel=summary;},
         onPlan:plan=>{planned=plan;emit('kernel.ruleset',plan);},
         onStdout:chunk=>{process.stdout.write(chunk);if(process.stdout.isTTY&&chunk.length)endedLine=String(chunk).endsWith('\n');outDenials.push(chunk);emit('workload.stdout',{text:chunk});},
         onStderr:chunk=>{process.stderr.write(chunk);if(chunk.length)endedLine=String(chunk).endsWith('\n');errDenials.push(chunk);stderrTail=(stderrTail+String(chunk)).slice(-4096);emit('workload.stderr',{text:chunk});}});
@@ -1625,12 +1751,18 @@ async function main() {
     const denialsOut=outDenials.result(),denialsErr=errDenials.result();
     const denials={count:denialsOut.count+denialsErr.count,first:denialsErr.first||denialsOut.first||null,signal:'workload-output',complete:false};
     const report={at:new Date().toISOString(),runId,policySource,policySha256:policyDigest(policy),exitCode:result.exitCode,signal:result.signal,stopped:result.stopped||null,denials,kernel:result.kernel,...(notApplied.length?{notApplied}:{})};
+    // The signed kernel.exit follows every recorded launch, including a run stopped by the timeout or the egress watchdog (exit code 137).
+    let exitReceiptError=null;
+    if(launchedKernel){try{await kernelReceipts.appendKernelExitReceipt({project:loaded.project,runId,kernel:launchedKernel,exitCode:result.exitCode,signal:result.signal,stopped:result.stopped});}catch(error){exitReceiptError=error;}}
     emit('run.finished',{exitCode:result.exitCode,signal:result.signal,kernel:result.kernel,denials});
     publishPrivate(path.join(directory,`${runId}.json`),report);
     // The report always starts its own line, so a line-by-line reader finds it after unterminated workload text.
     if(options.json){if(!endedLine)process.stderr.write('\n');console.error(JSON.stringify({secvelope:report}));}
     else {if(!endedLine)process.stderr.write('\n');console.error(human.runSummary(report,{plan:planned,mode:policy.mode,events:options.events,cwd:process.cwd(),color:human.useColor(process.stderr,process.env)}));}
-    process.exitCode=Number.isInteger(result.exitCode)?result.exitCode:1;return;
+    process.exitCode=Number.isInteger(result.exitCode)?result.exitCode:1;
+    // A launch with no recorded exit is never silent: the run reports failure so the stream is not trusted as complete.
+    if(exitReceiptError){process.stderr.write(`secvelope: the kernel.exit receipt could not be written (${exitReceiptError.code||'unknown'}); verify will flag UNMATCHED_KERNEL_LAUNCH.\n`);process.exitCode=1;}
+    return;
   }
   if(command==='test') {
     const loaded=await state.loadState(options.project);
@@ -1810,4 +1942,5 @@ main().catch(error=>{
   // POLICY_INVALID carries the first validation error (field and suggestion) about the person's own policy.
   const policyDetail=code==='POLICY_INVALID'&&typeof error.detail==='string'?`The policy is invalid: ${error.detail.replace(/[\u0000-\u001f\u007f]+/g,' ')}`:null;
   console.error(JSON.stringify({error:code,message:error.publicMessage||policyDetail||described.message,next:error.publicNext||described.next}));
-  process.exitCode=1;});
+  // A wrap that failed before the command started is a setup failure, never a command exit.
+  process.exitCode=process.argv.at(2)==='wrap'?WRAP_EXIT_SETUP:1;});

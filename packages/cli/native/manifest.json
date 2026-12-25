@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "sourceSha256": "a202592489a0efa5817eec27317324f28cde832fbe78d1408d29fdc2021afb93",
+  "seccompProfileSha256": "144e5c2906cfad7cd34415f0660e3125728ad252c9ac41584f164f0b8e31c5c4",
+  "binaries": {
+    "linux-x64": {
+      "path": "bin/landlock-linux-x64",
+      "sha256": "2ace4d5403bdd2d806bd08539400e6a8f94acfd26e135977078abb830ff3a504",
+      "size": 68688
+    },
+    "linux-arm64": {
+      "path": "bin/landlock-linux-arm64",
+      "sha256": "155e133b73b2be21c49cbb35813fa44dd85e52ad8611a1af2bfcfb5a4a642dcd",
+      "size": 75016
+    }
+  },
+  "bridge": {
+    "sourceSha256": "ad8cba27dc646f4468455c72a1c8eea7269b4b8b2a4068b4f87a8b8a94326bfb",
+    "binaries": {
+      "linux-x64": {
+        "path": "bin/uds-loopback-bridge-linux-x64",
+        "sha256": "17742b8e96d54edb9214ecad196c66803b369f9f99624ce2df2d0140e53541d4",
+        "size": 53528
+      },
+      "linux-arm64": {
+        "path": "bin/uds-loopback-bridge-linux-arm64",
+        "sha256": "0dc03230a2cc52d8b373a1a928a152a909efc5ee1150b0915e988516e1412b21",
+        "size": 61296
+      }
+    }
+  }
+}

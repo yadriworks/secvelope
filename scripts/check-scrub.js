@@ -24,7 +24,13 @@ function checkScrub(root) {
   const current = gateFiles(root);
   for (const rel of current) { scan(rel, rel); scan(readTextOrFail(root, rel), rel); }
   if (!process.argv.includes('--precommit')) {
-    const inHead = new Set(current.map(rel => git(root, ['rev-parse', `HEAD:${rel}`]).toString('utf8').trim()));
+    // The index may include additions or deletions. Classify HEAD blobs from its own complete tree.
+    const inHead = new Set();
+    for (const row of git(root, ['ls-tree', '-r', '-z', 'HEAD']).toString('utf8').split('\0').filter(Boolean)) {
+      const m = /^(100644|100755) blob ([0-9a-f]{40})\t(.+)$/s.exec(row);
+      if (!m) fail('historical-nonregular-artifact');
+      inHead.add(m[2]);
+    }
     const seen = new Set();
     for (const id of commits(root)) {
       scan(readCommit(root, id).text, id);

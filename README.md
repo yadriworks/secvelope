@@ -220,16 +220,16 @@ npm i -g @yadriworks/secvelope-cli
 
 or, without installing, `npx @yadriworks/secvelope-cli --version`. Then: [MVP-1 quick start](#mvp-1-quick-start).
 
-From this checkout today, with Node 22.14 or newer:
+For a local 0.4.0-rc.0 preview, use Node 22.14 or newer. The kernel tier requires verified native artifacts. Set `NATIVE_DIR` to their staging directory.
 
 ```sh
 npm ci --ignore-scripts
-node scripts/pack-cli.js ./dist
-npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.3.0.tgz
+node scripts/pack-cli.js ./dist --native-dir "${NATIVE_DIR:?set NATIVE_DIR}"
+npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.4.0-rc.0.tgz
 secvelope --version
 ```
 
-To try the tarball without a global install: `npm exec --package ./dist/yadriworks-secvelope-cli-0.3.0.tgz -- secvelope --version`.
+To try the tarball without a global install: `npm exec --package ./dist/yadriworks-secvelope-cli-0.4.0-rc.0.tgz -- secvelope --version`.
 To check it end to end, `npm run release:check` installs the packed CLI offline into a temporary prefix and runs it ([publishing](docs/publishing.md)).
 
 `secvelope --version` prints the version, plus the commit when the tarball was built
@@ -1774,7 +1774,7 @@ workaround for each, and the [recovery guide](docs/recovery.md) has the recovery
 ### CI: OWASP policy test in GitHub Actions
 
 Run the OWASP probes on every push with a pinned Secvelope version, so an upgrade is a reviewed change.
-Until 0.3.0 is on the npm registry, the job installs the tarball you were given by its path (commit it
+Until 0.4.0-rc.0 is on the npm registry, the job installs the tarball you were given by its path (commit it
 next to the workflow, or fetch it into the job and check its SHA-256 first):
 
 ```yaml
@@ -1790,8 +1790,8 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-      # Registry alternative: npm install --global @yadriworks/secvelope-cli@0.3.0
-      - run: npm install --global ./yadriworks-secvelope-cli-0.3.0.tgz
+      # Registry alternative: npm install --global @yadriworks/secvelope-cli@0.4.0-rc.0
+      - run: npm install --global ./yadriworks-secvelope-cli-0.4.0-rc.0.tgz
       - run: secvelope init --no-hooks --template claude-code
       - run: secvelope policy test --owasp
 ```

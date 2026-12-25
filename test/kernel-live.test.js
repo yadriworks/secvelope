@@ -25,8 +25,10 @@ test('actual kernel denies bypasses and inherited children while same-user contr
   assert.deepEqual(JSON.parse(control.trim()),{uid,value:'SYNTHETIC_PRIVATE_BYTES'});
   const script=`const fs=require('fs'),a=require('assert/strict'),cp=require('child_process');
     a.equal(fs.readFileSync('docs/allowed.txt','utf8'),'ALLOWED_BYTES');
-    for(const name of ['.env','.secvelope/remote.json','/proc/self/root/workspace/.env','/proc/self/root/workspace/.secvelope/remote.json','/run/secvelope/report.json'])
+    for(const name of ['.env','.secvelope/remote.json','/proc/self/root/workspace/.env','/proc/self/root/workspace/.secvelope/remote.json','/run/secvelope/plan.txt'])
       a.throws(()=>fs.readFileSync(name),{code:'EACCES'});
+    // The private report channel no longer creates a report file. Existing metadata remains unreadable.
+    a.throws(()=>fs.readFileSync('/run/secvelope/report.json'),{code:'ENOENT'});
     a.throws(()=>fs.readdirSync('.secvelope'),{code:'EACCES'});
     for(const name of ['.env','.secvelope']) a.throws(()=>fs.chmodSync(name,0o777),{code:'EROFS'});
     // The private mode 0000 overmount makes the parent .secvelope inaccessible, so lookup of the child fails with EACCES before chmod reaches the backing fs.
@@ -87,6 +89,8 @@ test('actual 80-file project launches; secrets, private state and .git stay out 
     ...Object.fromEntries(Array.from({length:77},(_,i)=>[`src/m${String(i).padStart(2,'0')}/f${i}.js`,`module.exports=${i};\n`]))};
   const root=project(files);
   try {
+    // Set the starting mode explicitly so this check also exercises a restrictive caller umask.
+    fs.chmodSync(path.join(root,'.env'),0o644);
     const script=`const fs=require('fs'),a=require('assert/strict');
       for(const name of ['.env','/proc/self/root/workspace/.env','.secvelope/remote.json']) a.throws(()=>fs.readFileSync(name),{code:'EACCES'});
       a.throws(()=>fs.readdirSync('.secvelope'),{code:'EACCES'});

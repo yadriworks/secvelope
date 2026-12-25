@@ -277,3 +277,22 @@ test('the command reports the release identity finding and exits 1, and passes b
     { gate: 'identity', rule: 'committer', fileId: opaqueId(bump) },
   ]);
 });
+
+test('scrub: newly staged paths are scanned even though they do not exist in HEAD', t => {
+  const repo = fixture(t);
+  const rel = 'new-source.txt';
+  const file = path.join(repo.root, rel);
+  fs.writeFileSync(file, 'example\n');
+  gitIn(repo.root, ['add', '--', rel]);
+  assert.deepEqual(checkScrub(repo.root), []);
+  fs.writeFileSync(file, `built in ${MACHINE_PATH}\n`);
+  gitIn(repo.root, ['add', '--', rel]);
+  assert.deepEqual(checkScrub(repo.root), [finding('machine-path', rel)]);
+});
+
+test('scrub: staging deletion does not exempt an unsupported HEAD blob', t => {
+  const repo = fixture(t);
+  const { tree } = treeWith(repo, 'old.bin', Buffer.from([0, 1, 2]));
+  setHead(repo, commit({ ...repo, tree }, 'test: fixture', { parents: [repo.base] }));
+  assert.equal(gateCode(repo.root, checkScrub), 'unsupported-artifact');
+});

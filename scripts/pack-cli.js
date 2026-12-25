@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const { runNpm } = require('./lib/run-npm');
-// Builds the npm tarballs of packages/core and packages/cli from tracked files only.
+// Builds the npm tarballs of packages/core and packages/cli from tracked files, with optional manifest-pinned native artifacts.
 // Each package is staged from `git ls-files` (the working-tree bytes of its tracked
 // files), so an untracked .env, a .secvelope/ store, editor files or local build output in
 // a package folder can never be packed. Every tarball is then checked entry by entry:
@@ -19,7 +19,7 @@ const PACKAGES = {
 };
 // Every tarball carries the licence terms and a package README.
 const LICENCE_FILES = ['package.json', 'LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md'];
-// The only untracked file a tarball may hold: the CLI's source-commit stamp.
+// Source-only packages add the CLI's source-commit stamp. Distribution builds also verify both launchers and both egress bridges.
 const STAMP = 'lib/build-info.json';
 // The CLI ships its exact core package here and nowhere else under node_modules.
 const BUNDLED_CORE = 'node_modules/@yadriworks/secvelope-core/';
@@ -116,7 +116,43 @@ function sourceIdentity() {
     return {commit,dirty:changes.length>0};
   } catch {return {commit:null,dirty:null};}
 }
-function packCli(destination) {
+// The source checkout stays text-only. Accept only the exact four native outputs
+// pinned by the tracked distribution manifest, never a directory listing.
+function stageLaunchers(directory, stage, expected) {
+  const { createHash } = require('node:crypto');
+  const digest = data => createHash('sha256').update(data).digest('hex');
+  const manifest = JSON.parse(fs.readFileSync(path.join(stage,'native','manifest.json'),'utf8'));
+  const listing = ['landlock.c','seccomp_filter.h'].map(name =>
+    digest(fs.readFileSync(path.join(stage,'native',name)))+'  '+name+'\n').join('');
+  if (manifest.version !== 1 || manifest.sourceSha256 !== digest(listing) ||
+      manifest.seccompProfileSha256 !== digest(fs.readFileSync(path.join(stage,'lib','seccomp-profile.json'))))
+    fail('launcher sources or profile differ from the pinned manifest');
+  const sourceName = 'uds-loopback-bridge.c';
+  const bridgeSource = digest(fs.readFileSync(path.join(stage,'native',sourceName)))+'  '+sourceName+'\n';
+  if (manifest.bridge?.sourceSha256 !== digest(bridgeSource))
+    fail('bridge source differs from the pinned manifest');
+  const artifacts = new Map([['landlock',manifest.binaries],['uds-loopback-bridge',manifest.bridge.binaries]]);
+  const base = path.resolve(directory);
+  if (!fs.lstatSync(base).isDirectory()) fail('expected native artifact directory');
+  for (const [name, binaries] of artifacts) {
+    const entries = new Map(Object.entries(binaries));
+    for (const arch of ['linux-arm64','linux-x64']) {
+      const entry = entries.get(arch), rel = 'bin/'+name+'-'+arch;
+      if (!entry || entry.path !== rel || !Number.isSafeInteger(entry.size) || entry.size < 1 || entry.size > 524288)
+        fail('invalid native manifest entry');
+      const source = plainPath(base,rel);
+      if (fs.statSync(source).size !== entry.size) fail('native artifact size mismatch');
+      const bytes = fs.readFileSync(source);
+      if (bytes.length !== entry.size || digest(bytes) !== entry.sha256 || holdsPrivateKey(bytes))
+        fail('native artifact integrity check failed');
+      const destination = path.join(stage,'native',rel);
+      fs.mkdirSync(path.dirname(destination),{recursive:true});
+      fs.writeFileSync(destination,bytes,{flag:'wx',mode:0o755});
+      expected.add('native/'+rel);
+    }
+  }
+}
+function packCli(destination, nativeDirectory) {
   const out=path.resolve(destination);
   fs.mkdirSync(out,{recursive:true});
   const work=fs.mkdtempSync(path.join(os.tmpdir(),'secvelope-pack-'));
@@ -132,6 +168,7 @@ function packCli(destination) {
     const cliFiles=stagePackage(PACKAGES.cli.dir,cliStage);
     const original=fs.readFileSync(path.join(cliStage,'package.json'));
     const expected=expectedEntries(cliFiles,JSON.parse(original.toString('utf8')));
+    if (nativeDirectory !== undefined) stageLaunchers(nativeDirectory,cliStage,expected);
     const identity=sourceIdentity();
     if(identity.commit){fs.writeFileSync(path.join(cliStage,...STAMP.split('/')),JSON.stringify(identity)+'\n');expected.add(STAMP);}
     npm(['install','--ignore-scripts','--no-audit','--no-fund','--package-lock=false','--cache',cache,core.tarball],cliStage);
@@ -151,9 +188,13 @@ function packCli(destination) {
 }
 if(require.main===module) {
   const destination=process.argv.at(2);
-  if(!destination){console.error('Usage: node scripts/pack-cli.js OUTPUT_DIRECTORY');process.exitCode=1;}
+  if(!destination){console.error('Usage: node scripts/pack-cli.js OUTPUT_DIRECTORY [--native-dir DIRECTORY]');process.exitCode=1;}
   else {
-    try {console.log(JSON.stringify(packCli(destination)));}
+    try {
+      if (process.argv.length !== 3 && !(process.argv.length === 5 && process.argv.at(3) === '--native-dir' && process.argv.at(4)))
+        fail('expected OUTPUT_DIRECTORY [--native-dir DIRECTORY]');
+      console.log(JSON.stringify(packCli(destination,process.argv.at(4))));
+    }
     catch (error) {console.error(error.message);process.exitCode=1;}
   }
 }

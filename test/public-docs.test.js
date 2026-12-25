@@ -343,6 +343,9 @@ test('PD-9: docs/kernel.md and the README state each run limit while the code ha
 
 // Every docs/kernel.md and README.md line the threat model cites, with a keyword the cited lines must hold.
 const CITED = new Map([
+  ['docs/kernel.md:330-343', 'delegated-vm-wsl2'],
+  ['docs/kernel.md:345-354', 'kernel_wsl2_report_channel_unavailable'],
+  ['docs/kernel.md:358-372', 'cap_sys_admin'],
   ['docs/kernel.md:194-198', 'hostile container runtime'],
   ['README.md:187-188', 'prompt injection'],
   ['README.md:182', 'reading listed secret files'],

@@ -182,3 +182,13 @@ jobs:
           test "$(tally skipped)" = '# skipped 0'
           if grep -nE '^[[:space:]]*not ok ' "$tap"; then exit 1; fi
           if grep -nE '^[[:space:]]*ok [0-9]+ - (.*[^\\])?# SKIP' "$tap"; then exit 1; fi
+
+      - name: Print offline defensive scorecard
+        run: |
+          tap="$RUNNER_TEMP/kernel-live.tap"
+          tally() { grep -E "^# $1 [0-9]+\$" "$tap" | tail -n 1; }
+          test -s "$tap"
+          for key in tests pass fail cancelled skipped todo; do test -n "$(tally "$key")"; done
+          echo "scorecard: local TAP evidence only, read-only"
+          for key in tests pass fail cancelled skipped todo; do tally "$key"; done
+          echo "qualified=false"

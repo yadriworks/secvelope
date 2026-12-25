@@ -12,6 +12,7 @@ require('./kernel-compile.test.js');
 require('./kernel-mounts.test.js');
 require('./kernel-backend.test.js');
 require('./kernel-native.test.js');
+require('./kernel-native-backend.test.js');
 require('./kernel-launch.test.js');
 require('./kernel-report.test.js');
 require('./kernel-seccomp.test.js');
@@ -22,12 +23,19 @@ require('./kernel-overmount.test.js');
 require('./kernel-session.test.js');
 require('./kernel-audit.test.js');
 require('./kernel-qualification.test.js');
+require('./kernel-hardening.test.js');
+require('./kernel-egress-proxy.test.js');
+require('./kernel-credentials.test.js');
+require('./kernel-telemetry.test.js');
+require('./kernel-wrap.test.js');
+require('./kernel-redteam/scorecard.test.js');
+require('./kernel-redteam/defensive-controls.test.js');
 test('the kernel source spells bidirectional control characters as escapes',()=>{
   const lib = path.join(__dirname, '../packages/cli/lib');
   const source = fs.readdirSync(lib).filter(name => /^kernel(?:-[a-z]+)*\.cjs$/.test(name)).sort().map(name => fs.readFileSync(path.join(lib, name), 'utf8')).join('\n');
   assert.ok(!/[\u202a-\u202e\u2066-\u2069]/.test(source));
 });
-const KERNEL_FILE = /^kernel(?:-[a-z]+)*\.cjs$/;
+const KERNEL_FILE = /^kernel(?:-[a-z]+)*(?:-wsl2)?\.cjs$/;
 const LEAF_TABLE = /^kernel-[a-z-]+-messages\.cjs$/;
 test('SPLIT-1: kernel.cjs exports the same ten names, re-exported from the modules that hold them', () => {
   const kernel = require('../packages/cli/lib/kernel.cjs');
@@ -60,7 +68,7 @@ test('SPLIT-1: kernel.cjs exports the same ten names, re-exported from the modul
 test('SPLIT-2: the kernel modules form an acyclic graph with leaf helpers and data-only message tables', () => {
   const lib = path.join(__dirname, '../packages/cli/lib');
   const names = fs.readdirSync(lib).filter(name => KERNEL_FILE.test(name)).sort();
-  for (const name of ['kernel.cjs','kernel-common.cjs','kernel-compile.cjs','kernel-mounts.cjs','kernel-backend.cjs','kernel-native.cjs','kernel-launch.cjs','kernel-report.cjs','kernel-messages.cjs',
+  for (const name of ['kernel.cjs','kernel-common.cjs','kernel-compile.cjs','kernel-mounts.cjs','kernel-backend.cjs','kernel-backend-native.cjs','kernel-backend-wsl2.cjs','kernel-native.cjs','kernel-launch.cjs','kernel-report.cjs','kernel-messages.cjs',
     'kernel-compile-messages.cjs','kernel-mounts-messages.cjs','kernel-backend-messages.cjs','kernel-native-messages.cjs','kernel-launch-messages.cjs','kernel-report-messages.cjs']) assert.ok(names.includes(name), name);
   const requires = new Map();
   for (const name of names) {

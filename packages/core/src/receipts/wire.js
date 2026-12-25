@@ -20,7 +20,41 @@ const INNER_ORDER = ['type', 'version', 'streamId', 'id', 'eventId', 'decisionId
   'policyRevision', 'policyDigest', 'inputDigest', 'occurredAt', 'reasonCodes', 'timestamp', 'keyGeneration',
   'previousHash', 'chainCarry', 'keyId', 'hash'];
 
+const KERNEL_EVENT_TYPE = 'secvelope-kernel-event';
+const KERNEL_INNER_ORDER = ['type', 'version', 'streamId', 'id', 'eventId', 'runId', 'eventKind',
+  'enforcementTier', 'backend', 'landlockAbi', 'handledAccessFs', 'handledAccessNet', 'scoped',
+  'seccompProfile', 'seccompProfileSha256', 'launcherBinarySha256', 'rulesetSha256', 'policyDigest',
+  'egressMode', 'egressPolicySha256', 'qualified', 'exitCode', 'denialCount', 'denialSignal',
+  'terminationReason', 'occurredAt', 'timestamp', 'keyGeneration', 'previousHash', 'chainCarry', 'keyId', 'hash'];
+// Kernel payload keys copied verbatim, in order, between the identity header
+// and the chain trailer.
+const KERNEL_PAYLOAD_KEYS = KERNEL_INNER_ORDER.slice(KERNEL_INNER_ORDER.indexOf('eventId'),KERNEL_INNER_ORDER.indexOf('timestamp'));
+
+function isKernelRecord(record) {
+  return record !== null && typeof record === 'object' && Object.hasOwn(record, 'eventKind');
+}
+
+function buildKernelInnerEventUnsigned(fields) {
+  const admitted = admission.admitKernelEventRecord(fields.record);
+  if (!admitted.ok) throw Object.assign(new Error('inner-invalid'), { code: 'RECEIPT_INPUT_INVALID' });
+  const record = new Map(Object.entries(admitted.value));
+  const payload = KERNEL_PAYLOAD_KEYS.filter(key => record.has(key)).map(key => [key, record.get(key)]);
+  const base = {};
+  base.type = KERNEL_EVENT_TYPE;
+  base.version = 1;
+  base.streamId = fields.streamId;
+  base.id = record.get('eventId');
+  Object.assign(base, Object.fromEntries(payload));
+  base.timestamp = fields.timestamp;
+  base.keyGeneration = fields.keyGeneration;
+  base.previousHash = fields.previousHash;
+  if (fields.chainCarry) base.chainCarry = { previousKey: fields.chainCarry.previousKey };
+  base.keyId = fields.hmacKeyId;
+  return base;
+}
+
 function buildInnerEventUnsigned(fields) {
+  if (isKernelRecord(fields.record)) return buildKernelInnerEventUnsigned(fields);
   const base = {};
   base.type = 'ringwall-decision';
   base.version = 1;
@@ -113,6 +147,32 @@ function parseOuterLine(rawLine) {
   };
 }
 
+// Kernel attestation inner event: exact key order (optional terminationReason
+// and chainCarry), then the shared field-level attestation validation.
+function parseKernelInnerEvent(event) {
+  const keys = Object.keys(event);
+  const hasChainCarry = Object.hasOwn(event, 'chainCarry');
+  const hasTermination = Object.hasOwn(event, 'terminationReason');
+  const expectedKeys = KERNEL_INNER_ORDER.filter(key =>
+    (key !== 'terminationReason' || hasTermination) && (key !== 'chainCarry' || hasChainCarry));
+  if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) return invalidResult('inner-shape');
+  if (event.version !== 1) return invalidResult('inner-shape');
+  if (!admission.isDecisionIdGrammar(event.streamId)) return invalidResult('inner-shape');
+  if (event.id !== event.eventId) return invalidResult('inner-shape');
+  if (!admission.isKernelEventPayload(event)) return invalidResult('inner-shape');
+  if (!admission.isValidTimestamp(event.timestamp)) return invalidResult('inner-shape');
+  if (!Number.isSafeInteger(event.keyGeneration) || event.keyGeneration < 1) return invalidResult('inner-shape');
+  if (!admission.isPreviousHash(event.previousHash)) return invalidResult('inner-shape');
+  if (hasChainCarry) {
+    if (event.chainCarry === null || typeof event.chainCarry !== 'object' || Array.isArray(event.chainCarry)) return invalidResult('inner-shape');
+    const carryKeys = Object.keys(event.chainCarry);
+    if (JSON.stringify(carryKeys) !== JSON.stringify(['previousKey']) || !admission.isDayKey(event.chainCarry.previousKey)) return invalidResult('inner-shape');
+  }
+  if (!admission.isHmacKeyId(event.keyId) || !admission.isSha256Hex(event.hash)) return invalidResult('inner-shape');
+  const withoutHash = Object.fromEntries(Object.entries(event).filter(([key]) => key !== 'hash'));
+  return { ok: true, event, hashPreimage: Buffer.from(JSON.stringify(withoutHash), 'utf8') };
+}
+
 // Strict parse of the decoded inner event bytes: exact insertion-order key
 // list, one trailing LF, exact JSON parse/stringify round-trip.
 function parseInnerEvent(innerBytes) {
@@ -129,6 +189,7 @@ function parseInnerEvent(innerBytes) {
   const admitted = admitBoundedJSON(event, 'event');
   if (!admitted.ok) return invalidResult('inner-shape');
   if (JSON.stringify(event) !== text) return invalidResult('inner-noncanonical');
+  if (event.type === KERNEL_EVENT_TYPE) return parseKernelInnerEvent(event);
   const keys = Object.keys(event);
   const hasReasonCodes = Object.hasOwn(event, 'reasonCodes');
   const hasChainCarry = Object.hasOwn(event, 'chainCarry');
@@ -163,7 +224,7 @@ function parseInnerEvent(innerBytes) {
 }
 
 module.exports = {
-  MAX_INNER_BYTES, MAX_OUTER_BYTES, INNER_ORDER,
+  MAX_INNER_BYTES, MAX_OUTER_BYTES, INNER_ORDER, KERNEL_INNER_ORDER, KERNEL_EVENT_TYPE,
   buildInnerEventUnsigned, buildSignedInnerEvent, buildOuterEnvelope,
   parseOuterLine, parseInnerEvent,
 };

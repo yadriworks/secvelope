@@ -125,8 +125,80 @@ function admitDecisionRecord(raw) {
   return { ok: true, value: Object.freeze(record) };
 }
 
+const KERNEL_EVENT_KINDS = new Set(['kernel.launch', 'kernel.exit']);
+const KERNEL_TIERS = new Set(['primary-abi6', 'primary-abi4-5', 'degraded-abi3', 'delegated-vm-macos', 'delegated-vm-wsl2']);
+const KERNEL_BACKENDS = new Set(['linux-native-landlock', 'linux-container-landlock', 'colima-container-landlock', 'wsl2-landlock']);
+const KERNEL_EGRESS_MODES = new Set(['none', 'uds-proxy-allowlist']);
+const KERNEL_DENIAL_SIGNALS = new Set(['kernel-native', 'proxy-authoritative', 'none']);
+const KERNEL_RECORD_KEYS = ['eventId', 'runId', 'eventKind', 'enforcementTier', 'backend', 'landlockAbi',
+  'handledAccessFs', 'handledAccessNet', 'scoped', 'seccompProfile', 'seccompProfileSha256',
+  'launcherBinarySha256', 'rulesetSha256', 'policyDigest', 'egressMode', 'egressPolicySha256', 'qualified',
+  'exitCode', 'denialCount', 'denialSignal', 'terminationReason', 'occurredAt'];
+const KERNEL_RECORD_REQUIRED = KERNEL_RECORD_KEYS.filter(key => key !== 'terminationReason');
+const RUN_ID_RE = /^[0-9a-f]{32}$/;
+const ACCESS_MASK_RE = /^0x[0-9a-f]{16}$/;
+const MAX_LANDLOCK_ABI = 255;
+const MAX_DENIAL_COUNT = 2147483647;
+
+function isRunId(value) {
+  return typeof value === 'string' && RUN_ID_RE.test(value);
+}
+
+function isAccessMask(value) {
+  return typeof value === 'string' && ACCESS_MASK_RE.test(value);
+}
+
+// Field-level validation shared by the public record input and the parsed
+// inner event. Reads only fixed field names.
+function isKernelEventPayload(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (!isDecisionIdGrammar(value.eventId)) return false;
+  if (!isRunId(value.runId)) return false;
+  if (!KERNEL_EVENT_KINDS.has(value.eventKind)) return false;
+  if (!KERNEL_TIERS.has(value.enforcementTier) || !KERNEL_BACKENDS.has(value.backend)) return false;
+  const abi = value.landlockAbi;
+  if (!Number.isSafeInteger(abi) || abi < 3 || abi > MAX_LANDLOCK_ABI) return false;
+  if (value.enforcementTier === 'primary-abi6' && abi < 6) return false;
+  if (value.enforcementTier === 'primary-abi4-5' && (abi < 4 || abi > 5)) return false;
+  if (value.enforcementTier === 'degraded-abi3' && abi !== 3) return false;
+  if (!isAccessMask(value.handledAccessFs) || !isAccessMask(value.handledAccessNet) || !isAccessMask(value.scoped)) return false;
+  if (!isBoundedIdentityField(value.seccompProfile, 64)) return false;
+  if (!isSha256Hex(value.seccompProfileSha256) || !isSha256Hex(value.launcherBinarySha256)) return false;
+  if (!isSha256Hex(value.rulesetSha256) || !isSha256Hex(value.policyDigest)) return false;
+  if (!KERNEL_EGRESS_MODES.has(value.egressMode)) return false;
+  if (value.egressMode === 'none' ? value.egressPolicySha256 !== null : !isSha256Hex(value.egressPolicySha256)) return false;
+  if (value.qualified !== false) return false;
+  if (!Number.isSafeInteger(value.denialCount) || value.denialCount < 0 || value.denialCount > MAX_DENIAL_COUNT) return false;
+  if (!KERNEL_DENIAL_SIGNALS.has(value.denialSignal)) return false;
+  if (value.eventKind === 'kernel.launch') {
+    if (value.exitCode !== null || value.denialCount !== 0) return false;
+    if (Object.hasOwn(value, 'terminationReason')) return false;
+  } else {
+    if (!Number.isSafeInteger(value.exitCode) || value.exitCode < 0 || value.exitCode > 255) return false;
+    if (Object.hasOwn(value, 'terminationReason') && !isDecisionIdGrammar(value.terminationReason, 64)) return false;
+  }
+  return isValidTimestamp(value.occurredAt);
+}
+
+// Validates the closed kernel attestation record input. Returns
+// { ok:true, value } with only the fixed key set, or { ok:false }.
+function admitKernelEventRecord(raw) {
+  const admitted = admitBoundedJSON(raw, 'envelope');
+  if (!admitted.ok) return { ok: false };
+  const value = admitted.value;
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return { ok: false };
+  if (Object.keys(value).some(key => !KERNEL_RECORD_KEYS.includes(key))) return { ok: false };
+  for (const required of KERNEL_RECORD_REQUIRED) if (!Object.hasOwn(value, required)) return { ok: false };
+  if (!isKernelEventPayload(value)) return { ok: false };
+  const entries = new Map(Object.entries(value));
+  const record = Object.fromEntries(KERNEL_RECORD_KEYS.filter(key => entries.has(key)).map(key => [key, entries.get(key)]));
+  return { ok: true, value: Object.freeze(record) };
+}
+
 module.exports = {
   admitBoundedJSON, admitBoundedBuffer, admitDecisionRecord,
+  admitKernelEventRecord, isKernelEventPayload, isRunId, isAccessMask,
+  KERNEL_RECORD_KEYS,
   isBoundedIdentityField, isDecisionIdGrammar, isHmacKeyId, isOuterKeyId, isSha256Hex,
   isPreviousHash, isDayKey, dayKeyFromTimestamp, isValidTimestamp, isPolicyPointer,
   isReasonCodes, isOwnerToken,

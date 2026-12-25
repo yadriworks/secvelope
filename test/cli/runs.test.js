@@ -478,8 +478,9 @@ test('runs: R2 without a report the run.finished denial count is used; a readabl
 // ── the real CLI and runKernel through a fake container runtime ───────────
 
 // Answers the calls runKernel makes, the way Docker (Linux) and colima ssh ...
-// sudo nerdctl (macOS) do: the identity probe, image inspect by the pinned
-// digest, the launcher build, the workload, and container removal. The
+// nerdctl --namespace <ns> (macOS, rootless, no sudo) do: the identity probe, the rootless
+// info check, image inspect by the pinned digest, the explicit test-only development
+// launcher build (SECVELOPE_BUILD_NATIVE=1), the workload with its report FIFO, and container removal. The
 // workload prints two refused accesses on stdout and two on stderr; FAKE_MODE
 // decides the launcher report it leaves: ok, invalid-report or no-report.
 const FAKE_RUNTIME = `const fs = require('node:fs');
@@ -488,7 +489,11 @@ const argv = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(argv) + '\\n');
 const command = argv.at(0) === 'ssh' ? argv.slice(argv.indexOf('--') + 1) : argv;
 if (command.at(0) === 'sh' && command.at(1) === '-c') { process.stdout.write('501\\n20\\n6.8.0\\naarch64\\n'); process.exit(0); }
-const words = command.at(0) === 'sudo' ? command.slice(4) : command;
+// Rootless contract: never sudo. A sudo call is an unexpected call and fails. The guest user's own
+// nerdctl is addressed as: nerdctl --namespace <ns> <args>.
+if (command.at(0) === 'sudo') { process.stderr.write('fake runtime: sudo is not part of the contract\\n'); process.exit(1); }
+const words = command.at(0) === 'nerdctl' && command.at(1) === '--namespace' ? command.slice(3) : command;
+if (words.at(0) === 'info') { process.stdout.write('["name=seccomp,profile=builtin","name=rootless","name=cgroupns"]\\n'); process.exit(0); }
 const refs = JSON.parse(process.env.FAKE_REFS);
 const mountSource = dst => {
   const spec = words.find(word => word.startsWith('type=bind,src=') && (word.endsWith(',dst=' + dst) || word.endsWith(',dst=' + dst + ',ro=true')));
@@ -517,7 +522,10 @@ if (words.at(0) === 'run' && words.includes('/run/secvelope/landlock')) {
   process.stdout.write("fixture stdout\\nError: EACCES: permission denied, open '/workspace/a.txt'\\ncat: b.txt: Permission denied\\n");
   process.stderr.write("fixture stderr\\nError: EACCES: permission denied, open '/workspace/.env'\\nsh: /workspace/out.log: Read-only file system\\n");
   const [uid, gid] = String(words.at(words.indexOf('--user') + 1)).split(':').map(Number);
-  const report = path.join(mountSource('/run/secvelope'), 'report.json');
+  // The launcher's report goes to the supervisor-owned FIFO in the read-only state mount (descriptor 3),
+  // not to a writable report file; the supervisor stores what arrives as report.json.
+  const report = path.join(mountSource('/run/secvelope'), 'report.fifo');
+  if (!fs.lstatSync(report).isFIFO()) { process.stderr.write('fake runtime: report channel is not a FIFO\\n'); process.exit(125); }
   const digest = fs.readFileSync(path.join(mountSource('/run/secvelope'), 'landlock'), 'utf8').trim().split(' ').at(-1);
   const seccompArch = process.platform === 'darwin' ? 'aarch64' : process.arch === 'arm64' ? 'aarch64' : 'x86_64';
   if (process.env.FAKE_MODE === 'ok') fs.writeFileSync(report, JSON.stringify({ restricted: true, abi: 4, handledAccessFs: 32767, handledAccessNet: 3, scoped: 0, ioctlDevMediated: false, netMediated: true, scopeMediated: false, enforcementTier: 'primary-abi4-5', uid, gid, qualified: false, seccomp: 'strict-allowlist-v1', seccompArch, seccompProfileSha256: digest }));
@@ -529,7 +537,7 @@ process.exit(1);
 `;
 const FAKE_SKIP = process.platform === 'linux' && (process.getuid() === 0 || process.getgid() === 0)
   ? 'the kernel tier refuses uid or gid 0 (KERNEL_UNPRIVILEGED_CALLER_REQUIRED before onPlan); CI runs as non-root'
-  : !['darwin', 'linux'].includes(process.platform) ? 'the kernel tier runs on macOS and Linux only' : false;
+  : process.platform !== 'linux' ? 'the report FIFO channel is Linux-only; elsewhere the run is refused (KERNEL_REPORT_CHANNEL_UNSUPPORTED) before the workload, so this fake-runtime flow is not exercised' : false;
 
 // A project under a private HOME with the fake runtime first on PATH. The test
 // process's own environment is never changed.
@@ -543,7 +551,7 @@ async function fakeRuntimeProject(t, mode) {
   fs.writeFileSync(fakeJs, FAKE_RUNTIME);
   for (const name of ['docker', 'colima']) fs.writeFileSync(path.join(bin, name), '#!/bin/sh\nexec "$FAKE_NODE" "$FAKE_JS" "$@"\n', { mode: 0o755 });
   const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, HOME: home, FAKE_NODE: process.execPath, FAKE_JS: fakeJs,
-    FAKE_LOG: path.join(dir, 'calls.jsonl'), FAKE_REFS: JSON.stringify(Object.values(kernel.IMAGES).map(image => image.ref)), FAKE_MODE: mode, NO_COLOR: '1', SECVELOPE_TOKEN: '' };
+    FAKE_LOG: path.join(dir, 'calls.jsonl'), FAKE_REFS: JSON.stringify(Object.values(kernel.IMAGES).map(image => image.ref)), FAKE_MODE: mode, SECVELOPE_BUILD_NATIVE: '1', NO_COLOR: '1', SECVELOPE_TOKEN: '' };
   delete env.SECVELOPE_VM_PROFILE;
   delete env.SECVELOPE_CONTAINER_NAMESPACE;
   t.after(async () => { await command(['stop', '--project', root, '--json']).catch(() => {}); fs.rmSync(dir, { recursive: true, force: true }); });
