@@ -30,11 +30,17 @@ function spkiFromJwk(jwk) {
 
 function buildKeyMap(publicKeys) {
   const map = new Map();
-  if (!Array.isArray(publicKeys)) return map;
-  for (const entry of publicKeys) {
+  // Current stores publish a JWK Set. Older exports supplied a bare array.
+  const entries = Array.isArray(publicKeys) ? publicKeys : publicKeys?.keys;
+  if (!Array.isArray(entries)) return map;
+  for (const entry of entries) {
     if (!entry || typeof entry !== 'object') continue;
     if (entry.kty === 'OKP' && entry.crv === 'Ed25519' && typeof entry.kid === 'string') {
-      try { map.set(entry.kid, spkiFromJwk(entry)); } catch { /* skip malformed */ }
+      try {
+        const key = spkiFromJwk(entry);
+        const id = sha256Hex(key.export({ type: 'spki', format: 'der' })).slice(0, 16);
+        if (id === entry.kid && (entry.use === undefined || entry.use === 'sig')) map.set(id, key);
+      } catch { /* skip malformed */ }
     } else if (typeof entry.keyId === 'string' && typeof entry.publicKeyPem === 'string') {
       try { map.set(entry.keyId, crypto.createPublicKey(entry.publicKeyPem)); } catch { /* skip malformed */ }
     }
@@ -102,21 +108,27 @@ function kernelEventFault(e) {
   return Number.isSafeInteger(e.exitCode) && e.exitCode >= 0 && e.exitCode <= 255;
 }
 
-// Returns an error code for a malformed or unverifiable kernel record, else null.
-// Non-kernel envelopes are ignored so existing exports verify unchanged.
-function checkKernelRecord(envelope, keyMap, state) {
-  if (typeof envelope.eventBytes !== 'string') return null;
+// Authenticate the wire envelope using the published receipt key. The signed
+// event, not the outer envelope, carries the identity and chain fields.
+function checkReceiptRecord(envelope, keyMap, state, record, streamId, previousHash) {
+  if (envelope?.type !== 'ringwall-receipt' || envelope.version !== 1 || typeof envelope.eventBytes !== 'string')
+    return 'RECORD_ENVELOPE_INVALID';
   let inner;
-  try { inner = JSON.parse(Buffer.from(envelope.eventBytes, 'base64').toString('utf8')); } catch { return null; }
-  if (!inner || inner.type !== 'secvelope-kernel-event') return null;
+  try { inner = JSON.parse(Buffer.from(envelope.eventBytes, 'base64').toString('utf8')); }
+  catch { return 'RECORD_ENVELOPE_INVALID'; }
+  const isKernel = inner?.type === 'secvelope-kernel-event';
+  if (!isKernel && inner?.type !== 'ringwall-decision') return 'RECORD_ENVELOPE_INVALID';
   const pub = keyMap.get(envelope.key_id);
   const sig = typeof envelope.signature === 'string' && envelope.signature.startsWith('ed25519:') ? envelope.signature.slice(8) : null;
-  if (!pub || !sig) return 'KERNEL_SIGNATURE_INVALID';
+  const signatureError = isKernel ? 'KERNEL_SIGNATURE_INVALID' : 'RECORD_SIGNATURE_INVALID';
+  if (!pub || pub.asymmetricKeyType !== 'ed25519' || !sig) return signatureError;
   const preimage = Buffer.from(canonicalStringify({ type: envelope.type, version: envelope.version, key_id: envelope.key_id, eventBytes: envelope.eventBytes }), 'utf8');
-  let ok = false;
-  try { ok = crypto.verify(null, preimage, pub, Buffer.from(sig, 'base64')); } catch { ok = false; }
-  if (!ok) return 'KERNEL_SIGNATURE_INVALID';
-  return observeVerifiedKernelEvent(state, inner);
+  try {
+    if (!crypto.verify(null, preimage, pub, Buffer.from(sig, 'base64'))) return signatureError;
+  } catch { return signatureError; }
+  if (inner.streamId !== streamId || inner.eventId !== record.eventId || inner.hash !== record.hash) return 'RECORD_HASH_MISMATCH';
+  if (inner.previousHash !== (previousHash ?? '0')) return 'CHAIN_LINK_BROKEN';
+  return isKernel ? observeVerifiedKernelEvent(state, inner) : null;
 }
 
 // Both verifier paths feed this collector in stream order after authentication.
@@ -224,19 +236,9 @@ function verifySignedExport(doc, { pinnedPublicKeyPem = null } = {}) {
         try { envelope = JSON.parse(rawBuf.toString('utf8')); } catch {
           return { valid: false, error: 'RECORD_ENVELOPE_INVALID', reason: 'Invalid JSON envelope in rawBytes.' };
         }
-        if (typeof envelope.hash === 'string' && envelope.hash !== rec.hash) {
-          return { valid: false, error: 'RECORD_HASH_MISMATCH', reason: `Record ${rec.eventId || recordsVerified} envelope hash mismatch.` };
-        }
-        if (previousHash !== null && typeof envelope.previousHash === 'string' && envelope.previousHash !== previousHash) {
-          return { valid: false, error: 'CHAIN_LINK_BROKEN', reason: `Broken previousHash link at record ${rec.eventId || recordsVerified}.` };
-        }
-        const kernelFault = checkKernelRecord(envelope, keyMap, kernel);
-        if (kernelFault) return { valid: false, error: kernelFault, reason: `Kernel receipt check failed at record ${rec.eventId || recordsVerified}.` };
-        const sigStr = typeof envelope.signature === 'string' ? envelope.signature : (typeof rec.signature === 'string' ? rec.signature : null);
-        const keyId = typeof envelope.keyId === 'string' ? envelope.keyId : (typeof rec.keyId === 'string' ? rec.keyId : null);
-        if (sigStr && sigStr.startsWith('ed25519:') && keyId && keyMap.has(keyId)) {
-          signaturesVerified += 1;
-        }
+        const fault = checkReceiptRecord(envelope, keyMap, kernel, rec, manifest.streamId, previousHash);
+        if (fault) return { valid: false, error: fault, reason: `Receipt check failed at record ${recordsVerified}.` };
+        signaturesVerified += 1;
         previousHash = rec.hash;
         recordsVerified += 1;
       }

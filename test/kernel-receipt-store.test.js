@@ -101,3 +101,23 @@ test('Launch and exit can straddle a seal and the original launch remains idempo
   assert.deepEqual(await next.writeKernelEvent(launch), { ...first, duplicate: true });
   await assert.rejects(next.writeKernelEvent({ ...launch, backend: 'linux-native-landlock' }), { code: 'RECEIPT_ID_CONFLICT' });
 });
+
+test('Offline export verifies every signature and the kernel pair after a signing key rotation', async t => {
+  const evidence = require('../packages/cli/lib/evidence.cjs');
+  const standalone = require('../packages/cli/bin/secvelope-verify-standalone.cjs');
+  const project = root(t);
+  await state.initialize(project);
+  await appendKernelLaunchReceipt({ project, kernel, runId });
+  const loaded = await state.loadState(project);
+  const authority = await receipts.keys.open({ root: loaded.storeDir, streamId: loaded.config.streamId });
+  await receipts.keys.rotate(authority);
+  await appendKernelExitReceipt({ project, kernel, runId, exitCode: 0 });
+  const local = await state.verifySegments(loaded);
+  assert.ok(local.valid && local.kernel.launches === 1 && local.kernel.exits === 1);
+  const doc = await evidence.exportSignedEvidence(loaded, { env: {} });
+  const offline = standalone.verifySignedExport(doc);
+  assert.equal(offline.valid, true, offline.error);
+  assert.deepEqual(offline.kernel, local.kernel);
+  assert.equal(offline.recordsVerified, local.recordCount);
+  assert.equal(offline.signaturesVerified, local.recordCount);
+});

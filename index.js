@@ -59,7 +59,7 @@ function replay(progress, check) {
     const examples = check === 'draft' ? ['check-draft', 'delegation'] :
       check ? ['check-route', 'client-fixture', 'guarded-tools', 'demo-env'] :
         ['shipping', 'guarded-tools', 'agent-trust', 'delegation', 'check-draft', 'demo-env'];
-    for (const name of ['packages/cli/bin/secvelope.cjs', 'packages/cli/package.json', 'packages/cli/lib',
+    for (const name of ['packages/cli/bin/secvelope.cjs', 'packages/cli/bin/secvelope-verify-standalone.cjs', 'packages/cli/package.json', 'packages/cli/lib',
       ...examples.map(name => 'examples/node/' + name + '.mjs')]) {
       stage(path.join(__dirname, name), path.join(temp, name));
     }
