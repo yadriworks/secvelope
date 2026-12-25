@@ -119,6 +119,40 @@ test('a concurrent raw byte change cannot be accepted through an existing draft'
   assert.equal((await manage('draft', request)).version, 2);
 });
 
+test('a stale draft gives a next step, never applies, and a new draft needs fresh checks', async t => {
+  const { project, manage, loaded, file } = await setup(t);
+  await simulate(manage);
+  const accepted = path.join(loaded.stateDir, 'policy-accepted.json');
+  const changedPolicy = fs.readFileSync(file, 'utf8') + '\n';
+  let asked = false;
+  await assert.rejects(manage('apply', undefined, () => {
+    asked = true;
+    fs.writeFileSync(file, changedPolicy);
+    return true;
+  }), error => {
+    assert.equal(error.code, 'SECVELOPE_STATE_CONFLICT');
+    assert.match(error.draftMessage, /new draft/);
+    assert.match(error.draftMessage, /nothing was applied/);
+    assert.ok(!error.draftMessage.includes(request));
+    return true;
+  });
+  assert.equal(asked, true);
+  assert.equal(fs.readFileSync(file, 'utf8'), changedPolicy);
+  const acceptedBefore = fs.readFileSync(accepted);
+  await state.acceptPolicy(project, (await state.loadState(project)).policyDigest);
+  const acceptedNew = fs.readFileSync(accepted);
+  assert.notDeepEqual(acceptedNew, acceptedBefore);
+  await assert.rejects(manage('apply', undefined, () => assert.fail()), { code: 'SECVELOPE_STATE_CONFLICT' });
+  assert.equal(fs.readFileSync(file, 'utf8'), changedPolicy);
+  assert.deepEqual(fs.readFileSync(accepted), acceptedNew);
+  const fresh = await manage('draft', request);
+  assert.equal(fresh.version, 2);
+  assert.equal(fresh.stage, 'draft');
+  await assert.rejects(manage('apply', undefined, () => assert.fail()), { code: 'POLICY_DRAFT_STAGE' });
+  assert.equal(fs.readFileSync(file, 'utf8'), changedPolicy);
+  assert.deepEqual(fs.readFileSync(accepted), acceptedNew);
+});
+
 test('edited eligibility, modified policy data and linked files fail before confirmation', async t => {
   const { dir, manage } = await setup(t);
   await manage('draft', request);

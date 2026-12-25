@@ -18,7 +18,8 @@ const maxDraft = 2 * 1024 * 1024;
 function requireDraft(ok, message, code = 'POLICY_DRAFT_INVALID') {
   if (!ok) throw Object.assign(new Error(message), { code, draftMessage: message });
 }
-const changed = 'The policy or draft changed. Review the current version and try again.';
+const changed = 'The policy or draft changed, so earlier checks no longer apply and nothing was applied. ' +
+  'Create a new draft from the current policy, then audit, simulate and confirm it again.';
 const invalid = 'The saved policy draft could not be verified. Check the private draft files.';
 function parse(bytes) {
   try { return JSON.parse(bytes.toString('utf8')); }
@@ -176,7 +177,13 @@ async function manageDraft(project, operation, text, confirm, expectedBase) {
     'A person must confirm this exact policy draft before applying.', 'POLICY_DRAFT_CONFIRMATION_REQUIRED');
   // Consume eligibility inside the same policy lock as the final byte check.
   // If the write fails, an unchanged base must be audited and simulated again.
-  const applied = state.applyPolicyDraft(loaded, report.baseDigest, policy, () => advance('applying'));
+  let applied;
+  try { applied = state.applyPolicyDraft(loaded, report.baseDigest, policy, () => advance('applying')); }
+  catch (error) {
+    // Keep the stable code and add fixed guidance. Never echo state content.
+    if (error?.code === 'SECVELOPE_STATE_CONFLICT' && !error.draftMessage) error.draftMessage = changed;
+    throw error;
+  }
   return { ...report, ...applied, stage: 'applied', passed, rows };
 }
 

@@ -14,3 +14,4 @@ require('./cli/init-grants.test.js');
 require('./cli/service-build.test.js');
 require('./cli/fault-recovery.test.js');
 require('./cli/relocate.test.js');
+require('./agent-preflight.test.js');

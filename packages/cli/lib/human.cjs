@@ -191,6 +191,45 @@ function connectionRow(connection, now = Date.now()) {
   const last = upload.state === 'unreadable' ? 'upload checkpoint unreadable' : 'last upload ' + age(upload.lastUploadAt, now);
   return 'connected ' + connection.host + ' · ' + pending + ' · ' + last + ' · ' + parked;
 }
+// Offline boundary preflight: what the host alone can say about where checks apply. Reads only the platform and
+// architecture it is given; it starts nothing and observes no kernel, so every protection that needs one is listed
+// as unverified. Process scope names where `secvelope run` would place a command, never that it has been confined.
+function processScopeText(platform) {
+  switch (platform) {
+    case 'darwin':
+      return 'macOS: secvelope run targets a Linux guest, which may be a shared Colima guest; no confirmed dedicated guest; host processes are not confined';
+    case 'linux':
+      return 'Linux: possible native Linux confinement or a container sharing this host\'s kernel; neither confirmed; no confirmed dedicated guest; processes started outside secvelope run are not confined';
+    case 'win32':
+      return 'Windows: secvelope run delegates to WSL2; no confirmed dedicated guest; Windows host processes are not confined';
+    default:
+      return 'no supported secvelope run boundary for this platform; no confirmed dedicated guest';
+  }
+}
+function boundaryPreflight({ platform, arch } = {}) {
+  return {
+    platform: String(platform), arch: String(arch),
+    routedChecks: 'tool calls routed through the Secvelope hook only (tier 1); other processes are not checked',
+    processScope: processScopeText(platform),
+    unverified: [
+      'kernel confinement (not observed by status)',
+      'kernel and guest features such as Landlock (not read from the host)',
+      'release qualification (qualified: false)',
+      'server-managed and user settings',
+    ],
+    next: 'secvelope doctor probes the kernel layer and may start a probe container; run it only where that is acceptable',
+  };
+}
+function boundaryPreflightRows(preflight) {
+  const row = (label, text) => '  ' + label.padEnd(12) + text;
+  return [
+    row('boundary', preflight.platform + '/' + preflight.arch + ' (offline preflight; nothing launched)'),
+    row('routed', preflight.routedChecks),
+    row('process', preflight.processScope),
+    row('unverified', preflight.unverified.join('; ')),
+    row('safe next', preflight.next),
+  ];
+}
 function statusView(view, { cwd, color }) {
   const row = (label, text) => '  ' + label.padEnd(12) + text;
   const ready = view.service === 'ready';
@@ -237,6 +276,7 @@ function statusView(view, { cwd, color }) {
     ...(cursorShown ? ['  ' + paint(color, '33', '!') + ' cursor  ' + CURSOR_TEXT] : []),
     ...mcpRows(view.mcp).map(text => row('mcp', text)),
     row('tier 2', 'kernel: not observed by status — run secvelope doctor'),
+    ...(view.boundaryPreflight ? boundaryPreflightRows(view.boundaryPreflight) : []),
     // A policy that names a shipped template but lacks rules its mapping claims (hollow-policy.cjs).
     ...(Array.isArray(view.weakerThanTemplate) && view.weakerThanTemplate.length ? [weakerLine(view.weakerThanTemplate)] : []),
     'next: ' + next,
@@ -495,4 +535,4 @@ function removeSummary(report, { color } = {}) {
   lines.push('next: ' + report.next);
   return lines.join('\n');
 }
-module.exports = { KNOWN_BAD, AUDIT_LINES, VERIFY_LIMIT_LINE, VERIFY_LIMIT_NOTE, blockRateLine, guardrailsLine, grantsLine, useColor, runSummary, statusView, connectionRow, age, initSummary, removeSummary, deniesText, policyReviewText, policyAcceptedText, enforceTallyText, enforceModeText };
+module.exports = { KNOWN_BAD, AUDIT_LINES, VERIFY_LIMIT_LINE, VERIFY_LIMIT_NOTE, blockRateLine, guardrailsLine, grantsLine, useColor, runSummary, statusView, boundaryPreflight, connectionRow, age, initSummary, removeSummary, deniesText, policyReviewText, policyAcceptedText, enforceTallyText, enforceModeText };
