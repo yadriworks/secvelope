@@ -7,6 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { randomBytes } = require('node:crypto');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
@@ -72,7 +73,7 @@ test('TELEMETRY-2: no workload output yields a zero count, no phrase and an expl
 });
 
 test('TELEMETRY-3: a denied line that carries a credential is redacted in the kept sample and in the phrase', () => {
-  const token = 'Zk3pQ9vL2mXw8RtY';
+  const token = randomBytes(18).toString('base64url');
   const result = countDeniedLines([`EACCES while sending Authorization: Bearer ${token} to /workspace/data\n`]);
   assert.equal(result.count, 1);
   const phrase = denialPhrase(result);

@@ -77,8 +77,12 @@ test('Item 6: external read-only SECVELOPE_KEY_DIR signs exports without requiri
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const privPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString('utf8');
   const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString('utf8');
-  fs.writeFileSync(path.join(keyDir, 'ed25519-private.pem'), privPem, { mode: 0o400 });
-  fs.writeFileSync(path.join(keyDir, 'ed25519-public.pem'), pubPem, { mode: 0o444 });
+  for (const [file, pem, mode] of [
+    ['ed25519-private.pem', privPem, 0o400],
+    ['ed25519-public.pem', pubPem, 0o444],
+  ]) {
+    fs.writeFileSync(path.join(keyDir, file), pem, { mode, flag: 'wx' });
+  }
   fs.chmodSync(keyDir, 0o555);
   try {
     await state.initialize(project, { mode: 'enforce', template: 'owasp-baseline' });
