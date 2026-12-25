@@ -1,0 +1,190 @@
+{
+  "date": "2026-12-25",
+  "version": "0.4.0-rc.0",
+  "localCandidate": "0dc8a91950dbb43a0d597ef1544915ede093f452",
+  "tree": "298d3b80410214151c0a6242795f98c7ace708a0",
+  "packagesSha256": {
+    "yadriworks-secvelope-core-0.4.0-rc.0.tgz": "d86e1063a6caab53434ed16aa93fcea5ea58bcf11e7bf7cd22b21cc789a65f4f",
+    "yadriworks-secvelope-cli-0.4.0-rc.0.tgz": "38c29b5da629bf3ea894f95f95ad3fa878dfbb0949f21615603484f6832a4cb2",
+    "secvelope-0.4.0-rc.0.tgz": "4bc5c3b02bee177b94aa1e7fa3ca8ecb16af8c667b1616a96c91f92a64f82cab"
+  },
+  "nativeManifest": {
+    "version": 1,
+    "sourceSha256": "7484899acbe73518f740a2a93e7d5798b7b1d97eb03d7f622dffe975b0f0d837",
+    "seccompProfileSha256": "144e5c2906cfad7cd34415f0660e3125728ad252c9ac41584f164f0b8e31c5c4",
+    "binaries": {
+      "linux-x64": {
+        "path": "bin/landlock-linux-x64",
+        "sha256": "b66d781b64766fb5dd32c90ffadb34b830ba13a9891122a4f60fc3ef3989c6be",
+        "size": 68912
+      },
+      "linux-arm64": {
+        "path": "bin/landlock-linux-arm64",
+        "sha256": "e529efb12934f0cb54bdc73ba6542bf1ba18ad61cc1706d1d9860d244511acc0",
+        "size": 75224
+      }
+    },
+    "bridge": {
+      "sourceSha256": "e250fe0c3c079da14349efa9b445d7869c63fc77315ca159f4cb0ccf03fa2676",
+      "binaries": {
+        "linux-x64": {
+          "path": "bin/uds-loopback-bridge-linux-x64",
+          "sha256": "83e3ceca3dbad46f798b31058d979213e8db88dcb148ffe17c741e2cf017f88b",
+          "size": 53704
+        },
+        "linux-arm64": {
+          "path": "bin/uds-loopback-bridge-linux-arm64",
+          "sha256": "4316a728a027fd08db871361f3fc70473549e0bc4299c95ced9584d36b4011fa",
+          "size": 61488
+        }
+      }
+    }
+  },
+  "linuxArm64": {
+    "arch": "aarch64",
+    "kernel": "6.8.0-117-generic",
+    "commit": "0dc8a91950dbb43a0d597ef1544915ede093f452",
+    "checks": [
+      "native-arm64",
+      "landlock-linux-arm64-sha256",
+      "uds-loopback-bridge-linux-arm64-sha256",
+      "landlock-net",
+      "same-uid-control",
+      "strict-seccomp",
+      "read-write-allow-deny-and-tcp-bind-connect-deny",
+      "bridge-forward",
+      "bridge-reply"
+    ],
+    "probe": {
+      "abi": 4,
+      "qualified": false,
+      "handledAccessFs": 32767,
+      "handledAccessNet": 3,
+      "scoped": 0,
+      "ioctlDevMediated": false,
+      "netMediated": true,
+      "scopeMediated": false,
+      "enforcementTier": "primary-abi4-5"
+    },
+    "workloadExit": 0,
+    "report": {
+      "abi": 4,
+      "restricted": true,
+      "qualified": false,
+      "uid": 65534,
+      "gid": 65534,
+      "rules": 4,
+      "handledAccessFs": 32767,
+      "truncateMediated": true,
+      "handledAccessNet": 3,
+      "scoped": 0,
+      "ioctlDevMediated": false,
+      "netMediated": true,
+      "scopeMediated": false,
+      "enforcementTier": "primary-abi4-5",
+      "masks": 0,
+      "maskMode": "none",
+      "scratch": false,
+      "tty": false,
+      "seccomp": "strict-allowlist-v1",
+      "seccompArch": "aarch64",
+      "seccompProfileSha256": "144e5c2906cfad7cd34415f0660e3125728ad252c9ac41584f164f0b8e31c5c4"
+    },
+    "status": "passed"
+  },
+  "linuxAmd64": {
+    "arch": "x86_64",
+    "kernel": "7.0.0-1022-gcp",
+    "commit": "0dc8a91950dbb43a0d597ef1544915ede093f452",
+    "checks": [
+      "native-amd64",
+      "landlock-linux-x64-sha256",
+      "uds-loopback-bridge-linux-x64-sha256",
+      "landlock-net",
+      "same-uid-control",
+      "strict-seccomp",
+      "read-write-allow-deny-and-tcp-bind-connect-deny",
+      "bridge-forward",
+      "bridge-reply"
+    ],
+    "probe": {
+      "abi": 8,
+      "qualified": false,
+      "handledAccessFs": 65535,
+      "handledAccessNet": 3,
+      "scoped": 3,
+      "ioctlDevMediated": true,
+      "netMediated": true,
+      "scopeMediated": true,
+      "enforcementTier": "primary-abi6"
+    },
+    "workloadExit": 0,
+    "report": {
+      "abi": 8,
+      "restricted": true,
+      "qualified": false,
+      "uid": 65534,
+      "gid": 65534,
+      "rules": 4,
+      "handledAccessFs": 65535,
+      "truncateMediated": true,
+      "handledAccessNet": 3,
+      "scoped": 3,
+      "ioctlDevMediated": true,
+      "netMediated": true,
+      "scopeMediated": true,
+      "enforcementTier": "primary-abi6",
+      "masks": 0,
+      "maskMode": "none",
+      "scratch": false,
+      "tty": false,
+      "seccomp": "strict-allowlist-v1",
+      "seccompArch": "x86_64",
+      "seccompProfileSha256": "144e5c2906cfad7cd34415f0660e3125728ad252c9ac41584f164f0b8e31c5c4"
+    },
+    "status": "passed"
+  },
+  "additionalSuitesOnArmHost": {
+    "denial": {
+      "tests": 11,
+      "pass": 11,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0,
+      "exitCode": 0
+    },
+    "targeted": {
+      "tests": 229,
+      "pass": 228,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 1,
+      "exitCode": 0
+    },
+    "contracts": {
+      "tests": 41,
+      "pass": 40,
+      "fail": 1,
+      "skipped": 0,
+      "todo": 0,
+      "exitCode": 1
+    },
+    "live": {
+      "tests": 244,
+      "pass": 239,
+      "fail": 1,
+      "skipped": 1,
+      "todo": 3,
+      "exitCode": 1
+    },
+    "regression": {
+      "tests": 2132,
+      "pass": 2086,
+      "fail": 2,
+      "skipped": 40,
+      "todo": 4,
+      "exitCode": 1
+    }
+  },
+  "releaseQualified": false
+}
