@@ -133,17 +133,29 @@ view shows the starter template before local grants or changes.
 For a live activity feed, start `secvelope observe` in another terminal in the
 same project before the run. Stop observing with Ctrl-C. The existing
 `secvelope run -- node agent.js` and `secvelope trust-view` forms also work.
-The offline kernel preview accepts Node, npm, Python 3 and sh. It does not
+The kernel preview accepts Node, npm, Python 3 and sh. It does not
 launch a fresh VM per command. Use the Claude Code hook described below for
 routed tool checks in a live Claude Code session.
 
-For a proxy-aware client, use `secvelope run --egress-allow example.com node agent.js`.
-Repeat the option for each exact DNS name. Only HTTPS on port 443 is permitted.
-On macOS the preview uses the existing rootless Colima guest and its SSH control
-socket. The client must send authenticated CONNECT through the Unix socket
-named by `SECVELOPE_PROXY_SOCKET`, using the per-run proxy credentials supplied
-in `HTTPS_PROXY`. Direct TCP remains blocked. Ordinary clients that only support
-a TCP proxy cannot use this path. Avoid sending sensitive data to permitted hosts.
+### Allow HTTPS for one run
+
+By default a run stays offline. Give a proxy-aware client access to an exact
+hostname with `--egress-allow`. Repeat the flag for additional names. The proxy
+accepts authenticated CONNECT for HTTPS on port 443. An approved host can receive
+data the workload can read. Allow only destinations you trust.
+
+```sh
+secvelope run --egress-allow example.com node --use-env-proxy -e "fetch('https://example.com/').then(r => console.log(r.status))"
+secvelope run --egress-allow example.com python3 -c "import urllib.request as u; print(u.urlopen('https://example.com/').status)"
+```
+
+These examples use Node with environment proxy support and Python's standard
+library. The launcher supplies a temporary `HTTPS_PROXY` URL containing a per-run
+credential. Keep it out of logs. Clients can also use `SECVELOPE_PROXY_SOCKET`
+for authenticated CONNECT. On macOS, the preview uses the existing rootless
+Colima guest and its SSH control socket. Filtered runs require Landlock ABI 4
+or higher. The container has no external route. The only TCP connection the
+workload can open is to the local bridge port.
 
 ### Connecting the CLI
 
@@ -367,7 +379,7 @@ tool calls go through the tool-call gate only.
 
 On macOS the workload runs inside a Linux VM. This does not isolate native macOS
 processes outside that launch. The current kernel profile accepts named Node,
-Python, npm and shell runtimes, denies network egress, and grants existing file
+Python, npm and shell runtimes, denies network egress by default, and grants existing file
 leaves. Symbolic links inside the project are followed; a link that points outside the
 project, a mount crossing, an unsupported file type and unsupported policy shapes refuse
 launch. A hard-linked file is withheld under every name (and refused inside a

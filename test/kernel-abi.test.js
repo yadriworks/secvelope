@@ -127,3 +127,33 @@ test('ABI-7: lower ABIs record scopeMediated false with the actual ABI', { skip:
 // OUTSTANDING: live proof that ABI 6 scoping is enforced on a kernel that provides it is not
 // done here; no cross-process probing is performed. Mocked reporting above is not that evidence.
 test('ABI-8: live ABI 6 scope enforcement', { skip: 'OUTSTANDING: no live scope check performed; scopeMediated is attested only by launcher report' }, () => {});
+
+test('ABI-9: only opt-in runs can reach the authenticated loopback bridge, with other TCP still denied', {
+  skip: !live && 'live kernel checks need Linux and SECVELOPE_KERNEL_TEST=1', timeout: 120000,
+}, async t => {
+  const probe = await probeKernel({});
+  if (probe.abi < 4) return t.skip('The proxy requires TCP mediation');
+  const root = fixture();
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const run = (script, egress) => runKernel({root, policy:policy(), command:'node', args:['-e', script], egress});
+  const off = await run(loopback.replace('net.connect(9,', 'net.connect(3128,'));
+  assert.equal(off.exitCode, 0, off.stderr);
+  assert.deepEqual(JSON.parse(off.stdout), {bind:'EACCES', connect:'EACCES'});
+  // This host is outside the allowlist, so the proxy answers locally without a DNS lookup.
+  const connect = `const proxy = new URL(process.env.HTTPS_PROXY);
+    const target = 'denied.example.test:443';
+    const auth = Buffer.from(proxy.username + ':' + proxy.password).toString('base64');
+    const req = require('node:http').request({host:proxy.hostname, port:proxy.port, method:'CONNECT',
+      path:target, headers:{Host:target, 'Proxy-Authorization':'Basic ' + auth}});
+    req.on('connect',(res,socket)=>{socket.destroy(); console.log(res.statusCode);});
+    req.setTimeout(5000,()=>req.destroy(new Error('bridge timeout')));
+    req.end();`;
+  const on = await run(connect, {allow:['allowed.example.test']});
+  assert.equal(on.exitCode, 0, on.stderr);
+  assert.equal(on.stdout.trim(), '403');
+  assert.equal(on.kernel.network, 'filtered-proxy');
+  assert.equal(on.denialTelemetry.denialBreakdown.egress, 1);
+  const other = await run(loopback, {allow:['allowed.example.test']});
+  assert.equal(other.exitCode, 0, other.stderr);
+  assert.deepEqual(JSON.parse(other.stdout), {bind:'EACCES', connect:'EACCES'});
+});

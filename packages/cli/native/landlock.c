@@ -22,6 +22,9 @@
 // launcher). Keep this small build independent of a kernel-header package.
 #define LANDLOCK_CREATE_RULESET_VERSION 1
 #define LANDLOCK_RULE_PATH_BENEATH 1
+#define LANDLOCK_RULE_NET_PORT 2
+#define EGRESS_SOCKET "/run/secvelope-egress/egress.sock"
+#define EGRESS_PORT 3128
 #define LANDLOCK_ACCESS_FS_EXECUTE (1ULL << 0)
 #define LANDLOCK_ACCESS_FS_WRITE_FILE (1ULL << 1)
 #define LANDLOCK_ACCESS_FS_READ_FILE (1ULL << 2)
@@ -44,6 +47,7 @@ struct landlock_ruleset_attr_v6 {
     uint64_t handled_access_net;
     uint64_t scoped;
 };
+struct landlock_net_port_attr { uint64_t allowed_access; uint64_t port; };
 struct landlock_path_beneath_attr { uint64_t allowed_access; int32_t parent_fd; } __attribute__((packed));
 _Static_assert(sizeof(struct landlock_ruleset_attr_v6) == 24, "ruleset attr layout");
 #ifndef __NR_landlock_create_ruleset
@@ -755,6 +759,17 @@ int main(int argc, char **argv) {
         if (fd < 0) fail("RULE_OPEN");
         struct stat info;
         if (fstat(fd,&info) || S_ISLNK(info.st_mode)) fail("RULE_TOPOLOGY");
+        // Only the trusted plan can request the fixed proxy socket. Landlock
+        // matches a port, not an address. The outer --network none namespace
+        // limits the destination to loopback. Never grant TCP bind rights.
+        if (!strcmp(name, EGRESS_SOCKET)) {
+            if (line[0] != 'w' || !S_ISSOCK(info.st_mode) || version < 4) fail("EGRESS_SOCKET_INVALID");
+            struct landlock_net_port_attr proxy = {
+                .allowed_access = LANDLOCK_ACCESS_NET_CONNECT_TCP, .port = EGRESS_PORT
+            };
+            if (syscall(__NR_landlock_add_rule, ruleset, LANDLOCK_RULE_NET_PORT, &proxy, 0))
+                fail("EGRESS_PORT_RULE_ADD");
+        }
         uint64_t rights = permissions(line[0]);
         if (!S_ISDIR(info.st_mode)) rights &= ~(LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_MAKE_REG | LANDLOCK_ACCESS_FS_MAKE_DIR);
         // Scratch rights go only to the exact scratch roots, from b or c rules,

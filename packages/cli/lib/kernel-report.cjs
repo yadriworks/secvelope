@@ -16,7 +16,7 @@ function checkNegotiation(observed) {
   const { handledAccessFs: fsMask, handledAccessNet: netMask, scoped } = observed;
   if (!isMask(fsMask) || !isMask(netMask) || !isMask(scoped)) refuse('KERNEL_REPORT_INVALID');
   if (fsMask !== (abi >= 5 ? FS_MASK_ABI5 : FS_MASK_ABI3)) refuse('KERNEL_REPORT_INVALID');
-  // Isolated mode always denies TCP bind/connect from ABI 4, so the exact mask is required there.
+  // ABI 4+ mediates bind and connect even when the proxy port has a connect rule.
   if (netMask !== (abi >= 4 ? NET_TCP_MASK : 0)) refuse('KERNEL_REPORT_INVALID');
   if (abi >= 4 && observed.netMediated !== true) refuse('KERNEL_REPORT_INVALID');
   if (scoped !== (abi >= 6 ? SCOPE_MASK : 0)) refuse('KERNEL_REPORT_INVALID');
