@@ -110,13 +110,13 @@ function kernelBody(runId, kernel, eventKind) {
   if (typeof runId !== 'string' || !RUN_ID.test(runId) || !kernel || typeof kernel !== 'object') throw failure('E_KERNEL_RECEIPT_INPUT');
   const filtered = kernel.network === 'filtered-proxy';
   const egressPolicySha256 = filtered ? kernel.egressPolicySha256 : null;
-  const body = { version: 1, eventKind, runId, eventId: `kernel-${eventKind === 'kernel.launch' ? 'launch' : 'exit'}-${runId}`,
+  const body = { eventKind, runId, eventId: `kernel-${eventKind === 'kernel.launch' ? 'launch' : 'exit'}-${runId}`,
     enforcementTier: kernel.enforcementTier, backend: kernel.backend, landlockAbi: kernel.abi,
     handledAccessFs: hexMask(kernel.handledAccessFs), handledAccessNet: hexMask(kernel.handledAccessNet), scoped: hexMask(kernel.scoped),
     seccompProfile: kernel.seccomp, seccompProfileSha256: kernel.seccompProfileSha256, launcherBinarySha256: kernel.binarySha256,
     rulesetSha256: kernel.rulesetFingerprint, policyDigest: kernel.policySha256,
     egressMode: filtered ? 'uds-proxy-allowlist' : 'none', egressPolicySha256: egressPolicySha256 === undefined ? null : egressPolicySha256,
-    qualified: false, ...(eventKind === 'kernel.exit' ? denialFields(kernel) : { denialCount: 0, denialSignal: 'none' }) };
+    qualified: false, ...(eventKind === 'kernel.exit' ? denialFields(kernel) : { exitCode: null, denialCount: 0, denialSignal: 'none' }) };
   if (!TIERS.has(body.enforcementTier) || !BACKENDS.has(body.backend) || !Number.isSafeInteger(body.landlockAbi) || body.landlockAbi < 3 ||
       body.handledAccessFs === null || body.handledAccessNet === null || body.scoped === null || body.seccompProfile !== 'strict-allowlist-v1' ||
       kernel.qualified !== false || ![body.seccompProfileSha256, body.launcherBinarySha256, body.rulesetSha256, body.policyDigest].every(value => HEX64.test(value || '')) ||

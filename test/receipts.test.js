@@ -15,3 +15,4 @@ require('./receipts/explain.test');
 require('./receipts/package.test');
 require('./receipts/fault-recovery.test');
 require('./receipts/kernel-receipts.test');
+require('./kernel-receipt-store.test');

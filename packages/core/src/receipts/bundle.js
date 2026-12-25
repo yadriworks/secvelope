@@ -9,6 +9,7 @@ const { admitPublicTrust, verifyWithTrust, retirementAllowsPosition, signWithHan
 const { isDecisionIdGrammar, isOuterKeyId, isSha256Hex, isValidTimestamp, isDayKey } = require('./admission');
 const { inspectFiles, baseReport, closed, positionValid, positionOf, anchorValid, MAX_BYTES, MAX_FILES, MAX_RECORDS } = require('./history');
 const segments = require('./segments');
+const { KERNEL_EVENT_TYPE } = require('./wire');
 const { snapshotChain } = require('./chain');
 const keys = require('./keys');
 const backend = require('../store/local-backend');
@@ -259,7 +260,12 @@ function verifySegmentBundle(rawBundleBytes, rawOptions) {
           previousReport.streamRecordCount !== previousSeal.seal.streamRecordCount) return invalidSegment('previous');
       chainStatus = 'anchored-verified';
     }
+    // A pair may span two segments. Pass only authenticated kernel events to
+    // the stream verifier and preserve the original decision-only report.
+    const kernelEvents = inspected.rows.filter(row => row.event.type === KERNEL_EVENT_TYPE)
+      .map(row => Object.freeze(row.event));
     return Object.freeze({ ...inspected.report, chainStatus, hmacVerified: false,
+      ...(kernelEvents.length ? { kernelEvents: Object.freeze(kernelEvents) } : {}),
       externalCutVerified: hasCut, completeness: hasCut ? 'trusted-cut' : 'unanchored',
       segment: Object.freeze({ index: manifest.segment, latest: manifest.latest, sealed: seal !== null, sealSha256: seal ? seal.sha256 : null,
         tip: manifest.tip, recordCount: manifest.recordCount, streamRecordCount: manifest.streamRecordCount }) });

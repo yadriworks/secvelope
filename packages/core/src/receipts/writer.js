@@ -4,9 +4,9 @@
 const { types } = require('node:util');
 const backend = require('../store/local-backend');
 const keys = require('./keys');
-const { admitDecisionRecord, admitBoundedJSON, dayKeyFromTimestamp, isValidTimestamp, isDecisionIdGrammar, isSha256Hex, isDayKey } = require('./admission');
+const { admitDecisionRecord, admitKernelEventRecord, KERNEL_RECORD_KEYS, admitBoundedJSON, dayKeyFromTimestamp, isValidTimestamp, isDecisionIdGrammar, isSha256Hex, isDayKey } = require('./admission');
 const { canonicalJSON } = require('./canonical');
-const { buildSignedInnerEvent, buildOuterEnvelope } = require('./wire');
+const { buildSignedInnerEvent, buildOuterEnvelope, KERNEL_EVENT_TYPE } = require('./wire');
 const segments = require('./segments');
 const { MAX_ORDINAL } = require('./history');
 const { receiptError, RECEIPT_ERROR_CODES } = require('./errors');
@@ -25,8 +25,13 @@ function safeError(error) {
   return receiptError(error && RECEIPT_ERROR_CODES.includes(error.code) ? error.code : 'RECEIPT_STORAGE_UNAVAILABLE');
 }
 
+function recordId(record) {
+  return Object.hasOwn(record, 'decisionId') ? record.decisionId : record.eventId;
+}
+
 function semanticRecord(event) {
-  return Object.fromEntries(Object.entries(event).filter(([key]) => RECORD_KEYS.includes(key)));
+  const fields = event.type === KERNEL_EVENT_TYPE ? KERNEL_RECORD_KEYS : RECORD_KEYS;
+  return Object.fromEntries(Object.entries(event).filter(([key]) => fields.includes(key)));
 }
 
 function acknowledgement(row, duplicate) {
@@ -61,22 +66,23 @@ function createStoreCheck(options) {
 // synchronous and holds the same lock through validation, signing, durability
 // barriers and acknowledgement construction. It accepts no user callbacks.
 function commitDecision(bound, record, semantic) {
+  const id = recordId(record);
   const fresh = keys.assertFreshAuthority(bound);
   // Sealed history is never reread per commit: a writer-private index of every
-  // sealed decision ID keeps same-ID replay stream-wide at bounded cost.
+  // sealed event ID keeps same-ID replay stream-wide at bounded cost.
   const sealedIndex = checkHead(bound, fresh, HEADS.get(bound));
   const rows = fresh.history.rows;
-  const duplicate = rows.find(row => row.event.eventId === record.decisionId);
+  const duplicate = rows.find(row => row.event.eventId === id);
   if (duplicate) {
     if (canonicalJSON(semanticRecord(duplicate.event)) !== semantic) throw receiptError('RECEIPT_ID_CONFLICT');
     keys.syncStore(bound, fresh);
     return acknowledgement(duplicate, true);
   }
-  const sealedIn = sealedIndex.ids.get(record.decisionId);
+  const sealedIn = sealedIndex.ids.get(id);
   if (sealedIn !== undefined) {
     const segment = segments.loadSealedSegment(bound.root, sealedIn, { streamId: bound.streamId, publicKeys: fresh.authority.publicKeys,
       chainSnapshot: bound.chainSnapshot, generations: fresh.generations });
-    const original = segment.rows.find(row => row.event.eventId === record.decisionId);
+    const original = segment.rows.find(row => row.event.eventId === id);
     if (!original) throw receiptError('RECEIPT_RECOVERY_REQUIRED');
     if (canonicalJSON(semanticRecord(original.event)) !== semantic) throw receiptError('RECEIPT_ID_CONFLICT');
     keys.syncStore(bound, fresh);
@@ -161,7 +167,7 @@ function createWriter(options) {
         const checked = admitBoundedJSON(result, 'metadata');
         if (!checked.ok || Object.keys(checked.value).sort().join(',') !== 'committed,duplicate,eventId,fileKey,hash,ordinal' ||
             checked.value.committed !== true || typeof checked.value.duplicate !== 'boolean' ||
-            checked.value.eventId !== item.record.decisionId || !isDecisionIdGrammar(checked.value.eventId) ||
+            checked.value.eventId !== recordId(item.record) || !isDecisionIdGrammar(checked.value.eventId) ||
             !isSha256Hex(checked.value.hash) || !isDayKey(checked.value.fileKey) ||
             !Number.isSafeInteger(checked.value.ordinal) || checked.value.ordinal < 0 || checked.value.ordinal >= MAX_ORDINAL)
           throw receiptError('RECEIPT_STORAGE_UNAVAILABLE');
@@ -187,13 +193,13 @@ function createWriter(options) {
     }
   }
 
-  async function writeDecision(raw) {
+  async function enqueue(raw, admit) {
     if (closed) throw receiptError('RECEIPT_CLOSED');
     if (outstanding >= MAX_PENDING) throw receiptError('RECEIPT_LIMIT_EXCEEDED');
     outstanding += 1;
     let admitted, semantic, bytes;
     try {
-      admitted = admitDecisionRecord(raw);
+      admitted = admit(raw);
       if (!admitted.ok) throw receiptError('RECEIPT_INPUT_INVALID');
       semantic = canonicalJSON(admitted.value);
       bytes = Buffer.byteLength(semantic, 'utf8');
@@ -214,7 +220,11 @@ function createWriter(options) {
     if (pumpPromise) await pumpPromise;
   }
 
-  return Object.freeze({ writeDecision, close, check: () => runCheck(bound, HEADS.get(bound)) });
+  return Object.freeze({
+    writeDecision: raw => enqueue(raw, admitDecisionRecord),
+    writeKernelEvent: raw => enqueue(raw, admitKernelEventRecord),
+    close, check: () => runCheck(bound, HEADS.get(bound))
+  });
 }
 
 module.exports = { createWriter, createStoreCheck };

@@ -116,7 +116,17 @@ function checkKernelRecord(envelope, keyMap, state) {
   let ok = false;
   try { ok = crypto.verify(null, preimage, pub, Buffer.from(sig, 'base64')); } catch { ok = false; }
   if (!ok) return 'KERNEL_SIGNATURE_INVALID';
-  if (!kernelEventFault(inner)) return 'KERNEL_ATTESTATION_INVALID';
+  return observeVerifiedKernelEvent(state, inner);
+}
+
+// Both verifier paths feed this collector in stream order after authentication.
+// A segment boundary need not be a run boundary.
+function createKernelHistory() {
+  return { launches: new Map(), exited: new Set(), exits: 0, denials: 0, tail: null };
+}
+
+function observeVerifiedKernelEvent(state, inner) {
+  if (inner.type !== 'secvelope-kernel-event' || !kernelEventFault(inner)) return 'KERNEL_ATTESTATION_INVALID';
   if (inner.eventKind === 'kernel.launch') {
     if (state.launches.has(inner.runId)) return 'KERNEL_DUPLICATE_RUN';
     state.launches.set(inner.runId, inner);
@@ -132,6 +142,25 @@ function checkKernelRecord(envelope, keyMap, state) {
   state.exits += 1;
   state.denials += inner.denialCount;
   return null;
+}
+
+function finishKernelHistory(kernel) {
+  let unmatched = 0;
+  for (const runId of kernel.launches.keys()) {
+    if (kernel.exited.has(runId)) continue;
+    // Only a trailing launch may still be running; it is reported, not failed.
+    if (runId !== kernel.tail) return { valid: false, error: 'UNMATCHED_KERNEL_LAUNCH', reason: `Kernel launch ${runId} has no kernel.exit.` };
+    unmatched += 1;
+  }
+  if (!kernel.launches.size) return { valid: true, kernel: null };
+  const latest = kernel.launches.get(kernel.tail);
+  const { runId, backend, landlockAbi, seccompProfileSha256, rulesetSha256 } = latest;
+  return { valid: true, kernel: {
+    launches: kernel.launches.size, exits: kernel.exits, unmatchedLaunches: unmatched,
+    denials: kernel.denials, qualified: false,
+    latestLaunch: { runId, backend, landlockAbi, seccompProfileSha256, rulesetSha256 },
+    findings: unmatched ? [{ code: 'UNMATCHED_KERNEL_LAUNCH', severity: 'warning', runId }] : []
+  } };
 }
 
 function verifySignedExport(doc, { pinnedPublicKeyPem = null } = {}) {
@@ -170,7 +199,7 @@ function verifySignedExport(doc, { pinnedPublicKeyPem = null } = {}) {
   let signaturesVerified = 0;
   let previousHash = null;
   let segmentCount = 0;
-  const kernel = { launches: new Map(), exited: new Set(), exits: 0, denials: 0, tail: null };
+  const kernel = createKernelHistory();
 
   if (!Array.isArray(manifest.segments) || !manifest.segments.length) {
     return { valid: false, error: 'EXPORT_NO_SEGMENTS', reason: 'Bundle contains no receipt segments.' };
@@ -214,19 +243,12 @@ function verifySignedExport(doc, { pinnedPublicKeyPem = null } = {}) {
     }
   }
 
-  let unmatched = 0;
-  for (const runId of kernel.launches.keys()) {
-    if (kernel.exited.has(runId)) continue;
-    // Only a trailing launch may still be running; it is reported, not failed.
-    if (runId !== kernel.tail) return { valid: false, error: 'UNMATCHED_KERNEL_LAUNCH', reason: `Kernel launch ${runId} has no kernel.exit.` };
-    unmatched += 1;
-  }
-  const kernelSummary = kernel.launches.size === 0 && kernel.exits === 0 ? null :
-    { launches: kernel.launches.size, exits: kernel.exits, unmatchedLaunches: unmatched, denials: kernel.denials, qualified: false };
+  const history = finishKernelHistory(kernel);
+  if (!history.valid) return history;
 
   return {
     valid: true,
-    kernel: kernelSummary,
+    kernel: history.kernel,
     streamId: manifest.streamId,
     segmentCount,
     recordsVerified,
@@ -265,7 +287,7 @@ if (require.main === module) {
   else if (result.valid) {
     console.log(`ok ${result.recordsVerified} receipts across ${result.segmentCount} segment(s) verified offline (${result.continuityLinksVerified} key rotation link(s))`);
     if (result.kernel) {
-      console.log(`kernel: ${result.kernel.launches} launch, ${result.kernel.exits} exit, ${result.kernel.unmatchedLaunches} active, ${result.kernel.denials} denial(s), qualified=false`);
+      console.log(`kernel: ${result.kernel.launches} launch, ${result.kernel.exits} exit, ${result.kernel.unmatchedLaunches} unmatched, ${result.kernel.denials} denial(s), qualified=false`);
     }
   } else {
     console.error(`FAIL [${result.error}]: ${result.reason}`);
@@ -273,4 +295,4 @@ if (require.main === module) {
   process.exit(result.valid ? 0 : 1);
 }
 
-module.exports = { verifySignedExport, verifyKeyContinuity };
+module.exports = { verifySignedExport, verifyKeyContinuity, createKernelHistory, observeVerifiedKernelEvent, finishKernelHistory };

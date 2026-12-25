@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { loadPolicy, createGate, receipts } = require('@yadriworks/secvelope-core');
 const lockHolder = require('./lock-holder.cjs');
+const { createKernelHistory, observeVerifiedKernelEvent, finishKernelHistory } = require('../bin/secvelope-verify-standalone.cjs');
 const policyDirection = require('./policy-direction.cjs');
 const OWNER = 'secvelope-cli';
 // policy-accepted.json records the SHA-256 (and a copy) of the policy file as the secvelope CLI last
@@ -338,7 +339,7 @@ async function verifySegments(state, { expectedCut, visitDecision } = {}) {
     try { fault = await receipts.diagnoseStore({ root: state.storeDir, streamId: state.config.streamId }); } catch (_) { fault = null; }
     return segmentFailure({ errorCode: fault ? fault.errorCode : error.code, reason: fault ? fault.reason : 'head' }, 0, fault ? fault.segment : 0);
   }
-  const seen = new Set();
+  const seen = new Set(), kernel = createKernelHistory();
   let previous = null, recordCount = 0, cutRecord = null, cutSegment = null;
   for (let index = 1; ; index += 1) {
     let bundle;
@@ -351,13 +352,19 @@ async function verifySegments(state, { expectedCut, visitDecision } = {}) {
       expectedContext: previous ? { streamId: authority.streamId, previous } : { streamId: authority.streamId } });
     if (!report.valid || report.chainStatus !== (index === 1 ? 'genesis-verified' : 'anchored-verified'))
       return segmentFailure(reportFields(report), recordCount, index);
+    const kernelIds = new Set();
+    for (const event of report.kernelEvents || []) {
+      const errorCode = observeVerifiedKernelEvent(kernel, event);
+      if (errorCode) return segmentFailure({ errorCode, reason: 'kernel', brokenEventId: event.eventId }, recordCount, index);
+      kernelIds.add(event.eventId);
+    }
     for (const file of JSON.parse(bundle.toString('utf8')).manifest.files) {
       for (const record of file.records) {
         if (seen.has(record.eventId)) return segmentFailure({ reason: 'duplicate', brokenEventId: record.eventId }, recordCount, index);
         seen.add(record.eventId);
         // Aggregate from the same bytes we verified. Callers must discard all
         // provisional results unless the entire walk and optional cut pass.
-        if (visitDecision) {
+        if (visitDecision && !kernelIds.has(record.eventId)) {
           const explained = receipts.explain(Buffer.from(record.rawBytes, 'base64'),
             { publicKeys: authority.publicKeys, expectedStreamId: authority.streamId });
           if (!explained?.valid || !explained.record) return segmentFailure({ reason: 'decision' }, recordCount, index);
@@ -379,7 +386,10 @@ async function verifySegments(state, { expectedCut, visitDecision } = {}) {
         if (!samePosition(expectedCut.tip, cutRecord))
           return segmentFailure({ errorCode: 'RECEIPT_CUT_MISMATCH', reason: 'cut-not-prefix', brokenSegment: cutSegment, observedCut: cut }, recordCount, index);
       }
-      return { ...reportFields(report), ...(expectedCut ? { externalCutVerified: true, completeness: 'trusted-cut',
+      const history = finishKernelHistory(kernel);
+      if (!history.valid) return segmentFailure({ errorCode: history.error, reason: 'kernel' }, recordCount, index);
+      return { ...reportFields(report), ...(history.kernel ? { kernel: history.kernel } : {}),
+        ...(expectedCut ? { externalCutVerified: true, completeness: 'trusted-cut',
           cutRelation: recordCount === expectedCut.streamRecordCount ? 'equal' : 'extends' } : {}),
         chainStatus: 'genesis-verified', recordCount, segmentCount: index, brokenSegment: null, segment: report.segment, cut };
     }

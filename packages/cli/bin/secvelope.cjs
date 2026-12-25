@@ -1684,9 +1684,13 @@ async function main() {
     const expectedCut=options.expectedCut!==undefined?expectedCutFromFile(options.expectedCut):undefined;
     const report=await state.verifySegments(loaded,{expectedCut});
     const moved=loaded.recordedProject?{projectMoved:{recorded:loaded.recordedProject,current:loaded.project}}:{};
-    output(options,{scope:'tool-decision-receipts',kernelRunReportsVerified:false,...report,...moved});
+    output(options,{scope:report.kernel?'tool-decision-and-kernel-receipts':'tool-decision-receipts',kernelRunReportsVerified:false,...report,...moved});
     // The report stays on stdout (JSON, for scripts and --expected-cut); a person also gets one line.
     if(!options.json)console.error(report.valid?`ok ${report.recordCount} receipts verified offline with this project's key`:`x the receipts did not verify offline (${report.errorCode||'SECVELOPE_RECEIPTS_INVALID'})\nnext: keep .secvelope unchanged as evidence; the report above names the segment that failed`);
+    if(!options.json && report.valid && report.kernel) {
+      const {launches,exits,unmatchedLaunches,latestLaunch}=report.kernel;
+      console.error(`kernel.launch ${launches}, kernel.exit ${exits}, unmatched ${unmatchedLaunches}. Latest launch used Landlock ABI ${latestLaunch.landlockAbi}, seccomp SHA-256 ${latestLaunch.seccompProfileSha256}, ruleset SHA-256 ${latestLaunch.rulesetSha256}. Qualification pending.`);
+    }
     if(!report.valid)process.exitCode=1;return;
   }
   if(command==='retention'){
