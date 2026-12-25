@@ -156,9 +156,14 @@ function egressMountArgs(egress) {
 function egressRules(egress) {
   return egressOption(egress) ? [`w\t${EGRESS_SOCKET}`] : [];
 }
-// Shell prefix that starts the bridge in the background before the launcher; empty when egress is off.
-function egressPrefix(egress) {
-  return egressOption(egress) ? `/run/secvelope/${EGRESS_BRIDGE} --listen 127.0.0.1:${EGRESS_PORT} --socket ${EGRESS_SOCKET} & ` : '';
+// The private PID namespace ends when its init exits. An unprivileged
+// runtime may lack permission to signal init from the host. Keep the shell
+// interruptible in wait, and let a trusted sibling report bridge loss.
+// Forward stdin explicitly because a background job can inherit /dev/null.
+function supervisedWrapper(egress, wrapper) {
+  if (!egressOption(egress)) return wrapper;
+  const bridge = `/run/secvelope/${EGRESS_BRIDGE} --listen 127.0.0.1:${EGRESS_PORT} --socket ${EGRESS_SOCKET}`;
+  return `[ "$$" = 1 ] || exit 125; trap 'exit 125' USR1; (${bridge}; kill -USR1 1) & exec 6<&0; (${wrapper}) <&6 6<&- & worker=$!; exec 6<&-; wait "$worker"`;
 }
 function egressEnv(egress) {
   const checked = egressOption(egress);
@@ -201,7 +206,7 @@ function runArgs({ name, info, root, mounts, state, runtimeImage, selected, args
       '--read-only','--pids-limit','128','--memory','512m','--cpus','1','--workdir','/workspace',
       ...(interactive ? ['--interactive','--tty'] : []),...workspaceMountArgs(root, mounts, state, maskSource),...scratchArgs(info),...(openssl ? opensslArgs(info) : []),
       '--mount',`type=bind,src=${state},dst=/run/secvelope,ro=true`,...report.mounts,...egressMountArgs(egress),runtimeImage,
-      'sh','-c',(openssl ? OPENSSL_PREPARE : '') + egressPrefix(egress) + report.wrapper,'sh',...deadline,'/run/secvelope/landlock',...envArgs,...(interactive ? ['--allow-tty'] : []),'--plan','/run/secvelope/plan.txt','--report-fd',REPORT_FD,'--',
+      'sh','-c',(openssl ? OPENSSL_PREPARE : '') + supervisedWrapper(egress, report.wrapper),'sh',...deadline,'/run/secvelope/landlock',...envArgs,...(interactive ? ['--allow-tty'] : []),'--plan','/run/secvelope/plan.txt','--report-fd',REPORT_FD,'--',
       // The launcher clears the environment. Supply only the fixed config path and, when egress is on, the proxy variables.
       ...(openssl || proxyEnv.length ? ['/usr/bin/env',...(openssl ? [`OPENSSL_CONF=${OPENSSL_COPY}`] : []),...proxyEnv] : []),selected.at(1),...selected.slice(2),...args];
 }

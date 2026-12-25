@@ -166,8 +166,9 @@ async function startEgress(allow, credentials, info) {
   if (process.platform === 'darwin') {
     try {
       const relay = await require('./kernel-colima-egress.cjs').colimaEgress(proxy,info);
-      return { ...proxy, socketPath: relay.socketPath, async close() {
-        try { await proxy.close(); } finally { await relay.close(); }
+      let teardown;
+      return { ...proxy, socketPath: relay.socketPath, close() {
+        return teardown ||= proxy.close().finally(() => relay.close());
       } };
     } catch {
       await proxy.close();
@@ -177,8 +178,8 @@ async function startEgress(allow, credentials, info) {
   return proxy;
 }
 // Fail-closed watchdog. A close or error from the proxy that was not requested by this run means egress filtering is gone,
-// so the container is killed at once and retried every 25 ms until the run ends. The kill is best effort and goes through
-// the container runtime, so the 100 ms bound is a target, not a measured guarantee. The run then reports
+// so close every socket to wake the in-container bridge monitor. Also request a kill through the runtime, retrying
+// until the run ends. The 100 ms bound is a target, not a measured guarantee. The run then reports
 // KERNEL_EGRESS_PROXY_DIED whatever the workload did.
 function watchProxy(proxy) {
   const state = { died: false, closing: false, timer: null, busy: false, name: null };
@@ -189,7 +190,9 @@ function watchProxy(proxy) {
   };
   const fail = () => {
     if (state.closing || state.died) return;
-    state.died = true; kill();
+    state.died = true;
+    Promise.resolve().then(() => proxy.close()).catch(() => {});
+    kill();
     state.timer = setInterval(kill,25);
   };
   proxy.on('close',fail); proxy.on('error',fail);

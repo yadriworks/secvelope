@@ -332,7 +332,15 @@ static void service(struct pair *p, short client_events, short upstream_events, 
 }
 
 static void relay(int listener) {
-    static struct pollfd fds[1 + 2 * BRIDGE_PAIRS_MAX];
+    // Hold a private connection to the same per-run proxy. It carries no
+    // requests or credentials. Polling also catches loss of the guest relay.
+    // Renew before the HTTP server expires incomplete request headers.
+    enum { WATCH = 1 + 2 * BRIDGE_PAIRS_MAX };
+    static struct pollfd fds[WATCH + 1];
+    fds[WATCH].fd = open_upstream();
+    if (fds[WATCH].fd < 0) fail("PROXY_WATCH");
+    fds[WATCH].events = POLLIN;
+    int64_t renew = now_ms() + 25000;
     for (;;) {
         fds[0].fd = free_pair() ? listener : -1;
         fds[0].events = POLLIN;
@@ -347,11 +355,19 @@ static void relay(int listener) {
             c->fd = c->events ? p->client : -1;
             u->fd = u->events ? p->upstream : -1;
         }
-        if (poll(fds, 1 + 2 * BRIDGE_PAIRS_MAX, BRIDGE_TICK_MS) < 0) {
+        if (poll(fds, WATCH + 1, BRIDGE_TICK_MS) < 0) {
             if (errno == EINTR) continue;
             fail("POLL");
         }
         int64_t now = now_ms();
+        if (fds[WATCH].revents) { errno = EPIPE; fail("PROXY_LOST"); }
+        if (now >= renew) {
+            int next = open_upstream();
+            if (next < 0) fail("PROXY_WATCH");
+            close(fds[WATCH].fd);
+            fds[WATCH].fd = next;
+            renew = now + 25000;
+        }
         if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) { errno = EIO; fail("LISTENER"); }
         for (unsigned i = 0; i < BRIDGE_PAIRS_MAX; i++)
             if (pairs[i].client >= 0) service(&pairs[i], fds[1 + 2 * i].revents, fds[2 + 2 * i].revents, now);

@@ -15,17 +15,17 @@
     }
   },
   "bridge": {
-    "sourceSha256": "ad8cba27dc646f4468455c72a1c8eea7269b4b8b2a4068b4f87a8b8a94326bfb",
+    "sourceSha256": "e250fe0c3c079da14349efa9b445d7869c63fc77315ca159f4cb0ccf03fa2676",
     "binaries": {
       "linux-x64": {
         "path": "bin/uds-loopback-bridge-linux-x64",
-        "sha256": "17742b8e96d54edb9214ecad196c66803b369f9f99624ce2df2d0140e53541d4",
-        "size": 53528
+        "sha256": "83e3ceca3dbad46f798b31058d979213e8db88dcb148ffe17c741e2cf017f88b",
+        "size": 53704
       },
       "linux-arm64": {
         "path": "bin/uds-loopback-bridge-linux-arm64",
-        "sha256": "0dc03230a2cc52d8b373a1a928a152a909efc5ee1150b0915e988516e1412b21",
-        "size": 61296
+        "sha256": "4316a728a027fd08db871361f3fc70473549e0bc4299c95ced9584d36b4011fa",
+        "size": 61488
       }
     }
   }

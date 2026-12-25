@@ -157,3 +157,30 @@ test('ABI-9: only opt-in runs can reach the authenticated loopback bridge, with 
   assert.equal(other.exitCode, 0, other.stderr);
   assert.deepEqual(JSON.parse(other.stdout), {bind:'EACCES', connect:'EACCES'});
 });
+
+test('ABI-10: closing the active proxy interrupts a live workload before it can finish', {
+  skip: !live && 'live kernel checks need Linux and SECVELOPE_KERNEL_TEST=1', timeout:120000,
+}, async t => {
+  const probe = await probeKernel({});
+  if (probe.abi < 4) return t.skip('The proxy requires TCP mediation');
+  const root = fixture();
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const module_ = require('../packages/cli/lib/kernel-egress-proxy.cjs');
+  const start = module_.startEgressProxy;
+  let proxy, closing, output = '';
+  t.mock.method(module_, 'startEgressProxy', async options => {
+    proxy = await start(options);
+    return proxy;
+  });
+  const script = "console.log('started'); setTimeout(()=>console.log('completed'),2000)";
+  await assert.rejects(runKernel({
+    root, policy:policy(), command:'node', args:['-e',script], egress:{allow:['allowed.example.test']},
+    onStdout(data) {
+      output += data;
+      if (!closing && output.includes('started')) closing = proxy.close();
+    },
+  }), {code:'KERNEL_EGRESS_PROXY_DIED'});
+  assert.ok(closing);
+  await closing;
+  assert.equal(output.trim(), 'started');
+});
