@@ -46,7 +46,7 @@ const SECCOMP_ARCH = new Map([['x64','x86_64'],['x86_64','x86_64'],['arm64','aar
 const SECCOMP_INSTALL_FAILED = /^SECVELOPE_KERNEL_ERROR SECCOMP_INSTALL_FAILED errno=\d+$/m;
 // The report arrives either as bytes read from the supervisor's private pipe (reportBytes) or, for the file channel, from
 // report.json. A pipe report must be one JSON line of at most 4096 bytes; a run that used the pipe never falls back to a file.
-function readReport({ state, result, info, built, reportBytes }) {
+function readReport({ state, result, info, built, reportBytes, tty }) {
   let report;
   const viaPipe = reportBytes !== undefined && reportBytes !== null;
   try {
@@ -67,6 +67,10 @@ function readReport({ state, result, info, built, reportBytes }) {
   if (!report || typeof report !== 'object' || report.restricted !== true || !Number.isSafeInteger(report.abi) || report.abi < 3 || report.uid !== info.uid || report.gid !== info.gid || report.qualified !== false)
     refuse('KERNEL_REPORT_INVALID');
   checkNegotiation(report);
+  // The launcher's tty boolean must match the mode that was actually requested (an unspecified request means no terminal).
+  // When the caller names the mode, the boolean is required; a report that carries it is always held to the request.
+  if (tty !== undefined && typeof tty !== 'boolean') refuse('KERNEL_REPORT_INVALID');
+  if (Object.hasOwn(report, 'tty') ? report.tty !== (tty === true) : tty !== undefined) refuse('KERNEL_REPORT_INVALID');
   // No run counts as confined unless the launcher says it installed this exact filter, for this
   // architecture, built against the very profile bytes the container runtime was given.
   const expected = built && typeof built.seccompProfileSha256 === 'string' && /^[0-9a-f]{64}$/.test(built.seccompProfileSha256) ? built.seccompProfileSha256 : null;

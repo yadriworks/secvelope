@@ -24,6 +24,7 @@ require('./kernel-session.test.js');
 require('./kernel-audit.test.js');
 require('./kernel-qualification.test.js');
 require('./kernel-hardening.test.js');
+require('./stage-kernel-artifacts.test.js');
 require('./kernel-egress-proxy.test.js');
 require('./kernel-credentials.test.js');
 require('./kernel-telemetry.test.js');

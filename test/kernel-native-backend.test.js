@@ -216,3 +216,30 @@ test('WSL2: a missing or malformed factory is refused, never replaced by another
 test('unsupported platforms are refused honestly and claim no confinement', async () => {
   for (const platform of ['freebsd', 'aix', 'sunos']) await assert.rejects(backend.selectBackend({backend: 'auto'}, {platform}), refusedWith('KERNEL_PLATFORM_UNSUPPORTED'), platform);
 });
+
+test('macOS container selection identifies delegated confinement and rejects dedicated requests', async () => {
+  const deps = { platform: 'darwin' };
+  for (const choice of ['auto', 'container']) {
+    const selected = await backend.selectBackend({ backend: choice }, deps);
+    assert.deepEqual(selected.descriptor, {
+      kind: 'colima-container', backend: 'colima-container-landlock',
+      enforcementTier: 'delegated-vm-macos', delegated: true, qualified: false,
+    });
+    assert.equal(selected.helper, null);
+    assert.equal(selected.fallback, null);
+  }
+  await assert.rejects(backend.selectBackend({ backend: 'dedicated' }, deps), refusedWith('KERNEL_BACKEND_INVALID'));
+});
+
+test('backend metadata cannot override identity, delegation or qualification', () => {
+  for (const kind of ['colima-container', 'wsl2', 'native', 'linux-container']) {
+    const expected = backend.describeBackend(kind);
+    const actual = backend.describeBackend(kind, {
+      kind: 'other', backend: 'other', enforcementTier: 'other',
+      delegated: !expected.delegated, qualified: true, hint: 'fixture',
+    });
+    assert.deepEqual(actual, { ...expected, hint: 'fixture' });
+    assert.ok(Object.isFrozen(actual));
+  }
+  assert.throws(() => backend.describeBackend('unknown'), refusedWith('KERNEL_BACKEND_UNAVAILABLE'));
+});

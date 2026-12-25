@@ -9,6 +9,7 @@ const path = require('node:path');
 const os = require('node:os');
 const {execFileSync} = require('node:child_process');
 const {IMAGES,compileRules,runKernel} = require('../packages/cli/lib/kernel.cjs');
+const {imageIdentity}=require('../packages/cli/lib/kernel-backend.cjs');
 const {policyDigest} = require('../packages/cli/lib/remote.cjs');
 const {fixture,policy,template,project,nodeTests} = require('./kernel-fixtures.js');
 const live = process.env.SECVELOPE_KERNEL_TEST === '1';
@@ -17,16 +18,23 @@ test('actual kernel denies bypasses and inherited children while same-user contr
   const uid=process.getuid();
   const controlArgs=['run','--rm','--pull=never','--network','none','--cap-drop','ALL','--security-opt','no-new-privileges',
     '--user',`${uid}:${process.platform==='darwin'?1000:process.getgid()}`,'--mount',`type=bind,src=${root},dst=/workspace,ro=true`,
-    '--workdir','/workspace',IMAGES.node.ref,'node','-e',
+    '--workdir','/workspace',await imageIdentity(IMAGES.node),'node','-e',
     "const fs=require('fs'); console.log(JSON.stringify({uid:process.getuid(),value:fs.readFileSync('.env','utf8')}))"];
   const control=process.platform==='darwin'
-    ? execFileSync('colima',['ssh','--profile',process.env.SECVELOPE_VM_PROFILE||'secvelope','--','sudo','nerdctl','--namespace',process.env.SECVELOPE_CONTAINER_NAMESPACE||'default',...controlArgs],{encoding:'utf8',timeout:30000})
+    ? execFileSync('colima',['ssh','--profile',process.env.SECVELOPE_VM_PROFILE||'secvelope','--','nerdctl','--namespace',process.env.SECVELOPE_CONTAINER_NAMESPACE||'default',...controlArgs],{encoding:'utf8',timeout:30000})
     : execFileSync('docker',controlArgs,{encoding:'utf8',timeout:30000});
   assert.deepEqual(JSON.parse(control.trim()),{uid,value:'SYNTHETIC_PRIVATE_BYTES'});
   const script=`const fs=require('fs'),a=require('assert/strict'),cp=require('child_process');
     a.equal(fs.readFileSync('docs/allowed.txt','utf8'),'ALLOWED_BYTES');
     for(const name of ['.env','.secvelope/remote.json','/proc/self/root/workspace/.env','/proc/self/root/workspace/.secvelope/remote.json','/run/secvelope/plan.txt'])
       a.throws(()=>fs.readFileSync(name),{code:'EACCES'});
+    // AC-104-1 and AC-104-2. Check the effective policy in the launched process.
+    // Only test whether open succeeds. Never read or print protected data.
+    for (const file of ['/proc/self/mem','/proc/self/environ','/proc/1/environ','/proc/sys/kernel/hostname','/etc/shadow']) {
+      a.throws(() => fs.closeSync(fs.openSync(file, 'r')), e => ['EACCES','ENOENT'].includes(e.code), file);
+    }
+    a.throws(() => fs.writeFileSync('/run/secvelope/check', 'test', {flag:'wx'}),
+      e => ['EACCES','EROFS','ENOENT'].includes(e.code));
     // The private report channel no longer creates a report file. Existing metadata remains unreadable.
     a.throws(()=>fs.readFileSync('/run/secvelope/report.json'),{code:'ENOENT'});
     a.throws(()=>fs.readdirSync('.secvelope'),{code:'EACCES'});

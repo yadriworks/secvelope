@@ -206,6 +206,7 @@ function processScopeText(platform) {
       return 'no supported secvelope run boundary for this platform; no confirmed dedicated guest';
   }
 }
+const SUPPORTED_PLATFORMS = new Set(['darwin', 'linux', 'win32']);
 function boundaryPreflight({ platform, arch } = {}) {
   return {
     platform: String(platform), arch: String(arch),
@@ -214,10 +215,14 @@ function boundaryPreflight({ platform, arch } = {}) {
     unverified: [
       'kernel confinement (not observed by status)',
       'kernel and guest features such as Landlock (not read from the host)',
+      '/proc visibility and access restrictions (not read by status)',
+      'interactive session support and a dedicated guest (not observed by status)',
       'release qualification (qualified: false)',
       'server-managed and user settings',
     ],
-    next: 'secvelope doctor probes the kernel layer and may start a probe container; run it only where that is acceptable',
+    next: SUPPORTED_PLATFORMS.has(platform)
+      ? 'secvelope doctor probes the kernel layer and may start a probe container; run it only where that is acceptable'
+      : 'no supported secvelope run boundary here: do not rely on it; keep to the hook-routed checks (tier 1) and run secvelope doctor only where a probe is acceptable',
   };
 }
 function boundaryPreflightRows(preflight) {

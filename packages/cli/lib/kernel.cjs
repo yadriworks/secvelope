@@ -14,7 +14,7 @@ const { refuse, beneath, insistSuccess } = require('./kernel-common.cjs');
 const { IMAGES, stripBackendFatalLine, backendStderrRelay, execute, guest, nerdctl, removeOwned, runtimeInfo, imageIdentity, setupBackend, pullImages, selectBackend } = require('./kernel-backend.cjs');
 const { compileRules, literalSubtree } = require('./kernel-compile.cjs');
 const { prepareNative, cleanupNative, assertBinaryUnchanged, assertSeccompProfileUnchanged } = require('./kernel-native.cjs');
-const { runtimeFor, opensslConfigFor, planText, probeArgs, runArgs, maskPlan, scratchRules, MASK_SENTINEL, REPORT_FIFO, EGRESS_BRIDGE, egressRules } = require('./kernel-launch.cjs');
+const { runtimeFor, opensslConfigFor, planText, probeArgs, runArgs, ttyOption, maskPlan, scratchRules, MASK_SENTINEL, REPORT_FIFO, EGRESS_BRIDGE, egressRules } = require('./kernel-launch.cjs');
 const { execFileSync } = require('node:child_process');
 const { createGuestReport, supervisedRunArgs, collectGuestReport, removeGuestReport, REPORT_LIMIT } = require('./kernel-guest.cjs');
 // The private report pipe. On Linux the supervisor creates it (mode 0600) inside the state folder the container sees
@@ -236,6 +236,8 @@ function denialTelemetry(proxy) {
     overflow: Math.max(0,summary.total - events.length), events, unavailableLayers: ['fs','syscall'] };
 }
 async function runKernel(options) {
+  // The supervisor only transports pipes. Refuse a terminal before selecting or starting a backend.
+  if (ttyOption(options.tty)) refuse('KERNEL_TTY_UNSUPPORTED');
   const {policy,command,args = [],timeoutMs = 30000,onStdout,onStderr,allowCreation = false} = options;
   // The backend is chosen first and explicitly; a refusal here never falls through to another backend.
   const selection = await chooseBackend(options);
@@ -353,7 +355,7 @@ async function runPrepared({options,root,selected,compiled,info,built,proxy = nu
   }
   if (watch && watch.died()) refuse('KERNEL_EGRESS_PROXY_DIED');
   const telemetry = denialTelemetry(proxy);
-  const report = readReport({state:built.state,result,info,built:channelBuilt,reportBytes});
+  const report = readReport({state:built.state,result,info,built:channelBuilt,reportBytes,tty:false});
   const finished = runResult({result,report,info,runtimeImage,built:channelBuilt,compiled,plan,allowCreation,egressPolicySha256});
   // The launcher report is validated by now. A caller that must record the launch gets it here, before the result is
   // returned; a failure of that hook propagates, so a run whose launch could not be recorded is not reported as complete.

@@ -159,3 +159,12 @@ test('SESSION-12: a policy that is not in enforce mode is refused before any lau
 //  4. Terminal hang-up or interrupt needs to be routed to the abort signal (to be confirmed when the entry is wired).
 // Replace this TODO with live cases once that wiring exists and a real runtime is available to the qualification suite.
 test.todo('session: an interactive agent session inside the kernel boundary');
+
+test('the pipe-only supervisor refuses a terminal request before backend selection', async () => {
+  const { runKernel } = require('../packages/cli/lib/kernel.cjs');
+  const request = tty => ({ tty, get backend() { throw new Error('unexpected backend selection'); } });
+  await assert.rejects(runKernel(request(true)), { code: 'KERNEL_TTY_UNSUPPORTED' });
+  for (const tty of ['true', null, 1]) {
+    await assert.rejects(runKernel(request(tty)), { code: 'KERNEL_ARGUMENTS_INVALID' });
+  }
+});

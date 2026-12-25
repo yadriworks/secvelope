@@ -90,6 +90,31 @@ test('REPORT-4 (AC-101-4): a report without the strict seccomp confirmation is r
   const { describeKernelError } = require('../packages/cli/lib/kernel-messages.cjs');
   assert.match(describeKernelError('KERNEL_SECCOMP_REQUIRED').message, /strict-allowlist-v1/);
 });
+test('REPORT-TTY: the reported tty boolean is bound to the requested mode', () => {
+  const { readReport } = require('../packages/cli/lib/kernel-report.cjs');
+  const R = { restricted: true, abi: 4, uid: 1000, gid: 1000, qualified: false, ...NEG[4], ...SECCOMP };
+  const read = (report, tty) => readReport({ state: '/unused', result: { exitCode: 0 }, info, built, reportBytes: Buffer.from(JSON.stringify(report) + '\n'), tty });
+  const invalid = { code: 'KERNEL_REPORT_INVALID' };
+  // An unspecified or false request accepts only a non-terminal report.
+  assert.equal(read({ ...R, tty: false }).tty, false);
+  assert.equal(read({ ...R, tty: false }, false).tty, false);
+  assert.throws(() => read({ ...R, tty: true }), invalid);
+  assert.throws(() => read({ ...R, tty: true }, false), invalid);
+  // A terminal request accepts only a terminal report.
+  assert.equal(read({ ...R, tty: true }, true).tty, true);
+  assert.throws(() => read({ ...R, tty: false }, true), invalid);
+  // When the mode is named, the boolean must be present and a real boolean.
+  assert.throws(() => read(R, false), invalid);
+  assert.throws(() => read(R, true), invalid);
+  for (const bad of ['false', 0, 1, null, 'true']) {
+    assert.throws(() => read({ ...R, tty: bad }), invalid, String(bad));
+    assert.throws(() => read({ ...R, tty: bad }, false), invalid, String(bad));
+  }
+  // A non-boolean request is never coerced.
+  for (const bad of ['true', 1, 0, null]) assert.throws(() => read({ ...R, tty: false }, bad), invalid, String(bad));
+  // Other validation is retained.
+  assert.throws(() => read({ ...R, tty: false, qualified: true }, false), invalid);
+});
 test('REPORT-2: the probe result keeps its fields in order and refuses an old or missing ABI', () => {
   const { readProbe } = require('../packages/cli/lib/kernel-report.cjs');
   const probe = stdout => ({ result: { exitCode: 0, stdout }, info: { uid: 1000, gid: 1000, kernel: '6.8.0', architecture: 'x64' },

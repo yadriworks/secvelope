@@ -38,6 +38,19 @@ test('the preflight keeps routed checks apart from process scope and claims no k
   assert.doesNotMatch(JSON.stringify(view), /is confined|verified protection/);
 });
 
+test('the preflight lists /proc and interactive or dedicated guest support as unverified and gives unsupported hosts a next step', () => {
+  for (const platform of ['darwin', 'linux', 'win32', 'plan9']) {
+    const view = boundaryPreflight({ platform, arch: 'x64' });
+    assert.ok(view.unverified.some(item => /\/proc/.test(item) && /not read/.test(item)), platform);
+    assert.ok(view.unverified.some(item => /interactive session/.test(item) && /dedicated guest/.test(item) && /not observed/.test(item)), platform);
+    assert.doesNotMatch(JSON.stringify(view), /is confined|verified protection/);
+  }
+  const unsupported = boundaryPreflight({ platform: 'plan9', arch: 'x64' });
+  assert.match(unsupported.next, /no supported secvelope run boundary/);
+  assert.match(unsupported.next, /hook-routed checks/);
+  assert.match(boundaryPreflight({ platform: 'linux', arch: 'x64' }).next, /may start a probe container/);
+});
+
 test('the preflight is JSON-serializable with a stable key order', () => {
   const view = boundaryPreflight({ platform: 'darwin', arch: 'x64' });
   assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
