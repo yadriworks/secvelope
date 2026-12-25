@@ -8,7 +8,7 @@ This package bundles its exact library, `@yadriworks/secvelope-core`, and needs 
 or newer.
 
 **Using Secvelope at work?** [Contact us about a pilot, deployment support or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20for%20our%20team).
-Tell us which agents you use and what you need to protect. Unmodified internal use is free under the [published terms](https://github.com/yadriworks/secvelope/blob/main/COMMERCIAL-LICENSE.md).
+Tell us which agents you use and what calls you want to control. Unmodified internal use is free under the [published terms](https://github.com/yadriworks/secvelope/blob/main/COMMERCIAL-LICENSE.md).
 
 ## Install
 

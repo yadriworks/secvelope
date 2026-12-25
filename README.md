@@ -1,14 +1,11 @@
 # Secvelope
 
-**Agent security. Verifiable trust.** Check shell, file and MCP calls before an agent runs them. Local rules allow or deny each routed call. Verify signed decisions offline.
+**Agent security. Verifiable trust.** Check shell, file and MCP calls before an agent runs them. Local rules allow or deny each routed call. Verify signed decisions offline. [Talk to us about a team pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
 
-**Using Secvelope at work?** [Contact us about a pilot, deployment support or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20for%20our%20team).
-Tell us which agents you use and what you need to protect. Unmodified internal use is free under the [published terms](COMMERCIAL-LICENSE.md).
-
-[Run the demo](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1)
+[Run the demo](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Videos and desktop setup](https://github.com/yadriworks/secvelope/releases/latest)
 
 ### Install in one line
-**Free for personal use.** With Node.js 22.14+, run `npm install --global secvelope` and then `secvelope init` in your project. For a starter profile on macOS or Linux with npm, Git and tar, run
+**Free for personal use.** With Node.js 22.14+, start in a trusted project with `npx --yes secvelope@0.4.0 init`. Watch routed calls in another terminal with `npx --yes secvelope@0.4.0 trustview`. For a persistent installation use `npm install --global secvelope` then `secvelope init`. For the developer starter on macOS or Linux with npm, Git and tar, run
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer
