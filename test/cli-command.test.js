@@ -530,7 +530,7 @@ test('CLI policy check states the creation consequence in plain words for both p
 
 test('a source checkout reports the manifest version and claims no commit', () => {
   const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../packages/cli/package.json'), 'utf8'));
-  assert.equal(manifest.version, '0.4.0-rc.0');
+  assert.equal(manifest.version, '0.4.0');
   assert.equal(fs.existsSync(path.resolve(__dirname, '../packages/cli/lib/build-info.json')), false);
   const run = args => execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
   assert.equal(run(['--version']).trim(), `secvelope ${manifest.version}`);

@@ -116,7 +116,7 @@ test('the release steps stop on a failing check and confirm the packed commit be
   assert.ok(publishing.indexOf('rm -rf dist') >= 0 && publishing.indexOf('rm -rf dist') < packAt, 'dist is rebuilt from empty');
   const confirm = publishing.indexOf('"dirty":false');
   assert.ok(packAt >= 0 && confirm > packAt && confirm < firstPublish, 'the packed commit and "dirty":false are confirmed before npm publish');
-  assert.ok(publishing.slice(packAt, firstPublish).includes('git rev-parse v0.4.0-rc.0+secvelope^{commit}'));
+  assert.ok(publishing.slice(packAt, firstPublish).includes('git rev-parse v0.4.0+secvelope^{commit}'));
 });
 
 test('each tarball holds the licence terms, a package README and only tracked files', { timeout: 180000 }, t => {
@@ -124,7 +124,7 @@ test('each tarball holds the licence terms, a package README and only tracked fi
   const result = pack(path.join(ROOT, 'scripts', 'pack-cli.js'), path.join(work, 'out'), work);
   assert.equal(result.status, 0, result.stderr);
   const packed = JSON.parse(result.stdout);
-  assert.deepEqual(fs.readdirSync(path.join(work, 'out')).sort(), ['yadriworks-secvelope-cli-0.4.0-rc.0.tgz', 'yadriworks-secvelope-core-0.4.0-rc.0.tgz']);
+  assert.deepEqual(fs.readdirSync(path.join(work, 'out')).sort(), ['yadriworks-secvelope-cli-0.4.0.tgz', 'yadriworks-secvelope-core-0.4.0.tgz']);
   if (RELEASE) { assert.match(packed.commit, /^[0-9a-f]{40}$/); assert.equal(packed.dirty, false, 'release tarballs come from a clean checkout'); }
   const tarballs = new Map(Object.entries(packed)), lists = new Map();
   for (const { key, dir, name, extra } of PACKAGES) {

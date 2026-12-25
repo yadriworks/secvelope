@@ -2,12 +2,15 @@
 
 Secvelope 0.3.0 is the first npm release. Earlier entries describe development milestones.
 
-## [0.4.0-rc.0] - Unreleased kernel preview
+## [0.4.0] - Unreleased kernel preview
 
-The proposed preview packages the Linux ARM64 and x64 launchers and their
-loopback bridges using a pinned native manifest. The ARM64 preview exercises
-Landlock and seccomp. Procfs isolation and cross-platform verification remain
-open. The candidate has no npm provenance and makes no qualification claim.
+The CLI can draft file permissions from natural language for review. A separate
+workflow draft describes allowed transitions for integrated hosts. Enforcement
+uses local policy checks without a model in the decision path.
+
+The optional kernel preview packages Linux ARM64 and x64 launchers and loopback
+bridges. Procfs isolation is checked before container workloads run. Linux Docker needs a [registered runtime](docs/proc-isolation.md).
+This release has no npm provenance and makes no qualification claim.
 
 ## [0.3.0] - MVP-2, 2026-12-24
 

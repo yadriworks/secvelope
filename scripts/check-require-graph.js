@@ -117,7 +117,7 @@ function checkGraph(root) {
       for (const [field, deps] of Object.entries(pkg)) {
         if (['dependencies', 'optionalDependencies', 'peerDependencies'].includes(field) && Object.keys(deps || {}).length) {
           const cliCore = rel === 'packages/cli/package.json' && field === 'dependencies' &&
-            JSON.stringify(deps) === JSON.stringify({ '@yadriworks/secvelope-core': '0.4.0-rc.0' });
+            JSON.stringify(deps) === JSON.stringify({ '@yadriworks/secvelope-core': '0.4.0' });
           if (!cliCore) add(rel, 'external-runtime-dependency');
         }
       }
