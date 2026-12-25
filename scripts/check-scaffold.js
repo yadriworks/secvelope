@@ -31,7 +31,7 @@ const WORKFLOWS = Object.fromEntries([
   ],
   [
     "secret-scan.yml",
-    "918e25bc76e30fd518c97fafa864080cdd491566f385c26d91e0862954b7ecc3"
+    "4e7ed05f2093dfa8cc137c7a98cfdfe79ccca8c167e0e6255f66ecd88ccc86f6"
   ]
 ]);
 const REQUIRED = [
