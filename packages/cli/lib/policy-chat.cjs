@@ -42,6 +42,10 @@ async function guide(input, print) {
     const special = i === 0 ? 'project' : 'none';
     const max = i === 2 ? (answers.at(1) === 'none' ? 6 : 5) : 1;
     if (line !== special && (values.length > max || !values.every(path) || new Set(values).size !== values.length)) {
+      if (i < 2 && /[ ,]/.test(line)) {
+        print('This prompt expects one path. Type /cancel to return to chat, then paste your complete sentence.');
+        continue;
+      }
       print('Choose up to ' + max + ' distinct file or folder paths, or enter ' + special + '.');
       continue;
     }

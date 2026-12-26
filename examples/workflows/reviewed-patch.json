@@ -1,0 +1,69 @@
+{
+  "id": "reviewed-patch",
+  "initial": "reported",
+  "catalogue": [
+    {
+      "description": "Inspect the reported issue",
+      "function": {
+        "action": "mcp__patch__inspect",
+        "actor": "agent",
+        "from": "reported",
+        "to": "inspected",
+        "requires": null
+      }
+    },
+    {
+      "description": "Propose a patch for the inspected issue",
+      "function": {
+        "action": "mcp__patch__propose",
+        "actor": "agent",
+        "from": "inspected",
+        "to": "patched",
+        "requires": null
+      }
+    },
+    {
+      "description": "Submit the exact build for testing",
+      "function": {
+        "action": "mcp__patch__submit",
+        "actor": "agent",
+        "from": "patched",
+        "to": "testing",
+        "requires": null
+      }
+    },
+    {
+      "description": "Record independent passing tests for this build",
+      "function": {
+        "action": "mcp__patch__verify",
+        "actor": "service",
+        "from": "testing",
+        "to": "review",
+        "requires": {
+          "event": "independent-tests-passed",
+          "maxAgeMs": 600000
+        }
+      }
+    },
+    {
+      "description": "Accept this tested build after human approval and stop",
+      "function": {
+        "action": "mcp__patch__accept",
+        "actor": "service",
+        "from": "review",
+        "to": "accepted",
+        "requires": {
+          "event": "human-approved-build",
+          "maxAgeMs": 600000
+        }
+      }
+    }
+  ],
+  "features": [
+    "Inspect the reported issue",
+    "Propose a patch for the inspected issue",
+    "Submit the exact build for testing",
+    "Record independent passing tests for this build",
+    "Accept this tested build after human approval and stop"
+  ]
+}

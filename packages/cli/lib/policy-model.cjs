@@ -106,11 +106,11 @@ function checkContext(context) {
 
 function grounds(text) {
   if (typeof text !== 'string' || text.length > 4096 || !text.trim()) unclear();
-  const plain = text.trim().replaceAll('’', "'").replace(/\r\n/g, '\n').replace(/[.?]$/, '')
+  const plain = text.trim().replace(/[\u00a0\u202f]/g, ' ').replaceAll('’', "'").replace(/\r\n/g, '\n').replace(/[.?]$/, '')
     .replace(/(^|[ \n])([`"'])([A-Za-z0-9_./-]+)\2(?=[,.; \n]|$)/g, '$1$3').replace(/ +/g, ' ');
   const parts = plain.replace(/\b(read|view|inspect) and (edit|modify|write)\b/gi, '$1 $2')
     .split(/(?:[,;\n]|\. | (?:and|but|while) ) *(?:(?:and|but|while) )?/i);
-  if (parts.length > 8) unclear('Use at most eight file rules. Remove repeated instructions.');
+  if (parts.length > 8) unclear('Parsed ' + parts.length + ' clauses. Use up to eight rules. In chat, send one restriction at a time and check /show.');
   const named = new Set([...plain.matchAll(/(?:^| )(codex|claude)(?= |$)/gi)].map(match => match[1].toLowerCase()));
   if (named.size > 1) unclear('One project policy applies to all connected agents. Describe a single shared set of permissions.');
   const expected = [];

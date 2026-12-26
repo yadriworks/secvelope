@@ -11,9 +11,10 @@ const state = require('./state.cjs');
 const { privateMode } = require('./private-fs.cjs');
 
 const HELP = [
-  'secvelope workflow draft [JOB] --local-model NAME [--template NAME | --policy SPEC.json] [--bundle agent.json | --out draft.json] [--project DIR] [--json]',
+  'secvelope workflow draft [JOB] --local-model NAME [--template NAME | --policy SPEC.json] [--bundle agent.json | --out draft.json | --brief review.json] [--project DIR] [--json]',
   'secvelope workflow draft --template appointments|coding|voice|support|data-pipeline',
   'The optional local Ollama model receives your description and the catalogue. Use synthetic data.',
+  'Use --brief with a local model to save the problem statement, state policies and dependencies for private review.',
   'Drafting never activates a workflow. Only reviewed catalogue actions can be saved for planning.',
   'secvelope workflow simulate --bundle agent.json   (synthetic grants, offline)',
   'secvelope init --bundle agent.json   (check project grants and stage for review)',

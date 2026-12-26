@@ -170,3 +170,15 @@ test('the translator uses the same shared project rules across agents', async t 
   await refused(run('Codex may read the project and Claude may edit src/', { rules }));
   assert.equal(seen.length, 3);
 });
+
+test('a pasted eight-rule prompt preserves all exclusions, including nonbreaking spaces',async()=>{
+  const rules=[read,write,secrets,
+    ...['customer-data/','production/'].map(target=>({op:'deny-read',target})),
+    ...['src/generated/','src/auth/','src/billing/'].map(target=>({op:'deny-write',target}))];
+  const message='Read the project, edit only src/, never read secrets, never read customer-data/, never read production/, never edit src/generated/, never edit src/auth/, and never edit src/billing/.';
+  const provider={request:async()=>({rules})};
+  for(const text of [message,message.replace(', and',',\u00a0and'),message.replace(' and ','\u202fand ')]){
+    assert.deepEqual(await proposePolicy(provider,text),rules);
+  }
+  await assert.rejects(proposePolicy(provider,message+' Never read extra/.'),{code:'POLICY_MODEL_UNCLEAR'});
+});

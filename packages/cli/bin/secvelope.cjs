@@ -92,7 +92,7 @@ const SCOPES=new Map([
   ['status',['--project','--json','--preflight','--help']],
   ['verify',['--project','--expected-cut','--json','--help']],
   ['trust-view',['--project','--agent','--session','--expected-cut','--local-model','--workflow','--json','--help']],
-  ['workflow',['--project','--bundle','--local-model','--template','--out','--policy','--json','--help']],
+  ['workflow',['--project','--brief','--bundle','--local-model','--template','--out','--policy','--json','--help']],
   ['retention',['--project','--max-age-days','--max-log-mb','--max-log-files','--archive-sealed','--archive-dir','--dry-run','--json','--help']],
   ['relocate',['--project','--json','--help']],
   ['test',['--project','--json','--skip-kernel','--help']],
@@ -106,7 +106,7 @@ const SCOPES=new Map([
   ['local',localLib.OPTIONS],
 ]);
 const DEFAULT_SCOPE=['--project','--json','--help'];
-const VALUE_HINT=new Map([['--provider','NAME'],['--model','NAME'],['--base-url','URL'],['--local-model','NAME'],['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--approval-token','TOKEN'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--bundle','FILE'],['--app-image','IMAGE'],['--policy','FILE'],['--key-dir','DIR'],['--port','PORT'],['--host','HOST'],['--tenants-dir','DIR'],['--store-file','FILE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR'],['--timeout-ms','MS'],['--memory','SIZE'],['--cpus','N'],['--pids-limit','N'],['--egress-allow','HOST[:PORT]']]);
+const VALUE_HINT=new Map([['--provider','NAME'],['--model','NAME'],['--base-url','URL'],['--local-model','NAME'],['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--approval-token','TOKEN'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--brief','FILE'],['--bundle','FILE'],['--app-image','IMAGE'],['--policy','FILE'],['--key-dir','DIR'],['--port','PORT'],['--host','HOST'],['--tenants-dir','DIR'],['--store-file','FILE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR'],['--timeout-ms','MS'],['--memory','SIZE'],['--cpus','N'],['--pids-limit','N'],['--egress-allow','HOST[:PORT]']]);
 const ALL_OPTIONS=new Set([...DEFAULT_SCOPE,...Array.from(SCOPES.values()).flat()]);
 const TOP_LEVEL=['--help','-h','--version'];
 // Only option-shaped or word-shaped tokens are ever echoed back: any other value could be a credential.
@@ -302,6 +302,7 @@ function parse(argv) {
     if(token==='--since')options.since=value;
     if(token==='--agent-id')options.exportAgentId=value;
     if(token==='--environment')(options.environments||=[]).push(value);
+    if(token==='--brief')options.brief=value;
     if(token==='--out')options.out=value;
     if(token==='--max-age-days')options.maxAgeDays=retentionLib.parseNonNegativeNumber(value,'--max-age-days');
     if(token==='--max-log-mb')options.maxLogMb=retentionLib.parseNonNegativeNumber(value,'--max-log-mb');
@@ -341,6 +342,9 @@ function parse(argv) {
   if(command==='init'&&options.bundleFile&&(options.mode||options.forImage))
     usage('Initialise the base policy separately from the workflow bundle.', 'Run secvelope init --bundle agent.json.');
   if(command==='workflow'){
+    if(options.brief && (options.sub!=='draft'||!options.localModel||options.bundleFile||options.out||
+        !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}\.json$/.test(options.brief)))
+      usage('Use --brief review.json only with workflow draft --local-model NAME.','Choose a new review filename without --bundle or --out.');
     if(options.bundleFile&&(!['draft','simulate'].includes(options.sub)||options.out))
       usage('Use --bundle for drafting or standalone simulation only. Choose either --bundle or --out.', 'Run secvelope workflow --help.');
     if(options.sub==='draft'){
@@ -648,9 +652,17 @@ async function workflowPreview(options) {
     try { fs.writeFileSync(out,JSON.stringify(bundle||result.specification,null,2)+'\n',{flag:'wx',mode:0o600}); }
     catch { fail('E_STATE','Cannot save a new specification here. Existing files are never replaced.',options.bundleFile?'Choose a new --bundle filename.':'Choose a new --out filename.'); }
   }
-  if(options.json)output(options,{...result,out,bundle});
+  let brief;
+  if(options.brief && result.machine){
+    brief=require('../lib/workflow-brief.cjs').reviewBrief(result,text);
+    try { fs.writeFileSync(options.brief,JSON.stringify(brief,null,2)+'\n',{flag:'wx',mode:0o600}); }
+    catch { fail('E_STATE','Cannot save a private review here. Existing files are never replaced.','Choose a new JSON filename.'); }
+  }
+  if(options.json)output(options,{...result,out,bundle,...(brief ? {brief,briefFile:options.brief} : {})});
   else {
+    if(brief)console.log(require('../lib/workflow-brief.cjs').renderBrief(brief));
     console.log(render(result,out,!!bundle));
+    if(brief)console.log('Saved private review with problem statement in '+options.brief+'.');
     if(bundle)console.log('Bundle SHA-256 · '+bundle.digest+'\nTry secvelope workflow simulate --bundle '+out+' before secvelope init --bundle '+out+'.');
     if(target&&!out)console.log('No executable file saved. Supply a reviewed tool catalogue first.');
   }
