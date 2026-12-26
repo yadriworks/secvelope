@@ -242,6 +242,10 @@ function runEvent(raw, runId, run) {
   const type = typeof entries.get('type') === 'string' && entries.get('type') ? clean(entries.get('type'), FIELD_WIDTH) : 'unknown';
   const at = typeof entries.get('at') === 'string' ? entries.get('at') : new Date().toISOString();
   const base = { schema: SCHEMA, source: 'run', type, at, sessionId: null, agent: null, runId };
+  if (type === 'kernel.macos.closed' || type === 'kernel.macos.refused') {
+    run.finished = true;
+    return { ...base, decision: null, target: null, detail: entries.get('code') === 'END' ? 'ended' : 'stopped' };
+  }
   if (type === 'kernel.macos.blocked') {
     const code = entries.get('code');
     const target = entries.get('target');

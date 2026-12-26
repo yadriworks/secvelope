@@ -832,4 +832,9 @@ test('Trust View keeps workload hints separate from tagged macOS sandbox observa
   assert.doesNotMatch(humanLine(hint,false),/DENIED|macOS kernel/);
   const invalid=runEvent({type:'kernel.macos.blocked',decision:'deny',target:'project',code:'bad\nvalue'},id,{});
   assert.equal(invalid.decision,null);
+  for (const type of ['kernel.macos.closed','kernel.macos.refused']) {
+    const state={finished:false};
+    runEvent({type,code:'STOPPED'},id,state);
+    assert.equal(state.finished,true);
+  }
 });

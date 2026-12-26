@@ -395,11 +395,11 @@ Every `secvelope run` ends with one summary line on stderr, for example:
 secvelope: tier 2 kernel restricted (Landlock ABI 4, not release-qualified) · mode enforce · policy local a92d0f8b · kernel 5 project rules, new files only in drafts, no refused file access in the output · exit 0 · macOS host processes not confined · run 0faad3de767971d9d8ca9e48c6f1fd0b · events .secvelope/runs/0faad3de767971d9d8ca9e48c6f1fd0b.ndjson
 ```
 
-When the workload hit file accesses the sandbox refused, the line says how many and names
-the first path, and `exit 0` is shown in yellow rather than green:
+When the workload prints permission errors, the summary counts matching lines and shows the first reported path.
+A message alone cannot prove a denial.
 
 ```
-secvelope: … · exit 0 · 14 file accesses were refused by the sandbox (first: /workspace/node_modules) — check the output; a test runner may have run nothing · …
+secvelope: … · exit 0 · 14 permission error hints in workload output (first: /workspace/node_modules) — check the output; a test runner may have run nothing · …
 ```
 
 With none, the line reads `no refused file access in the output`. Landlock itself writes no

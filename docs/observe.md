@@ -42,8 +42,7 @@ the mapping gives that rule; otherwise both are left out.
 Run output text is never shown, in either view: it can be file contents. A
 `workload.stdout`/`workload.stderr` event appears in `--json` with its stream and byte count, never
 its text. In the human view only a `workload.stderr` event that is an
-`EACCES`/`EROFS`/"Permission denied" line gets a line — an access the kernel refused, **inferred**
-from the workload's own error (Landlock reports nothing). Stdout is never read for this. That line
+`EACCES`/`EROFS`/"Permission denied" line is shown as a hint. The workload can print or suppress this message. A hint has a null decision and cannot confirm a kernel denial. Stdout is never read for this. That line
 names only the path found in the error (a path-shaped token, redacted and cut to a fixed width), or
 `(path not recognised)` when there is none; nothing else from the line is shown. Every other
 target, command or field value observe prints goes through the same redactor as the events stream
@@ -65,8 +64,8 @@ Human lines (colour marks `DENIED` only; none with `NO_COLOR` or when output is 
 14:47:06  python-agent  Read  DENIED  secret files are off-limits to agents (PATH_READDENY · rule R-readDeny-9e5fedb0 · matched "**/.env" · OWASP LLM01 LLM02 ASI03 · receipt c13f39ba)
 14:47:06  python-agent  Bash  allowed · receipt 0a22f63a
 14:52:40  run 3fa2c1d0  started  14 kernel rules requested · local policy d5811138
-14:52:41  run 3fa2c1d0  access  .env  DENIED  kernel refused it (inferred from EACCES/EROFS on stderr)
-14:52:41  run 3fa2c1d0  finished  exit 1 · kernel ruleset confirmed · 1 access blocked by kernel (inferred)
+14:52:41  run 3fa2c1d0  access  .env  HINT  unverified permission error on stderr
+14:52:41  run 3fa2c1d0  finished  exit 1 · kernel ruleset confirmed · 1 permission error hint in workload output
 14:53:02  run 8b41e7a9  started  14 kernel rules requested · local policy d5811138
 14:53:03  run 8b41e7a9  finished  refused (KERNEL_REPORT_INVALID) · kernel ruleset not confirmed
 ```
@@ -142,7 +141,8 @@ Every run event has `runId`, `sessionId: null`, `agent: null`, `decision` and `t
 | `type` | Extra fields |
 |---|---|
 | `kernel.ruleset` | `rules` (count), `policySha256`, `policySource`, `confirmed` (always `false`: the ruleset was requested, not confirmed; only `run.finished` confirms it) |
-| `workload.stdout`, `workload.stderr` | `stream`, `bytes`, `inferred` (`true` only for a `workload.stderr` EACCES/EROFS line); `decision` is `deny` when `inferred`, and `target` the path found in that line (redacted) or `null`. Never the text itself. |
+| `workload.stdout`, `workload.stderr` | `stream`, `bytes`, `inferred` (`true` only for a `workload.stderr` EACCES/EROFS line); `decision` stays `null` for workload output, and `target` the path found in that line (redacted) or `null`. Never the text itself. |
+| `kernel.macos.blocked` | Local sandbox denial with a bounded target label, operation and `complete: false`. The run file is unsigned. |
 | `run.finished` | `exitCode`, `signal`, `inferredKernelBlocks`, `eventsRecorded`, `synthesized` (see below), `restricted` (`true` only when the event carries `kernel.restricted: true`), `refused` (`{ code }` for a refused launch, else `null`), `inferredFrom` (`"run"` when `inferredKernelBlocks` is the run's own `denials.count`, `"stderr-events"` when it counts the stderr access lines seen, `null` for a synthesized event whose report has no count). Only the count is read from `denials`; no path from it is shown. |
 | any other type | `detail`: `key=value` (redacted) for `target`, `path`, `url`, `host`, `port`, `pid`, `errno`, `code` and `rule`; the name alone for any other field; content-like fields are left out |
 

@@ -480,7 +480,7 @@ test('PD-12: the README summary-line examples are what human.runSummary prints',
   const plain = fenced(line => line.includes('Every `secvelope run` ends with one summary line on stderr, for example:'));
   const expected = human.runSummary(report, options);
   if (plain !== expected) missing.push(`README summary example:\n  ${plain}\nis not what runSummary prints:\n  ${expected}`);
-  const refused = fenced(line => line.startsWith('When the workload hit file accesses the sandbox refused'));
+  const refused = fenced(line => line.startsWith('When the workload prints permission errors'));
   const head = 'secvelope: … · ', tail = ' · …';
   if (refused === null || !refused.startsWith(head) || !refused.endsWith(tail)) missing.push(`README refused-access example is not "${head}…${tail}": ${refused}`);
   else {
