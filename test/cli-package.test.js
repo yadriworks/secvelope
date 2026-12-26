@@ -576,5 +576,6 @@ test('the CLI and unscoped launcher both expose a disposable local demo', () => 
     assert.match(output, /ALLOWED   read README\.md/);
     assert.match(output, /BLOCKED   read \.env \(PATH_READDENY\)/);
     assert.match(output, /VERIFIED  2 signed decisions offline/);
+    assert.ok(output.trim().endsWith('Learn more at https://secvelope.yadriworks.ai/'));
   }
 });
