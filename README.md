@@ -1,8 +1,8 @@
 # Secvelope
 
-**[Try the signed demo in your browser](https://secvelope.lively-llama-5677.chatgpt.site/)** · See Secvelope allow a project read and block a request for `.env`. No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
+**[Try the signed demo in your browser](https://secvelope-7p2waepika-uc.a.run.app/)** · See Secvelope allow a project read and block a request for `.env`. No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
 
-[Run locally](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Watch the examples](https://secvelope.lively-llama-5677.chatgpt.site/#videos)
+[Run locally](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Watch the examples](https://secvelope-7p2waepika-uc.a.run.app/#videos)
 
 ### Try Developer Edition in one command
 
@@ -37,7 +37,7 @@ Open `npx --yes secvelope@0.5.0 trustview` in another terminal in the same folde
 For Codex and third-party agents, connect a [trusted executor](docs/any-agent.md)
 that runs only explicitly allowed requests. Tools outside that route are outside the gate.
 
-[Secvelope Cloud](https://secvelope.lively-llama-5677.chatgpt.site/#start) requires a
+[Secvelope Cloud](https://secvelope-7p2waepika-uc.a.run.app/#start) requires a
 commercial agreement for managed hosting or private cloud deployment. Security
 teams can request scoped review of proprietary code under NDA. Developer Edition
 remains available under AGPL-3.0, including for compliant self-hosting.

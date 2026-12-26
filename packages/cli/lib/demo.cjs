@@ -87,7 +87,7 @@ function runDemo(entry) {
       console.log('ALLOWED   read README.md');
       console.log('BLOCKED   read .env (' + r.blocked + ')');
       console.log('VERIFIED  ' + r.verified + ' signed decisions offline');
-      console.log('No live agent was launched. Learn more at https://secvelope.lively-llama-5677.chatgpt.site/');
+      console.log('No live agent was launched. Learn more at https://secvelope-7p2waepika-uc.a.run.app/');
     } catch (err) {
       console.error('Demo verification failed.', err.message);
       process.exitCode = 1;
