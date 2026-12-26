@@ -43,6 +43,8 @@ const RUN_PREVIEW_NOTICE='secvelope run is a preview: no network; node, npm, pyt
 // Content guardrails read an agent's tool-call input in the hook; the kernel tier only sees file access.
 const RUN_GUARDRAILS_NOTICE='Content guardrails (prompt-injection, unsafe-content and personal-data checks) apply to agent tool calls through the hook only; they are not applied inside secvelope run.';
 const RUN_PREVIEW_HELP=['secvelope run -- COMMAND [ARGS...] is a preview. It starts the command under Linux kernel file restrictions. Known limits:',
+  '  On macOS, secvelope run claude requires a live kernel denial monitor and a verified tool hook.',
+  '  Use an accepted claude-code policy in enforce mode. The agent signs in separately. See docs/mac-monitor.md.',
   '  secvelope run --hook claude starts Claude Code on the host with routed tool checks only.',
   '  secvelope run node app.js also works. Pass Secvelope options before the command.',
   '  - no network inside the run by default. Use --egress-allow HOST for HTTPS on port 443.',
@@ -52,8 +54,8 @@ const RUN_PREVIEW_HELP=['secvelope run -- COMMAND [ARGS...] is a preview. It sta
   '  - repositories with many writable files, or with symbolic links that point outside the project, may refuse to launch',
   '  - always check the test count in the output: a run can report success after running zero tests',
   'What it reports:',
-  '  - the summary line counts file accesses the sandbox refused, from the workload\'s own EACCES/EPERM/EROFS output',
-  '    (for example "exit 0 · 14 file accesses were refused by the sandbox (first: ...)"); a workload that hides the error is not counted',
+  '  - the Linux summary counts permission error hints from the workload\'s own EACCES/EPERM/EROFS output',
+  '    (for example "exit 0 · 14 permission error hints in workload output (first: ...)"); a workload that hides the error is not counted',
   '  - links inside the project are followed; a refused launch names the cause (a link that points outside the project and its target,',
   '    a mount or unsupported file, the command, the stopped runtime, the runtime\'s own error) and a next step',
   '  - every run that starts, and every launch the kernel refused, writes .secvelope/runs/<runId>.json; secvelope runs lists refused launches as refused (CODE)',
@@ -1801,6 +1803,18 @@ async function main() {
       return;
     }
     if(options.rest[0]==='codex'&&!options.json)usage('Codex needs an adapter for tool checks.','Route each proposed tool call through secvelope check --agent codex. See secvelope help page.');
+    if(options.rest[0]==='claude' && process.platform==='darwin') {
+      if(options.rest.length!==1||options.json||options.egressRaw||options.events!==undefined||options.noEvents)
+        usage('The monitored Claude session requires an interactive terminal and local events.','Run secvelope run claude.');
+      try {
+        const mac=require('../lib/mac-claude.cjs');
+        const config=mac.defaults(os.homedir(),process.env);
+        process.exitCode=await mac.launch(options.project,config.executable,config.storage);
+      } catch(error) {
+        fail('E_MAC_MONITOR',error.message,'Check the Claude Code installation, approved policy and kernel monitor. No automatic hook-only fallback.');
+      }
+      return;
+    }
     if(options.rest[0]==='claude'&&!options.json)usage('Claude Code requires explicit host hook mode.','Use secvelope run --hook claude for routed tool checks without a kernel sandbox.');
     if(!options.rest.length)usage('secvelope run needs a command after --: secvelope run -- COMMAND [ARGS...]','For example: secvelope run -- node script.js. The kernel tier runs node, npm, python3 and sh.');
     if(options.events!==undefined&&options.noEvents)usage('--events and --no-events cannot be combined; give one.','Events go to .secvelope/runs/<runId>.ndjson by default; --events TARGET redirects them and --no-events turns them off.');

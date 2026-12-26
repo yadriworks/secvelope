@@ -180,7 +180,7 @@ test('the SessionStart banner states the same enforced denies, not "destructive 
 test('a run whose workload hit refused file accesses says so on the summary line, in yellow, not green', () => {
   const denied = { ...report, denials: { count: 14, first: '/workspace/node_modules', signal: 'workload-output', complete: false } };
   const line = runSummary(denied, { plan, mode: 'enforce', events, cwd: root, color: false });
-  assert.ok(line.includes(' · exit 0 · 14 file accesses were refused by the sandbox (first: /workspace/node_modules) — check the output; a test runner may have run nothing · '), line);
+  assert.ok(line.includes(' · exit 0 · 14 permission error hints in workload output (first: /workspace/node_modules) — check the output; a test runner may have run nothing · '), line);
   assert.equal(line.includes('denials not observable'), false);
   const colored = runSummary(denied, { plan, mode: 'enforce', events, cwd: root, color: true });
   assert.ok(colored.includes('\u001b[33mexit 0'), 'exit 0 with refused accesses is not painted green');

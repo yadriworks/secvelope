@@ -1,8 +1,8 @@
 # Secvelope
 
-**[Try the signed demo in your browser](https://secvelope.lively-llama-5677.chatgpt.site/)** · See Secvelope allow a project read and block a request for `.env`. No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
+**[Try the signed demo in your browser](https://secvelope.yadriworks.ai/)** · See Secvelope allow a project read and block a request for `.env`. No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
 
-[Run locally](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Watch the examples](https://secvelope.lively-llama-5677.chatgpt.site/#videos)
+[Run locally](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Watch the examples](https://secvelope.yadriworks.ai/#videos)
 
 ### Try Developer Edition in one command
 
@@ -14,7 +14,7 @@ npx --yes secvelope@0.5.0 demo third-party
 ```
 Look for **ALLOWED** on README.md, **BLOCKED** on .env and **VERIFIED** on two signed decisions. The demo uses a temporary project and simulated agent requests. It does not launch or isolate a live agent.
 
-[Review the installer](scripts/install.sh) · [Developer](starters/developer/) · [Team](starters/team/) · [Enterprise](starters/enterprise-security/) · [Windows and desktop setup](#install-and-start)
+[Monitored Claude Code on macOS](docs/mac-monitor.md) · [Linux kernel setup](docs/kernel.md#prerequisites-and-setup) · [Review the installer](scripts/install.sh) · [Developer](starters/developer/) · [Team](starters/team/) · [Enterprise](starters/enterprise-security/) · [Windows and desktop setup](#install-and-start)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer
@@ -28,7 +28,7 @@ The installer sets up the policy, runs sample calls and verifies signed receipts
 
 The installer above sets up the developer profile on macOS or Linux with npm, Git and tar.
 You can also use npx directly from a trusted project folder.
-For Claude Code, review and approve the proposed hook changes.
+For Claude Code, the following npm commands use host hooks only. The [macOS source preview](docs/mac-monitor.md) turns on kernel monitoring automatically with `secvelope run claude`.
 ```sh
 npx --yes secvelope@0.5.0 init --template claude-code --mode enforce
 npx --yes secvelope@0.5.0 run --hook claude
@@ -37,7 +37,7 @@ Open `npx --yes secvelope@0.5.0 trustview` in another terminal in the same folde
 For Codex and third-party agents, connect a [trusted executor](docs/any-agent.md)
 that runs only explicitly allowed requests. Tools outside that route are outside the gate.
 
-[Secvelope Cloud](https://secvelope.lively-llama-5677.chatgpt.site/#start) requires a
+[Secvelope Cloud](https://secvelope.yadriworks.ai/#start) requires a
 commercial agreement for managed hosting or private cloud deployment. Security
 teams can request scoped review of proprietary code under NDA. Developer Edition
 remains available under AGPL-3.0, including for compliant self-hosting.

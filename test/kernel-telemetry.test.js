@@ -78,7 +78,7 @@ test('TELEMETRY-3: a denied line that carries a credential is redacted in the ke
   assert.equal(result.count, 1);
   const phrase = denialPhrase(result);
   for (const text of [JSON.stringify(result), phrase]) assert.ok(!text.includes(token), 'credential text is not kept');
-  assert.match(phrase, /^1 file access was refused by the sandbox/);
+  assert.match(phrase, /^1 permission error hint in workload output/);
 });
 
 test('TELEMETRY-4: a flood of denied lines keeps one bounded sample and an exact count', () => {

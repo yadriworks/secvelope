@@ -129,3 +129,21 @@ test('host launch refuses missing setup, extra arguments and unsupported agents'
     assert.match(result.stderr, /init|hook|Claude|Codex/i);
   }
 });
+
+test('monitored Claude launch uses fixed install locations and refuses an invalid explicit override', {
+  skip: process.platform !== 'darwin'
+}, t => {
+  const {defaults} = require('../packages/cli/lib/mac-claude.cjs');
+  const root = tmp(t);
+  const bin = path.join(root,'.local/bin');
+  fs.mkdirSync(bin,{recursive:true});
+  fs.symlinkSync(process.execPath,path.join(bin,'claude'));
+  const resolved=defaults(root,{PATH:root});
+  assert.equal(resolved.executable,fs.realpathSync.native(process.execPath));
+  assert.equal(resolved.storage,path.join(root,'.secvelope-macos'));
+  assert.throws(()=>defaults(root,{SECVELOPE_MAC_CLAUDE:'./claude'}),/absolute/);
+  const missing=secvelope(['run','claude'],{cwd:root});
+  assert.ok(missing.status>0);
+  assert.match(missing.stderr,/interactive terminal|monitor/i);
+  assert.doesNotMatch(missing.stderr,/host process/);
+});
