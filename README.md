@@ -4,6 +4,19 @@
 
 [Run locally](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Watch the examples](https://secvelope.lively-llama-5677.chatgpt.site/#videos)
 
+### Install in one line
+Use Node.js 22.14+ and npm. From a trusted checkout, run `npm ci --ignore-scripts && node packages/cli/bin/secvelope.cjs --version`. For the developer starter on macOS or Linux with npm, Git and tar, run
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer
+```
+
+[Review the installer](scripts/install.sh) · [Developer](starters/developer/) · [Team](starters/team/) · [Enterprise](starters/enterprise-security/) · [Windows and desktop setup](#install-and-start)
+
+The installer sets up the policy, runs sample calls and verifies signed receipts. New projects start in enforce mode. Existing projects keep their policy and mode. Run `secvelope status` to check yours. If needed, run `export PATH="$HOME/.local/bin:$PATH"` first.
+
+**Try without installing** · [Download the source ZIP](https://github.com/yadriworks/secvelope/archive/refs/heads/main.zip), extract it and run `node .` with Node.js 22.14+. Codespaces requires GitHub sign-in.
+
 ### One command to try Developer Edition
 
 With Node.js 22.14+ and npm, pick a local example. Each command uses a temporary
@@ -28,19 +41,6 @@ that runs only explicitly allowed requests. Tools outside that route are outside
 commercial agreement for managed hosting or private cloud deployment. Security
 teams can request scoped review of proprietary code under NDA. Developer Edition
 remains available under AGPL-3.0, including for compliant self-hosting.
-
-### Install in one line
-Use Node.js 22.14+ and npm. From a trusted checkout, run `npm ci --ignore-scripts && node packages/cli/bin/secvelope.cjs --version`. For the developer starter on macOS or Linux with npm, Git and tar, run
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer
-```
-
-[Review the installer](scripts/install.sh) · [Developer](starters/developer/) · [Team](starters/team/) · [Enterprise](starters/enterprise-security/) · [Windows and desktop setup](#install-and-start)
-
-The installer sets up the policy, runs sample calls and verifies signed receipts. New projects start in enforce mode. Existing projects keep their policy and mode. Run `secvelope status` to check yours. If needed, run `export PATH="$HOME/.local/bin:$PATH"` first.
-
-**Try without installing** · [Download the source ZIP](https://github.com/yadriworks/secvelope/archive/refs/heads/main.zip), extract it and run `node .` with Node.js 22.14+. Codespaces requires GitHub sign-in.
 
 ### Give an agent a job and a boundary
 | Agent | Let it do the work | Stop the shortcut |

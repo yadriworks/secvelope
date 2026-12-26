@@ -52,12 +52,12 @@ what it only records, and the known bypasses.
 
 | Version | Supported |
 |---|---|
+| `0.5.x` | Yes. Kernel confinement remains a preview. |
 | `0.4.x` | Preview only. Please report security issues privately. |
-| `0.3.x` | Yes |
+| `0.3.x` | Superseded. Upgrade to 0.5.x. |
 | Older | No |
 
-Until the first release, fixes land on `main` only. After it, fixes land on
-the latest release line.
+Fixes land on `main` and ship on the latest release line.
 
 ## Disclosure timeline
 
