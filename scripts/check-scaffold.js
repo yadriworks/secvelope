@@ -101,7 +101,7 @@ function checkScaffold(root) {
   }
   if (readTextOrFail(root, '.gitleaks.toml') !== '[extend]\nuseDefault = true\n') add('.gitleaks.toml', 'scanner-policy');
   if (readTextOrFail(root, '.npmrc') !== 'engine-strict=true\nignore-scripts=true\nfund=false\naudit=false\n') add('.npmrc', 'npm-policy');
-  if (sha256Hex(readTextOrFail(root, 'launcher/package.json')) !== '51c5cfaf2ac33b6c8de8c90a4f33bb68e5f07c46e12e83043f65b1a6c35a45be') add('launcher/package.json', 'launcher-contract');
+  if (sha256Hex(readTextOrFail(root, 'launcher/package.json')) !== '8331a3436e68b972b85dfc3bc4b4f6303a56fec6219eed4149f36d4dbf7f8561') add('launcher/package.json', 'launcher-contract');
   const pkg = JSON.parse(readTextOrFail(root, 'package.json'));
   if (pkg.name !== '@yadriworks/secvelope-workspace' || pkg.private !== true || pkg.version !== '0.0.0' ||
       pkg.license !== 'AGPL-3.0-only' || pkg.engines?.node !== '>=22.14.0') add('package.json', 'package-identity');
@@ -114,7 +114,7 @@ function checkScaffold(root) {
   }
   const lock = JSON.parse(readTextOrFail(root, 'package-lock.json'));
   if (lock.lockfileVersion !== 3 || lock.name !== pkg.name || lock.version !== pkg.version ||
-      sha256Hex(readTextOrFail(root, 'package-lock.json')) !== '8201737b93ed92ebcd0be62d0d556ed870e64a126aeca7d71ad7d0fc1e1977ad') add('package-lock.json', 'lock-contract');
+      sha256Hex(readTextOrFail(root, 'package-lock.json')) !== 'b134888b6d3b00c41580e71af697b671f05935ccf3d82930432d34a470ab8006') add('package-lock.json', 'lock-contract');
   const top = lock.packages?.[''], parser = lock.packages?.['node_modules/acorn'];
   if (top?.name !== pkg.name || top?.license !== pkg.license ||
       JSON.stringify(top?.devDependencies) !== JSON.stringify(pkg.devDependencies) ||
