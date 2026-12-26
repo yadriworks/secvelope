@@ -567,3 +567,14 @@ test('local demos ignore inherited Secvelope OTLP settings', { timeout: 480000 }
     assert.equal(requests, 1, args.join(' ') + ' exported demo activity');
   }
 });
+
+test('the CLI and unscoped launcher both expose a disposable local demo', () => {
+  for (const [entry, agent] of [['packages/cli/bin/secvelope.cjs', 'codex'], ['launcher/secvelope.cjs', 'third-party']]) {
+    const output = execFileSync(process.execPath, [path.join(REPOSITORY, entry), 'demo', agent], {
+      encoding: 'utf8', timeout: 90000,
+    });
+    assert.match(output, /ALLOWED   read README\.md/);
+    assert.match(output, /BLOCKED   read \.env \(PATH_READDENY\)/);
+    assert.match(output, /VERIFIED  2 signed decisions offline/);
+  }
+});

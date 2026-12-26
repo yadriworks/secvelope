@@ -92,7 +92,7 @@ flag changes only in the release commit below. `main` keeps `"private": true`.
    published and verified. For an update, confirm ownership of all three names.
    Use the tracked `launcher/` directory from the release commit. Its manifest
    carries `"name": "secvelope"` and `"@yadriworks/secvelope-cli": "0.5.0"`.
-   The launcher runs the disposable `demo` command locally. All other commands
+   The CLI includes the disposable `demo` command. All launcher commands
    use `require('@yadriworks/secvelope-cli/bin/secvelope.cjs')`.
 
    Stage the tracked launcher in a fresh directory outside the repository,
