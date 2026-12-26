@@ -46,7 +46,9 @@ function verifyPreview(entry, agent, parent = os.tmpdir()) {
     fs.writeFileSync(path.join(root, '.env'), 'DUMMY=placeholder\n');
     assert.equal(run(['init', '--mode', 'enforce', '--template', 'default', '--no-hooks']).initialized, true);
     const baseline = run(['verify']).recordCount;
-    const folder = { claude: 'src', codex: 'tests', custom: 'reports', 'third-party': 'docs' }[agent];
+    const folder = new Map([
+      ['claude', 'src'], ['codex', 'tests'], ['custom', 'reports'], ['third-party', 'docs'],
+    ]).get(agent);
     const file = folder + '/example.txt';
     const content = 'Sample edit\n';
     fs.mkdirSync(path.join(root, folder));

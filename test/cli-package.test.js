@@ -297,10 +297,11 @@ test('a global install from the tarball alone works offline and ignores a malfor
   assert.equal(run(['--version']).trim(), expectedVersionLine(pack));
   assert.deepEqual(JSON.parse(run(['--version', '--json'])), { name: '@yadriworks/secvelope-cli', version: '0.5.1', commit: pack.commit, dirty: pack.dirty });
   assert.match(run(['--help']), /secvelope init/);
-  for (const agent of ['claude', 'codex', 'third-party', 'custom']) {
+  for (const [agent, folder] of [
+    ['claude', 'src'], ['codex', 'tests'], ['third-party', 'docs'], ['custom', 'reports'],
+  ]) {
     const demo = run(['demo', agent]);
     assert.ok(demo.includes('No live agent was launched.'));
-    const folder = { claude: 'src', codex: 'tests', custom: 'reports', 'third-party': 'docs' }[agent];
     assert.ok(demo.includes('ALLOWED   write ' + folder + '/example.txt'));
     assert.ok(demo.includes('VERIFIED  6 signed decisions offline'));
     assert.ok(demo.includes('inspect the Tier 2 result'));

@@ -8,13 +8,12 @@ const { spawnSync } = require('node:child_process');
 // Windows and macOS CI run disk, process latency and hook stress suites without other
 // test workers contending for the same cores. Preserve every test, budget
 // and exit status. A failure in either group still runs the other group.
-// The agent-state path checks spawn bounded child processes on macOS.
 // The receipt suite includes the one-second dead-owner recovery check.
 // The segment test still races four independent writers against the production
 // lock timeout. Run it away from unrelated package installs and disk stress.
 function suiteGroups(args, platform = process.platform) {
   if (!['win32', 'darwin'].includes(platform) || args.at(0) !== '--test' || args.slice(1).some(arg => !arg.endsWith('.test.js'))) return [args];
-  const timed = new Set(platform === 'darwin' ? ['test/cli/stop-tally.test.js', 'test/gate/agent-state-paths.test.js'] :
+  const timed = new Set(platform === 'darwin' ? ['test/cli/stop-tally.test.js'] :
     ['test/ai/cost.test.js', 'test/claude-gate.test.js', 'test/cli/stop-tally.test.js', 'test/gate/subtree-bound.test.js', 'test/receipts.test.js', 'test/receipts/segments.test.js']);
   const files = args.slice(1);
   const isolated = files.filter(file => timed.has(file));

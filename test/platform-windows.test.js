@@ -205,9 +205,9 @@ test('Windows latency checks run without competing workers and every suite runs 
     ['--test', '--test-concurrency=1', 'test/cli/stop-tally.test.js', 'test/claude-gate.test.js', 'test/gate/subtree-bound.test.js', 'test/receipts.test.js', 'test/receipts/segments.test.js'],
   ]);
   assert.deepEqual(suiteGroups(args, 'linux'), [args]);
-  assert.deepEqual(suiteGroups([...args, 'test/gate/agent-state-paths.test.js'], 'darwin'), [
+  assert.deepEqual(suiteGroups(args, 'darwin'), [
     ['--test', ...args.slice(2)],
-    ['--test', '--test-concurrency=1', 'test/cli/stop-tally.test.js', 'test/gate/agent-state-paths.test.js'],
+    ['--test', '--test-concurrency=1', 'test/cli/stop-tally.test.js'],
   ]);
   assert.deepEqual(suiteGroups(['--test', 'test/ai/cost.test.js', 'test/allow.test.js'], 'win32'), [
     ['--test', 'test/allow.test.js'],
