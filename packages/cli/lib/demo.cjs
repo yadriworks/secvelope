@@ -87,7 +87,20 @@ function runDemo(entry) {
       console.log('ALLOWED   read README.md');
       console.log('BLOCKED   read .env (' + r.blocked + ')');
       console.log('VERIFIED  ' + r.verified + ' signed decisions offline');
-      console.log('No live agent was launched. Learn more at https://secvelope-7p2waepika-uc.a.run.app/');
+      console.log('No live agent was launched.');
+      console.log();
+      if (agent === 'claude') {
+        const cli = 'npx --yes secvelope@' + require('../package.json').version;
+        console.log('Ready to protect Claude Code? In a trusted project, review and approve the hooks.');
+        console.log('  ' + cli + ' init --template claude-code --mode enforce');
+        console.log('  ' + cli + ' run --hook claude');
+        console.log('In another terminal in the same project, watch decisions with');
+        console.log('  ' + cli + ' trustview');
+      } else {
+        console.log('To protect a live agent, route its tools through a trusted executor.');
+        console.log('https://github.com/yadriworks/secvelope/blob/main/docs/any-agent.md');
+      }
+      console.log('Learn more at https://secvelope.yadriworks.ai/');
     } catch (err) {
       console.error('Demo verification failed.', err.message);
       process.exitCode = 1;
