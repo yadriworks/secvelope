@@ -2,7 +2,16 @@
 
 Secvelope 0.3.0 is the first npm release. Earlier entries describe development milestones.
 
-## [0.4.0] - Unreleased kernel preview
+## [0.5.0] - Unreleased kernel preview
+
+Developer Edition adds a disposable local demo and improves terminal confirmation.
+The loopback listener now accepts a single policy. Managed enrollment, baseline
+signing and multi-tenant operations are separate from this distribution.
+Existing managed installations should review compatibility before upgrading.
+Procfs isolation still requires a configured Linux runtime. This release has
+no npm provenance and makes no qualification claim.
+
+## [0.4.0] - Earlier kernel preview
 
 The CLI can draft file permissions from natural language for review. A separate
 workflow draft describes allowed transitions for integrated hosts. Enforcement

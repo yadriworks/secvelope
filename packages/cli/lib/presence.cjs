@@ -235,10 +235,29 @@ function chainLine({ procs, complete }) {
   if (!complete) shown.push(procs.length ? '(the rest could not be read)' : '(could not be read)');
   return `started by: ${shown.join(' <- ')}`;
 }
+// A launcher can leave the terminal in canonical mode with CR translation off.
+// Enter then echoes ^M and never delivers a line to readSync. Change only the
+// dedicated terminal, after the presence checks, and put its settings back.
+function prepareLineInput(fd) {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return null;
+  const stty = fs.existsSync('/bin/stty') ? '/bin/stty' : '/usr/bin/stty';
+  function run(args) {
+    return spawnSync(stty, args, { stdio: [fd, 'pipe', 'ignore'], env: PS_ENV, encoding: 'utf8', timeout: 2000 });
+  }
+  const saved = run(['-g']);
+  if (saved.status !== 0 || !saved.stdout.trim()) return null;
+  const restore = () => run([saved.stdout.trim()]);
+  if (run(['icrnl', '-igncr', '-inlcr', 'icanon', 'isig']).status !== 0) {
+    restore();
+    return null;
+  }
+  return restore;
+}
 // The terminal itself, opened apart from stdin: a pipe on stdin cannot answer the phrase.
 function openTerminal() {
   let fd;
   try { fd = fs.openSync('/dev/tty', 'r+'); } catch { return null; }
+  const restore = prepareLineInput(fd);
   return {
     write(text) { fs.writeSync(fd, text); },
     readLine() {
@@ -253,7 +272,10 @@ function openTerminal() {
       }
       return buffer.subarray(0, length).toString('utf8');
     },
-    close() { try { fs.closeSync(fd); } catch { /* already closed */ } },
+    close() {
+      try { if (restore) restore(); }
+      finally { fs.closeSync(fd); }
+    },
   };
 }
 function newPhrase() { return `loosen ${String(crypto.randomInt(0, 10000)).padStart(4, '0')}`; }

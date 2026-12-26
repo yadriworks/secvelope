@@ -117,8 +117,10 @@ function checkGraph(root) {
       for (const [field, deps] of Object.entries(pkg)) {
         if (['dependencies', 'optionalDependencies', 'peerDependencies'].includes(field) && Object.keys(deps || {}).length) {
           const cliCore = rel === 'packages/cli/package.json' && field === 'dependencies' &&
-            JSON.stringify(deps) === JSON.stringify({ '@yadriworks/secvelope-core': '0.4.0' });
-          if (!cliCore) add(rel, 'external-runtime-dependency');
+            JSON.stringify(deps) === JSON.stringify({ '@yadriworks/secvelope-core': '0.5.0' });
+          const launcherCli = rel === 'launcher/package.json' && field === 'dependencies' &&
+            JSON.stringify(deps) === JSON.stringify({ '@yadriworks/secvelope-cli': '0.5.0' });
+          if (!cliCore && !launcherCli) add(rel, 'external-runtime-dependency');
         }
       }
     }
@@ -153,6 +155,8 @@ function checkGraph(root) {
         if (pkg.main !== 'index.js' || JSON.stringify(pkg.exports) !== JSON.stringify({ '.': './index.js', './schema.json': './src/policy/schema.json' }) || !set.has(target)) add(rel, 'core-export-contract');
       }
 
+      else if (rel === 'launcher/secvelope.cjs' && s.spec === '@yadriworks/secvelope-cli/bin/secvelope.cjs' &&
+        set.has('packages/cli/bin/secvelope.cjs')) continue;
       else add(rel, 'external-dependency');
     }
   }
