@@ -1,6 +1,6 @@
 # Secvelope
 
-**[Try the signed demo in your browser](https://secvelope.yadriworks.ai/)** · See Secvelope allow a project read and block a request for `.env`. No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
+**[Try the signed demo in your browser](https://secvelope.yadriworks.ai/)** · Control what AI agents can read, write and run through connected tools. Explore [kernel enforcement for supported workloads](https://secvelope.yadriworks.ai/#kernel). No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
 
 [Run locally](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Watch the examples](https://secvelope.yadriworks.ai/#videos)
 

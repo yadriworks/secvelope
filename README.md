@@ -1,6 +1,6 @@
 # Secvelope
 
-**[Try the signed demo in your browser](https://secvelope.yadriworks.ai/)** · See Secvelope allow a project read and block a request for `.env`. No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
+**[Try the signed demo in your browser](https://secvelope.yadriworks.ai/)** · Control what AI agents can read, write and run through connected tools. Explore [kernel enforcement for supported workloads](https://secvelope.yadriworks.ai/#kernel). No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
 
 [Run locally](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Watch the examples](https://secvelope.yadriworks.ai/#videos)
 
@@ -12,7 +12,7 @@ npx --yes secvelope@0.5.1 demo claude
 npx --yes secvelope@0.5.1 demo codex
 npx --yes secvelope@0.5.1 demo third-party
 ```
-Look for **ALLOWED** on README.md, **BLOCKED** on .env and **VERIFIED** on two signed decisions. The demo uses a temporary project and simulated agent requests. It does not launch or isolate a live agent.
+Look for an allowed read and edit, blocked access to credentials and Git configuration, a blocked force push and six verified signed decisions. The demo uses a temporary project and simulated agent requests. It does not launch or isolate a live agent.
 
 [Review the installer](scripts/install.sh) · [Developer](starters/developer/) · [Team](starters/team/) · [Enterprise](starters/enterprise-security/) · [Windows and desktop setup](#install-and-start)
 

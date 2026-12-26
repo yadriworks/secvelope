@@ -5,7 +5,8 @@ Secvelope 0.3.0 is the first npm release. Earlier entries describe development m
 ## [0.5.1] - Unreleased kernel preview
 
 The CLI demo links to https://secvelope.yadriworks.ai/ and prints setup steps
-for the selected agent. The example still runs offline with synthetic files.
+for the selected agent. The offline demo verifies six signed decisions across
+file reads, edits and a shell request. It never runs the shell command.
 Procfs isolation still requires a configured Linux runtime. This release has
 no npm provenance and makes no qualification claim.
 

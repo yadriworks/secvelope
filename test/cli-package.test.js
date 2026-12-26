@@ -300,6 +300,10 @@ test('a global install from the tarball alone works offline and ignores a malfor
   for (const agent of ['claude', 'codex', 'third-party', 'custom']) {
     const demo = run(['demo', agent]);
     assert.ok(demo.includes('No live agent was launched.'));
+    const folder = { claude: 'src', codex: 'tests', custom: 'reports', 'third-party': 'docs' }[agent];
+    assert.ok(demo.includes('ALLOWED   write ' + folder + '/example.txt'));
+    assert.ok(demo.includes('VERIFIED  6 signed decisions offline'));
+    assert.ok(demo.includes('inspect the Tier 2 result'));
     assert.equal(demo.trim().split('\n').at(-1), 'Learn more at https://secvelope.yadriworks.ai/');
     if (agent === 'claude') {
       for (const step of ['init --template claude-code --mode enforce', 'run --hook claude', 'trustview']) {
@@ -589,6 +593,10 @@ test('the CLI and unscoped launcher both expose a disposable local demo', () => 
     });
     assert.match(output, /ALLOWED   read README\.md/);
     assert.match(output, /BLOCKED   read \.env \(PATH_READDENY\)/);
-    assert.match(output, /VERIFIED  2 signed decisions offline/);
+    assert.match(output, /VERIFIED  6 signed decisions offline/);
+    assert.ok(output.includes('BLOCKED   shell git push --force (BASH_DENY)'));
+    assert.ok(output.includes('BLOCKED   write .git/config (PATH_WRITEDENY)'));
+    assert.ok(output.includes('BLOCKED   read credentials.json (PATH_READDENY)'));
+    assert.ok(output.includes('No shell command was executed.'));
   }
 });
