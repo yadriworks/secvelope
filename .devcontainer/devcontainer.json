@@ -1,0 +1,10 @@
+{
+  "name": "Secvelope quick start",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "sh .devcontainer/post-create.sh",
+  "customizations": {
+    "codespaces": {
+      "openFiles": ["README.md", "starters/developer/README.md"]
+    }
+  }
+}

@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
+name: Weekly release readiness (manual, non-publishing)
+
+# Strictly manual dispatch only; no push, PR, tag or scheduled triggers.
+# This workflow never publishes, tags or creates a release. It only collects
+# local evidence for an explicit owner review. qualified=false is fixed.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-release-gate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  readiness:
+    name: readiness evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22.14.0"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run static verification gates
+        run: |
+          npm run check:identity
+          npm run check:headers
+          npm run check:scaffold
+          npm run check:require-graph
+          npm run check:scrub
+          node scripts/check-no-leak.js
+          node scripts/check-secrets.js
+
+      - name: Run test suite
+        env:
+          SECVELOPE_RELEASE: "1"
+        run: npm test
+
+      - name: Pack CLI tarball (local only)
+        env:
+          SECVELOPE_RELEASE: "1"
+        run: |
+          set -euo pipefail
+          NATIVE_DIR="$RUNNER_TEMP/native"
+          if [ ! -d "$NATIVE_DIR" ] || [ -z "$(ls -A "$NATIVE_DIR")" ]; then
+            echo "::error::Verified native inputs are missing or empty at $NATIVE_DIR; a complete kernel package cannot be built."
+            exit 1
+          fi
+          mkdir -p dist
+          node scripts/pack-cli.js dist --native-dir "$RUNNER_TEMP/native"
+
+      - name: Generate SBOM (local only)
+        run: |
+          set -euo pipefail
+          TARBALL=$(ls dist/yadriworks-secvelope-cli-*.tgz | head -n 1)
+          node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball "$TARBALL"
+
+      - name: Record checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -- *.tgz sbom.cdx.json | tee SHA256SUMS
+
+      - name: Upload readiness evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-readiness-evidence
+          path: |
+            dist/*.tgz
+            dist/sbom.cdx.json
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+      - name: Summarize for owner review
+        run: |
+          {
+            echo "## Release readiness (non-publishing)"
+            echo "- commit: $GITHUB_SHA"
+            echo "- all gates, tests, pack, SBOM and checksums completed"
+            echo "- published: false"
+            echo "- qualified=false"
+            echo "- owner review: required before any release; this workflow performs no tag, release or publish"
+          } >> "$GITHUB_STEP_SUMMARY"

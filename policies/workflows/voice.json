@@ -1,0 +1,33 @@
+{
+  "id": "voice",
+  "initial": "open",
+  "features": [
+    "Transfer a caller to support",
+    "Mark connected after a person joins the same call"
+  ],
+  "catalogue": [
+    {
+      "description": "Transfer a caller to support",
+      "function": {
+        "action": "mcp__voice__transfer",
+        "actor": "agent",
+        "from": "open",
+        "to": "queued",
+        "requires": null
+      }
+    },
+    {
+      "description": "Mark connected after a person joins the same call",
+      "function": {
+        "action": "mcp__voice__connect",
+        "actor": "service",
+        "from": "queued",
+        "to": "connected",
+        "requires": {
+          "event": "human-joined",
+          "maxAgeMs": 600000
+        }
+      }
+    }
+  ]
+}

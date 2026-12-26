@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "1.0",
+  "agentId": "coding-agent",
+  "mode": "audit",
+  "identity": {
+    "role": "coding-agent",
+    "environmentScope": [
+      "development"
+    ],
+    "authorityLevel": "standard"
+  },
+  "dataAccess": {
+    "readAllow": [
+      "src/**",
+      "test/**",
+      "README.md"
+    ],
+    "readDeny": [
+      "**/.env*",
+      "**/credentials*",
+      "**/secrets*"
+    ],
+    "writeAllow": [
+      "src/**",
+      "test/**"
+    ],
+    "writeDeny": [
+      "**/.env*",
+      "**/credentials*",
+      "**/secrets*"
+    ],
+    "requireExplicitAllow": true
+  },
+  "toolActions": {
+    "allowed": [
+      "Read",
+      "Write",
+      "Edit",
+      "Bash"
+    ],
+    "denied": [],
+    "bash": {
+      "allow": [
+        "npm test",
+        "git diff *"
+      ],
+      "deny": [
+        "rm *",
+        "sudo *",
+        "chmod *",
+        "chown *"
+      ]
+    },
+    "edit": {
+      "allowPaths": [
+        "src/**",
+        "test/**"
+      ],
+      "denyPaths": [
+        "**/.env*",
+        "**/credentials*",
+        "**/secrets*"
+      ]
+    }
+  },
+  "unknownTools": "deny",
+  "subprocessPolicy": "deny",
+  "contentGuardrails": {
+    "provider": "local",
+    "injection": "deny",
+    "unsafe": "deny",
+    "pii": "egress"
+  }
+}

@@ -1,0 +1,167 @@
+[
+  {
+    "id": "appointments",
+    "initial": "draft",
+    "features": [
+      "Ask the customer to confirm an appointment",
+      "Confirm only after that customer replies YES"
+    ],
+    "catalogue": [
+      {
+        "description": "Ask the customer to confirm an appointment",
+        "function": {
+          "action": "mcp__booking__request",
+          "actor": "agent",
+          "from": "draft",
+          "to": "pending",
+          "requires": null
+        }
+      },
+      {
+        "description": "Confirm only after that customer replies YES",
+        "function": {
+          "action": "mcp__booking__confirm",
+          "actor": "service",
+          "from": "pending",
+          "to": "confirmed",
+          "requires": {
+            "event": "inbound-yes",
+            "maxAgeMs": 600000
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "coding",
+    "initial": "built",
+    "features": [
+      "Submit a build for testing",
+      "Accept the exact build after independent tests pass"
+    ],
+    "catalogue": [
+      {
+        "description": "Submit a build for testing",
+        "function": {
+          "action": "mcp__coding__submit",
+          "actor": "agent",
+          "from": "built",
+          "to": "testing",
+          "requires": null
+        }
+      },
+      {
+        "description": "Accept the exact build after independent tests pass",
+        "function": {
+          "action": "mcp__coding__accept",
+          "actor": "service",
+          "from": "testing",
+          "to": "accepted",
+          "requires": {
+            "event": "independent-tests-passed",
+            "maxAgeMs": 600000
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "data-pipeline",
+    "initial": "prepared",
+    "features": [
+      "Run quality checks on a dataset",
+      "Publish only after independent validation"
+    ],
+    "catalogue": [
+      {
+        "description": "Run quality checks on a dataset",
+        "function": {
+          "action": "mcp__data-pipeline__validate",
+          "actor": "agent",
+          "from": "prepared",
+          "to": "checking",
+          "requires": null
+        }
+      },
+      {
+        "description": "Publish only after independent validation",
+        "function": {
+          "action": "mcp__data-pipeline__publish",
+          "actor": "service",
+          "from": "checking",
+          "to": "published",
+          "requires": {
+            "event": "quality-passed",
+            "maxAgeMs": 600000
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "support",
+    "initial": "draft",
+    "features": [
+      "Draft a customer refund",
+      "Approve the refund only after manager review"
+    ],
+    "catalogue": [
+      {
+        "description": "Draft a customer refund",
+        "function": {
+          "action": "mcp__support__submit",
+          "actor": "agent",
+          "from": "draft",
+          "to": "review",
+          "requires": null
+        }
+      },
+      {
+        "description": "Approve the refund only after manager review",
+        "function": {
+          "action": "mcp__support__approve",
+          "actor": "service",
+          "from": "review",
+          "to": "approved",
+          "requires": {
+            "event": "manager-approved",
+            "maxAgeMs": 600000
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "voice",
+    "initial": "open",
+    "features": [
+      "Transfer a caller to support",
+      "Mark connected after a person joins the same call"
+    ],
+    "catalogue": [
+      {
+        "description": "Transfer a caller to support",
+        "function": {
+          "action": "mcp__voice__transfer",
+          "actor": "agent",
+          "from": "open",
+          "to": "queued",
+          "requires": null
+        }
+      },
+      {
+        "description": "Mark connected after a person joins the same call",
+        "function": {
+          "action": "mcp__voice__connect",
+          "actor": "service",
+          "from": "queued",
+          "to": "connected",
+          "requires": {
+            "event": "human-joined",
+            "maxAgeMs": 600000
+          }
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,81 @@
+name: Weekly defensive verification
+
+# Runs the ordinary test suite and the offline defensive scorecard once a week.
+# It runs no attack automation, writes nothing back, sends no alerts and never
+# modifies itself. Missing or insufficient evidence fails the run. A green run
+# is not a qualification and does not release anything: every release needs
+# explicit owner review.
+on:
+  workflow_dispatch:
+  schedule:
+    # Wednesday 06:17 UTC.
+    - cron: "17 6 * * 3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        id: install
+        run: npm ci --ignore-scripts
+
+      - name: Run the ordinary test suite
+        id: tests
+        env:
+          SECVELOPE_RELEASE: "0"
+        run: npm test
+
+      - name: Collect records, scorecard and report
+        # Runs after a successful install even when the test suite failed.
+        # Records come from the fixed local suite list only, are written to a
+        # fresh file in the runner temp directory and are never uploaded.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          SECVELOPE_RELEASE: "0"
+        run: |
+          set +e
+          RECORDS_FILE="$(mktemp "$RUNNER_TEMP/defensive-records.XXXXXX")"
+          collect_rc=0
+          score_rc=0
+          report_rc=0
+          node scripts/collect-kernel-results.js > "$RECORDS_FILE"
+          collect_rc=$?
+          echo "collection exit code: $collect_rc"
+          if [ ! -s "$RECORDS_FILE" ]; then
+            echo "Missing defensive regression records: no evidence, failing."
+            collect_rc=1
+          fi
+          node test/kernel-redteam/runner.js "$RECORDS_FILE" > "$RUNNER_TEMP/scorecard.json"
+          score_rc=$?
+          cat "$RUNNER_TEMP/scorecard.json"
+          echo "scorecard exit code: $score_rc"
+          node scripts/metr-feedback-report.js "$RECORDS_FILE"
+          report_rc=$?
+          echo "report exit code: $report_rc"
+          echo "scorecard: local records only, read-only"
+          echo "qualified=false"
+          if [ "$collect_rc" -ne 0 ] || [ "$score_rc" -ne 0 ] || [ "$report_rc" -ne 0 ]; then
+            echo "Evidence incomplete or failing."
+            exit 1
+          fi
+          exit 0

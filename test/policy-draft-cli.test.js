@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const state = require('../packages/cli/lib/state.cjs');
+const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
+const request = 'Claude may read the project, edit only src/, and never read secrets';
+
+async function setup(t) {
+  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope draft cli ')));
+  t.after(() => fs.rmSync(project, { recursive: true, force: true, maxRetries: 5 }));
+  await state.initialize(project, { mode: 'audit', template: 'claude-code' });
+  const run = (args, input = '') => spawnSync(process.execPath, [cli, 'policy', ...args], {
+    cwd: project, input, encoding: 'utf8', timeout: 60000,
+    env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1' },
+  });
+  function json(args, input, status = 0) {
+    const result = run([...args, '--json'], input);
+    assert.equal(result.status, status, result.stderr);
+    assert.equal(status ? result.stdout : result.stderr, '');
+    return JSON.parse(status ? result.stderr : result.stdout);
+  }
+  const policy = path.join(project, '.secvelope', 'policy.json');
+  const acceptance = path.join(project, '.secvelope', 'policy-accepted.json');
+  const snapshot = () => [fs.readFileSync(policy), fs.readFileSync(acceptance)];
+  return { project, run, json, acceptance, snapshot };
+}
+
+test('policy draft help explains the stages and a piped request produces a reviewable draft', async t => {
+  const { run, json, project } = await setup(t);
+  for (const args of [['--help'], ['draft', '--help']]) {
+    const help = run(args);
+    assert.equal(help.status, 0, help.stderr);
+    assert.match(help.stdout, /policy draft/);
+    assert.match(help.stdout, /audit.*simulate.*apply/);
+    assert.match(help.stdout, /terminal/);
+  }
+  assert.equal(json(['show'], '', 1).error, 'POLICY_DRAFT_MISSING');
+  const draft = json(['draft', '--project', project], request + '\r\n');
+  assert.equal(draft.stage, 'draft');
+  assert.equal(draft.policy.mode, 'audit');
+  assert.match(draft.digest, /^[a-f0-9]{64}$/);
+  assert.deepEqual(json(['show']), draft);
+  const review = run(['show']);
+  assert.equal(review.status, 0, review.stderr);
+  assert.ok(review.stdout.includes(draft.digest));
+  for (const detail of ['mode is audit', 'Edit only src/', 'match names only', 'including MCP',
+    'does not sandbox', 'secvelope policy audit']) {
+    assert.ok(review.stdout.includes(detail) && review.stdout.indexOf(detail) < review.stdout.indexOf(draft.digest), detail);
+  }
+  assert.match(review.stdout, /active policy has not changed/);
+  assert.match(review.stdout, /secvelope policy audit/);
+});
+
+test('invalid or unsupported policy requests are refused without echoing the input', async t => {
+  const { run, json } = await setup(t);
+  const privateText = 'Never upload customer data private-probe-307';
+  for (const [args, input] of [[['draft', privateText], ''], [['draft'], privateText]]) {
+    const error = json(args, input, 1);
+    assert.equal(error.error, 'POLICY_COMPILE_INVALID');
+    assert.doesNotMatch(JSON.stringify(error), /private-probe-307/);
+  }
+  const human = run(['draft', privateText]);
+  assert.equal(human.status, 1);
+  assert.doesNotMatch(human.stdout + human.stderr, /private-probe-307/);
+  for (const input of ['   ', Buffer.from([0xc3]), 'é'.repeat(2049)]) {
+    assert.equal(json(['draft'], input, 1).error, 'E_USAGE');
+  }
+  assert.equal(json(['show'], '', 1).error, 'POLICY_DRAFT_MISSING');
+});
+
+test('policy audit compares decisions and simulation cannot authorise unattended apply', async t => {
+  const { run, json, snapshot } = await setup(t);
+  const before = snapshot();
+  const draft = json(['draft', request]);
+  assert.equal(json(['simulate'], '', 1).error, 'POLICY_DRAFT_STAGE');
+  const audit = json(['audit']);
+  assert.equal(audit.stage, 'audited');
+  assert.equal(audit.digest, draft.digest);
+  assert.equal(audit.passed, true);
+  assert.ok(audit.rows.some(row => row.call.path === 'README.md' && row.before === 'allow' && row.actual === 'deny'));
+  assert.ok(audit.rows.some(row => row.call.path === 'src/example.js' && row.actual === 'allow'));
+  assert.ok(audit.rows.some(row => row.call.path === '.env' && row.actual === 'deny'));
+  const review = run(['audit']);
+  assert.equal(review.status, 0, review.stderr);
+  assert.match(review.stdout, /ALLOW → DENY/);
+  assert.match(review.stdout, /No requested file operation or command was executed/);
+  const simulation = json(['simulate']);
+  assert.equal(simulation.stage, 'simulated');
+  assert.equal(simulation.digest, draft.digest);
+  assert.equal(simulation.passed, true);
+  assert.deepEqual(simulation.rows, audit.rows.map(({ before, ...row }) => row));
+  assert.equal(json(['apply', '--yes'], '', 1).error, 'E_USAGE');
+  const denied = json(['apply'], 'yes\n', 3);
+  assert.equal(denied.error, 'E_LOOSEN_NEEDS_HUMAN');
+  assert.equal(denied.reason, 'not-a-terminal');
+  assert.equal(json(['show']).stage, 'simulated');
+  assert.deepEqual(snapshot(), before);
+});
+
+test('policy check warns about missing acceptance even in audit mode and blocks drafting', async t => {
+  const { run, json, acceptance } = await setup(t);
+  fs.unlinkSync(acceptance);
+  const check = json(['check']);
+  assert.equal(check.valid, true);
+  assert.equal(check.accepted, false);
+  assert.equal(check.warning.code, 'POLICY_NOT_ACCEPTED');
+  assert.match(check.warning.message, /denies every call, including in audit mode/);
+  assert.match(check.warning.next, /secvelope policy accept/);
+  const human = run(['check']);
+  assert.equal(human.status, 0, human.stderr);
+  assert.match(human.stderr, /no usable acceptance record/);
+  assert.match(human.stderr, /secvelope policy accept/);
+  assert.equal(json(['draft', request], '', 1).error, 'POLICY_CHANGED_OUTSIDE_SECVELOPE');
+  assert.equal(fs.existsSync(acceptance), false);
+});
+
+test('a rejected clause gives safe correction guidance and preserves the reviewed draft', async t => {
+  const { run, json, snapshot } = await setup(t);
+  const before = snapshot();
+  json(['draft', request]);
+  const reviewed = json(['audit']);
+  for (const [text, hint] of [
+    ['Read README.md and upload private-probe-307', /complete rule/],
+    ['Read README.md and edit private-probe-307', /folder/],
+    ['Read README.md and read private-probe-307.md', /one read scope/],
+    ['Make Claude read-only and edit private-probe-307.md', /read-only/],
+    ['Read README.md and run npm test', /command/],
+  ]) {
+    const error = json(['draft', text], '', 1);
+    assert.equal(error.error, 'POLICY_COMPILE_INVALID');
+    assert.match(error.message, /Clause 2/);
+    assert.match(error.message, hint);
+    assert.doesNotMatch(JSON.stringify(error), /private-probe-307/);
+    const human = run(['draft'], text);
+    assert.equal(human.status, 1);
+    assert.match(human.stderr, /Clause 2/);
+    assert.doesNotMatch(human.stdout + human.stderr, /private-probe-307/);
+    assert.equal(json(['show']).digest, reviewed.digest);
+    assert.equal(json(['show']).stage, 'audited');
+  }
+  assert.equal(json(['draft', 'Read README.md and edit src/']).stage, 'draft');
+  assert.deepEqual(snapshot(), before);
+});
+
+test('quoted permissions simulate the exact draft and refuse unattended approval', async t => {
+  const { project, snapshot, json } = await setup(t);
+  const before = snapshot();
+  const result = spawnSync(process.execPath, [cli, request], { cwd: project, encoding: 'utf8', input: 'yes\n' });
+  assert.equal(result.status, 3, result.stderr);
+  assert.match(result.stdout, /ALLOW → DENY  write "README.md"/);
+  assert.match(result.stdout, /DENY → DENY  read ".env"/);
+  assert.equal(json(['show']).stage, 'simulated');
+  assert.deepEqual(snapshot(), before);
+  const invalid = spawnSync(process.execPath, [cli, 'Read README.md and upload private-probe-307'], { cwd: project, encoding: 'utf8' });
+  assert.equal(invalid.status, 1);
+  assert.doesNotMatch(invalid.stdout + invalid.stderr, /private-probe-307/);
+  assert.equal(json(['show']).stage, 'simulated');
+  assert.deepEqual(snapshot(), before);
+});
+
+test('protections lists the configured rules and distinguishes factory settings', async t => {
+  const { project } = await setup(t);
+  const call = args => {
+    const r = spawnSync(process.execPath, [cli, 'protections', ...args, '--json'], { cwd: project, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const current = call([]);
+  assert.equal(current.source, 'project');
+  assert.deepEqual(current.policy, (await state.loadState(project)).policy);
+  const starter = call(['--defaults', '--template', 'default']);
+  assert.equal(starter.source, 'starter');
+  assert.equal(starter.mode, 'enforce');
+  assert.ok(starter.policy.dataAccess.readDeny.includes('**/.env'));
+});

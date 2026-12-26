@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "1.0",
+  "agentId": "starter",
+  "mode": "audit",
+  "identity": {
+    "role": "starter",
+    "environmentScope": [
+      "development"
+    ],
+    "authorityLevel": "standard"
+  },
+  "dataAccess": {
+    "readAllow": [
+      "src/**",
+      "test/**",
+      "README.md",
+      "package.json"
+    ],
+    "readDeny": [
+      "**/.env*",
+      "**/credentials*",
+      "**/secrets*"
+    ],
+    "writeAllow": [
+      "src/**"
+    ],
+    "writeDeny": [
+      "**/.env*",
+      "**/credentials*",
+      "**/secrets*"
+    ],
+    "requireExplicitAllow": true
+  },
+  "toolActions": {
+    "allowed": [
+      "Read",
+      "Write",
+      "Edit",
+      "Bash"
+    ],
+    "denied": [],
+    "bash": {
+      "allow": [
+        "git status",
+        "git diff *"
+      ],
+      "deny": [
+        "rm *",
+        "sudo *",
+        "chmod *",
+        "chown *"
+      ]
+    },
+    "edit": {
+      "allowPaths": [
+        "src/**"
+      ],
+      "denyPaths": [
+        "**/.env*",
+        "**/credentials*",
+        "**/secrets*"
+      ]
+    }
+  },
+  "unknownTools": "deny",
+  "subprocessPolicy": "deny",
+  "contentGuardrails": {
+    "provider": "local",
+    "injection": "deny",
+    "unsafe": "deny",
+    "pii": "egress"
+  }
+}
