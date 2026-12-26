@@ -4,36 +4,36 @@
 
 [Run locally](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Watch the examples](https://secvelope.lively-llama-5677.chatgpt.site/#videos)
 
-### Install in one line
-Use Node.js 22.14+ and npm. From a trusted checkout, run `npm ci --ignore-scripts && node packages/cli/bin/secvelope.cjs --version`. For the developer starter on macOS or Linux with npm, Git and tar, run
+### Try Developer Edition in one command
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer
-```
-
-[Review the installer](scripts/install.sh) · [Developer](starters/developer/) · [Team](starters/team/) · [Enterprise](starters/enterprise-security/) · [Windows and desktop setup](#install-and-start)
-
-The installer sets up the policy, runs sample calls and verifies signed receipts. New projects start in enforce mode. Existing projects keep their policy and mode. Run `secvelope status` to check yours. If needed, run `export PATH="$HOME/.local/bin:$PATH"` first.
-
-**Try without installing** · [Download the source ZIP](https://github.com/yadriworks/secvelope/archive/refs/heads/main.zip), extract it and run `node .` with Node.js 22.14+. Codespaces requires GitHub sign-in.
-
-### One command to try Developer Edition
-
-With Node.js 22.14+ and npm, pick a local example. Each command uses a temporary
-project with synthetic files, checks two requests and verifies signed receipts.
-No agent login or API key is needed.
-
+Pick one example with Node.js 22.14+ and npm. No account or API key is needed.
 ```sh
 npx --yes secvelope@0.5.0 demo claude
 npx --yes secvelope@0.5.0 demo codex
 npx --yes secvelope@0.5.0 demo third-party
 ```
+Look for **ALLOWED** on README.md, **BLOCKED** on .env and **VERIFIED** on two signed decisions. The demo uses a temporary project and simulated agent requests. It does not launch or isolate a live agent.
 
-The names label sample requests. These demos do not launch a model or sandbox
-an agent. To connect Claude Code in a trusted project, use
-`npx --yes secvelope@0.5.0 init --template claude-code --mode enforce` and then
-`npx --yes secvelope@0.5.0 run --hook claude`. Use
-`npx --yes secvelope@0.5.0 trustview` in another terminal.
+[Review the installer](scripts/install.sh) · [Developer](starters/developer/) · [Team](starters/team/) · [Enterprise](starters/enterprise-security/) · [Windows and desktop setup](#install-and-start)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer
+```
+
+The installer sets up the policy, runs sample calls and verifies signed receipts. New projects start in enforce mode. Existing projects keep their policy and mode. Run `secvelope status` to check yours. If needed, run `export PATH="$HOME/.local/bin:$PATH"` first.
+
+**Try without installing** · [Download the source ZIP](https://github.com/yadriworks/secvelope/archive/refs/heads/main.zip), extract it and run `node .` with Node.js 22.14+. Codespaces requires GitHub sign-in.
+
+### Connect a real agent
+
+The installer above sets up the developer profile on macOS or Linux with npm, Git and tar.
+You can also use npx directly from a trusted project folder.
+For Claude Code, review and approve the proposed hook changes.
+```sh
+npx --yes secvelope@0.5.0 init --template claude-code --mode enforce
+npx --yes secvelope@0.5.0 run --hook claude
+```
+Open `npx --yes secvelope@0.5.0 trustview` in another terminal in the same folder.
 For Codex and third-party agents, connect a [trusted executor](docs/any-agent.md)
 that runs only explicitly allowed requests. Tools outside that route are outside the gate.
 

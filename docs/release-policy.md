@@ -13,7 +13,7 @@ Secvelope follows Semantic Versioning (`MAJOR.MINOR.PATCH`):
 
 | Release Track | Active Support (bug + security fixes) | Security-Only Maintenance | Total Support Window |
 |---|---|---|---|
-| Current Minor (`0.3.x`) | 6 months from release | 6 months after next minor | 12 months |
+| Current Minor (`0.5.x`) | 6 months from release | 6 months after next minor | 12 months |
 | Enterprise LTS (`1.x LTS`) | 12 months from release | 12 months after Active ends | 24 months |
 
 ### Security Patch Targets
@@ -33,13 +33,13 @@ Secvelope follows Semantic Versioning (`MAJOR.MINOR.PATCH`):
 
 ## Signed Packages, Provenance & SBOM
 
-1. **npm Provenance:** The first npm release (0.3.0) was built locally without a provenance attestation. For releases with provenance, use GitHub Actions (`.github/workflows/release-npm.yml`, triggered manually via `workflow_dispatch`) using OIDC `id-token: write` and `npm publish --provenance --access public`. Evaluators can verify package provenance with:
+1. **npm Provenance:** The 0.3.0 and 0.5.0 npm packages were built locally without provenance attestations. For releases with provenance, use GitHub Actions (`.github/workflows/release-npm.yml`, triggered manually via `workflow_dispatch`) using OIDC `id-token: write` and `npm publish --provenance --access public`. Evaluators can verify package provenance with:
    ```sh
    npm audit signatures
    ```
 2. **CycloneDX 1.5 SBOM:** Every release generates a CycloneDX 1.5 JSON SBOM (`sbom.cdx.json`) via:
    ```sh
-   node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball dist/yadriworks-secvelope-cli-0.3.0.tgz
+   node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball dist/yadriworks-secvelope-cli-0.5.0.tgz
    ```
    The shipped CLI has **zero third-party runtime dependencies** (only the bundled `@yadriworks/secvelope-core` package).
 3. **Offline Verification:** Every tarball is assembled solely from tracked repository files by `scripts/pack-cli.js` and verified against forbidden paths and private-key patterns before release.

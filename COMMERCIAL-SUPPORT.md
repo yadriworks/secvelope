@@ -7,7 +7,7 @@ YadriWorks Inc. provides commercial support, enterprise SLA guarantees, LTS main
 
 For licensing terms (including written confirmation that unmodified internal use under AGPL-3.0-only requires no commercial license), see [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) and [docs/licensing-faq.md](docs/licensing-faq.md).
 
-> **Release Qualification Notice:** As noted in [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md), Secvelope is currently in pre-1.0 release qualification (`0.3.x`). Pilot-to-fleet commercial agreements include mutually agreed pre-production milestones (signed npm provenance packages, independent security review, and production GA readiness) prior to full fleet rollout billing.
+> **Release Qualification Notice:** As noted in [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md), Secvelope is currently in pre-1.0 release qualification (`0.5.x`). Pilot-to-fleet commercial agreements include mutually agreed pre-production milestones (signed npm provenance packages, independent security review, and production GA readiness) prior to full fleet rollout billing.
 
 ---
 
