@@ -27,7 +27,7 @@ Use the [native macOS preview](mac-monitor.md). The launcher needs sandbox-exec 
 
 The runtime needs Landlock ABI 4 or later, seccomp, the pinned Node Alpine image and the matching packaged Linux launcher and proxy bridge. See [kernel setup](kernel.md). Use a musl-compatible native Claude Code executable for the container architecture. Set `SECVELOPE_LINUX_CLAUDE` to its absolute path if necessary. The launcher checks ~/.local/bin, /usr/local/bin and /usr/bin.
 
-Docker requires the configured secvelope-runc adapter. The rootless nerdctl path needs the containerd rootless setup helper, Python 3 and runc. If both runtimes are installed, Docker is preferred. Set `SECVELOPE_LINUX_RUNTIME=nerdctl` to select rootless containerd. The image must already be cached. A user namespace can further limit file access. The interactive Linux home is temporary and a new session requires fresh sign-in. Linux verifies the launch report, file denial and hook response. Its events do not enumerate every kernel denial.
+Docker requires the configured secvelope-runc adapter. The rootless nerdctl path needs the containerd rootless setup helper, Python 3 and runc. If both runtimes are installed, Docker is preferred. Set `SECVELOPE_LINUX_RUNTIME=nerdctl` to select rootless containerd. The image must already be cached. Rootless containerd must map your user and group to the first entries in its namespace. The launcher maps them back to the nonzero client identity for existing project files. It refuses incompatible mappings. Project permissions stay unchanged. The interactive Linux home is temporary and a new session requires fresh sign-in. Linux verifies the launch report, file denial and hook response. Its events do not enumerate every kernel denial.
 
 ## Limits
 

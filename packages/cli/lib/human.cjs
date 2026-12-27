@@ -133,9 +133,9 @@ function runSummary(report, { plan, mode, events, cwd, color }) {
     paint(color, report.exitCode === 0 ? (refused ? '33' : '32') : '31', exit),
   ];
   if (refused) {
-    const noun = denials.count === 1 ? ' file access was' : ' file accesses were';
+    const noun = denials.count === 1 ? ' permission error hint' : ' permission error hints';
     const first = typeof denials.first === 'string' ? ' (first: ' + denials.first.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ') + ')' : '';
-    parts.push(paint(color, '33', denials.count + noun + ' refused by the sandbox' + first + ' — check the output; a test runner may have run nothing'));
+    parts.push(paint(color, '33', denials.count + noun + ' in workload output' + first + ' — check the output; a test runner may have run nothing'));
   }
   if (report.stopped) parts.push('stopped ' + report.stopped);
   // Content guardrails are an agent-hook control; a run with them is never shown as if they applied.

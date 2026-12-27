@@ -168,3 +168,36 @@ test('native Claude configuration rejects relative paths and unknown runtimes', 
   assert.throws(()=>mac.defaults(cwd,{SECVELOPE_MAC_CLAUDE:executable}),/trusted/);
   assert.throws(()=>linux.defaults(cwd,{SECVELOPE_LINUX_CLAUDE:executable}),/trusted/);
 });
+
+test('rootless launch maps only the caller and required runtime IDs without changing the project', {
+  skip: process.platform === 'win32'
+}, () => {
+  const adapter=path.join(__dirname,'../packages/cli/lib/secvelope-runc.py');
+  const result=spawnSync('python3',['-IB','-c',`
+import io,runpy,sys
+from unittest.mock import patch
+adapter=runpy.run_path(sys.argv[1])
+def mapping(name,**kwargs):
+    return io.StringIO('0 %d 1\\n' % (501 if name.endswith('uid_map') else 1000))
+def configure(uid=501,caps=None):
+    spec={'annotations':{'ai.secvelope.proc':adapter['REQUIRED'],'ai.secvelope.rootless':'map-caller'},
+          'process':{'user':{'uid':uid,'gid':1000},'noNewPrivileges':True,'capabilities':caps or {}},
+          'linux':{'namespaces':[{'type':'mount'},{'type':'pid'}]},
+          'mounts':[{'destination':'/proc','type':'proc','options':[]}]}
+    with patch('builtins.open',mapping):
+        adapter['configure'](spec)
+    return spec
+spec=configure()
+assert 'hidepid=2' in spec['mounts'][0]['options']
+assert {'type':'user'} in spec['linux']['namespaces']
+for kind,ids in [('uid',{0:1,501:0}),('gid',{0:1,1000:0,5:2})]:
+    mappings=spec['linux'][kind+'Mappings']
+    assert all(item['size']==1 for item in mappings)
+    assert {item['containerID']:item['hostID'] for item in mappings}==ids
+for args in [{'uid':0},{'uid':502},{'caps':{'effective':['CAP_SETUID']}}]:
+    try: configure(**args)
+    except ValueError: continue
+    raise AssertionError('unexpected mapping accepted')
+`,adapter],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+});

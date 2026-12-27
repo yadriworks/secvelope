@@ -264,7 +264,7 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
   for (const name of ['catalogue','command','dialogue','host','ledger','worker']) {
     assert.ok(files.includes('lib/guided/' + name + '.cjs'), name);
   }
-  for (const name of ['help.html', 'secvelope-runc.py', 'workflow.cjs', 'workflow-simulation.cjs', 'envelope/compiler.js', 'envelope/index.js']) {
+  for (const name of ['help.html', 'secvelope-runc.py', 'agent-bridge.cjs', 'agent-hook.cjs', 'agent-session.cjs', 'kernel-channel.cjs', 'linux-claude.cjs', 'linux-agent-entry.cjs', 'mac-claude.cjs', 'mac-monitor.cjs', 'mac-profile.cjs', 'workflow.cjs', 'workflow-simulation.cjs', 'envelope/compiler.js', 'envelope/index.js']) {
     assert.ok(files.includes('lib/' + name), name);
   }
   const coreRoot = path.join(REPOSITORY, 'packages', 'core');

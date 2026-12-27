@@ -12,7 +12,8 @@ const state = require('./state.cjs');
 const backend = require('./kernel-backend.cjs');
 const native = require('./kernel-native.cjs');
 const launchLib = require('./kernel-launch.cjs');
-const kernel = require('./kernel.cjs');
+const {compileRules} = require('./kernel-compile.cjs');
+const channel = require('./kernel-channel.cjs');
 const { readReport } = require('./kernel-report.cjs');
 const { hookBridge, PROVIDERS } = require('./agent-bridge.cjs');
 const { startEgressProxy } = require('./kernel-egress-proxy.cjs');
@@ -52,7 +53,7 @@ function bind(src, dest) {
   if (!path.isAbsolute(src) || /[,\r\n]/.test(src)) throw Error('Unsupported runtime path.');
   return ['--mount', 'type=bind,src=' + src + ',dst=' + dest + ',ro=true'];
 }
-function stageRuntime(built, dir, info, proxy, engine) {
+function stageRuntime(built, dir, engine) {
   const file = (name) => path.join(dir, name);
   fs.copyFileSync(path.join(__dirname, 'agent-hook.cjs'), file('hook.cjs'));
   fs.copyFileSync(path.join(__dirname, 'linux-agent-entry.cjs'), file('entry.cjs'));
@@ -60,27 +61,11 @@ function stageRuntime(built, dir, info, proxy, engine) {
   fs.chmodSync(path.join(built.state, 'denied'), 0o444);
   fs.chmodSync(file('gate.sock'), 0o600);
   if (engine !== 'nerdctl') return 'secvelope-runc';
-  // Rootless containerd maps the non-root workload UID into a subordinate
-  // range. Only the two private sockets and report pipe need that owner.
+  // Keep project ownership intact with a nested user namespace. Do not
+  // make the workspace world-writable or change the owner's file modes.
   const adapter = path.join(built.state, 'secvelope-runc');
   fs.copyFileSync(path.join(__dirname, 'secvelope-runc.py'), adapter);
   fs.chmodSync(adapter, 0o700);
-  for (const d of [built.state, dir, path.dirname(proxy.socketPath)]) fs.chmodSync(d, 0o711);
-  for (const f of [built.binary, built.bridge.binary]) fs.chmodSync(f, 0o555);
-  for (const f of [
-    path.join(built.state, 'plan.txt'),
-    ...['settings.json', 'bridge.json', 'hook.cjs', 'entry.cjs'].map(file)
-  ])
-    fs.chmodSync(f, 0o444);
-  invoke('containerd-rootless-setuptool.sh', [
-    'nsenter',
-    '--',
-    'chown',
-    info.uid + ':' + info.gid,
-    path.join(built.state, launchLib.REPORT_FIFO),
-    file('gate.sock'),
-    proxy.socketPath
-  ]);
   return adapter;
 }
 async function launch(selection, { executable, engine }) {
@@ -92,7 +77,7 @@ async function launch(selection, { executable, engine }) {
   const managed = require('./managed-settings.cjs').inspectManaged({ project: root });
   if (managed.blocksProjectHooks || managed.allowManagedHooksOnly || managed.unreadable.length)
     throw Error('Cannot verify managed hooks.');
-  const compiled = kernel.compileRules(root, loaded.policy, { allowCreation: false, isolateClaude: true });
+  const compiled = compileRules(root, loaded.policy, { allowCreation: false, isolateClaude: true });
   const info = await backend.runtimeInfo();
   const image = backend.IMAGES.node;
   let runtimeImage;
@@ -176,8 +161,8 @@ async function launch(selection, { executable, engine }) {
     fs.writeFileSync(path.join(built.state, 'plan.txt'), launchLib.planText(rules, { opensslConfig: true }), {
       mode: 0o600
     });
-    fd = kernel.openReportPipe(built.state);
-    if (launchLib.maskPlan(compiled.mounts).files.length) kernel.ensureMaskSentinel(built.state);
+    fd = channel.openReportPipe(built.state);
+    if (launchLib.maskPlan(compiled.mounts).files.length) channel.ensureMaskSentinel(built.state);
     bridge = await hookBridge({
       dir,
       root,
@@ -191,7 +176,7 @@ async function launch(selection, { executable, engine }) {
             state: built.state,
             info,
             built,
-            reportBytes: kernel.collectReport(fd),
+            reportBytes: channel.collectReport(fd),
             tty: true
           });
           if (report.abi < 4 || !report.scratch) throw Error('Kernel report missing required restrictions.');
@@ -210,7 +195,7 @@ async function launch(selection, { executable, engine }) {
         }
       }
     });
-    const runtime = stageRuntime(built, dir, info, proxy, engine);
+    const runtime = stageRuntime(built, dir, engine);
     const argv = launchLib.runArgs({
       name,
       info,
@@ -228,6 +213,7 @@ async function launch(selection, { executable, engine }) {
     if (runtimeIndex < 0 || argv.at(runtimeIndex + 1) !== 'secvelope-runc' || !argv.includes(runtimeImage))
       throw Error('Unexpected container arguments.');
     argv.splice(runtimeIndex + 1, 1, runtime);
+    if (engine === 'nerdctl') argv.splice(runtimeIndex, 0, '--annotation', 'ai.secvelope.rootless=map-caller');
     argv.splice(
       argv.indexOf(runtimeImage),
       0,
@@ -273,7 +259,7 @@ async function launch(selection, { executable, engine }) {
     if (events) {
       try {
         events.record(ready ? 'kernel.linux.closed' : 'kernel.linux.refused', {
-          code: reason ? 'STOPPED' : 'END'
+          code: reason || !ready ? 'STOPPED' : 'END'
         });
       } finally {
         events.close();
