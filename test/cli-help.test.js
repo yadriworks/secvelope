@@ -250,6 +250,8 @@ test('macOS broker asks once per login, reuses it, renews on expiry and honors c
   await assert.rejects(authorize({...options,renew:true,login:()=>{controller.abort();return first;}}),/did not complete/);
   assert.equal(saved.value,other);
   assert.equal(extractSubscription('Approved\n\x1b[1m'+first+'\x1b[0m\n'),first);
+  assert.equal(extractSubscription(first.slice(0,29)+'\r\n'+first.slice(29)+'\n\n'),first);
+  assert.equal(extractSubscription(first+'\n'+first),first);
   for(const bad of [first+'\n'+other,'missing','no login','sk-example-invalid']) {
     assert.throws(()=>extractSubscription(bad),/usable subscription/);
   }

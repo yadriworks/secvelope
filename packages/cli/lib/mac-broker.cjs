@@ -74,9 +74,21 @@ function keychain(root, enrollmentId) {
 }
 
 function extractSubscription(text) {
-  const values = stripVTControlCharacters(text).split(/\s+/).filter(word => tokenForm.test(word));
-  if (values.length !== 1) throw Error('Claude did not return a usable subscription. Retry or use SECVELOPE_MAC_AUTH=subscription.');
-  return values[0];
+  // A terminal redraw may repeat the same result. Keep line boundaries
+  // and tolerate wrapping of a long token in a narrow terminal.
+  const output = stripVTControlCharacters(text).replace(/\r/g, '');
+  const lines = output.split('\n').map(line => line.trim());
+  const values = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    const match = /(?:^|\s)(sk-ant-oat[0-9]{1,3}-[A-Za-z0-9._~-]+)$/.exec(lines[i]);
+    if (!match) continue;
+    let token = match[1];
+    while (token.length < 525 && /^(?!sk-ant-)[A-Za-z0-9._~-]+$/.test(lines[i+1] || ''))
+      token += lines[++i];
+    if (tokenForm.test(token)) values.add(token);
+  }
+  if (values.size !== 1) throw Error('Claude did not return a usable subscription. Retry or use SECVELOPE_MAC_AUTH=subscription.');
+  return values.values().next().value;
 }
 
 async function confirmBrowser(signal) {
@@ -110,8 +122,16 @@ function browserLogin(file, cwd, signal) {
   };
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(Error('Sign-in cancelled.'));
-    const child = spawn(file, ['--setting-sources', '', '--strict-mcp-config', 'setup-token'], {
-      cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe']
+    // Claude's interactive setup may wait indefinitely without a terminal.
+    // BSD script provides a private PTY. Discard the transcript in /dev/null.
+    const args = ['--setting-sources', '', '--strict-mcp-config', 'setup-token'];
+    const tty = !!process.stdin.isTTY;
+    const saved = tty && spawnSync('/bin/stty', ['-g'], {
+      stdio: ['inherit', 'pipe', 'ignore'], encoding: 'utf8', env: systemEnv
+    });
+    if (tty && (saved.status !== 0 || !saved.stdout.trim())) return reject(Error('Open a terminal for sign-in.'));
+    const child = spawn(tty ? '/usr/bin/script' : file, tty ? ['-q', '/dev/null', file, ...args] : args, {
+      cwd, env, detached: true, stdio: [tty ? 'inherit' : 'ignore', 'pipe', 'pipe']
     });
     let failure, size = 0;
     const chunks = [];
@@ -132,6 +152,9 @@ function browserLogin(file, cwd, signal) {
     });
     child.once('close', code => {
       clearTimeout(timeout);
+      if (tty) spawnSync('/bin/stty', [saved.stdout.trim()], {
+        stdio: ['inherit', 'ignore', 'ignore'], env: systemEnv
+      });
       signal.removeEventListener('abort', cancel);
       try {
         if (failure || code !== 0 || signal.aborted) throw Error(failure || 'Browser sign-in did not complete. Retry secvelope run claude.');
