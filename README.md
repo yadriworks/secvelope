@@ -26,7 +26,7 @@ The installer sets up the policy, runs sample calls and verifies signed receipts
 
 ### Connect a real agent
 
-**Sandbox preview in this checkout** · Use a trusted project and review the [macOS and Linux prerequisites](docs/protected-launch.md). With this build on your PATH, run the following from your project.
+**Sandbox preview in this checkout** · Use a trusted project and review the [macOS and Linux prerequisites](docs/agent-launch.md). With this build on your PATH, run the following from your project.
 
 ```sh
 secvelope init

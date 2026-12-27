@@ -44,7 +44,7 @@ const RUN_PREVIEW_NOTICE='secvelope run is a preview: no network; node, npm, pyt
 const RUN_GUARDRAILS_NOTICE='Content guardrails (prompt-injection, unsafe-content and personal-data checks) apply to agent tool calls through the hook only; they are not applied inside secvelope run.';
 const RUN_PREVIEW_HELP=['secvelope run -- COMMAND [ARGS...] is a preview. It starts the command under Linux kernel file restrictions. Known limits:',
   '  secvelope run claude requires kernel confinement, a verified hook and filtered HTTPS on macOS or Linux.',
-  '  Start with secvelope init in a trusted project. No host fallback. See docs/protected-launch.md.',
+  '  Start with secvelope init in a trusted project. No host fallback. See docs/agent-launch.md.',
   '  secvelope run --hook claude starts Claude Code on the host with routed tool checks only.',
   '  secvelope run node app.js also works. Pass Secvelope options before the command.',
   '  - no network inside the run by default. Use --egress-allow HOST for HTTPS on port 443.',
@@ -1827,7 +1827,7 @@ async function main() {
           process.exitCode=await runtime.launch(launch,config);
         }catch(error){
           if(error.publicMessage)throw error;
-          fail('E_PROTECTED_LAUNCH','Protected Claude session stopped. '+(error.message||'Launch check failed.'),'Check secvelope status and docs/protected-launch.md. No host fallback.');
+          fail('E_PROTECTED_LAUNCH','Protected Claude session stopped. '+(error.message||'Launch check failed.'),'Check secvelope status and docs/agent-launch.md. No host fallback.');
         }
         return;
       }

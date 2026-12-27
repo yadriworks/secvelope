@@ -1,7 +1,7 @@
 {
   "name": "@yadriworks/secvelope-core",
   "version": "0.5.1",
-  "private": false,
+  "private": true,
   "description": "Explicit policy loading, validation, canonical paths and glob programs",
   "keywords": ["secvelope", "ai-agents", "policy", "guardrails", "glob", "receipts"],
   "type": "commonjs",

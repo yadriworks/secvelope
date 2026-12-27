@@ -483,7 +483,7 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
   const fix = 'fix the hook (' + (hookNode ? 'check that ' + hookNode + ' --version prints v20 or newer, or put a working node first on PATH; ' : '') +
     'secvelope status checks the gate), then run secvelope init again';
   const admin = blocked ? 'ask an admin to ' + (managed.view.reason === 'managed-disable-all-hooks' ? 'remove "disableAllHooks" from ' : 'add the entries above to ') + managedSource(managed.view) + ', then run secvelope init again' : null;
-  const agentNext = result.next?.startsWith('secvelope run claude') ? result.next : 'secvelope status';
+  const agentNext = result.next?.startsWith('secvelope run claude') ? 'secvelope run claude' : 'secvelope status';
   if(wired && !blocked && !failed && !result.workflow && agentNext==='secvelope run claude')
     lines.push('sandbox  starts with secvelope run claude · watch in a second terminal with secvelope trustview');
   lines.push('next: ' + (admin || (failed ? fix : result.workflow ? result.next : cursorShown ? agentNext + '; ' + CURSOR_INIT_NEXT : wired ? agentNext : result.next)));
