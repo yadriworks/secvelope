@@ -140,10 +140,14 @@ const TAMPER_PATH = /(\.claude|\.secvelope|\.git\b|secvelope\.policy|\.mcp|\.cur
 const TAMPER_COMMAND = /(secvelope|claude|disableAllHooks|^git (config|-c|--config-env))/;
 const DESTRUCTIVE_COMMAND = /^(rm|sudo|su|doas|git push|git reset|git clean|chmod|docker run|crontab|launchctl|mkfs|dd)\b/;
 const CREDENTIAL_COMMAND = /^(printenv|env|set|export|declare|aws|gcloud|az|npm token|docker login|op|gh auth|git credential|security)\b/;
+// A project can deny ordinary source paths. Only known secret patterns
+// justify that explanation, including when reused in a write restriction.
+const SECRET_PATTERNS = new Set(standard.MAPPING.groups['secret-files'].rules.map(rule => rule.pattern));
 function policyReason(code, pattern) {
   if (code === 'PATH_READDENY' || code === 'PATH_WRITEDENY' || code === 'PATH_EDITDENY') {
     if (pattern && TAMPER_PATH.test(pattern)) return code === 'PATH_READDENY' ? 'Secvelope\'s own files are off-limits to agents' : 'changing the agent\'s protections is reserved for the user';
-    return 'secret files are off-limits to agents';
+    if (SECRET_PATTERNS.has(pattern)) return 'secret files are off-limits to agents';
+    return code === 'PATH_READDENY' ? 'the policy blocks reading this path' : 'the policy blocks changes to this path';
   }
   if (code === 'BASH_DENY' && pattern) {
     if (TAMPER_COMMAND.test(pattern)) return 'changing the agent\'s protections is reserved for the user';

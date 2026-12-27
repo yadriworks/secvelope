@@ -87,6 +87,16 @@ function unsupported(result, shown, { cursor = false } = {}) {
   return line;
 }
 
+test('project restrictions distinguish ordinary paths from secret-file patterns', () => {
+  for (const path of ['production/**', 'customer-data/**', null]) {
+    assert.equal(claudeHook.policyReason('PATH_READDENY', path), 'the policy blocks reading this path');
+  }
+  for (const code of ['PATH_WRITEDENY', 'PATH_EDITDENY']) {
+    assert.equal(claudeHook.policyReason(code, 'src/generated/**'), 'the policy blocks changes to this path');
+    assert.equal(claudeHook.policyReason(code, '**/.env'), 'secret files are off-limits to agents');
+  }
+});
+
 test('the gate denies a read of .env with one deny line, JSON on stdout and the same sentence on stderr', async t => {
   const project = await makeProject(t);
   const before = await records(project);
