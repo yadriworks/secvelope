@@ -215,3 +215,21 @@ test('designer preserves a stale draft and refuses to rebase it on a changed act
   assert.deepEqual(fs.readFileSync(path.join(project,'.secvelope','policy.json')),before);
   assert.equal((await manageDraft(project,'show')).digest,initial.digest);
 });
+
+test('a later accepted rule and /show cannot hide a missing exclusion',async t=>{
+  const {project,session,output}=await fixture(t);
+  const missed='Keep Claude out of customer-data/ and never let the agent read files under production/.';
+  assert.equal(await session('Read the project',missed,'Edit src/','/show','/save','/quit'),null);
+  assert.match(output.join(' '),/Saving is paused/);
+  assert.equal(fs.existsSync(path.join(project,'.secvelope','workflows')),false);
+  const draft=await session('Read the project',missed,'Edit src/','/offline','/save');
+  assert.deepEqual(draft.policy.dataAccess.writeAllow,['src/**']);
+  for(const dir of ['customer-data','production'])assert.ok(draft.policy.dataAccess.readDeny.includes(dir+'/**'));
+});
+test('invalid instructions need explicit removal and cannot grant offline privileges',async t=>{
+  const {session,output}=await fixture(t);
+  assert.equal(await session('Read the project','unknown condition','/offline','/show','/save','/quit'),null);
+  assert.equal((await session('Read the project','unknown condition','/discard','/save')).stage,'draft');
+  assert.match(output.join(' '),/Dropped one rejected instruction/);
+  assert.doesNotMatch(output.join(' '),/unknown condition/);
+});

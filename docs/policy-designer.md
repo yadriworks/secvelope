@@ -53,3 +53,25 @@ Remember an opted-in provider outside project control. Protect credentials with 
 ### Run
 
 A connected executor must validate every transition against trusted state and independent evidence. Report the policy digest, actor and decision without exposing protected data. Measure fresh and repeat setup time on Mac and Linux, report model download separately, and distinguish simulation from live enforcement. Verify zero unapproved transmissions, silent launches under an outdated policy and approvals after drift in the acceptance fixtures.
+
+## What happens when a request fails?
+
+A later edit cannot clear an unresolved instruction. Saving stays paused even
+after you view the draft. When offered, use `/offline` to preview a rejected
+restriction with the built-in translator. Check the new decisions. To abandon
+a rejected instruction deliberately, use `/discard`. Use `/reset` to clear the
+conversation or `/quit` to exit without saving.
+
+## Which version will run?
+
+In a configured Claude Code project, `secvelope run --hook claude` pauses
+when a saved policy draft is inactive. Type `review` to audit, simulate and
+review the exact revision for approval. Type `edit` to return to the designer
+without launching. A replacement starts from the active policy. Type `active`
+and confirm separately to run once without the pending restrictions.
+An empty reply cancels. An unattended launch cannot choose for you.
+
+A kernel workload using the project policy also stops for a pending draft.
+Review it before retrying. An explicit policy file supplied to wrap selects a
+different policy source. These checks do not intercept direct starts outside
+the CLI. Claude hook mode checks routed tools only. It does not sandbox Claude.

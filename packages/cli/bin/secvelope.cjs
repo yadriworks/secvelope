@@ -460,7 +460,9 @@ async function wrapCommand(options){
     // No environment is passed on: the credentials the command may see are decided by the kernel layer alone.
     // The policy comes from the project state unless --policy names a file; either way it is validated, and the
     // wrapper itself refuses anything that is not in enforce mode.
-    const policy=options.policyFile===undefined?(await state.loadState(options.project)).policy:loadPolicy(wrap.policyPath,{root:options.project});
+    const policy=options.policyFile===undefined?
+      (await require('../lib/policy-launch.cjs').projectPolicy(options.project)).policy:
+      loadPolicy(wrap.policyPath,{root:options.project});
     // Budgets are passed on only when given on the command line: the kernel tier enforces fixed budgets and refuses any
     // different request instead of recording it as applied.
     const budgets={};
@@ -1800,7 +1802,15 @@ async function main() {
     if(options.hookRun){
       if(options.rest.length!==1 || options.rest[0]!=='claude'||options.egressRaw||options.json||options.events!==undefined||options.noEvents)
         usage('Hook mode starts only Claude Code without extra arguments or kernel options.','Use secvelope run --hook claude.');
-      const loaded = await state.loadState(options.project);
+      const initial=await state.loadState(options.project);
+      if(initial.policy.mode!=='enforce'||initial.policy.agentId!=='claude-code'||state.policyChanged(initial))
+        fail('E_HOOK_POLICY','Claude requires an accepted Claude Code policy in enforce mode.','Review secvelope status and secvelope policy check.');
+      const launch = await require('../lib/policy-launch.cjs').prepare(initial,{
+        confirm:async(command,text)=>!(await needsHuman(command,options,text)),
+        edit:()=>modelDraftCommand({project:options.project,sub:'chat',designer:true})
+      });
+      if(!launch)return;
+      const loaded=launch.loaded;
       const project = loaded.project;
       const hook = claudeHook.inspect(project,{binPath:__filename});
       if(loaded.policy.mode!=='enforce'||loaded.policy.agentId!=='claude-code'||state.policyChanged(loaded))
@@ -1811,11 +1821,13 @@ async function main() {
       const selfTest=await claudeHook.initSelfTest({project,command:hook.command});
       if(!claudeHook.classifySelfTest({mode:'enforce',selfTest}).ok)
         fail('E_HOOK_UNAVAILABLE','The Claude Code hook did not deny the test read.','Run secvelope test and check the project hook.');
-      console.error('Claude Code · host process · routed tool checks only. No kernel sandbox or network filter. Watch with secvelope trustview.');
       const env={...process.env};
       delete env.SECVELOPE_COMPAT_API_KEY;
       delete env.OPENAI_API_KEY;
-      const child=spawn('claude',[],{cwd:project,stdio:'inherit',shell:false,env});
+      const child=launch.start(()=>{
+        console.error('Claude Code · active policy '+loaded.policyDigest+' · host process · routed tool checks only. No kernel sandbox or network filter. Watch with secvelope trustview.');
+        return spawn('claude',[],{cwd:project,stdio:'inherit',shell:false,env});
+      });
       process.exitCode=await new Promise((resolve,reject)=>{
         child.once('error',()=>reject(Object.assign(new Error('Claude Code could not start.'),{code:'E_CLAUDE_START',
           publicMessage:'Claude Code could not start.',publicNext:'Install Claude Code and check your PATH.'})));
@@ -1831,7 +1843,7 @@ async function main() {
       'secvelope run is a preview. HTTPS is limited to approved hosts through the proxy. Direct networking stays disabled.' :
       RUN_PREVIEW_NOTICE)+'\n');
     // The policy is always the local one: a connection only uploads decisions (it is never a policy source).
-    const loaded=await state.loadState(options.project);const policy=loaded.policy,policySource='local';
+    const loaded=await require('../lib/policy-launch.cjs').projectPolicy(options.project);const policy=loaded.policy,policySource='local';
     const directory=path.join(loaded.stateDir,'runs');if(!fs.existsSync(directory))fs.mkdirSync(directory,{mode:0o700});
     const runId=crypto.randomBytes(16).toString('hex');
     // A run refused before launch (the policy is not in enforce mode) is recorded like a kernel refusal.

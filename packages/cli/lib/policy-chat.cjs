@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 
-const { proposePolicy, readOnlyRequest } = require('./policy-model.cjs');
+const { proposePolicy, readOnlyRequest, localRules } = require('./policy-model.cjs');
 const { revise, save } = require('./policy-conversation.cjs');
 const state = require('./state.cjs');
 
@@ -76,7 +76,15 @@ async function chat({ project, model, input, print, baseDigest, propose = propos
   print('Add restrictions one message at a time. A new read or edit scope replaces the previous one.');
   print('Commands  /show  /undo  /reset  /save  /quit');
   const history = [];
-  let reviewRequired = false;
+  // Remember unresolved turns, never the original text. A later valid turn or
+  // viewing the preview must not quietly discard an earlier exclusion.
+  const unresolved = [];
+  function pending() {
+    const rules = unresolved.at(-1);
+    print('The last request was rejected. '+unresolved.length+' unresolved. Saving is paused.');
+    if (rules) print('Use /offline to preview the built-in reading of the rejected request.');
+    print('Use /discard to drop that rejected request explicitly, /reset to start over or /quit.');
+  }
   function checkBase(view) {
     if (view.baseDigest !== loaded.policyDigest)
       throw Object.assign(new Error('Project policy changed.'),{ code:'POLICY_CONVERSATION_STALE' });
@@ -99,6 +107,7 @@ async function chat({ project, model, input, print, baseDigest, propose = propos
     if (!message) continue;
     if (message === '/reset') {
       history.length = 0;
+      unresolved.length = 0;
       print('Preview cleared.');
       continue;
     }
@@ -111,48 +120,77 @@ async function chat({ project, model, input, print, baseDigest, propose = propos
       }
     }
     if (message === '/show' || message === '/undo') {
-      reviewRequired = false;
       print(history.length ? report(history.at(-1)) : 'No preview yet.');
+      if (unresolved.length) pending();
+      continue;
+    }
+    if (message === '/discard') {
+      if (!unresolved.length) { print('No unresolved instruction.'); continue; }
+      unresolved.pop();
+      print('Dropped one rejected instruction. No new rule was added.');
+      if (unresolved.length) pending();
+      else print(history.length ? report(history.at(-1)) : 'No preview yet.');
       continue;
     }
     if (message === '/save') {
+      if (unresolved.length) { pending(); continue; }
       if (!history.at(-1)?.passed) {
         print('A passing preview is required. Describe the permissions first.');
         continue;
       }
-      if (reviewRequired) {
-        print('The last request was rejected. Use /show to review the unchanged preview before saving.');
-        continue;
-      }
       return save(project, history.at(-1));
     }
-    reviewRequired = true;
-    if (message.startsWith('/')) {
+    const offline = message === '/offline';
+    if (offline && !unresolved.at(-1)) {
+      print('No supported offline recovery for this instruction.');
+      if (unresolved.length) pending();
+      continue;
+    }
+    if (!offline && message.startsWith('/')) {
       print('Use /guide, /show, /undo, /reset, /save or /quit. Applying a policy is separate.');
       continue;
     }
     if (history.length >= 32) {
+      unresolved.push(null);
       print('Session limit reached. Save the draft, undo or reset.');
       continue;
     }
     if (readOnlyRequest(message) && history.at(-1)?.rules.some(rule => rule.op === 'write')) {
+      unresolved.push(null);
       print('The preview includes edits. Use /reset and describe the read-only policy, including any exclusions.');
       continue;
     }
     try {
-      const rules = await propose(model, message);
+      const rules = offline ? unresolved.at(-1) : await propose(model, message);
       const view = await revise(project, history.at(-1) || null, rules);
       checkBase(view);
-      reviewRequired = false;
+      if (offline) {
+        unresolved.pop();
+        print('Built-in interpretation. Review the result before saving.');
+      }
       history.push(view);
       print(report(view));
+      if (unresolved.length) { pending(); continue; }
       print('Any changes? Describe another restriction, /show to review, /save for an inactive draft or /quit.');
     } catch (error) {
       if (!['POLICY_MODEL_UNCLEAR','POLICY_COMPILE_INVALID','POLICY_CONVERSATION_INVALID','POLICY_CONVERSATION_FAILED',
         'WORKFLOW_MODEL_INVALID','WORKFLOW_MODEL_RESPONSE'].includes(error.code)) throw error;
+      if (!offline) {
+        let recovery = null;
+        // Never silently substitute an interpretation, grant access, or
+        // overwrite a newer scope when resolving an older rejected message.
+        if (model && error.code==='POLICY_MODEL_UNCLEAR') {
+          try {
+            const parsed = localRules(null,message);
+            if (parsed.length && parsed.every(rule=>rule.op.startsWith('deny-'))) recovery=parsed;
+          } catch { /* unsupported syntax requires a new instruction */ }
+        }
+        unresolved.push(recovery);
+      }
       print('Could not validate that instruction. The preview is unchanged.');
       print(error.policyFeedback || (error.code === 'POLICY_COMPILE_INVALID' ? error.message :
         'Try one rule at a time, such as "Edit only src/" or "Never read data/". A folder ends in /.'));
+      pending();
     }
   }
 }

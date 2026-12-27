@@ -26,17 +26,21 @@ function parse(bytes) {
   catch { requireDraft(false, invalid); }
 }
 
+function verifyBase({stateDir,policyDigest,config}) {
+  const current = parse(state.readOwnedBytes(path.join(stateDir, 'config.json'), 16384));
+  requireDraft(isDeepStrictEqual(current, config) &&
+    state.readAccepted(stateDir, config)?.sha256 === policyDigest &&
+    hash(state.readOwnedBytes(path.join(stateDir, 'policy.json'))) === policyDigest,
+    changed, 'SECVELOPE_STATE_CONFLICT');
+}
+
 // The CLI owns this directory. A local integrity key detects edited files,
 // but does not defend against a writer who also controls the CLI's keys.
 // Never use the stored stage as owner consent. Recheck the actual candidate
 // and require fresh confirmation at the point of application.
 function open(loaded, create = false, initialDir) {
   const { stateDir, policyDigest, config } = loaded;
-  const current = parse(state.readOwnedBytes(path.join(stateDir, 'config.json'), 16384));
-  requireDraft(isDeepStrictEqual(current, config) &&
-    state.readAccepted(stateDir, config)?.sha256 === policyDigest &&
-    hash(state.readOwnedBytes(path.join(stateDir, 'policy.json'))) === policyDigest,
-    changed, 'SECVELOPE_STATE_CONFLICT');
+  verifyBase(loaded);
   const dir = initialDir || location(loaded);
   const head = path.join(dir, 'current.json');
   const keyFile = path.join(dir, 'integrity.key');
@@ -205,4 +209,16 @@ async function manageDraft(project, operation, text, confirm, expectedBase) {
   return { ...report, ...applied, stage: 'applied', passed, rows };
 }
 
-module.exports = { manageDraft };
+// Read the authenticated head under the same lock used by save and apply.
+// Only absence of the directory means no draft. Broken state is a stop.
+function launchSnapshot(loaded, visit) {
+  return state.withPolicyLock(loaded, () => {
+    verifyBase(loaded);
+    let dir;
+    try { dir=location(loaded); }
+    catch (error) { if (error.code!=='POLICY_DRAFT_MISSING') throw error; }
+    const head = dir && fs.lstatSync(dir,{throwIfNoEntry:false}) ? open(loaded) : null;
+    return visit(head?.report,head?.revision);
+  });
+}
+module.exports = { manageDraft, launchSnapshot };
