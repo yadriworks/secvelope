@@ -9,6 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const state = require('./state.cjs');
 const { projectGrants, profile } = require('./mac-profile.cjs');
 const { readSubscription, subscriptionOptions } = require('./mac-subscription.cjs');
+const { browserSubscription, verifyClient, keychain } = require('./mac-broker.cjs');
 const { monitor } = require('./mac-monitor.cjs');
 const { proxyBridge, hookBridge } = require('./agent-bridge.cjs');
 
@@ -70,6 +71,7 @@ async function session(
   // A private process group lets the supervisor stop ordinary descendants too.
   // Never signal the host terminal's own process group.
   const children = new Set();
+  const cancellation = new AbortController();
   function stopGroup(proc) {
     if (!Number.isSafeInteger(proc.pid) || proc.pid < 2) return;
     try {
@@ -89,6 +91,7 @@ async function session(
   const fail = (why) => {
     if (closing || reason) return;
     reason = why;
+    cancellation.abort();
     for (const proc of children) stopGroup(proc);
   };
   function record(type, fields) {
@@ -236,6 +239,8 @@ async function session(
     // Only the launcher settings may supply command hooks.
     const args = ['--setting-sources', '', '--settings', bridge.settings, '--strict-mcp-config'];
     const value = await task({
+      dir,
+      signal: cancellation.signal,
       run,
       runHook,
       node,
@@ -279,14 +284,28 @@ async function launch(selection, { executable, storage, auth }) {
   const { loaded: approved } = selection;
   const root = approved.project;
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('Open an interactive terminal.');
-  const subscription = auth === 'subscription' ? await readSubscription() : undefined;
+  if (auth === 'forget') {
+    keychain(root, approved.config.enrollmentId).forget();
+    console.error('Removed the saved Secvelope login for this project. Active sessions are unchanged.');
+    return 0;
+  }
+  const check = verifyClient(executable);
+  const manual = auth === 'subscription';
+  let subscription = manual ? await readSubscription() : undefined;
   try {
-    return await session({ root, executable, storage, approved }, async ({ run, args, id, executable: binary }) => {
-      const child = selection.start(() => run(binary, args, { interactive: true, subscription }));
+    return await session({ root, executable, storage, approved }, async ({ run, args, id, dir, signal }) => {
+      if (!manual) {
+        subscription = await browserSubscription({
+          root, enrollmentId: approved.config.enrollmentId, executable, dir, signal, renew: auth === 'renew', check
+        });
+      }
+      const child = selection.start(() => {
+        check();
+        return run(executable, args, { interactive: true, subscription });
+      });
       console.error('Secvelope preview · macOS kernel + Claude tool hook · run ' + id.slice(0, 8));
-      console.error(
-        'Separate Claude home. Only approved provider HTTPS endpoints. Follow with secvelope trustview.'
-      );
+      console.error('Separate Claude home. Only approved provider HTTPS endpoints. Follow with secvelope trustview.');
+      if (!manual) console.error('If Claude reports an expired login, exit and run SECVELOPE_MAC_AUTH=renew secvelope run claude.');
       const result = await child;
       return result.code ?? 1;
     });
@@ -306,8 +325,9 @@ function defaults(home, env) {
   const info = fs.statSync(real);
   if (!info.isFile() || ![0, process.getuid()].includes(info.uid) || (info.mode & 0o022) !== 0)
     throw Error('Expected a trusted Claude Code executable without group or other write access.');
-  const auth = env.SECVELOPE_MAC_AUTH;
-  if (auth !== undefined && auth !== 'subscription') throw Error('Expected SECVELOPE_MAC_AUTH=subscription.');
+  const auth = env.SECVELOPE_MAC_AUTH ?? 'browser';
+  if (!['browser', 'renew', 'forget', 'subscription'].includes(auth))
+    throw Error('Expected SECVELOPE_MAC_AUTH to be browser, renew, forget or subscription.');
   return { executable: real, auth, storage: env.SECVELOPE_MAC_STORAGE || path.join(home, '.secvelope-macos') };
 }
 module.exports = { session, launch, defaults };

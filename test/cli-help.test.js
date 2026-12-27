@@ -228,3 +228,60 @@ test('macOS subscription handoff hides input, restores terminal mode and rejects
     input.destroy();output.destroy();
   }
 });
+
+test('macOS broker asks once per login, reuses it, renews on expiry and honors cancellation', async () => {
+  const {authorize,extractSubscription}=require('../packages/cli/lib/mac-broker.cjs');
+  const token=()=>['sk','ant','oat01',require('node:crypto').randomUUID()].join('-');
+  const first=token(),other=token();
+  let saved,now=Date.now(),prompts=0,logins=0;
+  const controller=new AbortController();
+  const options={
+    store:{read:()=>saved,save:item=>{saved=item;}},now:()=>now,signal:controller.signal,
+    confirm:()=>{prompts++;return true;},login:()=>++logins===1?first:other,check:()=>{}
+  };
+  assert.equal((await authorize(options)).toString(),first);
+  assert.equal((await authorize(options)).toString(),first);
+  assert.deepEqual([prompts,logins],[1,1]);
+  await assert.rejects(authorize({...options,renew:true,confirm:()=>false}),/cancelled/);
+  assert.equal(saved.value,first);
+  now=saved.expires;
+  assert.equal((await authorize(options)).toString(),other);
+  assert.deepEqual([prompts,logins],[2,2]);
+  await assert.rejects(authorize({...options,renew:true,login:()=>{controller.abort();return first;}}),/did not complete/);
+  assert.equal(saved.value,other);
+  assert.equal(extractSubscription('Approved\n\x1b[1m'+first+'\x1b[0m\n'),first);
+  for(const bad of [first+'\n'+other,'missing','no login','sk-example-invalid']) {
+    assert.throws(()=>extractSubscription(bad),/usable subscription/);
+  }
+});
+
+test('macOS broker refuses to launch after storage or identity failure and keeps secrets out of errors',async()=>{
+  const {authorize}=require('../packages/cli/lib/mac-broker.cjs');
+  const value=['sk','ant','oat01',require('node:crypto').randomUUID()].join('-');
+  const options={signal:new AbortController().signal,confirm:()=>true,check:()=>{},login:()=>value,
+    store:{read:()=>null,save:()=>{throw Error('locked');}}};
+  await assert.rejects(authorize(options),/locked/);
+  await assert.rejects(authorize({...options,login:()=>value+' invalid'}),err=>!err.message.includes(value));
+  await assert.rejects(authorize({...options,check:()=>{throw Error('changed');}}),/changed/);
+  await assert.rejects(authorize({...options,store:{read:()=>{throw Error('unavailable');}}}),/unavailable/);
+});
+
+test('browser authentication runs only the subscription command with fresh config, no inherited secrets and cancellation', {skip:process.platform!=='darwin'},async t=>{
+  const {browserLogin,verifyClient}=require('../packages/cli/lib/mac-broker.cjs');
+  const dir=tmp(t),file=path.join(dir,'client');
+  const value=['sk','ant','oat01',require('node:crypto').randomUUID()].join('-');
+  fs.writeFileSync(file,[
+    '#!/bin/sh','set -eu','test "$PWD" = "$HOME"','test "$CLAUDE_CONFIG_DIR" = "$HOME/.claude"',
+    'test "$1" = "--setting-sources"','test "$2" = ""','test "$3" = "--strict-mcp-config"','test "$4" = "setup-token"',
+    'test -z "$'+'{ANTHROPIC_API_KEY-}$'+'{CLAUDE_CODE_OAUTH_TOKEN-}$'+'{NODE_OPTIONS-}"','echo '+value
+  ].join('\n'),{mode:0o700});
+  const controller=new AbortController();
+  assert.equal(await browserLogin(file,dir,controller.signal),value);
+  assert.throws(()=>verifyClient(file),/signed native/);
+  fs.writeFileSync(file,'#!/bin/sh\necho '+value+' >&2\nexit 1\n');
+  await assert.rejects(browserLogin(file,dir,controller.signal),err=>!err.message.includes(value));
+  fs.writeFileSync(file,'#!/bin/sh\nexec /bin/sleep 15\n');
+  const waiting=browserLogin(file,dir,controller.signal);
+  controller.abort();
+  await assert.rejects(waiting,/cancelled/);
+});

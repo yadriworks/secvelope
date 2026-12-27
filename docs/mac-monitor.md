@@ -24,14 +24,17 @@ The monitor reads tagged sandbox denials from the macOS unified log. The kernel 
 
 ## Sign in with a Claude subscription
 
-The sandbox blocks the macOS Keychain. If Claude says it could not save your login, leave the retry screen and quit that Claude session. Unlocking Keychain does not grant the sandbox access.
+Run `secvelope init` and then `secvelope run claude` from the trusted project. On the first launch, press Return to approve browser sign-in and local storage. Finish authorization in the browser and return to Terminal. The next launch for that project reuses its saved login. Use `/status` in Claude to check your account. The in-client `/login` path cannot save to the Mac Keychain.
 
-1. In a separate trusted terminal outside the project, run `claude setup-token` and complete browser sign-in. This creates a long-lived subscription credential. Keep it private.
-2. From your project, run `SECVELOPE_MAC_AUTH=subscription secvelope run claude`. Use the installed preview or substitute the absolute CLI path above.
-3. Paste only the subscription token into Secvelope’s hidden terminal prompt before Claude starts. Never enter it in chat, a shell command or a project file. Clear your clipboard. Cancel with Ctrl-C.
-4. Use `/status` in Claude. Do not run `/login` to save this session in Keychain.
+The host checks the native Claude Code signature and publisher before running the subscription-only `setup-token` command in a fresh directory outside the project. Sign-in requires a working default browser. The setup command has a three-minute timeout. Cancel with Ctrl-C. The launcher uses the [Claude subscription flow](https://code.claude.com/docs/en/authentication), which issues a long-lived token. Remote Control and hosted connectors have separate login requirements.
 
-The launcher delivers the token to the selected Claude executable through a private pipe. The token itself is absent from the command arguments and launch environment. Secvelope does not save it or pass it to the gate. The client receives the credential, so use a trusted native installation. Repeat the handoff on a new launch. This path was checked with Claude Code 2.1.358. See [Claude Code authentication](https://code.claude.com/docs/en/authentication).
+Secvelope saves a separate Keychain item for the project enrollment. It never requests the existing Claude Keychain item. The host passes the token through a private pipe to the signed sandboxed client. The credential is absent from launch arguments, environment variables and receipts. The client receives the token and can use it. This is a local trust boundary, and other software running under your Mac account may also be able to access saved items. The sandbox keeps blocking general Keychain access.
+
+- To replace a revoked or rejected login, exit Claude and run `SECVELOPE_MAC_AUTH=renew secvelope run claude`. A new browser approval is requested after 360 days. Early revocation needs manual renewal. A cancelled renewal keeps the previous item.
+- To remove only this project's saved login, run `SECVELOPE_MAC_AUTH=forget secvelope run claude` before removing the project. This does not revoke the provider token or end running sessions.
+- To skip storage, use `SECVELOPE_MAC_AUTH=subscription secvelope run claude` with a subscription token from `claude setup-token` in a separate trusted terminal. Paste it only at the hidden prompt. Never paste it in chat, a shell command or a project file.
+
+The handoff uses Claude Code's file descriptor support, checked locally with version 2.1.358. If sign-in fails, the launcher stops. It never switches to an API key or host-only agent.
 
 ## Runtime and scope
 

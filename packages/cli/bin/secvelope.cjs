@@ -45,7 +45,7 @@ const RUN_GUARDRAILS_NOTICE='Content guardrails (prompt-injection, unsafe-conten
 const RUN_PREVIEW_HELP=['secvelope run -- COMMAND [ARGS...] is a preview. It starts the command under Linux kernel file restrictions. Known limits:',
   '  secvelope run claude requires kernel confinement, a verified hook and filtered HTTPS on macOS or Linux.',
   '  Start with secvelope init in a trusted project. No host fallback. See docs/agent-launch.md.',
-  '  macOS blocks Keychain. For a subscription use SECVELOPE_MAC_AUTH=subscription secvelope run claude (docs/mac-monitor.md).',
+  '  macOS uses browser sign-in and a per-project Keychain item. For a new login use SECVELOPE_MAC_AUTH=renew secvelope run claude.',
   '  secvelope run --hook claude starts Claude Code on the host with routed tool checks only.',
   '  secvelope run node app.js also works. Pass Secvelope options before the command.',
   '  - no network inside the run by default. Use --egress-allow HOST for HTTPS on port 443.',
