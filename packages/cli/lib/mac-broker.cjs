@@ -80,11 +80,11 @@ function extractSubscription(text) {
   const lines = output.split('\n').map(line => line.trim());
   const values = new Set();
   for (let i = 0; i < lines.length; i++) {
-    const match = /(?:^|\s)(sk-ant-oat[0-9]{1,3}-[A-Za-z0-9._~-]+)$/.exec(lines[i]);
+    const match = /(?:^|\s)(sk-ant-oat[0-9]{1,3}-[A-Za-z0-9._~-]+)$/.exec(lines.at(i));
     if (!match) continue;
     let token = match[1];
-    while (token.length < 525 && /^(?!sk-ant-)[A-Za-z0-9._~-]+$/.test(lines[i+1] || ''))
-      token += lines[++i];
+    while (token.length < 525 && /^(?!sk-ant-)[A-Za-z0-9._~-]+$/.test(lines.at(i + 1) || ''))
+      token += lines.at(++i);
     if (tokenForm.test(token)) values.add(token);
   }
   if (values.size !== 1) throw Error('Claude did not return a usable subscription. Retry or use SECVELOPE_MAC_AUTH=subscription.');
