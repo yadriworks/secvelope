@@ -192,4 +192,8 @@ async function proposePolicy(model, text, port = 11434) {
   return validate(reply, expected);
 }
 
-module.exports = { proposePolicy, readOnlyRequest };
+// Use the same restricted vocabulary and conflict checks without model inference.
+function localRules(_model, text) {
+  return grounds(text).map(({op,target}) => ({op,target}));
+}
+module.exports = { proposePolicy, readOnlyRequest, localRules };

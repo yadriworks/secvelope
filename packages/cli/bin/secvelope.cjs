@@ -167,7 +167,9 @@ function parse(argv) {
     options.sub=sub;
   }
   if(command==='policy'){
-    const sub=args.shift();
+    const designer=args.length===0 && process.stdin.isTTY && process.stdout.isTTY;
+    if(designer)options.designer=true;
+    const sub=designer?'chat':args.shift();
     if(!['check','explain','test','accept','export',...DRAFT_OPERATIONS].includes(sub)){
       const name=sub!==undefined&&sub.startsWith('-')?optionName(sub):null;
       if(name)usage(`${name} must follow the subcommand: secvelope policy check ${form(name)}`,'Run secvelope policy check|explain|test|accept|export [--project DIR] [--json].');
@@ -554,6 +556,7 @@ function workflowInput(file, operation) {
 }
 const DRAFT_OPERATIONS = ['draft','chat','compile','show','audit','simulate','apply'];
 const DRAFT_HELP = [
+  'secvelope policy   (interactive designer · choose a model or draft offline)',
   'secvelope "The agent may read the project, edit only src/, and never read secrets"',
   '  Review the simulated changes and confirm the exact draft in a personal terminal.',
   'secvelope policy draft "The agent may read the project, edit only src/, and never read secrets"',
@@ -683,8 +686,9 @@ async function modelDraftCommand(options) {
       async function* turns(){for await(const line of reader)yield line;}
       const stream=turns();
       try {
-        const input=async()=>{process.stdout.write('You > ');return (await stream.next()).value;};
-        result=await session.chat({project:options.project,model,input,print:line=>console.log(line)});
+        const input=async(prompt='You > ')=>{process.stdout.write(prompt);return (await stream.next()).value;};
+        const ui={project:options.project,input,print:line=>console.log(line)};
+        result=options.designer ? await require('../lib/policy-designer.cjs').design(ui) : await session.chat({...ui,model});
       } finally { reader.close(); }
     }else{
       const text=await draftInput(options);
@@ -692,6 +696,7 @@ async function modelDraftCommand(options) {
       result=await session.single(options.project,model,text);
     }
   }catch(error){
+    if(error.draftMessage)fail(error.code,error.draftMessage,'Review the active policy before drafting.');
     if(error.code==='POLICY_PROVIDER_CONFIG')usage(error.message,DRAFT_HELP);
     if(error.code==='POLICY_PROVIDER_AUTH'||error.code==='POLICY_PROVIDER_UNAVAILABLE')
       fail(error.code,error.message,'Check the provider, model ID, credentials and endpoint. No fallback was attempted.');

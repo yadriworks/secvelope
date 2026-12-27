@@ -1,5 +1,7 @@
 # Review a coding policy before applying it
 
+For interactive setup, see [Design a policy before an agent starts](policy-designer.md).
+
 ## What you can try today
 
 In a disposable, initialised Claude Code project with a `src/` directory, try the built-in English grammar. The [drafting guide](policy-drafts.md) also covers optional local model assistance.

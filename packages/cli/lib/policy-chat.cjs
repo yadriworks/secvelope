@@ -61,13 +61,16 @@ async function guide(input, print) {
 
 // Only the current message goes to the model. The session, base policy and
 // comparisons stay here. A chat command is never interpreted as model output.
-async function chat({ project, model, input, print, propose = proposePolicy }) {
+async function chat({ project, model, input, print, baseDigest, propose = proposePolicy }) {
   const loaded = await state.loadState(project);
+  if (baseDigest && baseDigest !== loaded.policyDigest)
+    throw Object.assign(new Error('Project policy changed.'),{code:'POLICY_CONVERSATION_STALE'});
   if (state.policyChanged(loaded)) {
     throw Object.assign(new Error('Review the project policy first.'), {code:'POLICY_CHANGED_OUTSIDE_SECVELOPE'});
   }
   print('Project policy · ' + loaded.policy.mode + ' mode · policy chat');
-  print('Only your current message and derived target names go to ' + (model.destination || 'local Ollama') + '. Avoid sensitive data.');
+  if (model===null) print('Built-in translator · no model or network requests.');
+  else print('Only your current message and derived target names go to ' + (model.destination || 'local Ollama') + '. Avoid sensitive data.');
   print('Type /guide for three questions, or describe the rules in your own words.');
   print('Example  Let the agent read README.md but never access .env');
   print('Add restrictions one message at a time. A new read or edit scope replaces the previous one.');
@@ -143,6 +146,7 @@ async function chat({ project, model, input, print, propose = proposePolicy }) {
       reviewRequired = false;
       history.push(view);
       print(report(view));
+      print('Any changes? Describe another restriction, /show to review, /save for an inactive draft or /quit.');
     } catch (error) {
       if (!['POLICY_MODEL_UNCLEAR','POLICY_COMPILE_INVALID','POLICY_CONVERSATION_INVALID','POLICY_CONVERSATION_FAILED',
         'WORKFLOW_MODEL_INVALID','WORKFLOW_MODEL_RESPONSE'].includes(error.code)) throw error;

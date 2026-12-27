@@ -107,3 +107,111 @@ test('a translation error gives specific feedback and leaves the last good previ
   assert.match(output.join('\n'),/last request was rejected/);
   assert.match(output.join('\n'),/Closed without saving/);
 });
+
+const {design, choose, localModels} = require('../packages/cli/lib/policy-designer.cjs');
+const noConnection = () => assert.fail('Unexpected provider access.');
+function ui(lines, extra = {}) {
+  const output = [];
+  return { output, input:async()=>lines.shift(), print:line=>output.push(line),
+    provider:noConnection, discover:noConnection, ...extra };
+}
+
+test('designer handles three offline checkout turns, inactive save and pending cancellation',async t=>{
+  const {project,original}=await fixture(t);
+  const io=ui(['2','Read the project, edit only src/, and never read secrets.',
+    'Never read customer-data/ and never read production/.',
+    'Never edit src/generated/, never edit src/auth/, and never edit src/billing/.','/show','/save']);
+  const draft=await design({project,...io});
+  assert.equal(draft.stage,'draft');
+  assert.equal(io.output.filter(line=>line.includes('Any changes?')).length,3);
+  assert.ok(io.output.join(' ').includes(original.policyDigest));
+  assert.equal(io.output.join(' ').includes('local Ollama'),false);
+  await manageDraft(project,'audit');
+  const result=await manageDraft(project,'simulate');
+  assert.equal(result.passed,true);
+  assert.equal(result.rows.length,10);
+  assert.equal(result.rows.filter(r=>r.actual==='deny').length,8);
+  const cancel=ui(['']);
+  assert.equal(await design({project,...cancel}),null);
+  assert.match(cancel.output.join(' '),/Inactive draft v1 · simulated/);
+  assert.equal((await manageDraft(project,'show')).digest,draft.digest);
+  assert.equal((await state.loadState(project)).policyDigest,original.policyDigest);
+});
+
+test('designer requires a choice and makes no implicit fallback on unavailable local models',async()=>{
+  for(const answer of ['',undefined,'/quit']) assert.equal(await choose(ui([answer])),null);
+  const io=ui(['1','2'],{discover:async()=>[]});
+  assert.equal((await choose(io)).model,null);
+  assert.match(io.output.join(' '),/ollama list/);
+  assert.deepEqual(await choose(ui(['1','1'],{discover:async()=>['qwen3:1.7b']})),{model:'qwen3:1.7b'});
+});
+
+test('hosted choices name the destination and require consent before translation',async t=>{
+  const {project,original}=await fixture(t);
+  for(const [key,kind] of [['3','openai'],['4','claude'],['5','openai-compatible'],['6','llama']]){
+    let requests=0;
+    const provider=opts=>{
+      assert.equal(opts.provider,kind);
+      return {destination:'https://example.invalid',request:()=>{requests++;return {rules:[{op:'read',target:'project'}]};}};
+    };
+    const base=[key,'model',...(key==='5'?['https://example.invalid/v1']:[])];
+    const cancelled=ui([...base,'yes','Read the project'],{provider});
+    assert.equal(await design({project,...cancelled}),null);
+    assert.match(cancelled.output.join(' '),/example.invalid.*Charges may apply/);
+    assert.equal(requests,0);
+    await design({project,...ui([...base,'connect','Read the project','/quit'],{provider})});
+    assert.equal(requests,1);
+  }
+  assert.equal((await state.loadState(project)).policyDigest,original.policyDigest);
+});
+
+test('discovery is loopback only, bounded, ignores remote aliases and does not follow redirects',async t=>{
+  const http=require('node:http');
+  let hits=0;
+  const server=http.createServer((req,res)=>{
+    hits++;
+    assert.equal(req.url,'/api/tags');
+    assert.equal(req.headers.authorization,undefined);
+    if(hits===1) return res.end(JSON.stringify({models:[
+      {name:'qwen3:1.7b'},{name:'unsafe\u001b'},{name:'remote-test'},
+      {name:'model',remote_host:'other'},{name:'qwen3:1.7b'},{name:'llama3.2:3b'}]}));
+    if(hits===2) return res.writeHead(302,{Location:'/next'}).end();
+    if(hits===3) return res.end('x'.repeat(300000));
+    res.end('bad json');
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const port=server.address().port;
+  assert.deepEqual(await localModels(port),['qwen3:1.7b','llama3.2:3b']);
+  for(let i=0;i<3;i++)assert.deepEqual(await localModels(port),[]);
+  assert.equal(hits,4);
+});
+
+test('designer stops if the accepted policy changed outside the project review flow',async t=>{
+  const {project}=await fixture(t);
+  fs.appendFileSync(path.join(project,'.secvelope','policy.json'),' ');
+  await assert.rejects(design({project,...ui(['1'])}),{code:'POLICY_CHANGED_OUTSIDE_SECVELOPE'});
+});
+
+test('a pipe cannot drive the interactive policy designer or create a draft',async t=>{
+  const {project,original}=await fixture(t);
+  const cli=path.resolve(__dirname,'../packages/cli/bin/secvelope.cjs');
+  const result=spawnSync(process.execPath,[cli,'policy'],{
+    cwd:project,encoding:'utf8',input:'2\nEdit src/\n/save\n',timeout:15000});
+  assert.equal(result.status,1);
+  assert.doesNotMatch(result.stdout,/Choose a translator/);
+  assert.equal((await state.loadState(project)).policyDigest,original.policyDigest);
+  await assert.rejects(manageDraft(project,'show'),{code:'POLICY_DRAFT_MISSING'});
+});
+
+test('designer preserves a stale draft and refuses to rebase it on a changed active policy',async t=>{
+  const {project}=await fixture(t);
+  await manageDraft(project,'draft','Read the project');
+  const initial=await manageDraft(project,'show');
+  const before=fs.readFileSync(path.join(project,'.secvelope','policy.json'));
+  await state.setMode(project,'audit');
+  await assert.rejects(design({project,...ui(['2'])}),{code:'SECVELOPE_STATE_CONFLICT'});
+  await state.setMode(project,'enforce');
+  assert.deepEqual(fs.readFileSync(path.join(project,'.secvelope','policy.json')),before);
+  assert.equal((await manageDraft(project,'show')).digest,initial.digest);
+});
