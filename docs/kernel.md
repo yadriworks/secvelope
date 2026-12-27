@@ -237,15 +237,15 @@ carries `refused: {code, message, next}` in place of an exit status, and
 
 ### Refused file accesses (the denial count)
 
-Secvelope reads no kernel denial record on any kernel: the launcher does not ask
+For Linux workload summaries, the launcher does not ask
 Landlock to log the workload's denials, and it sees nothing after `execve`, so
 there is no audit stream to count from. The signal used is the **workload's own output**: while the run streams,
-each stdout or stderr line that reports `EACCES` (a Landlock denial), `EROFS`
+each stdout or stderr line that reports `EACCES` (several possible causes), `EROFS`
 (the read-only project mount), `EPERM`, "Permission denied", "Operation not
 permitted" or "Read-only file system" is counted once, and the first path named
 is kept. The report stores `denials: {count, first, signal: "workload-output",
 complete: false}`, and the summary line reads, for example,
-`exit 0 · 14 file accesses were refused by the sandbox (first: /workspace/node_modules) — check the output; a test runner may have run nothing`.
+`exit 0 · 14 permission error hints in workload output (first: /workspace/node_modules) — check the output; a test runner may have run nothing`.
 A workload that swallows the error is not counted, and `ENOENT` is never counted
 (the sandbox does not hide paths that way; an ordinary missing file prints the
 same text). Landlock audit records (Linux 6.15 and newer) are not used.
