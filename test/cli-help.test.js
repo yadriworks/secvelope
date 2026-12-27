@@ -129,3 +129,42 @@ test('host launch refuses missing setup, extra arguments and unsupported agents'
     assert.match(result.stderr, /init|hook|Claude|Codex/i);
   }
 });
+
+test('run claude requires a terminal, mandatory events and a fixed network policy', async t => {
+  const cwd=tmp(t);
+  await state.initialize(cwd,{template:'claude-code',mode:'enforce'});
+  const help=secvelope(['help','run'],{cwd});
+  assert.match(help.stdout,/kernel confinement, a verified hook and filtered HTTPS/);
+  for(const args of [['claude'],['--no-events','claude'],['--json','claude'],['--egress-allow','example.org','claude'],['claude','extra']]){
+    const r=secvelope(['run',...args],{cwd});
+    assert.ok(r.status>0,JSON.stringify(args));
+    assert.match(r.stderr,/terminal|kernel|interactive|E_PROTECTED_LAUNCH/i);
+    assert.doesNotMatch(r.stderr,/host process|--hook claude/);
+  }
+});
+
+test('Linux hook maps workspace paths and refuses mismatched directories',()=>{
+  const {translateWorkspace}=require('../packages/cli/lib/agent-bridge.cjs');
+  const event={cwd:'/workspace',tool_input:{file_path:'/workspace/src/main.js'}};
+  translateWorkspace('/project',event);
+  assert.equal(event.cwd,'/project');
+  assert.equal(event.tool_input.file_path,'/project/src/main.js');
+  for(const file_path of ['/other','/workspace/../other','/workspace-other/README']){
+    assert.throws(()=>translateWorkspace('/project',{cwd:'/workspace',tool_input:{file_path}}));
+  }
+  assert.throws(()=>translateWorkspace('/project',{cwd:'/other'}));
+});
+
+test('native Claude configuration rejects relative paths and unknown runtimes', {skip:process.platform==='win32'},t=>{
+  const cwd=tmp(t);
+  const mac=require('../packages/cli/lib/mac-claude.cjs');
+  const linux=require('../packages/cli/lib/linux-claude.cjs');
+  assert.throws(()=>mac.defaults(cwd,{SECVELOPE_MAC_CLAUDE:'./claude'}),/absolute/);
+  assert.throws(()=>linux.defaults(cwd,{SECVELOPE_LINUX_CLAUDE:'./claude'}),/absolute/);
+  const executable=path.join(cwd,'client');
+  fs.writeFileSync(executable,'fixture',{mode:0o700});
+  assert.throws(()=>linux.defaults(cwd,{SECVELOPE_LINUX_CLAUDE:executable,SECVELOPE_LINUX_RUNTIME:'other'}),/Unsupported/);
+  fs.chmodSync(executable,0o777);
+  assert.throws(()=>mac.defaults(cwd,{SECVELOPE_MAC_CLAUDE:executable}),/trusted/);
+  assert.throws(()=>linux.defaults(cwd,{SECVELOPE_LINUX_CLAUDE:executable}),/trusted/);
+});

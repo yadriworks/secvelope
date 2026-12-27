@@ -26,7 +26,16 @@ The installer sets up the policy, runs sample calls and verifies signed receipts
 
 ### Connect a real agent
 
-The installer above sets up the developer profile on macOS or Linux with npm, Git and tar.
+**Sandbox preview in this checkout** · Use a trusted project and review the [macOS and Linux prerequisites](docs/protected-launch.md). With this build on your PATH, run the following from your project.
+
+```sh
+secvelope init
+secvelope run claude
+```
+
+Watch `secvelope trustview` in a second terminal. The launcher refuses to start without the kernel and hook checks. A plain `claude` command runs outside this sandbox.
+
+**Published 0.5.1 hook-only setup** · The installer above sets up the developer profile on macOS or Linux with npm, Git and tar.
 You can also use npx directly from a trusted project folder.
 For Claude Code, review and approve the proposed hook changes.
 ```sh
@@ -182,7 +191,8 @@ ok receipt     79bfd0f29955cb1b signed for this decision (the receipt in the sen
    it detects damage to this store, but a rewrite by someone who holds this machine's key is caught only against a saved cut like this one
 denies        reading secret files; force-push, reset --hard, clean and recursive deletes of home, root or paths outside the project; direct edits to agent settings, hooks, MCP config and agent folders (commands, agents, skills); tool inputs holding listed injection or unsafe-content phrasings; personal data in calls that can send it off the machine
 not contained scripts the agent writes and runs, subprocess I/O once allowed, deletes inside the project (rm -rf src, git restore .), env-var secrets, unlisted tools other than MCP recorded not blocked
-next: claude
+sandbox  starts with secvelope run claude · watch in a second terminal with secvelope trustview
+next: secvelope run claude
 ```
 
 The first block is a real decision with a signed receipt. With `--mode audit` the same probe prints

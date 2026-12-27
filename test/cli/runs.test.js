@@ -108,7 +108,7 @@ test('runs show <run id prefix>: renders the ruleset, the redacted output and th
 
   const human = await command(['runs', 'show', runId.slice(0, 8), '--project', root]);
   assert.equal(human.code, 0, human.stderr);
-  assert.match(human.stdout, /blocked by kernel \(inferred\)/);
+  assert.match(human.stdout, /permission error hint \(inferred\)/);
   assert.match(human.stdout, /EACCES: permission denied, open '\.env'/);
   assert.match(human.stdout, /Landlock does not report denied access/);
   assert.match(human.stdout, /read\s+README\.md/);
@@ -360,12 +360,12 @@ test('runs: a run whose workload hit refused file accesses is never labelled "no
   const human = await command(['runs', '--project', root]);
   assert.equal(human.code, 0, human.stderr);
   const lineOf = id => human.stdout.split('\n').find(l => l.includes(id.slice(0, 12)));
-  assert.match(lineOf(withEvents), /14 lines mention EACCES\/EPERM\/EROFS — file access refused by the sandbox \(inferred; first: \/workspace\/node_modules\)/);
-  assert.match(lineOf(reportOnly), /3 file accesses were refused by the sandbox \(first: \/workspace\/\.env\)/);
+  assert.match(lineOf(withEvents), /14 lines mention EACCES\/EPERM\/EROFS — unverified signal \(inferred; first: \/workspace\/node_modules\)/);
+  assert.match(lineOf(reportOnly), /3 permission error hints in workload output \(first: \/workspace\/\.env\)/);
   assert.match(lineOf(epermOnly), /1 line mentions EACCES\/EPERM\/EROFS/);
   for (const id of [withEvents, reportOnly, epermOnly]) assert.doesNotMatch(lineOf(id), /no permission errors/);
   const shown = await command(['runs', 'show', withEvents.slice(0, 10), '--project', root]);
-  assert.match(shown.stdout, /finished {2}exit 0 · 14 file accesses were refused by the sandbox \(first: \/workspace\/node_modules\) — check the output; a test runner may have run nothing/);
+  assert.match(shown.stdout, /finished {2}exit 0 · 14 permission error hints in workload output \(first: \/workspace\/node_modules\) — check the output; a test runner may have run nothing/);
 });
 
 test('runs: the denial counter counts refused-access lines across chunk boundaries and names the first path', () => {
@@ -378,7 +378,7 @@ test('runs: the denial counter counts refused-access lines across chunk boundari
   assert.equal(result.first, '/workspace/node_modules/jest/bin/jest.js');
   assert.equal(result.signal, 'workload-output');
   assert.equal(result.complete, false);
-  assert.equal(runs.denialPhrase(result), '3 file accesses were refused by the sandbox (first: /workspace/node_modules/jest/bin/jest.js)');
+  assert.equal(runs.denialPhrase(result), '3 permission error hints in workload output (first: /workspace/node_modules/jest/bin/jest.js)');
   assert.equal(runs.denialPhrase({ count: 0, first: null }), null);
 });
 
@@ -417,7 +417,7 @@ test('runs: the denial report never carries a secret the events stream redacts',
   const human = await command(['runs', '--project', root]);
   assert.equal(human.code, 0, human.stderr);
   const line = human.stdout.split('\n').find(l => l.includes(leaky.slice(0, 12)));
-  assert.match(line, /2 file accesses were refused/);
+  assert.match(line, /2 permission error hints in workload output/);
   assert.doesNotMatch(line, /AKIAIOSFODNN7EXAMPLE|hunter2hunter2/);
 });
 
@@ -470,7 +470,7 @@ test('runs: R2 without a report the run.finished denial count is used; a readabl
   assert.equal(/[\u0080-\u009f]/.test(byId(fromEvent).firstDenied || ''), false);
   const shown = await command(['runs', 'show', fromEvent.slice(0, 10), '--project', root]);
   assert.equal(shown.code, 0, shown.stderr);
-  assert.match(shown.stdout, /finished {2}exit 0 · 4 file accesses were refused by the sandbox/);
+  assert.match(shown.stdout, /finished {2}exit 0 · 4 permission error hints in workload output/);
   assert.doesNotMatch(shown.stdout, /hunter2hunter2/);
   assert.equal(/[\u0080-\u009f]/.test(shown.stdout), false);
 });
@@ -652,13 +652,13 @@ test('runs: E5 fake runtime, 2 stdout and 2 stderr refusals: report, stream, sum
   assert.equal(finished.kernel.restricted, true);
   assert.equal(finished.denials.count, 4);
   const summary = result.stderr.trim().split('\n').findLast(line => line.startsWith('secvelope: '));
-  assert.ok(summary && summary.includes('4 file accesses were refused by the sandbox'), result.stderr);
+  assert.ok(summary && summary.includes('4 permission error hints in workload output'), result.stderr);
   const listed = await command(['runs', '--project', root, '--json']);
   assert.equal(JSON.parse(listed.stdout).runs.find(run => run.runId === runId).inferredKernelBlocks, 4);
   const human = await command(['runs', '--project', root]);
   assert.match(human.stdout, /4 lines mention EACCES\/EPERM\/EROFS/);
   const shown = await command(['runs', 'show', runId.slice(0, 10), '--project', root]);
-  assert.match(shown.stdout, /4 file accesses were refused by the sandbox/);
+  assert.match(shown.stdout, /4 permission error hints in workload output/);
   const observed = await timedCommand(['observe', runId, '--project', root, '--json'], { timeoutMs: 15000 });
   assert.deepEqual([observed.beforeTimer, observed.code], [true, 0], observed.stderr);
   const seen = observed.stdout.trim().split('\n').map(line => JSON.parse(line));
@@ -669,7 +669,7 @@ test('runs: E5 fake runtime, 2 stdout and 2 stderr refusals: report, stream, sum
   assert.deepEqual([humanObserve.beforeTimer, humanObserve.code], [true, 0], humanObserve.stderr);
   const lines = humanObserve.stdout.trim().split('\n');
   assert.equal(lines.filter(line => / {2}access {2}/.test(line)).length, 2, humanObserve.stdout);
-  assert.ok(lines.at(-1).endsWith('finished  exit 0 · kernel ruleset confirmed · 4 accesses blocked by kernel (inferred)'), lines.at(-1));
+  assert.ok(lines.at(-1).endsWith('finished  exit 0 · kernel ruleset confirmed · 4 permission error hints in workload output'), lines.at(-1));
 });
 
 test('runs: E6 fake runtime with --no-events: the synthesized finish takes the count, confirmation and refusal from the report', { skip: FAKE_SKIP, timeout: 120000 }, async t => {
@@ -685,7 +685,7 @@ test('runs: E6 fake runtime with --no-events: the synthesized finish takes the c
   const [made] = events;
   assert.deepEqual([made.type, made.synthesized, made.eventsRecorded, made.inferredKernelBlocks, made.inferredFrom, made.restricted], ['run.finished', true, false, 4, 'run', true]);
   const human = await timedCommand(['observe', okRun.runId, '--project', ok.root], { timeoutMs: 15000 });
-  assert.ok(human.stdout.trim().endsWith('finished  exit 0 · kernel ruleset confirmed · 4 accesses blocked by kernel (inferred) · from the run report; no events were recorded'), human.stdout);
+  assert.ok(human.stdout.trim().endsWith('finished  exit 0 · kernel ruleset confirmed · 4 permission error hints in workload output · from the run report; no events were recorded'), human.stdout);
 
   const refused = await fakeRuntimeProject(t, 'no-report');
   const failed = await timedCommand(['run', '--project', refused.root, '--no-events', '--', 'sh', '-c', 'true'], { env: refused.env, timeoutMs: 90000 });

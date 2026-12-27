@@ -512,7 +512,7 @@ test('observe: follows a new run file, including partial lines, new event types 
   assert.ok(events.every(event => event.source === 'run' && event.runId === runId && event.schema === 'secvelope.observe/1'));
   assert.equal(events.at(0).rules, 2);
   assert.deepEqual([events.at(1).stream, events.at(1).inferred, events.at(1).decision, Object.hasOwn(events.at(1), 'text')], ['stdout', false, null, false]);
-  assert.deepEqual([events.at(2).inferred, events.at(2).decision, events.at(2).target], [true, 'deny', '.env']);
+  assert.deepEqual([events.at(2).inferred, events.at(2).decision, events.at(2).target], [true, null, '.env']);
   assert.deepEqual([events.at(3).decision, events.at(3).target], ['deny', 'api.example.com:443']);
   assert.equal(events.at(3).detail, 'command');
   assert.deepEqual([events.at(4).exitCode, events.at(4).inferredKernelBlocks], [1, 1]);
@@ -539,8 +539,8 @@ test('observe <run id>: shows the run and exits when it finishes, with the final
   const code = await Promise.race([view.closed, sleep(15000).then(() => 'timeout')]);
   assert.equal(code, 0);
   assert.equal(view.lines.length, 3, view.lines.join('\n'));
-  assert.match(view.lines.at(1), /run [0-9a-f]{8} {2}access {2}\.env {2}DENIED {2}kernel refused it \(inferred from EACCES\/EROFS on stderr\)$/);
-  assert.match(view.lines.at(2), /run [0-9a-f]{8} {2}finished {2}exit 0 · 1 access blocked by kernel \(inferred\)$/);
+  assert.match(view.lines.at(1), /run [0-9a-f]{8} {2}access {2}\.env {2}HINT {2}unverified permission error on stderr$/);
+  assert.match(view.lines.at(2), /run [0-9a-f]{8} {2}finished {2}exit 0 · 1 permission error hint in workload output$/);
 });
 
 test('observe: workload output text never shows; "Permission denied" on stdout is output, not a kernel refusal', async t => {
@@ -560,15 +560,15 @@ test('observe: workload output text never shows; "Permission denied" on stdout i
   const lines = human.stdout.trim().split('\n');
   assert.equal(lines.length, 4, human.stdout);
   assert.match(lines.at(0), / {2}started {2}/);
-  assert.match(lines.at(1), /run [0-9a-f]{8} {2}access {2}\(path not recognised\) {2}DENIED {2}kernel refused it \(inferred from EACCES\/EROFS on stderr\)$/);
-  assert.match(lines.at(2), /run [0-9a-f]{8} {2}access {2}\.env {2}DENIED {2}/);
-  assert.match(lines.at(3), /finished {2}exit 1 · 2 accesses blocked by kernel \(inferred\)$/);
+  assert.match(lines.at(1), /run [0-9a-f]{8} {2}access {2}\(path not recognised\) {2}HINT {2}unverified permission error on stderr$/);
+  assert.match(lines.at(2), /run [0-9a-f]{8} {2}access {2}\.env {2}HINT {2}/);
+  assert.match(lines.at(3), /finished {2}exit 1 · 2 permission error hints in workload output$/);
   const json = await command(['observe', runId, '--project', root, '--json']);
   assert.equal(json.code, 0, json.stderr);
   const events = json.stdout.trim().split('\n').map(line => JSON.parse(line));
   const [stdoutEvent, noPath, withPath] = events.slice(1, 4);
   assert.deepEqual([stdoutEvent.stream, stdoutEvent.inferred, stdoutEvent.decision, stdoutEvent.target], ['stdout', false, null, null]);
-  assert.deepEqual([noPath.stream, noPath.inferred, noPath.decision, noPath.target], ['stderr', true, 'deny', null]);
+  assert.deepEqual([noPath.stream, noPath.inferred, noPath.decision, noPath.target], ['stderr', true, null, null]);
   assert.deepEqual([withPath.inferred, withPath.target], [true, '.env']);
   for (const event of [stdoutEvent, noPath, withPath]) {
     assert.equal(Object.hasOwn(event, 'text'), false);
@@ -690,7 +690,7 @@ test('observe: O3 the finished line shows the run\'s own denial count and confir
   const finish = ['run.finished', { exitCode: 0, signal: null, kernel: { restricted: true }, denials }];
   const human = await observedRun(root, [...FOUR_LINES, finish]);
   assert.equal(human.filter(line => / {2}access {2}/.test(line)).length, 2, human.join('\n'));
-  assert.match(human.at(-1), /finished {2}exit 0 · kernel ruleset confirmed · 4 accesses blocked by kernel \(inferred\)$/);
+  assert.match(human.at(-1), /finished {2}exit 0 · kernel ruleset confirmed · 4 permission error hints in workload output$/);
   const json = await observedRun(root, [...FOUR_LINES, finish], { json: true });
   assert.deepEqual([json.at(-1).inferredKernelBlocks, json.at(-1).inferredFrom, json.at(-1).restricted, json.at(-1).refused], [4, 'run', true, null]);
   assert.ok(json.filter(event => event.stream === 'stdout').every(event => event.inferred === false));
@@ -703,7 +703,7 @@ test('observe: O3 the finished line shows the run\'s own denial count and confir
   }
   // A finish with no kernel block and no denials renders as before.
   const plain = await observedRun(root, [...FOUR_LINES, FINISH_OK]);
-  assert.match(plain.at(-1), /finished {2}exit 0 · 2 accesses blocked by kernel \(inferred\)$/);
+  assert.match(plain.at(-1), /finished {2}exit 0 · 2 permission error hints in workload output$/);
 });
 
 test('observe: O4 a synthesized run.finished takes the count, the confirmation and the refusal from the report', async t => {
@@ -726,7 +726,7 @@ test('observe: O4 a synthesized run.finished takes the count, the confirmation a
   const confirmed = await synthesized(writeRunReport({ exitCode: 0, denials: { count: 4, first: '/workspace/stdout-only.txt', signal: 'workload-output', complete: false }, kernel: { restricted: true } }));
   assert.deepEqual([confirmed.event.synthesized, confirmed.event.eventsRecorded, confirmed.event.inferredKernelBlocks, confirmed.event.inferredFrom, confirmed.event.restricted, confirmed.event.refused],
     [true, false, 4, 'run', true, null]);
-  assert.match(confirmed.line, /finished {2}exit 0 · kernel ruleset confirmed · 4 accesses blocked by kernel \(inferred\) · from the run report; no events were recorded$/);
+  assert.match(confirmed.line, /finished {2}exit 0 · kernel ruleset confirmed · 4 permission error hints in workload output · from the run report; no events were recorded$/);
   assert.equal(JSON.stringify(confirmed).includes('stdout-only'), false);
   const refused = await synthesized(writeRunReport({ exitCode: null, refused: { code: 'KERNEL_ENFORCEMENT_NOT_ESTABLISHED', message: 'The launcher wrote no report.', next: 'Run secvelope setup.' } }));
   assert.deepEqual([refused.event.refused, refused.event.restricted], [{ code: 'KERNEL_ENFORCEMENT_NOT_ESTABLISHED' }, false]);
@@ -824,4 +824,44 @@ test('Trust View separates partial OS open observations from output estimates in
     denials:{count:0,signal:'workload-output'}},'a'.repeat(32),{inferred:0,finished:false});
   assert.equal(fallback.observedOpenFailures,undefined);
   assert.match(observeLib.humanLine(fallback,false), /incomplete coverage/);
+});
+
+test('Trust View keeps workload hints separate from tagged macOS sandbox observations', () => {
+  const { runEvent, humanLine } = require('../../packages/cli/lib/observe.cjs');
+  const { parse } = require('../../packages/cli/lib/mac-monitor.cjs');
+  const id = 'a'.repeat(32), marker = 'sv-' + id;
+  const msg = 'Sandbox: node(123) deny(1) file-read-data /project/.env.local\n' + marker;
+  const raw = {processID:0,processImagePath:'/kernel',
+    senderImagePath:'/System/Library/Extensions/Sandbox.kext/Contents/MacOS/Sandbox',eventMessage:msg};
+  const decode = overrides => parse({...raw,...overrides},marker,'/project','/test');
+  for (const override of [{processID:1},{senderImagePath:'/kernel'},{processImagePath:'/usr/bin/log'},
+    {eventMessage:msg + '\nextra'},{eventMessage:msg.replace(marker,'sv-other')}]) assert.equal(decode(override),null);
+  assert.deepEqual(decode({eventMessage:msg.replace('/project/.env.local','/test')}),{canary:true});
+  const observed = runEvent({type:'kernel.macos.blocked',decision:'deny',...decode({})},id,{});
+  assert.equal(observed.evidence,'macos-sandbox-log');
+  assert.equal(observed.complete,false);
+  assert.match(humanLine(observed,false),/macOS kernel  protected .env  DENIED/);
+  assert.ok(!JSON.stringify(observed).includes('.env.local'));
+  const hint=runEvent({type:'workload.stderr',text:'EACCES '+msg},id,{inferred:0});
+  assert.equal(hint.decision,null);
+  assert.equal(hint.evidence,undefined);
+  assert.doesNotMatch(humanLine(hint,false),/DENIED|macOS kernel/);
+  const invalid=runEvent({type:'kernel.macos.blocked',decision:'deny',target:'project',code:'bad\nvalue'},id,{});
+  assert.equal(invalid.decision,null);
+  for (const type of ['kernel.macos.closed','kernel.macos.refused']) {
+    const state={finished:false};
+    runEvent({type,code:'STOPPED'},id,state);
+    assert.equal(state.finished,true);
+  }
+});
+
+test('Trust View distinguishes Linux readiness, proxy decisions and session closure',()=>{
+  const run={finished:false};
+  const event=(type,fields)=>observeLib.runEvent({type,...fields},'c'.repeat(32),run);
+  const ready=event('kernel.linux.ready',{code:'HOOK_VERIFIED'});
+  assert.match(observeLib.humanLine(ready,false),/Landlock.*partial visibility/);
+  assert.equal(ready.decision,null);
+  assert.equal(event('proxy.blocked',{code:'HOST_POLICY',decision:'deny'}).decision,'deny');
+  event('kernel.linux.closed',{code:'END'});
+  assert.equal(run.finished,true);
 });

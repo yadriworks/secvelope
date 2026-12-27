@@ -99,14 +99,14 @@ function runDemo(entry) {
       }
       console.log('VERIFIED  ' + decisions.length + ' signed decisions offline');
       console.log('No live agent was launched. No shell command was executed.');
-      const cli = 'npx --yes secvelope@' + require('../package.json').version;
+      const cli = 'secvelope';
       console.log('This demo checks tool requests. To check kernel confinement in a configured project,');
       console.log('run ' + cli + ' test and inspect the Tier 2 result.');
       console.log();
       if (agent === 'claude') {
-        console.log('Ready to protect Claude Code? In a trusted project, review and approve the hooks.');
-        console.log('  ' + cli + ' init --template claude-code --mode enforce');
-        console.log('  ' + cli + ' run --hook claude');
+        console.log('Ready to protect Claude Code? On macOS or Linux, review the sandbox requirements and hook changes.');
+        console.log('  ' + cli + ' init');
+        console.log('  ' + cli + ' run claude');
         console.log('In another terminal in the same project, watch decisions with');
         console.log('  ' + cli + ' trustview');
       } else {

@@ -199,7 +199,11 @@ async function imageIdentity(image) {
   // bare index digest instead. Either way the lookup key is the pinned digest.
   const result = await nerdctl(['image','inspect',process.platform === 'linux' ? image.ref : pinned]);
   if (result.exitCode !== 0) refuse('KERNEL_CACHED_IMAGE_REQUIRED', imageDetail(image));
-  const info = JSON.parse(result.stdout.trim());
+  return verifiedImage(image,result.stdout,process.platform === 'linux');
+}
+function verifiedImage(image,raw,docker) {
+  const pinned=image.ref.slice(image.ref.indexOf('@')+1);
+  const info = JSON.parse(raw.trim());
   // The cached image must carry the pinned digest under the pinned repository;
   // any other digest or repository, or none, is refused before anything runs.
   const repository = image.ref.slice(0, image.ref.indexOf('@'));
@@ -210,7 +214,7 @@ async function imageIdentity(image) {
     refuse('KERNEL_IMAGE_ID_INVALID', {image: image.tag});
   // nerdctl resolves a cached image by its manifest/index ID; Docker resolves
   // by the configuration ID. Neither path executes a mutable tag.
-  const executionId = process.platform === 'linux' ? info.at(0).Id : pinned;
+  const executionId = docker ? info.at(0).Id : pinned;
   if (!/^sha256:[a-f0-9]{64}$/.test(executionId)) refuse('KERNEL_IMAGE_ID_INVALID');
   return executionId;
 }
@@ -356,4 +360,4 @@ async function selectBackend(options = {}, deps = {}) {
   }
   return {descriptor: describeBackend('native'), helper, probe, fallback: null};
 }
-module.exports = { IMAGES, profile, namespace, stripBackendFatalLine, backendStderrRelay, execute, guest, nerdctl, removeOwned, colimaMountArgs, runtimeInfo, imageIdentity, setupBackend, pullImages, selectBackend, describeBackend, requestedBackend };
+module.exports = { verifiedImage, IMAGES, profile, namespace, stripBackendFatalLine, backendStderrRelay, execute, guest, nerdctl, removeOwned, colimaMountArgs, runtimeInfo, imageIdentity, setupBackend, pullImages, selectBackend, describeBackend, requestedBackend };

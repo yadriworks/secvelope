@@ -310,8 +310,8 @@ test('a global install from the tarball alone works offline and ignores a malfor
     assert.ok(demo.includes('inspect the Tier 2 result'));
     assert.equal(demo.trim().split('\n').at(-1), 'Learn more at https://secvelope.yadriworks.ai/');
     if (agent === 'claude') {
-      for (const step of ['init --template claude-code --mode enforce', 'run --hook claude', 'trustview']) {
-        assert.ok(demo.includes('npx --yes secvelope@0.5.1 ' + step));
+      for (const step of ['init', 'run claude', 'trustview']) {
+        assert.ok(demo.includes('  secvelope ' + step));
       }
     } else {
       assert.match(demo, /trusted executor/);

@@ -242,6 +242,25 @@ function runEvent(raw, runId, run) {
   const type = typeof entries.get('type') === 'string' && entries.get('type') ? clean(entries.get('type'), FIELD_WIDTH) : 'unknown';
   const at = typeof entries.get('at') === 'string' ? entries.get('at') : new Date().toISOString();
   const base = { schema: SCHEMA, source: 'run', type, at, sessionId: null, agent: null, runId };
+  if (/^kernel\.(linux|macos)\.(closed|refused)$/.test(type)) {
+    run.finished = true;
+    return { ...base, decision: null, target: null, detail: entries.get('code') === 'END' ? 'ended' : 'stopped' };
+  }
+  if (type === 'kernel.linux.ready' && entries.get('code') === 'HOOK_VERIFIED')
+    return { ...base, decision:null, target:'Landlock', detail:'seccomp and hook checked · partial visibility' };
+  if (type === 'kernel.macos.ready' && entries.get('code') === 'MONITOR_VERIFIED')
+    return { ...base, decision:null, target:'macOS sandbox', detail:'denial monitor and hook checked' };
+  if (type === 'proxy.blocked' && entries.get('code') === 'HOST_POLICY' && entries.get('decision') === 'deny')
+    return { ...base, decision:'deny', target:'HTTPS', detail:'proxy refused request' };
+  if (type === 'kernel.macos.blocked') {
+    const code = entries.get('code');
+    const target = entries.get('target');
+    const valid = typeof code === 'string' && /^[a-z0-9-]{1,56}$/.test(code) &&
+      ['protected .env','private policy state','project','outside project','operating system','network'].includes(target);
+    if (valid && entries.get('decision') === 'deny')
+      return { ...base, decision: 'deny', target, detail: code, evidence: 'macos-sandbox-log', complete: false };
+    return { ...base, decision: null, target: null, detail: 'invalid monitor record' };
+  }
   if (type === 'kernel.ruleset') {
     const rules = entries.get('rules');
     const sha = entries.get('policySha256');
@@ -257,7 +276,7 @@ function runEvent(raw, runId, run) {
     if (inferred) run.inferred += 1;
     const found = inferred ? refusedPath(text) : null;
     return { ...base, stream: type === 'workload.stdout' ? 'stdout' : 'stderr', bytes: Buffer.byteLength(text, 'utf8'),
-      inferred, decision: inferred ? 'deny' : null, target: found ? clean(found, TARGET_WIDTH) : null };
+      inferred, decision: null, target: found ? clean(found, TARGET_WIDTH) : null };
   }
   if (type === 'run.finished') {
     run.finished = true;
@@ -313,6 +332,8 @@ function gateLine(event, color) {
 }
 function runLine(event, color) {
   const head = `${clock(event.at)}  ${whoOf(event)}`;
+  if (event.type === 'kernel.macos.blocked' && event.evidence === 'macos-sandbox-log')
+    return `${head}  macOS kernel  ${event.target}  ${paintDenied(color)}  ${event.detail} (local sandbox log)`;
   if (event.type === 'kernel.ruleset') {
     const policy = event.policySha256 ? ` · ${event.policySource || 'local'} policy ${event.policySha256.slice(0, 8)}` : '';
     return `${head}  started  ${event.rules === null ? 'kernel ruleset requested' : `${event.rules} kernel rule${event.rules === 1 ? '' : 's'} requested`}${policy}`;
@@ -321,7 +342,7 @@ function runLine(event, color) {
     // Output text is never shown; only an access the kernel refused gets a
     // line, naming the path found in it and nothing else from the line.
     if (!event.inferred) return null;
-    return `${head}  access  ${event.target || '(path not recognised)'}  ${paintDenied(color)}  kernel refused it (inferred from EACCES/EROFS on ${event.stream})`;
+    return `${head}  access  ${event.target || '(path not recognised)'}  HINT  unverified permission error on ${event.stream}`;
   }
   if (event.type === 'run.finished') {
     const source = event.synthesized ? ' · from the run report; no events were recorded' : '';
@@ -330,7 +351,7 @@ function runLine(event, color) {
     const outcome = event.exitCode !== null ? `exit ${event.exitCode}` : event.signal ? `stopped by ${event.signal}` : 'no exit code recorded';
     const confirmed = event.restricted === true ? ' · kernel ruleset confirmed' : '';
     const blocks = Number.isSafeInteger(event.observedOpenFailures) ? ' · ' + runsLib.openPhrase(event.observedOpenFailures)
-      : event.inferredKernelBlocks ? ` · ${event.inferredKernelBlocks} access${event.inferredKernelBlocks === 1 ? '' : 'es'} blocked by kernel (inferred)` : event.restricted ? ' · output only · incomplete coverage' : '';
+      : event.inferredKernelBlocks ? ` · ${event.inferredKernelBlocks} permission error hint${event.inferredKernelBlocks === 1 ? '' : 's'} in workload output` : event.restricted ? ' · output only · incomplete coverage' : '';
     return `${head}  finished  ${outcome}${confirmed}${blocks}${source}`;
   }
   const decision = event.decision === 'deny' ? `  ${paintDenied(color)}` : event.decision === 'allow' ? '  allowed' : '';

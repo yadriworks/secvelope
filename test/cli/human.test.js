@@ -134,7 +134,7 @@ test('frozen, shadow and dry-run are described and never recommend secvelope run
 // makes the fix the next step, in either mode.
 test('a failed init self-test says tier 1 is not working and gives the fix as the next step', () => {
   const policy = JSON.parse(require('node:fs').readFileSync(path.join(__dirname, '../../packages/cli/lib/templates/claude-code.json'), 'utf8'));
-  const result = { template: 'claude-code', hooks: { action: 'installed', command: "'/opt/fake/node' '/x/secvelope.cjs' gate", warnings: [] }, warnings: [], next: 'run claude as usual' };
+  const result = { template: 'claude-code', hooks: { action: 'installed', command: "'/opt/fake/node' '/x/secvelope.cjs' gate", warnings: [] }, warnings: [], next: 'secvelope run claude' };
   const cases = [
     ['enforce', { code: 0, sentence: '', ms: 12 }, { ok: false, reason: 'expected exit 2 with a deny sentence in enforce mode, got exit 0 and no output' }],
     ['audit', { code: 0, sentence: '', ms: 12, decisionId: 'toolu-init-selftest-1' }, { ok: false, reason: 'the hook exited 0 with no output, but no audit record of the probe was written, so the call never reached the gate' }],
@@ -151,7 +151,7 @@ test('a failed init self-test says tier 1 is not working and gives the fix as th
   const passed = initSummary(result, { mode: 'audit', policy, projectType: 'Node', gitRoot: root, agents: ['claude'], selfTest: { code: 0, sentence: '', ms: 9 }, selfTestOutcome: { ok: true }, hookNode: '/opt/fake/node', color: false }).split('\n');
   assert.ok(passed.includes('would deny  Read .env in 9 ms (audit: recorded, not blocked; secvelope enforce would block it).'));
   assert.ok(passed.includes('claude code  tier 1 requested (hooks wired; confirmed on your next claude session)'));
-  assert.equal(passed.at(-1), 'next: claude');
+  assert.equal(passed.at(-1), 'next: secvelope run claude');
 });
 
 // The init denies line and the SessionStart banner name only the rule groups the loaded policy has,

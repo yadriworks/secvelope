@@ -77,7 +77,7 @@ test('the human view names the wired hook and ends with the plain next line', as
   assert.match(result.stdout, /remove: secvelope hook claude --remove/);
   assert.match(result.stdout, /confirmed on your next claude session/);
   const lines = result.stdout.trimEnd().split('\n');
-  assert.equal(lines.at(-1), 'next: claude');
+  assert.equal(lines.at(-1), 'next: secvelope run claude');
 });
 
 // The init summary's exact shape, byte-exact on a deterministic fixture project. The self-test's stderr sentence carries a rule id and a receipt
@@ -133,9 +133,10 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
     'denies        reading secret files; force-push, reset --hard, clean and recursive deletes of home, root or paths outside the project; direct edits to agent settings, hooks, MCP config and agent folders (commands, agents, skills); tool inputs holding listed injection or unsafe-content phrasings; personal data in calls that can send it off the machine',
     'lets through  reading and writing most files in the project, searches of folders that hold no secret files (see README Known limits), and everyday git/npm/test commands',
     'not contained scripts the agent writes and runs, subprocess I/O once allowed, deletes inside the project (rm -rf src, git restore .), env-var secrets, unlisted tools other than MCP recorded not blocked',
-    'next: claude',
+    'sandbox  starts with secvelope run claude · watch in a second terminal with secvelope trustview',
+    'next: secvelope run claude',
   ];
-  assert.equal(lines.length, 21, lines.join('\n'));
+  assert.equal(lines.length, 22, lines.join('\n'));
   assert.equal(lines[0], expected[0]);
   assert.equal(lines[1], expected[1]);
   assert.equal(lines[2], expected[2]);
@@ -164,18 +165,19 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
   assert.equal(lines[17], expected[13]);
   assert.equal(lines[18], expected[14]);
   assert.equal(lines[19], expected[15]);
+  assert.equal(lines[20], expected[16]);
 });
 
 // --json is unaffected by the self-test and the project/type/agent lines: they belong to the human
-// view only, so the machine keys and values stay exactly as they were.
-test('--json init output is unaffected by the addendum: same keys, same next value', async t => {
+// view only, so the machine keys stay the same.
+test('--json init output is unaffected by the addendum: same keys and protected launch guidance', async t => {
   const project = tmp(t);
   fs.mkdirSync(path.join(project, '.claude'));
   const result = await run(['init', '--project', project, '--json'], { env: { PATH: '/usr/bin:/bin' } });
   const body = JSON.parse(result.stdout);
   assert.deepEqual(Object.keys(body).sort(), ['enrollmentId', 'hooks', 'initialized', 'kernel', 'kernelIsolation', 'mode', 'modeSource', 'next',
     'policyPath', 'project', 'receiptVerification', 'service', 'streamId', 'template', 'tier1', 'warnings'].sort());
-  assert.equal(body.next, 'run claude as usual');
+  assert.equal(body.next, 'secvelope run claude');
   assert.equal(body.selfTest, undefined);
 });
 

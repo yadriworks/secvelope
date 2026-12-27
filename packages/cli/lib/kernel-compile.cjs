@@ -33,7 +33,7 @@ function intersects(prefix, pattern) {
   if (/[?*]/.test(pattern)) return true; // Unknown overlap is a refusal, never a grant.
   return beneath(pattern,prefix) || pattern === prefix;
 }
-function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
+function compileRules(root, rawPolicy, {allowCreation = false, isolateClaude = false} = {}) {
   const policy = loadPolicy(rawPolicy);
   if (policy.mode !== 'enforce') refuse('KERNEL_ENFORCE_MODE_REQUIRED');
   // Exact-match exceptions are decided per call by the tool-call gate. The kernel compiles deny
@@ -177,7 +177,7 @@ function compileRules(root, rawPolicy, {allowCreation = false} = {}) {
       if (++count > TREE_ENTRY_LIMIT) refuse('KERNEL_TREE_LIMIT');
       const rel = relative ? relative + '/' + entry.name : entry.name;
       if (/[\x00-\x1f\x7f,%\\\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(rel) || rel.normalize('NFC') !== rel) refuse('KERNEL_PATH_INVALID');
-      if (isPrivateDir(entry.name)) {
+      if (isPrivateDir(entry.name) || (isolateClaude && entry.name === '.claude' && entry.isDirectory())) {
         if (creationRoots.some(prefix => beneath(rel,prefix))) refuse('KERNEL_CREATION_PRIVATE_STATE_CONFLICT');
         privateState.push(rel);
         continue;

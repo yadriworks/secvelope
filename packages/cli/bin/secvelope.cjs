@@ -43,6 +43,8 @@ const RUN_PREVIEW_NOTICE='secvelope run is a preview: no network; node, npm, pyt
 // Content guardrails read an agent's tool-call input in the hook; the kernel tier only sees file access.
 const RUN_GUARDRAILS_NOTICE='Content guardrails (prompt-injection, unsafe-content and personal-data checks) apply to agent tool calls through the hook only; they are not applied inside secvelope run.';
 const RUN_PREVIEW_HELP=['secvelope run -- COMMAND [ARGS...] is a preview. It starts the command under Linux kernel file restrictions. Known limits:',
+  '  secvelope run claude requires kernel confinement, a verified hook and filtered HTTPS on macOS or Linux.',
+  '  Start with secvelope init in a trusted project. No host fallback. See docs/protected-launch.md.',
   '  secvelope run --hook claude starts Claude Code on the host with routed tool checks only.',
   '  secvelope run node app.js also works. Pass Secvelope options before the command.',
   '  - no network inside the run by default. Use --egress-allow HOST for HTTPS on port 443.',
@@ -1329,7 +1331,7 @@ async function main() {
         '4  Review the simulated decisions and limits. Confirm in your terminal to save .secvelope/policy.json.',
         '5  Open another terminal in this project and run secvelope trustview for live decisions.',
         '6  Choose how to connect your agent. The rules apply to all routed calls in this project.',
-        '   Claude Code can use secvelope run --hook claude (host hooks only).',
+        '   Use secvelope run claude for the sandbox preview on macOS and Linux.',
         '   Codex and third-party tools need an adapter using secvelope check --agent NAME before each action.',
         '   For a kernel workload, use secvelope run node agent.js with a trusted script.',
         '7  Use secvelope trustview --once for a summary and secvelope verify to check receipts.',
@@ -1387,7 +1389,7 @@ async function main() {
     if(existed&&options.mode&&WEAKER_MODES.has(options.mode)&&await needsHuman(`init --mode ${options.mode}`,options))return;
     let priorPolicy=null;
     if(existed){try{priorPolicy=(await state.loadState(options.project)).policy;}catch{/* a broken prior state surfaces its own error below */}}
-    const detected=claudeHook.detectClaude(options.project,process.env);
+    const detected=claudeHook.detectClaude(options.project,process.env)||Boolean(process.platform==='linux'?process.env.SECVELOPE_LINUX_CLAUDE:process.platform==='darwin'&&process.env.SECVELOPE_MAC_CLAUDE);
     const template=options.template||(detected?DEFAULT_CODING_TEMPLATE:'default');
     const mode=options.mode||state.DEFAULT_INIT_MODE;
     // Where the project's mode came from: --mode (explicit), the new-project default (enforce), or an
@@ -1442,7 +1444,7 @@ async function main() {
     // --template chooses the policy of a new project only; an existing policy is never replaced by init.
     if(existed&&options.template&&loaded.policy.version!==state.templateVersion(options.template))warnings.push(`This project already has a policy (${typeof loaded.policy.version==='string'?loaded.policy.version.replace(/[^A-Za-z0-9@._-]/g,''):'unnamed'}); --template ${options.template} applies only when .secvelope is created, so the existing policy was kept.`);
     if(wired&&loaded.policy.agentId!=='claude-code')warnings.push('This project\'s policy was not written for Claude Code; normal coding calls may be blocked. Review .secvelope/policy.json.');
-    const nextLine=options.noHooks?'secvelope status: any agent calls `secvelope check` before each tool call (docs/any-agent.md)':!detected?'call `secvelope check` before each tool call · docs/any-agent.md':'run claude as usual';
+    const nextLine=options.noHooks?'secvelope status: any agent calls `secvelope check` before each tool call (docs/any-agent.md)':!detected?'call `secvelope check` before each tool call · docs/any-agent.md':loaded.policy.mode==='enforce'&&loaded.policy.agentId==='claude-code'?'secvelope run claude':'secvelope status';
     // Managed settings outrank .claude/settings.local.json: under allowManagedHooksOnly (without the
     // Secvelope hook in them) or disableAllHooks the hook just written never loads, so init claims no
     // protection, exits 1 and prints what an admin adds (lib/managed-settings.cjs; read-only).
@@ -1799,8 +1801,10 @@ async function main() {
   if(command==='relocate'){output(options,await relocateLib.relocate({project:options.project,binPath:__filename}));return;}
   if(command==='wrap'){await wrapCommand(options);return;}
   if(command==='run') {
-    if(options.hookRun){
-      if(options.rest.length!==1 || options.rest[0]!=='claude'||options.egressRaw||options.json||options.events!==undefined||options.noEvents)
+    if(options.hookRun||options.rest[0]==='claude'){
+      if(!options.hookRun&&(options.rest.length!==1||options.egressRaw||options.json||options.events!==undefined||options.noEvents))
+        usage('Protected Claude Code requires an interactive terminal and local events.','Run secvelope run claude.');
+      if(options.hookRun&&(options.rest.length!==1 || options.rest[0]!=='claude'||options.egressRaw||options.json||options.events!==undefined||options.noEvents))
         usage('Hook mode starts only Claude Code without extra arguments or kernel options.','Use secvelope run --hook claude.');
       const initial=await state.loadState(options.project);
       if(initial.policy.mode!=='enforce'||initial.policy.agentId!=='claude-code'||state.policyChanged(initial))
@@ -1812,9 +1816,22 @@ async function main() {
       if(!launch)return;
       const loaded=launch.loaded;
       const project = loaded.project;
-      const hook = claudeHook.inspect(project,{binPath:__filename});
       if(loaded.policy.mode!=='enforce'||loaded.policy.agentId!=='claude-code'||state.policyChanged(loaded))
         fail('E_HOOK_POLICY','Claude requires an accepted Claude Code policy in enforce mode.','Review secvelope status and secvelope policy check.');
+      if(!options.hookRun){
+        if(!['darwin','linux'].includes(process.platform)||!process.stdin.isTTY||!process.stdout.isTTY)
+          fail('E_PROTECTED_LAUNCH','Protected Claude Code requires an interactive terminal on macOS or Linux.','Run secvelope run claude from your project in a terminal.');
+        try{
+          const runtime=process.platform==='darwin'?require('../lib/mac-claude.cjs'):require('../lib/linux-claude.cjs');
+          const config=runtime.defaults(os.homedir(),process.env);
+          process.exitCode=await runtime.launch(launch,config);
+        }catch(error){
+          if(error.publicMessage)throw error;
+          fail('E_PROTECTED_LAUNCH','Protected Claude session stopped. '+(error.message||'Launch check failed.'),'Check secvelope status and docs/protected-launch.md. No host fallback.');
+        }
+        return;
+      }
+      const hook = claudeHook.inspect(project,{binPath:__filename});
       if(hook.status!=='pass'||hook.installedCommand!==hook.command||hook.disabledIn||hook.sharedUnreadable||
           hook.nodeEnv.length||!agentHooks(project).wired||managedSettings.inspectManaged({project}).blocksProjectHooks)
         fail('E_HOOK_UNAVAILABLE','The Claude Code hook is missing, disabled or out of date.','Review the project settings, then run secvelope init and secvelope status.');
@@ -1836,7 +1853,6 @@ async function main() {
       return;
     }
     if(options.rest[0]==='codex'&&!options.json)usage('Codex needs an adapter for tool checks.','Route each proposed tool call through secvelope check --agent codex. See secvelope help page.');
-    if(options.rest[0]==='claude'&&!options.json)usage('Claude Code requires explicit host hook mode.','Use secvelope run --hook claude for routed tool checks without a kernel sandbox.');
     if(!options.rest.length)usage('secvelope run needs a command after --: secvelope run -- COMMAND [ARGS...]','For example: secvelope run -- node script.js. The kernel tier runs node, npm, python3 and sh.');
     if(options.events!==undefined&&options.noEvents)usage('--events and --no-events cannot be combined; give one.','Events go to .secvelope/runs/<runId>.ndjson by default; --events TARGET redirects them and --no-events turns them off.');
     if(!options.json)process.stderr.write((options.egressRaw ?

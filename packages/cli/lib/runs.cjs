@@ -90,10 +90,10 @@ function openPhrase(count) {
 function denialPhrase(denials) {
   if (openObservation(denials)) return openPhrase(denials.count);
   if (!denials || !Number.isInteger(denials.count) || denials.count <= 0) return null;
-  const noun = denials.count === 1 ? 'file access was' : 'file accesses were';
+  const noun = denials.count === 1 ? 'permission error hint' : 'permission error hints';
   const first = safeDenied(denials.first), firstLine = safeDenied(denials.firstLine);
   const where = first ? ` (first: ${first})` : (firstLine ? ` (first: "${firstLine}")` : '');
-  return `${denials.count} ${noun} refused by the sandbox${where}`;
+  return `${denials.count} ${noun} in workload output${where}`;
 }
 function structuredPhrase(info) {
   const layers = info.breakdown ? ` (fs ${info.breakdown.fs}, syscall ${info.breakdown.syscall}, egress ${info.breakdown.egress})` : '';
@@ -426,7 +426,7 @@ function finishedLine(report, finished, inferredCount) {
   const phrase = structured && structured.signal !== 'workload-output-inferred' && structured.count > 0
     ? structuredPhrase(structured) : denialPhrase(denials);
   if (phrase) parts.push(`${phrase} — check the output; a test runner may have run nothing`);
-  else if (inferredCount > 0) parts.push(`${inferredCount} line${inferredCount === 1 ? '' : 's'} blocked by kernel (inferred)`);
+  else if (inferredCount > 0) parts.push(`${inferredCount} line${inferredCount === 1 ? '' : 's'} permission error hint (inferred)`);
   return parts.join(' · ');
 }
 function renderRun(view) {
@@ -450,7 +450,7 @@ function renderRun(view) {
     for (const event of shown) {
       const label = event.type === 'workload.stdout' ? 'stdout' : 'stderr';
       const inferred = isInferredKernelBlock(event.text);
-      lines.push(`            ${label}  ${printable(event.text)}${inferred ? '   ← blocked by kernel (inferred)' : ''}`);
+      lines.push(`            ${label}  ${printable(event.text)}${inferred ? '   ← permission error hint (inferred)' : ''}`);
     }
     if (view.events.length > 200) lines.push(`            … ${view.events.length - 200} more lines in .secvelope/runs/${view.runId}.ndjson`);
     if (view.malformed > 0) lines.push(`            ${view.malformed} malformed line${view.malformed === 1 ? '' : 's'} skipped`);
@@ -528,7 +528,7 @@ function runListLine(run) {
   else if (run.inferredKernelBlocks === null) detail = 'events not recorded here (sent elsewhere or turned off)';
   else if (run.inferredKernelBlocks > 0) {
     const noun = run.inferredKernelBlocks === 1 ? 'line' : 'lines', verb = run.inferredKernelBlocks === 1 ? 'mentions' : 'mention';
-    detail = `${run.inferredKernelBlocks} ${noun} ${verb} EACCES/EPERM/EROFS — file access refused by the sandbox (inferred${run.firstDenied ? `; first: ${printable(run.firstDenied)}` : ''})`;
+    detail = `${run.inferredKernelBlocks} ${noun} ${verb} EACCES/EPERM/EROFS — unverified signal (inferred${run.firstDenied ? `; first: ${printable(run.firstDenied)}` : ''})`;
   } else detail = 'no permission errors in output · incomplete coverage';
   return `${time}  ${exitLabel}  ${shortId}  ${detail}`;
 }

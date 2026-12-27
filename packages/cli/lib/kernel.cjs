@@ -401,4 +401,4 @@ async function setupKernel(options = {}) {
   return selection.fallback ? {...probed,backendFallback:selection.fallback} : probed;
 }
 // The confined launch with receipts lives in kernel-wrap.cjs and receives runKernel from the CLI.
-module.exports = { IMAGES,stripBackendFatalLine,backendStderrRelay,execute,runKernel,probeKernel,setupKernel,compileRules,literalSubtree,assertSharedRoot};
+module.exports = { openReportPipe,collectReport,ensureMaskSentinel,IMAGES,stripBackendFatalLine,backendStderrRelay,execute,runKernel,probeKernel,setupKernel,compileRules,literalSubtree,assertSharedRoot};
