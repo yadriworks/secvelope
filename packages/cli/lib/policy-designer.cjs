@@ -59,8 +59,8 @@ async function choose({input,print,discover=localModels,provider=selectProvider}
       names.forEach((name,i)=>print((i+1)+'  '+name));
       const choice=(await input('Model number or Return to go back > '))?.trim();
       if (choice===undefined) return null;
-      if (!/^[1-9][0-9]?$/.test(choice) || !names[Number(choice)-1]) continue;
-      const model=names[Number(choice)-1];
+      if (!/^[1-9][0-9]?$/.test(choice) || !names.at(Number(choice)-1)) continue;
+      const model=names.at(Number(choice)-1);
       print('Using Ollama on 127.0.0.1 · '+model);
       return {model};
     }
