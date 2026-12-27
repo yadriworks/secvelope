@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-const { exact, label } = require('./envelope/compiler.js');
+const { exact, label, requirements } = require('./envelope/compiler.js');
 const { createWorkflowGate } = require('./server-sdk.cjs');
 
 // Exercise every edge from a clean initial case. No external tools are run.
@@ -20,7 +20,7 @@ function replay(plan, root, trace) {
       const subject = 'subject-' + sequence;
       const start = gate.start({ request, subject, agent: 'agent', service: 'service', source: 'source', expires: 1000000 });
       if (start.decision !== 'allow') throw new Error('Unable to start simulation');
-      let version = 0;
+      let version = 0, state = plan.machine.initial;
       for (const step of steps) {
         tick += step.actor === 'source' ? 2 : 1;
         const { actor, action, event, expect } = step;
@@ -31,10 +31,13 @@ function replay(plan, root, trace) {
             !plan.definition.functions.some(fn => fn.action === action) ||
             !['allow','deny'].includes(expect)) throw new Error('Invalid simulation step');
         const input = { request, subject, version, action };
+        const edge = plan.machine.envelopes.find(v=>v.state===state)?.actions.find(e=>e.action===action);
+        const sources = edge?.requires ? requirements(edge.requires,'source') : [];
+        const principal = sources.find(item=>item.event===event)?.source || 'source';
         const result = actor === 'source' ?
-          gate.observe(actor, { ...input, event: 'event-' + tick, kind: event, occurred: tick }) :
+          gate.observe(principal, { ...input, event: 'event-' + tick, kind: event, occurred: tick }) :
           gate.execute(actor, input);
-        if (result.decision === 'allow' && actor !== 'source') version++;
+        if (result.decision === 'allow' && actor !== 'source') { version++; state=result.state; }
         rows.push({ scenario:sequence, actor, action, expected: expect, decision: result.decision, code: result.code,
           passed: result.decision === expect && !['INVALID_INPUT','STATE_UNAVAILABLE','POLICY_CHANGED'].includes(result.code) });
       }
@@ -51,9 +54,15 @@ function replay(plan, root, trace) {
           const steps = [...path, { actor: actor === 'agent' ? 'service' : 'agent', action, expect:'deny' }];
           const positive = [...path];
           if (requires) {
-            const proof = { actor:'source', action, event:requires.event, expect:'allow' };
-            steps.push({ actor, action, expect:'deny' }, proof);
-            positive.push(proof);
+            const proofs = requirements(requires,'source').map(({event})=>({actor:'source',action,event,expect:'allow'}));
+            if (requires.anyOf) {
+              for (const proof of proofs.slice(1)) exercise([...path,proof,{actor,action,expect:'allow'}]);
+              proofs.length = 1;
+            }
+            for (const proof of proofs) {
+              steps.push({actor,action,expect:'deny'},proof);
+              positive.push(proof);
+            }
           }
           const accept = { actor, action, expect:'allow' };
           steps.push(accept);

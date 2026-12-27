@@ -305,3 +305,101 @@ test('legacy events retain their IDs but need fresh evidence with an observation
   assert.equal(reopened.observe('customer-7', { ...event, event: 'fresh', occurred: 24 }).code, 'OBSERVED');
   assert.equal(reopened.execute('calendar', next).code, 'COMMITTED');
 });
+
+function approvalGroup(operator,items) {
+  return operator==='allOf'?{allOf:items}:{anyOf:items};
+}
+function approvals(operator='allOf') {
+  const spec=structuredClone(specification);
+  spec.catalogue[1].function.requires={ ...approvalGroup(operator,[
+    {event:'security-approved',source:'security'},
+    {event:'finance-approved',source:'finance'},
+  ]),maxAgeMs:30 };
+  return spec;
+}
+function pendingCase(t,operator) {
+  const f=fixture(t,{specification:approvals(operator)});
+  assert.equal(f.gate.execute('assistant',first).code,'COMMITTED');
+  f.at(20);
+  const submit=(source,kind=source,id=source,occurred=20)=>f.gate.observe(source,{
+    ...next,event:id,kind:kind+'-approved',occurred
+  }).code;
+  return {...f,submit,commit:()=>f.gate.execute('calendar',next)};
+}
+test('all approvals commute and an incomplete set cannot advance the case',t=>{
+  for(const [one,two] of [['security','finance'],['finance','security']]){
+    const {db,submit,commit}=pendingCase(t,'allOf');
+    assert.equal(submit(one,two),'WRONG_EVENT');
+    assert.equal(submit('assistant',one),'WRONG_SOURCE');
+    assert.equal(submit(one),'OBSERVED');
+    assert.equal(submit(one),'DUPLICATE_EVENT');
+    assert.equal(commit().code,'EVIDENCE_REQUIRED');
+    assert.equal(submit(two),'OBSERVED');
+    assert.equal(commit().code,'COMMITTED');
+    assert.equal(db.prepare('SELECT sum(spent) AS n FROM envelope_event').get().n,2);
+    assert.equal(commit().code,'STALE_VERSION');
+  }
+});
+test('either verifier suffices only for explicit alternatives and expired facts fail closed',t=>{
+  for(const source of ['finance','security']){
+    const {submit,commit}=pendingCase(t,'anyOf');
+    assert.equal(submit(source),'OBSERVED');
+    assert.equal(commit().code,'COMMITTED');
+  }
+  const {submit,commit,at}=pendingCase(t,'allOf');
+  assert.equal(submit('security'),'OBSERVED');
+  at(51);
+  assert.equal(submit('finance','finance','paid',51),'OBSERVED');
+  assert.equal(commit().code,'EVENT_TIME');
+  assert.equal(submit('security','security','fresh',51),'OBSERVED');
+  assert.equal(commit().code,'COMMITTED');
+});
+test('reviewed catalogue retains approval identities, rejects ambiguous alternatives and simulates each route',()=>{
+  const {simulateBundle}=require('../packages/cli/lib/workflow-simulation.cjs');
+  const {explainRequirement}=require('../packages/cli/lib/envelope/compiler.js');
+  for(const op of ['allOf','anyOf']){
+    const spec=approvals(op);
+    const need=spec.catalogue[1].function.requires;
+    assert.match(explainRequirement(need),/security-approved from security, finance-approved from finance/);
+    const report=simulateBundle({specification:spec});
+    assert(report.passed);
+    assert.equal(report.rows.filter(r=>r.code==='EVIDENCE_REQUIRED').length,op==='allOf'?2:1);
+    const items=need.allOf || need.anyOf;
+    for (const change of [approvalGroup(op,[]),approvalGroup(op,[items[0],items[0]]),
+      {event:'extra'}, {anyOf:items,allOf:items}, approvalGroup(op,[items[0],{event:'other',source:'security'}])]) {
+      const bad=structuredClone(spec);
+      Object.assign(bad.catalogue[1].function.requires,change);
+      assert.throws(()=>describe(bad));
+    }
+  }
+});
+
+test('approval identities bind exact bytes, tenant, policy, action and version to one durable commit',t=>{
+  const configured=approvals();
+  const {gate,db,at,config}=fixture(t,{specification:configured});
+  const exactBytes=Buffer.from('case-42|credit|1200|USD|original');
+  const ref=gate.bindOperation('case-42',exactBytes);
+  const other=gate.bindOperation(ref.subject,Buffer.from('case-42|credit|1201|USD|original'));
+  assert.notEqual(other.request,ref.request);
+  assert.notEqual(createAgentGate({...config,tenantId:'other'}).bindOperation(ref.subject,exactBytes).request,ref.request);
+  assert.throws(()=>gate.bindOperation('case-42',Buffer.alloc(0)));
+  assert.equal(gate.start({...ownerCase,...ref}).decision,'allow');
+  assert.equal(gate.execute('assistant',{...first,...ref}).code,'COMMITTED');
+  at(20);
+  for(const source of ['security','finance']){
+    const input={...event,...ref,event:source+'-proof',kind:source+'-approved'};
+    assert.equal(gate.observe(source,{...input,...other}).code,'UNKNOWN_CASE');
+    assert.equal(gate.observe(source,{...input,action:send}).code,'OUTSIDE_ENVELOPE');
+    assert.equal(gate.observe(source,{...input,version:0}).code,'STALE_VERSION');
+    assert.equal(gate.observe(source,input).code,'OBSERVED');
+  }
+  const resumed=createAgentGate(config);
+  assert.equal(resumed.execute('calendar',{...next,...other}).code,'UNKNOWN_CASE');
+  const committed=resumed.execute('calendar',{...next,...resumed.bindOperation('case-42',exactBytes)});
+  assert.equal(committed.code,'COMMITTED');
+  assert.deepEqual(committed.evidence.map(p=>p.source),['security','finance']);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM envelope_event WHERE commit_id=? AND spent=1').get(committed.id).n,2);
+  const changed=createAgentGate({...config,specification:approvals('anyOf')});
+  assert.notEqual(changed.bindOperation(ref.subject,exactBytes).request,ref.request);
+  assert.equal(changed.execute('calendar',{...next,...ref}).code,'POLICY_CHANGED');
+});

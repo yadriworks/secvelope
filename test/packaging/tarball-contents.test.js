@@ -131,6 +131,14 @@ test('each tarball holds the licence terms, a package README and only tracked fi
     const tarball = tarballs.get(key);
     const list = entries(tarball);
     lists.set(key, list);
+    for (const file of list) {
+      assert.doesNotMatch(file, /(?:^|\/)(?:cloud-sdk|fleet|tenant-service)\.cjs$|(?:^|\/)marketplace\//, 'hosted implementation in '+file);
+    }
+    if (key === 'cli') {
+      for (const component of ['policy-chat','policy-model','policy-compiler','policy-simulation','workflow-drafter','workflow-simulation','sidecar']) {
+        assert.ok(list.includes('lib/'+component+'.cjs'), 'missing local capability '+component);
+      }
+    }
     const own = list.filter(rel => !rel.startsWith(BUNDLED));
     const root = extract(tarball, path.join(work, key));
     for (const rel of [...REQUIRED, ...extra, 'package.json']) assert.ok(own.includes(rel), `${key} tarball lacks ${rel}`);

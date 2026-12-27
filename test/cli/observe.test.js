@@ -809,3 +809,19 @@ test('trustview replays named decisions and streams new ones without paths', asy
   assert.doesNotMatch(view.lines.join('\n'), /README\.md|\.env/);
   assert.equal((await command(['trustview', '--once', '--project', root])).code, 0);
 });
+
+test('Trust View separates partial OS open observations from output estimates including zero', () => {
+  for (const count of [0,9]) {
+    const run = { inferred:0, finished:false };
+    const recorded = observeLib.runEvent({type:'run.finished',exitCode:0,kernel:{restricted:true},
+      denials:{count,coverage:'openat',signal:'kernel-native',complete:false,outputCount:0}}, 'f'.repeat(32),run);
+    assert.equal(recorded.observedOpenFailures,count);
+    assert.equal(recorded.inferredKernelBlocks,0);
+    assert.equal(recorded.denialComplete,false);
+    assert.match(observeLib.humanLine(recorded,false), /openat permission errors .*partial coverage/);
+  }
+  const fallback = observeLib.runEvent({type:'run.finished',exitCode:0,kernel:{restricted:true},
+    denials:{count:0,signal:'workload-output'}},'a'.repeat(32),{inferred:0,finished:false});
+  assert.equal(fallback.observedOpenFailures,undefined);
+  assert.match(observeLib.humanLine(fallback,false), /incomplete coverage/);
+});

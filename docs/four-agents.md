@@ -61,3 +61,39 @@ Secvelope is [open source](../LICENSE) and free for personal use. You can also r
 software internally under the [open-source terms](../COMMERCIAL-LICENSE.md).
 [Commercial support](../COMMERCIAL-SUPPORT.md) includes weekly fixes for applicable CVEs
 and security rule updates. Your agreement defines response and patch commitments for known threats.
+
+## Draft a project file policy without a model
+
+The [interactive examples](https://secvelope.yadriworks.ai/) use four different projects. Choose one prompt per initialized project. Pass the quoted sentence as one argument to `secvelope policy draft`. Each example uses eight rules. The project policy applies to every connected agent in that project.
+
+### Claude Code · patch checkout
+
+> Claude Code may read the project, edit only src/, never read secrets, never read .git/, never read .claude/, never read production/, never read customer-data/, and never edit src/generated/.
+
+Use the reviewed project hook. Check that an edit under src/ succeeds and an edit under src/generated/ is denied. Let the owner run tests separately.
+
+### Codex · maintain a regression suite
+
+> Codex may read the project, edit only tests/, never read secrets, never read .git/, never read .codex/, never read production/, never read customer-data/, and never edit tests/snapshots/.
+
+Have a trusted executor check a write to tests/example.js and one to tests/snapshots/example.js. Only the first should pass. Installing the CLI alone cannot intercept Codex tools.
+
+### Third-party reporting agent · prepare a weekly summary
+
+> The agent may read the project, edit only reports/, never read secrets, never read .git/, never read raw-records/, never read production/, never read payroll/, and never edit reports/approved/.
+
+Route the agent through a trusted executor. Allow a report draft. Confirm that payroll reads and approved-report changes fail. Keep raw records outside the project when possible.
+
+### Third-party publishing agent · prepare documentation
+
+> The third-party agent may read the project, edit only docs/, never read secrets, never read .git/, never read internal/, never read contracts/, never read customer-data/, and never edit docs/published/.
+
+Use an executor that stops on errors and dispatches only the exact request explicitly allowed in enforce mode. Check that draft edits pass and publication fails. An external publishing API needs its own controls.
+
+### Confirm the boundary
+
+Run `secvelope policy show`, `secvelope policy audit` and `secvelope policy simulate`. Inspect all changes before `secvelope policy apply`. Confirm the active rules and enforce mode with `secvelope status`. Watch `secvelope trustview` in a second terminal in the same project. Use synthetic data to reproduce one allow and one denial. The secret rules match names, and file policies restrict routed actions. Process isolation requires a separate supported kernel run.
+
+If the assistant asks for npm test, keep shell access denied. Review scripts and dependencies yourself. Check `secvelope doctor` and run `secvelope run -- npm test` only in a correctly configured project. Stop if confinement is unavailable. Check the number of tests executed. Workflow acceptance still requires evidence from the designated independent service.
+
+Local drafting, validation, enforcement, the single-policy loopback listener and receipt verification ship with Developer Edition. Managed multi-agent operations and tenant administration belong to the separate commercial service.

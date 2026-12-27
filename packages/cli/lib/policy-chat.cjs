@@ -59,6 +59,25 @@ async function guide(input, print) {
   return request.join(', ');
 }
 
+// A goal is not a permission. Recognize only a bare opening. A longer
+// sentence may contain restrictions and must go through the usual checks.
+const opening = /^(?:i (?:want|need) to |please )?protect (?:my |the |our )?(?:coding )?agent(?: and (?:avoid|prevent) (?:any )?wrongful actions)?[.!?]?$/i;
+async function chooseJob(input, print) {
+  print('What job should the agent do? Type code for project files, refund for a guided refund, or workflow for other approvals.');
+  print('This choice stays local. It grants no permissions. Use /cancel to return.');
+  const job = (await input())?.trim().toLowerCase();
+  if (!job || job === '/quit') return '/quit';
+  if (job === 'code') return '/guide';
+  if (job === 'refund' || job === 'workflow') {
+    print(job === 'refund' ? 'For a synthetic exercise, run secvelope workflow guide in an empty folder.' :
+      'A multi-step job needs a connected executor. Run secvelope help workflow to review the supported steps.');
+    print('Closing file chat without saving. No workflow was activated.');
+    return '/quit';
+  }
+  if (job !== '/cancel') print('No job selected. Describe your file rules in full or type /start to try again.');
+  return null;
+}
+
 // Only the current message goes to the model. The session, base policy and
 // comparisons stay here. A chat command is never interpreted as model output.
 async function chat({ project, model, input, print, baseDigest, propose = proposePolicy }) {
@@ -71,6 +90,7 @@ async function chat({ project, model, input, print, baseDigest, propose = propos
   print('Project policy · ' + loaded.policy.mode + ' mode · policy chat');
   if (model===null) print('Built-in translator · no model or network requests.');
   else print('Only your current message and derived target names go to ' + (model.destination || 'local Ollama') + '. Avoid sensitive data.');
+  print('Type /start to choose a job.');
   print('Type /guide for three questions, or describe the rules in your own words.');
   print('Example  Let the agent read README.md but never access .env');
   print('Add restrictions one message at a time. A new read or edit scope replaces the previous one.');
@@ -82,7 +102,11 @@ async function chat({ project, model, input, print, baseDigest, propose = propos
   function pending() {
     const rules = unresolved.at(-1);
     print('The last request was rejected. '+unresolved.length+' unresolved. Saving is paused.');
-    if (rules) print('Use /offline to preview the built-in reading of the rejected request.');
+    if (rules) {
+      print('Suggested correction from the local parser. No changes yet.');
+      for (const rule of rules) print((rule.op === 'deny-write' ? 'Block changes to ' : 'Block access to ') + JSON.stringify(rule.target));
+      print('Use /offline to preview this correction with your previous rules, or /discard to reject it.');
+    }
     print('Use /discard to drop that rejected request explicitly, /reset to start over or /quit.');
   }
   function checkBase(view) {
@@ -91,6 +115,14 @@ async function chat({ project, model, input, print, baseDigest, propose = propos
   }
   while (true) {
     let message = (await input())?.trim();
+    if (message === '/start' || (!history.length && !unresolved.length && opening.test(message))) {
+      if (history.length || unresolved.length) {
+        print('Use /show to review the current work or /reset to clear it before choosing another job.');
+        continue;
+      }
+      message = await chooseJob(input, print);
+      if (message === null) continue;
+    }
     if (message === '/guide') {
       if (history.length) {
         print('A preview already exists. Use /show to review it or /reset to start over.');
@@ -148,6 +180,16 @@ async function chat({ project, model, input, print, baseDigest, propose = propos
     }
     if (!offline && message.startsWith('/')) {
       print('Use /guide, /show, /undo, /reset, /save or /quit. Applying a policy is separate.');
+      continue;
+    }
+    // A file draft cannot authorize shell execution, even if a model
+    // interprets the rest of a mixed request as valid file operations.
+    if (!offline && /\bnpm\s+(?:run\s+)?test\b/i.test(message)) {
+      unresolved.push(null);
+      print('File policies cannot grant npm test. The entire message was rejected and the preview is unchanged.');
+      print('Project owner only · Review the test scripts and dependencies. In a configured project, check secvelope doctor before using secvelope run -- npm test in a separate terminal.');
+      print('Stop if confinement is unavailable. This does not give the agent a shell or supply independent workflow evidence.');
+      print('Use /discard to drop this message, repeat any file restrictions, then /show and /save. Approval is separate.');
       continue;
     }
     if (history.length >= 32) {

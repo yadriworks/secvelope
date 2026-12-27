@@ -372,3 +372,25 @@ widen them:
   launch refuses with an actionable diagnostic and never retries silently.
 - If a writable directory holds an unmasked secret and masks cannot be applied,
   the launch refuses.
+
+### Optional guest observation experiment
+
+A dedicated Linux test guest can run the one-shot observer in
+`scripts/guest-open-counter.py`. Review it with the guest administrator before
+use. It requires guest root, available syscall tracepoints and perf counters.
+It is a source-only diagnostic for an isolated test machine. The CLI does
+not install the helper or request privileges to start it. Avoid shared hosts.
+
+From a trusted guest console, an administrator can run
+`/usr/bin/python3 -ISB /trusted/path/guest-open-counter.py UID` as guest root,
+using the numeric non-root UID of the guest runtime operator. Use a reviewed,
+administrator-owned script. Wait for the readiness message. Submit one
+controlled run and let the helper exit. Check that the observer socket is gone.
+
+The run summary reports `observedOpenFailures` separately from the output
+estimate `inferredKernelBlocks`. The counter observes permission errors from
+openat calls in the measured workload, including startup. It records no
+paths. It cannot identify the responsible policy or observe all other calls.
+A zero or missing counter never establishes that every operation succeeded.
+Run reports and Trust View observations are local diagnostics. Receipt chain
+verification covers signed events and does not authenticate an entire report.

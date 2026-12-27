@@ -57,7 +57,7 @@ async function run(project,{amount,manager,print=()=>{},launch=worker,afterDeliv
     if (row.state==='closed') {
       await probe(row);
       const report = await view(project,digest);
-      check(report.refunds.length===1 && report.refunds[0].request===request &&
+      check(report.delivery==='confirmed' && report.refunds.length===1 && report.refunds[0].request===request &&
         report.workers.some(w=>w.phase==='closed' && w.report),'Closed case requires reconciliation.');
       return report;
     }
@@ -83,9 +83,9 @@ async function run(project,{amount,manager,print=()=>{},launch=worker,afterDeliv
       await evidence(row,edge,randomUUID());
     }
     if (row.state==='execute') {
-      const id = await store.deliver();
-      if (afterDelivery) await afterDelivery(id);
-      await trace(row,'service','local ledger','CONFIRMED');
+      const {id,created} = await store.deliverOnce();
+      if (created && afterDelivery) await afterDelivery(id);
+      await trace(row,'service','local ledger',created ? 'CONFIRMED' : 'RECONCILED');
       await evidence(row,edge,randomUUID());
     }
     await action(row,edge.actor,edge.action);

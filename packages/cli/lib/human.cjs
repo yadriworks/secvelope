@@ -119,12 +119,12 @@ function runSummary(report, { plan, mode, events, cwd, color }) {
   const count = rules ? rules.length + ' project rule' + (rules.length === 1 ? '' : 's') : 'unknown project rules';
   const creation = kernel.creation === 'safe-subtrees' ? 'new files only in ' + (roots.length ? roots.join(', ') : 'granted subtrees') : 'no new files';
   const exit = Number.isInteger(report.exitCode) ? 'exit ' + report.exitCode : 'exit signal ' + (report.signal || 'unknown');
-  // Landlock reports no denials. The count comes from the workload's own
-  // EACCES/EPERM/EROFS output (report.denials); a report without it (older
-  // runs) says the denials were not observable.
+  // Separate the optional guest counter from output-derived estimates.
+  const { openObservation, openPhrase } = require('./runs.cjs');
   const denials = report.denials && Number.isInteger(report.denials.count) ? report.denials : null;
-  const denialsBit = !denials ? 'denials not observable' : denials.count === 0 ? 'no refused file access in the output' : null;
-  const refused = denials && denials.count > 0;
+  const measured = openObservation(denials);
+  const denialsBit = measured ? openPhrase(denials.count) : !denials ? 'denials not observable' : denials.count === 0 ? 'no refused file access in the output · incomplete coverage' : null;
+  const refused = !measured && denials && denials.count > 0;
   const parts = [
     'tier 2 kernel ' + (kernel.restricted === true ? 'restricted' : 'not restricted') + ' (Landlock ABI ' + kernel.abi + (kernel.qualified === false ? ', not release-qualified' : '') + ')',
     'mode ' + mode,

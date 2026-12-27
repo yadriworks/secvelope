@@ -286,3 +286,23 @@ test('lost kernel evidence suspends dispatch, including a second caller and rest
   assert.deepEqual(report.sample.refunds,[]);
   assert.equal(report.sample.workers[0].report,null);
 });
+
+test('interrupted credits reconcile once, with no repeated callback or duplicate after partial restore', async t=>{
+  const {project,binding,options}=await sample(t);
+  let callbacks=0;
+  const afterDelivery=()=>{ callbacks++;throw new Error('lost acknowledgement'); };
+  await assert.rejects(runSample(project,{...options,afterDelivery}),/lost acknowledgement/);
+  const before=await workflow.trust(project,undefined,observations);
+  assert.equal(before.sample.delivery,'confirmed');
+  const report=await runSample(project,{...options,afterDelivery});
+  assert.deepEqual(report.refunds,before.sample.refunds);
+  assert(report.decisions.some(d=>d.outcome==='RECONCILED'));
+  assert.equal(callbacks,1);
+  await workflow.withActive(project,binding.digest,({db})=>db.exec('UPDATE sample_refund SET cents=99'));
+  assert.equal((await workflow.trust(project,undefined,observations)).sample.delivery,'conflict');
+  await assert.rejects(runSample(project,options),/reconciliation/);
+  await workflow.withActive(project,binding.digest,({db})=>db.exec('DELETE FROM sample_refund'));
+  assert.equal((await workflow.trust(project,undefined,observations)).sample.delivery,'missing');
+  await assert.rejects(runSample(project,options),/reconciliation/);
+  assert.equal(callbacks,1);
+});

@@ -74,6 +74,8 @@ function describe(sample) {
     lines.push(JSON.stringify(phase)+' · '+(report ? 'worker '+JSON.stringify(report.runId)+
       ' · '+JSON.stringify(report.backend)+' · order '+JSON.stringify(report.order)+
       ' · directory '+JSON.stringify(report.directory)+' · qualified '+(report.qualified===true) : 'exit unknown'));
+  if (sample.delivery) lines.push('Delivery · '+JSON.stringify(sample.delivery) +
+    (['confirmed','pending','not started'].includes(sample.delivery) ? '' : ' · pause and reconcile before retrying'));
   lines.push('Synthetic ledger entries '+sample.refunds.length+'. No real payments.');
   return lines.join('\n');
 }

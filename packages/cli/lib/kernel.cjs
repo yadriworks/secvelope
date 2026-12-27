@@ -16,7 +16,7 @@ const { compileRules, literalSubtree } = require('./kernel-compile.cjs');
 const { prepareNative, cleanupNative, assertBinaryUnchanged, assertSeccompProfileUnchanged } = require('./kernel-native.cjs');
 const { runtimeFor, opensslConfigFor, planText, probeArgs, runArgs, ttyOption, maskPlan, scratchRules, MASK_SENTINEL, REPORT_FIFO, EGRESS_BRIDGE, egressRules } = require('./kernel-launch.cjs');
 const { execFileSync } = require('node:child_process');
-const { createGuestReport, supervisedRunArgs, collectGuestReport, removeGuestReport, REPORT_LIMIT } = require('./kernel-guest.cjs');
+const { guestOpenCount, createGuestReport, supervisedRunArgs, collectGuestReport, removeGuestReport, REPORT_LIMIT } = require('./kernel-guest.cjs');
 // The private report pipe. On Linux the supervisor creates it (mode 0600) inside the state folder the container sees
 // read-only, and holds it open for reading and writing so the launcher's open never blocks. Only the launcher writes to
 // it, once, before it confines itself; the bytes that arrive go straight to the strict report check, never to a file.
@@ -342,7 +342,7 @@ async function runPrepared({options,root,selected,compiled,info,built,proxy = nu
   const mac = process.platform === 'darwin';
   // The report always travels over the private pipe; the run result names that transport explicitly.
   const channelBuilt = {...built,reportChannel:'fd'};
-  let result, made = null, pipe = null, guestReport = null, reportBytes;
+  let result, made = null, pipe = null, guestReport = null, reportBytes, openDenials = null;
   const abort = watchAbort(options.signal);
   try {
     if (mac) guestReport = await createGuestReport(); else pipe = openReportPipe(built.state);
@@ -362,7 +362,7 @@ async function runPrepared({options,root,selected,compiled,info,built,proxy = nu
     try { await removeOwned(name); } finally {
       try { await removeGuestMask(made); } finally {
         try { if (pipe !== null) { try { reportBytes = collectReport(pipe); } finally { fs.closeSync(pipe); } } } finally {
-          if (guestReport !== null) { try { if (result) reportBytes = await collectGuestReport(guestReport); } finally { await removeGuestReport(guestReport); } }
+          if (guestReport !== null) { try { if (result) { reportBytes = await collectGuestReport(guestReport); openDenials = await guestOpenCount(guestReport); } } finally { await removeGuestReport(guestReport); } }
         }
       }
     }
@@ -376,7 +376,7 @@ async function runPrepared({options,root,selected,compiled,info,built,proxy = nu
   if (typeof options.onLaunchReport === 'function') await options.onLaunchReport(finished.kernel);
   // A run ended on the host's request is reported as stopped, so its exit receipt records a killed run.
   const requested = abort.aborted() && !finished.stopped ? {stopped:'aborted'} : {};
-  return {...finished,...requested,denialTelemetry:telemetry};
+  return {...finished,...requested,openDenials,denialTelemetry:telemetry};
 }
 // The project setup shares with the VM. An explicit root must pass every check. Started from a folder that cannot be
 // shared (the home folder itself, the filesystem root, or outside home), setup shares no project at all rather than

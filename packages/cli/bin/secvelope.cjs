@@ -1894,11 +1894,16 @@ async function main() {
       throw error;
     }
     const denialsOut=outDenials.result(),denialsErr=errDenials.result();
-    const denials={count:denialsOut.count+denialsErr.count,first:denialsErr.first||denialsOut.first||null,signal:'workload-output',complete:false};
+    const measured=Number.isSafeInteger(result.openDenials) && result.openDenials>=0;
+    const denials=measured ? {count:result.openDenials,signal:'kernel-native',complete:false,
+      breakdown:{fs:result.openDenials,syscall:0,egress:0},coverage:'openat',outputCount:denialsOut.count+denialsErr.count}
+      : {count:denialsOut.count+denialsErr.count,first:denialsErr.first||denialsOut.first||null,signal:'workload-output',complete:false};
     const report={at:new Date().toISOString(),runId,policySource,policySha256:policyDigest(policy),exitCode:result.exitCode,signal:result.signal,stopped:result.stopped||null,denials,kernel:result.kernel,...(notApplied.length?{notApplied}:{})};
     // The signed kernel.exit follows every recorded launch, including a run stopped by the timeout or the egress watchdog (exit code 137).
     let exitReceiptError=null;
-    if(launchedKernel?.network==='filtered-proxy' && result.denialTelemetry)
+    if(launchedKernel && measured)
+      launchedKernel={...launchedKernel,denialTelemetry:{available:true,signal:'kernel-native',breakdown:denials.breakdown}};
+    else if(launchedKernel?.network==='filtered-proxy' && result.denialTelemetry)
       launchedKernel={...launchedKernel,denialTelemetry:result.denialTelemetry};
     if(launchedKernel){try{await kernelReceipts.appendKernelExitReceipt({project:loaded.project,runId,kernel:launchedKernel,exitCode:result.exitCode,signal:result.signal,stopped:result.stopped});}catch(error){exitReceiptError=error;}}
     emit('run.finished',{exitCode:result.exitCode,signal:result.signal,kernel:result.kernel,denials});

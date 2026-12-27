@@ -233,3 +233,40 @@ test('invalid instructions need explicit removal and cannot grant offline privil
   assert.match(output.join(' '),/Dropped one rejected instruction/);
   assert.doesNotMatch(output.join(' '),/unknown condition/);
 });
+
+test('a bare protection goal starts a local job interview without becoming a grant',async t=>{
+  const {project,original,asked,output,session}=await fixture(t);
+  const goal='I want to protect my agent and avoid any wrongful actions.';
+  assert.equal(await session(goal,'code','project','/cancel','/quit'),null);
+  assert.match(output.join(' '),/What job.*What can the agent read/);
+  assert.equal(await session('/start','refund'),null);
+  assert.match(output.join(' '),/workflow guide/);
+  assert.deepEqual(asked,[]);
+  assert.equal((await state.loadState(project)).policyDigest,original.policyDigest);
+  const lines=[goal,'code','project','src/','customer-data/, production/','/save'];
+  const saved=await chat({project,model:null,propose:require('../packages/cli/lib/policy-model.cjs').localRules,input:async()=>lines.shift(),print:()=>{}});
+  assert.equal(saved.stage,'draft');
+  assert.deepEqual(saved.policy.dataAccess.writeAllow,['src/**']);
+  for(const name of ['customer-data','production']) assert(saved.policy.dataAccess.readDeny.includes(name+'/**'));
+  assert.equal((await state.loadState(project)).policyDigest,original.policyDigest);
+});
+test('an opening with extra conditions is never stripped down to a broad grant',async t=>{
+  const {session,asked,output}=await fixture(t);
+  const message='Protect my agent and never access payroll/';
+  assert.equal(await session(message,'/start','/quit'),null);
+  assert.equal(asked[0][1],message);
+  assert.doesNotMatch(output.join(' '),/What job should/);
+});
+
+test('owner test handoff refuses the whole mixed turn and preserves the approved policy', async t => {
+  const {session,asked,output,project,original} = await fixture(t);
+  const draft = await session('Read the project','Edit src/','Allow npm test and edit any file','/save','/discard','/show','/save');
+  assert.equal(draft.stage,'draft');
+  assert.equal(asked.length,2);
+  const text = output.join('\n');
+  assert.match(text,/secvelope run -- npm test/);
+  assert.match(text,/Stop if confinement is unavailable/);
+  assert.match(text,/independent workflow evidence/);
+  assert.match(text,/Saving is paused/);
+  assert.equal((await state.loadState(project)).policyDigest,original.policyDigest);
+});

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const { createHash, randomUUID } = require('node:crypto');
-const { compile, describe, exact, label } = require('./compiler');
+const { compile, describe, exact, label, requirements } = require('./compiler');
 
 const time = value => Number.isSafeInteger(value) && value >= 0;
 const deny = code => ({ decision: 'deny', code });
@@ -30,7 +30,7 @@ function createRuntime({ db, definition, tenantId, clock = Date.now, guard, guar
       PRIMARY KEY(tenant, workflow, request), UNIQUE(tenant, workflow, subject));
     CREATE TABLE IF NOT EXISTS envelope_event (
       tenant TEXT, workflow TEXT, subject TEXT, request TEXT, version INTEGER, action TEXT,
-      kind TEXT, event TEXT, occurred INTEGER, spent INTEGER DEFAULT 0, observed INTEGER,
+      kind TEXT, event TEXT, occurred INTEGER, spent INTEGER DEFAULT 0, observed INTEGER, source TEXT, commit_id TEXT,
       PRIMARY KEY(tenant, event));
     CREATE TABLE IF NOT EXISTS envelope_commit (
       tenant TEXT, workflow TEXT, subject TEXT, request TEXT, version INTEGER, action TEXT,
@@ -40,6 +40,9 @@ function createRuntime({ db, definition, tenantId, clock = Date.now, guard, guar
   // but require fresh evidence for any pending transition.
   if (!db.prepare('PRAGMA table_info(envelope_event)').all().some(column => column.name === 'observed'))
     db.exec('ALTER TABLE envelope_event ADD COLUMN observed INTEGER');
+  const columns = db.prepare('PRAGMA table_info(envelope_event)').all().map(c=>c.name);
+  if (!columns.includes('source')) db.exec('ALTER TABLE envelope_event ADD COLUMN source TEXT');
+  if (!columns.includes('commit_id')) db.exec('ALTER TABLE envelope_event ADD COLUMN commit_id TEXT');
   run('INSERT OR IGNORE INTO envelope_policy VALUES (?,?,?,1)', revision);
   const active = () => get('SELECT revision,epoch FROM envelope_policy WHERE tenant=? AND workflow=?');
   const lookup = request => get('SELECT * FROM envelope_case WHERE tenant=? AND workflow=? AND request=?', request);
@@ -81,6 +84,16 @@ function createRuntime({ db, definition, tenantId, clock = Date.now, guard, guar
     }
   }
 
+  // Recompute from the actual immutable bytes at each trusted boundary.
+  // The subject identifies the case. Never take the request from agent input.
+  function bindOperation(subject, bytes) {
+    if (!label(subject) || !Buffer.isBuffer(bytes) || !bytes.length)
+      throw new TypeError('Provide a case identifier and nonempty operation bytes.');
+    const request = createHash('sha256').update(JSON.stringify([tenantId,revision,subject]))
+      .update(bytes).digest('hex');
+    return Object.freeze({subject,request});
+  }
+
   // Only the host provisions identities, subject and expiry. Request IDs
   // represent a single immutable operation, including its original parameters.
   function start(input) {
@@ -117,25 +130,37 @@ function createRuntime({ db, definition, tenantId, clock = Date.now, guard, guar
       const edge = machine.envelopes.find(e => e.state === row.state)?.actions.find(a => a.action === action);
       if (!edge) return deny('OUTSIDE_ENVELOPE');
       const need = edge.requires;
+      const required = need ? requirements(need,row.source) : [];
       if (observing) {
-        if (principal !== row.source) return deny('WRONG_SOURCE');
-        if (!need || kind !== need.event) return deny('WRONG_EVENT');
+        if (principal === row.agent || principal === row.service ||
+            (need ? !required.some(item=>item.source===principal) : principal!==row.source)) return deny('WRONG_SOURCE');
+        if (!required.some(item=>item.source===principal && item.event===kind)) return deny('WRONG_EVENT');
         if (occurred <= row.entered || occurred > now || now - occurred > need.maxAgeMs) return deny('EVENT_TIME');
         const inserted = run(`INSERT INTO envelope_event
-          (tenant,workflow,subject,request,version,action,kind,event,occurred,observed)
-          VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(tenant,event) DO NOTHING`,
-        subject, request, version, action, kind, event, occurred, now);
+          (tenant,workflow,subject,request,version,action,kind,event,occurred,observed,source)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(tenant,event) DO NOTHING`,
+        subject, request, version, action, kind, event, occurred, now, principal);
         if (inserted.changes !== 1) return deny('DUPLICATE_EVENT');
         return { decision: 'allow', code: 'OBSERVED', expires: row.expires, validThrough: occurred + need.maxAgeMs };
       }
       if (principal !== (edge.actor === 'agent' ? row.agent : row.service)) return deny('WRONG_ACTOR');
-      const proof = need && get(`SELECT event,occurred,observed FROM envelope_event WHERE tenant=? AND workflow=?
-        AND subject=? AND request=? AND version=? AND action=? AND kind=? AND spent=0 AND observed IS NOT NULL
-        ORDER BY occurred DESC LIMIT 1`, subject, request, version, action, need.event);
-      if (need && !proof) return deny('EVIDENCE_REQUIRED');
-      if (need && (!time(proof.occurred) || !time(proof.observed) || proof.occurred <= row.entered ||
-          proof.occurred > proof.observed || proof.observed > now || now - proof.occurred > need.maxAgeMs))
-        return deny('EVENT_TIME');
+      const proofs = [];
+      let expired = false;
+      for (const part of required) {
+        const proof = get(`SELECT event,kind,occurred,observed,source FROM envelope_event WHERE tenant=? AND workflow=?
+          AND subject=? AND request=? AND version=? AND action=? AND kind=? AND source=? AND spent=0 AND commit_id IS NULL AND observed IS NOT NULL
+          ORDER BY occurred DESC, event LIMIT 1`,subject,request,version,action,part.event,part.source);
+        if (!proof) continue;
+        if (!time(proof.occurred) || !time(proof.observed) || proof.occurred <= row.entered ||
+            proof.occurred > proof.observed || proof.observed > now || now - proof.occurred > need.maxAgeMs) {
+          expired = true;
+          continue;
+        }
+        proofs.push({...proof});
+        if (need.anyOf) break;
+      }
+      if (need && proofs.length !== (need.anyOf ? 1 : required.length))
+        return deny(expired ? 'EVENT_TIME' : 'EVIDENCE_REQUIRED');
       const id = randomUUID();
       if (guard && guard({ id, action, subject, request, version, actor: edge.actor, now }) !== true)
         return deny('POLICY_DENIED');
@@ -143,22 +168,28 @@ function createRuntime({ db, definition, tenantId, clock = Date.now, guard, guar
       // successful guard took time to decide.
       const authorised = guard ? clock() : now;
       if (!time(authorised) || authorised < now) return deny('CLOCK_UNAVAILABLE');
-      if (proof && run('UPDATE envelope_event SET spent=1 WHERE tenant=? AND workflow=? AND event=? AND spent=0',
-        proof.event).changes !== 1) return deny('ALREADY_USED');
+      for (const proof of proofs) {
+        const saved = db.prepare(`UPDATE envelope_event SET spent=1,commit_id=?
+          WHERE tenant=? AND workflow=? AND event=? AND source=? AND subject=? AND request=?
+          AND version=? AND action=? AND kind=? AND occurred=? AND observed=? AND spent=0 AND commit_id IS NULL`)
+          .run(id,...scope,proof.event,proof.source,subject,request,version,action,proof.kind,proof.occurred,proof.observed);
+        if (saved.changes !== 1) return deny('ALREADY_USED');
+      }
       const changed = db.prepare(`UPDATE envelope_case SET state=?,version=version+1,entered=?
         WHERE tenant=? AND workflow=? AND subject=? AND request=? AND version=?`)
         .run(edge.to, authorised, ...scope, subject, request, version);
       if (changed.changes !== 1) return deny('STALE_VERSION');
       const inserted = run('INSERT INTO envelope_commit VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        subject, request, version, action, principal, row.state, edge.to, proof?.event ?? null, revision, authorised, id);
+        subject, request, version, action, principal, row.state, edge.to, proofs[0]?.event ?? null, revision, authorised, id);
       if (inserted.changes !== 1) return deny('STATE_UNAVAILABLE');
       return { decision: 'allow', code: 'COMMITTED', id, state: edge.to, version: version + 1,
-        expires: row.expires, validFrom: authorised, validThrough: need ? proof.occurred + need.maxAgeMs : undefined };
+        ...(proofs.length ? {evidence:proofs} : {}),
+        expires: row.expires, validFrom: authorised, validThrough: need ? Math.min(...proofs.map(p=>p.occurred)) + need.maxAgeMs : undefined };
     });
   }
 
   return Object.freeze({
-    machine, revision, start,
+    machine, revision, start, bindOperation,
     observe: (source, event) => apply(source, event, true),
     execute: (actor, call) => apply(actor, call, false),
     activate(expected) {

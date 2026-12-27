@@ -5,7 +5,9 @@
 import ctypes
 import json
 import os
+import socket
 import stat
+import struct
 import subprocess
 import sys
 
@@ -64,6 +66,27 @@ def mount_sys(namespace):
     require(os.waitpid(child, 0)[1] == 0)
 
 
+def observe(pid):
+    # Only an operator-provisioned, local guest observer can attest a count.
+    # Without one the normal launch still enforces the policy.
+    address = "/var/tmp/secvelope-observer/count.sock"
+    directory = os.path.dirname(os.path.abspath(__file__))
+    if not os.path.exists(address):
+        return
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as conn:
+            conn.settimeout(2)
+            conn.connect(address)
+            if struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1] not in (0, 65534):
+                return
+            conn.sendall(("%d %s" % (pid, os.path.basename(directory))).encode("ascii"))
+            if conn.recv(16) == b"ready":
+                with open(os.path.join(directory, "count.enabled"), "xb"):
+                    pass
+    except OSError:
+        return
+
+
 def seal(args):
     # Resolve the stopped init via the runtime's own state, never a PID
     # supplied by the project. Pin the namespace before changing it.
@@ -94,6 +117,7 @@ def seal(args):
     top = os.stat(sys_path, follow_symlinks=False)
     require(stat.S_ISDIR(top.st_mode) and stat.S_IMODE(top.st_mode) == 0)
     require(os.statvfs(sys_path).f_flag & os.ST_RDONLY)
+    observe(pid)
 
 
 def main(args):

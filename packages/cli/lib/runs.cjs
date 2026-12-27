@@ -17,7 +17,7 @@ const claudeHook = require('./claude-hook.cjs');
 const { redactErrorText } = require('./redact-error.cjs');
 
 const RUN_FILE_RE = /^([0-9a-f]{32})\.(json|ndjson)$/;
-// The one signal available today: the workload's own error text. Landlock
+// The fallback signal is the workload's own error text. Landlock
 // ABI 3-5 writes no denial record, and the launcher sees nothing after it
 // hands the process to the kernel, so a refused open() is only visible when
 // the workload prints the errno it got (EACCES for a Landlock denial, EROFS
@@ -80,7 +80,15 @@ function countDeniedLines(texts) {
   for (const text of texts) counter.push(text);
   return counter.result();
 }
+function openObservation(denials) {
+  if (!plainObject(denials) || denials.signal !== 'kernel-native' || denials.coverage !== 'openat' || counter(denials.count) === null) return null;
+  return { observedOpenFailures: denials.count, inferredKernelBlocks: counter(denials.outputCount), denialComplete: false };
+}
+function openPhrase(count) {
+  return count + ' openat permission errors · OS counter · partial coverage · includes startup';
+}
 function denialPhrase(denials) {
+  if (openObservation(denials)) return openPhrase(denials.count);
   if (!denials || !Number.isInteger(denials.count) || denials.count <= 0) return null;
   const noun = denials.count === 1 ? 'file access was' : 'file accesses were';
   const first = safeDenied(denials.first), firstLine = safeDenied(denials.firstLine);
@@ -179,6 +187,7 @@ function counter(value) { return Number.isSafeInteger(value) && value >= 0 && va
 // A recorded denials object reduced to bounded, fixed fields: no path, host or text is carried over here.
 function denialTelemetry(denials) {
   if (!plainObject(denials) || counter(denials.count) === null) return null;
+  if (openObservation(denials)) return { count: denials.count, signal: denials.signal, complete: false, breakdown: null };
   const authoritative = AUTHORITATIVE_SIGNALS.has(denials.signal);
   const signal = authoritative ? denials.signal : 'workload-output-inferred';
   let breakdown = null;
@@ -229,7 +238,7 @@ function buildRunSummary(runsDir, runId) {
     runId, at: at || new Date(0).toISOString(),
     exitCode: report && Number.isInteger(report.exitCode) ? report.exitCode : null,
     signal: report ? (report.signal ?? null) : null,
-    complete, eventsRecorded, inferredKernelBlocks, firstDenied, refused,
+    complete, eventsRecorded, inferredKernelBlocks, firstDenied, refused, ...openObservation(runDenials),
     denialSignal: telemetry ? telemetry.signal : null, denialComplete: telemetry ? telemetry.complete : null, denialBreakdown: telemetry ? telemetry.breakdown : null,
     policySha256: report ? (report.policySha256 ?? null) : null,
     policySource: report ? (report.policySource ?? null) : null,
@@ -256,6 +265,7 @@ function readRun(stateDir, runId) {
   const denialInfo = denialTelemetry(recorded) || { count: null, signal: 'workload-output-inferred', complete: false, breakdown: null };
   return {
     kind: 'kernel-run', runId, report,
+    ...(openObservation(recorded) ? { observedOpenFailures: recorded.count } : {}),
     denialSignal: denialInfo.signal, denialComplete: denialInfo.complete, denialBreakdown: denialInfo.breakdown,
     reportUnreadable: reportInfo.present && reportInfo.unreadable,
     ruleset, finished,
@@ -411,6 +421,7 @@ function finishedLine(report, finished, inferredCount) {
   }
   const parts = [`exit ${exitCode}`];
   const denials = report ? (report.denials && Number.isInteger(report.denials.count) ? report.denials : null) : eventDenials(finished);
+  if (openObservation(denials)) return parts.concat(openPhrase(denials.count)).join(' · ');
   const structured = denialTelemetry(denials);
   const phrase = structured && structured.signal !== 'workload-output-inferred' && structured.count > 0
     ? structuredPhrase(structured) : denialPhrase(denials);
@@ -506,6 +517,7 @@ function runListLine(run) {
   // so its 'incomplete' state must not be explained as an ordinary "no
   // finish recorded" — that would name the wrong cause.
   if (run.unreadable) detail = 'unreadable (not a private file)';
+  else if (Number.isSafeInteger(run.observedOpenFailures)) detail = openPhrase(run.observedOpenFailures);
   else if (run.complete && run.denialSignal && run.denialSignal !== 'workload-output-inferred' && run.inferredKernelBlocks !== null) {
     const layers = run.denialBreakdown ? ` (fs ${run.denialBreakdown.fs}, syscall ${run.denialBreakdown.syscall}, egress ${run.denialBreakdown.egress})` : '';
     detail = `${run.inferredKernelBlocks} denial${run.inferredKernelBlocks === 1 ? '' : 's'} recorded by ${run.denialSignal}${layers}${run.denialComplete ? '' : ', not a complete list'}`;
@@ -517,7 +529,7 @@ function runListLine(run) {
   else if (run.inferredKernelBlocks > 0) {
     const noun = run.inferredKernelBlocks === 1 ? 'line' : 'lines', verb = run.inferredKernelBlocks === 1 ? 'mentions' : 'mention';
     detail = `${run.inferredKernelBlocks} ${noun} ${verb} EACCES/EPERM/EROFS — file access refused by the sandbox (inferred${run.firstDenied ? `; first: ${printable(run.firstDenied)}` : ''})`;
-  } else detail = 'no permission errors in output';
+  } else detail = 'no permission errors in output · incomplete coverage';
   return `${time}  ${exitLabel}  ${shortId}  ${detail}`;
 }
 function sessionListLine(session) {
@@ -542,4 +554,4 @@ function renderRunList(view) {
   return lines.join('\n');
 }
 
-module.exports = { MAX_SEGMENTS_READ, createDenialCounter, countDeniedLines, denialPhrase, listRuns, readRun, readGateDecisions, readGateDecisionsLive, summarizeSessions, agentOf, isInferredKernelBlock, renderRunList, renderRun, renderSession, printable };
+module.exports = { openObservation, openPhrase, MAX_SEGMENTS_READ, createDenialCounter, countDeniedLines, denialPhrase, listRuns, readRun, readGateDecisions, readGateDecisionsLive, summarizeSessions, agentOf, isInferredKernelBlock, renderRunList, renderRun, renderSession, printable };

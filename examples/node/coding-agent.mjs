@@ -45,7 +45,7 @@ function run(db) {
     return result;
   });
 
-  const job = { request: 'shipping-1', subject: digest(candidate) };
+  const job = gate.bindOperation(digest(candidate), Buffer.from(candidate.toString()));
   assert.equal(gate.start({ ...job, agent: 'coder', service: 'release', source: 'tests', expires: 60000 }).decision, 'allow');
   const rows = [];
   function record(step, result, expected) {

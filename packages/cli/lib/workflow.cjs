@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { explainRequirement } = require('./envelope/compiler.js');
 const fs = require('node:fs');
 const {setTimeout:delay} = require('node:timers/promises');
 const path = require('node:path');
@@ -92,7 +93,7 @@ function describe(row) {
   for (const {state: name, actions} of row.machine.envelopes) {
     if (!actions.length) lines.push(name + '  (terminal)');
     for (const e of actions) lines.push(name + ' -> ' + e.to + '   ' + e.actor + '   ' + e.action +
-      (e.requires ? '   requires ' + e.requires.event + ' within ' + e.requires.maxAgeMs + ' ms' : ''));
+      (e.requires ? '   requires ' + explainRequirement(e.requires) + ' within ' + e.requires.maxAgeMs + ' ms' : ''));
   }
   if (row.rows) for (const item of row.rows) lines.push([item.passed ? 'PASS' : 'FAIL',item.actor,item.action,item.decision,item.code].join('  '));
   return lines.join('\n');

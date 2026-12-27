@@ -48,9 +48,27 @@ async function collectGuestReport(made) {
   if (read.exitCode !== 0 || typeof read.stdout !== 'string' || read.stdout === '') return undefined;
   return Buffer.from(read.stdout,'utf8');
 }
+// Retrieve only an aggregate from the root-owned observer in the guest.
+async function guestOpenCount(made) {
+  if (!made || !GUEST_REPORT_DIR.test(made.dir)) return null;
+  const client = `import os,socket,struct,sys
+with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET) as conn:
+    conn.settimeout(2)
+    conn.connect('/var/tmp/secvelope-observer/count.sock')
+    if struct.unpack('3i',conn.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[1]!=0:
+        sys.exit(1)
+    conn.sendall(os.path.basename(sys.argv[1]).encode('ascii'))
+    print(int(conn.recv(32)))`;
+  try {
+    const result = await guest(['sh','-c','test -f "$1/count.enabled" && exec /usr/bin/python3 -ISB -c "$2" "$1"','sh',made.dir,client],{timeoutMs:4000});
+    const count = result.stdout.trim();
+    if (result.exitCode === 0 && /^[0-9]{1,9}$/.test(count)) return Number(count);
+  } catch { /* unavailable counts never weaken confinement */ }
+  return null;
+}
 // Removes only the pipe, the bounded copy and the folder this run created; never recursive.
 async function removeGuestReport(made) {
   if (!made || !GUEST_REPORT_DIR.test(made.dir)) return;
-  try { await guest(['rm','-f',made.dir + '/' + REPORT_FIFO,made.dir + '/' + GUEST_REPORT_OUT,made.dir + '/secvelope-runc'],{timeoutMs:15000}); } finally { await guest(['rmdir',made.dir],{timeoutMs:15000}); }
+  try { await guest(['rm','-f',made.dir + '/' + REPORT_FIFO,made.dir + '/' + GUEST_REPORT_OUT,made.dir + '/secvelope-runc',made.dir + '/count.enabled'],{timeoutMs:15000}); } finally { await guest(['rmdir',made.dir],{timeoutMs:15000}); }
 }
-module.exports = { createGuestReport, supervisedRunArgs, collectGuestReport, removeGuestReport, REPORT_LIMIT };
+module.exports = { guestOpenCount, createGuestReport, supervisedRunArgs, collectGuestReport, removeGuestReport, REPORT_LIMIT };

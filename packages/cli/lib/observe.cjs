@@ -191,7 +191,7 @@ function finishFacts(source) {
   const kernel = entries.get('kernel'), refused = entries.get('refused'), denials = entries.get('denials');
   const code = plainObject(refused) ? refused.code : undefined;
   const count = plainObject(denials) ? denials.count : undefined;
-  return { restricted: plainObject(kernel) && kernel.restricted === true, refused: typeof code === 'string' && REFUSAL_CODE.test(code) ? { code } : null,
+  return { observation: runsLib.openObservation(denials), restricted: plainObject(kernel) && kernel.restricted === true, refused: typeof code === 'string' && REFUSAL_CODE.test(code) ? { code } : null,
     count: Number.isSafeInteger(count) && count >= 0 ? count : null };
 }
 function genericDecision(raw) {
@@ -265,8 +265,8 @@ function runEvent(raw, runId, run) {
     const facts = finishFacts(raw);
     // The run's own count when the event carries one; older streams fall back to the stderr access lines seen.
     return { ...base, decision: null, target: null, exitCode: Number.isInteger(exitCode) ? exitCode : null,
-      signal: typeof signal === 'string' ? clean(signal, 16) : null, inferredKernelBlocks: facts.count !== null ? facts.count : run.inferred, eventsRecorded: true, synthesized: false,
-      restricted: facts.restricted, refused: facts.refused, inferredFrom: facts.count !== null ? 'run' : 'stderr-events' };
+      signal: typeof signal === 'string' ? clean(signal, 16) : null, inferredKernelBlocks: facts.count !== null ? facts.count : run.inferred, ...facts.observation, eventsRecorded: true, synthesized: false,
+      restricted: facts.restricted, refused: facts.refused, inferredFrom: facts.observation ? 'workload-output' : facts.count !== null ? 'run' : 'stderr-events' };
   }
   const target = genericTarget(raw);
   return { ...base, decision: genericDecision(raw), target: target.value, detail: genericDetail(raw, target.keys) };
@@ -329,7 +329,8 @@ function runLine(event, color) {
     if (event.refused) return `${head}  finished  refused (${event.refused.code}) · kernel ruleset not confirmed${source}`;
     const outcome = event.exitCode !== null ? `exit ${event.exitCode}` : event.signal ? `stopped by ${event.signal}` : 'no exit code recorded';
     const confirmed = event.restricted === true ? ' · kernel ruleset confirmed' : '';
-    const blocks = event.inferredKernelBlocks ? ` · ${event.inferredKernelBlocks} access${event.inferredKernelBlocks === 1 ? '' : 'es'} blocked by kernel (inferred)` : '';
+    const blocks = Number.isSafeInteger(event.observedOpenFailures) ? ' · ' + runsLib.openPhrase(event.observedOpenFailures)
+      : event.inferredKernelBlocks ? ` · ${event.inferredKernelBlocks} access${event.inferredKernelBlocks === 1 ? '' : 'es'} blocked by kernel (inferred)` : event.restricted ? ' · output only · incomplete coverage' : '';
     return `${head}  finished  ${outcome}${confirmed}${blocks}${source}`;
   }
   const decision = event.decision === 'deny' ? `  ${paintDenied(color)}` : event.decision === 'allow' ? '  allowed' : '';
@@ -696,8 +697,8 @@ async function observeStream({ loaded, id, since, trustLive, json, env = process
       const facts = finishFacts(report);
       write({ schema: SCHEMA, source: 'run', type: 'run.finished', at, sessionId: null, agent: null, runId: filter.id,
         decision: null, target: null, exitCode: Number.isInteger(reportExit) ? reportExit : null,
-        signal: typeof reportSignal === 'string' ? clean(reportSignal, 16) : null, inferredKernelBlocks: facts.count !== null ? facts.count : run.inferred, eventsRecorded: false, synthesized: true,
-        restricted: facts.restricted, refused: facts.refused, inferredFrom: facts.count !== null ? 'run' : null });
+        signal: typeof reportSignal === 'string' ? clean(reportSignal, 16) : null, inferredKernelBlocks: facts.count !== null ? facts.count : run.inferred, ...facts.observation, eventsRecorded: false, synthesized: true,
+        restricted: facts.restricted, refused: facts.refused, inferredFrom: facts.observation ? 'workload-output' : facts.count !== null ? 'run' : null });
       return true;
     }
     return false;

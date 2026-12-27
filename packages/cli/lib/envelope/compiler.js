@@ -11,12 +11,46 @@ function exact(value, keys) {
 function label(value) {
   return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
 }
+// A grouped condition is one transition with multiple independent sources.
+// A catalogue owner supplies source identities, never a model or tool call.
+function validRequirement(proof) {
+  if (proof === null) return true;
+  if (!Number.isSafeInteger(proof?.maxAgeMs) || proof.maxAgeMs < 1) return false;
+  if (exact(proof, ['event','maxAgeMs'])) return label(proof.event);
+  const operator = Object.hasOwn(proof, 'allOf') ? 'allOf' : 'anyOf';
+  const items = operator === 'allOf' ? proof.allOf : proof.anyOf;
+  if (!exact(proof,[operator,'maxAgeMs']) || !Array.isArray(items) ||
+      items.length < 2 || items.length > 8) return false;
+  const kinds = new Set(), sources = new Set();
+  for (const item of items) {
+    if (!exact(item,['event','source']) || !label(item.event) || !label(item.source) ||
+        kinds.has(item.event) || sources.has(item.source) || ['agent','service'].includes(item.source)) return false;
+    kinds.add(item.event);
+    sources.add(item.source);
+  }
+  return true;
+}
+function freezeRequirement(proof) {
+  if (!proof) return null;
+  const maxAgeMs = proof.maxAgeMs;
+  if (Object.hasOwn(proof,'event')) return Object.freeze({event:proof.event,maxAgeMs});
+  const all = Object.hasOwn(proof,'allOf');
+  const parts = (all ? proof.allOf : proof.anyOf).map(({event,source})=>Object.freeze({event,source}));
+  Object.freeze(parts);
+  return Object.freeze(all ? {allOf:parts,maxAgeMs} : {anyOf:parts,maxAgeMs});
+}
+function requirements(need, source) {
+  return need.allOf || need.anyOf || [{event:need.event,source}];
+}
+function explainRequirement(need) {
+  if (need.event) return need.event;
+  return (need.allOf ? 'all of ' : 'any of ') +
+    requirements(need).map(item=>item.event+' from '+item.source).join(', ');
+}
 function validFunction(fn) {
   if (!exact(fn, ['action', 'from', 'to', 'actor', 'requires']) ||
       ![fn.action, fn.from, fn.to].every(label) || !['agent', 'service'].includes(fn.actor)) return false;
-  const proof = fn.requires;
-  return proof === null || (exact(proof, ['event', 'maxAgeMs']) && label(proof.event) &&
-    Number.isSafeInteger(proof.maxAgeMs) && proof.maxAgeMs >= 1);
+  return validRequirement(fn.requires);
 }
 function compile(definition) {
   const invalid = () => { throw new TypeError('Invalid workflow definition'); };
@@ -33,7 +67,7 @@ function compile(definition) {
     if (edges.some(edge => edge.action === fn.action)) invalid();
     edges.push(Object.freeze({
       action: fn.action, actor: fn.actor, to: fn.to,
-      requires: proof === null ? null : Object.freeze({ event: proof.event, maxAgeMs: proof.maxAgeMs }),
+      requires: freezeRequirement(proof),
     }));
   }
   const reachable = new Set([definition.initial]);
@@ -74,4 +108,4 @@ function describe(specification) {
   compile(definition);
   return definition;
 }
-module.exports = { compile, describe, exact, label };
+module.exports = { compile, describe, exact, label, requirements, explainRequirement };
