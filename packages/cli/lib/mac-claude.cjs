@@ -8,6 +8,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const state = require('./state.cjs');
 const { projectGrants, profile } = require('./mac-profile.cjs');
+const { readSubscription, subscriptionOptions } = require('./mac-subscription.cjs');
 const { monitor } = require('./mac-monitor.cjs');
 const { proxyBridge, hookBridge } = require('./agent-bridge.cjs');
 
@@ -150,18 +151,23 @@ async function session(
       NO_PROXY: '127.0.0.1,localhost',
       no_proxy: '127.0.0.1,localhost'
     };
-    function run(program, args, { input = '', interactive = false, timeout = 15000 } = {}) {
+    function run(program, args, { input = '', interactive = false, timeout = 15000, subscription } = {}) {
       if (reason) throw Error(reason);
+      if (subscription && (program !== executable || !interactive)) throw Error('Invalid sign-in target.');
       return new Promise((resolve, reject) => {
         const proc = spawn('/usr/bin/sandbox-exec', ['-f', sandbox, program, ...args], {
           cwd: root,
-          env,
+          ...(subscription ? subscriptionOptions(env) : { env, stdio: interactive ? 'inherit' : 'pipe' }),
           detached: true,
-          stdio: interactive ? 'inherit' : 'pipe',
           timeout: interactive ? 0 : timeout,
           killSignal: 'SIGKILL'
         });
         children.add(proc);
+        if (subscription) {
+          const pipe = proc.stdio[3];
+          pipe.once('error', () => fail('Could not deliver subscription sign-in.'));
+          pipe.end(subscription, () => subscription.fill(0));
+        }
         let stdout = '',
           stderr = '';
         if (!interactive) {
@@ -269,19 +275,24 @@ async function session(
     }
   }
 }
-async function launch(selection, { executable, storage }) {
+async function launch(selection, { executable, storage, auth }) {
   const { loaded: approved } = selection;
   const root = approved.project;
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('Open an interactive terminal.');
-  return session({ root, executable, storage, approved }, async ({ run, args, id, executable: binary }) => {
-    const child = selection.start(() => run(binary, args, { interactive: true }));
-    console.error('Secvelope preview · macOS kernel + Claude tool hook · run ' + id.slice(0, 8));
-    console.error(
-      'Separate Claude home. Only approved provider HTTPS endpoints. Follow with secvelope trustview.'
-    );
-    const result = await child;
-    return result.code ?? 1;
-  });
+  const subscription = auth === 'subscription' ? await readSubscription() : undefined;
+  try {
+    return await session({ root, executable, storage, approved }, async ({ run, args, id, executable: binary }) => {
+      const child = selection.start(() => run(binary, args, { interactive: true, subscription }));
+      console.error('Secvelope preview · macOS kernel + Claude tool hook · run ' + id.slice(0, 8));
+      console.error(
+        'Separate Claude home. Only approved provider HTTPS endpoints. Follow with secvelope trustview.'
+      );
+      const result = await child;
+      return result.code ?? 1;
+    });
+  } finally {
+    subscription?.fill(0);
+  }
 }
 // Never search the project or use a shell to resolve an agent executable.
 function defaults(home, env) {
@@ -295,6 +306,8 @@ function defaults(home, env) {
   const info = fs.statSync(real);
   if (!info.isFile() || ![0, process.getuid()].includes(info.uid) || (info.mode & 0o022) !== 0)
     throw Error('Expected a trusted Claude Code executable without group or other write access.');
-  return { executable: real, storage: env.SECVELOPE_MAC_STORAGE || path.join(home, '.secvelope-macos') };
+  const auth = env.SECVELOPE_MAC_AUTH;
+  if (auth !== undefined && auth !== 'subscription') throw Error('Expected SECVELOPE_MAC_AUTH=subscription.');
+  return { executable: real, auth, storage: env.SECVELOPE_MAC_STORAGE || path.join(home, '.secvelope-macos') };
 }
 module.exports = { session, launch, defaults };

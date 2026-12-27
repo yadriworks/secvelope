@@ -201,3 +201,30 @@ for args in [{'uid':0},{'uid':502},{'caps':{'effective':['CAP_SETUID']}}]:
 `,adapter],{encoding:'utf8'});
   assert.equal(result.status,0,result.stderr);
 });
+
+test('macOS subscription handoff hides input, restores terminal mode and rejects other credentials', async () => {
+  const {PassThrough}=require('node:stream');
+  const {readSubscription,subscriptionOptions}=require('../packages/cli/lib/mac-subscription.cjs');
+  const env={HOME:'/private/client'};
+  const options=subscriptionOptions(env);
+  assert.deepEqual(options.stdio,['inherit','inherit','inherit','pipe']);
+  assert.deepEqual(options.env,{HOME:env.HOME,CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR:'3'});
+  assert.deepEqual(Object.keys(env),['HOME']);
+  await assert.rejects(readSubscription({},{}),/interactive/);
+  const token=['sk','ant','oat01',require('node:crypto').randomBytes(32).toString('hex')].join('-');
+  for(const value of [token,'example-invalid-secret','', '\x03']){
+    const input=new PassThrough(),output=new PassThrough();
+    input.isTTY=output.isTTY=true;
+    input.setRawMode=enabled=>{input.isRaw=enabled;};
+    let text='';
+    output.on('data',chunk=>{text+=chunk;});
+    const result=readSubscription(input,output);
+    assert.equal(input.isRaw,true);
+    input.write(value+'\r');
+    if(value===token)assert.equal((await result).toString(),token);
+    else await assert.rejects(result,/Expected a subscription|cancelled/);
+    assert.equal(!!input.isRaw,false);
+    if(value)assert.equal(text.includes(value),false);
+    input.destroy();output.destroy();
+  }
+});

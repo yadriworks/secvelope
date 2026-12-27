@@ -21,7 +21,7 @@ A denial at the hook prevents the read, so that request should produce one gate 
 
 ## macOS
 
-Use the [native macOS preview](mac-monitor.md). The launcher needs sandbox-exec and access to tagged unified log events. It checks an actual denied read before launching. Repeated events can be coalesced. Use an existing project without symlinks. Set `SECVELOPE_MAC_CLAUDE` to a trusted absolute executable path when needed. The separate per-project Claude home persists. Use `SECVELOPE_MAC_STORAGE` for a private storage location outside the project.
+For a subscription, use the [macOS sign-in instructions](mac-monitor.md#sign-in-with-a-claude-subscription). The sandbox blocks Keychain access. The launcher needs sandbox-exec and access to tagged unified log events. It checks an actual denied read before launching. Repeated events can be coalesced. Use an existing project without symlinks. Set `SECVELOPE_MAC_CLAUDE` to a trusted absolute executable path when needed. The separate per-project Claude home persists. Use `SECVELOPE_MAC_STORAGE` for a private storage location outside the project.
 
 ## Linux
 

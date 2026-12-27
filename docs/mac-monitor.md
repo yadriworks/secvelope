@@ -22,6 +22,17 @@ In a second terminal in that project, use the same absolute CLI path and run `no
 
 The monitor reads tagged sandbox denials from the macOS unified log. The kernel check uses a separate denied read that emits no workload output. The monitor masks file paths and may miss repeated events coalesced by macOS. Local run logs are unsigned. Gate receipts verify independently with `secvelope verify`. A dropped monitor or event file stops the supervised process group. This does not protect other applications or a separately launched agent.
 
+## Sign in with a Claude subscription
+
+The sandbox blocks the macOS Keychain. If Claude says it could not save your login, leave the retry screen and quit that Claude session. Unlocking Keychain does not grant the sandbox access.
+
+1. In a separate trusted terminal outside the project, run `claude setup-token` and complete browser sign-in. This creates a long-lived subscription credential. Keep it private.
+2. From your project, run `SECVELOPE_MAC_AUTH=subscription secvelope run claude`. Use the installed preview or substitute the absolute CLI path above.
+3. Paste only the subscription token into Secvelope’s hidden terminal prompt before Claude starts. Never enter it in chat, a shell command or a project file. Clear your clipboard. Cancel with Ctrl-C.
+4. Use `/status` in Claude. Do not run `/login` to save this session in Keychain.
+
+The launcher delivers the token to the selected Claude executable through a private pipe. The token itself is absent from the command arguments and launch environment. Secvelope does not save it or pass it to the gate. The client receives the credential, so use a trusted native installation. Repeat the handoff on a new launch. This path was checked with Claude Code 2.1.358. See [Claude Code authentication](https://code.claude.com/docs/en/authentication).
+
 ## Runtime and scope
 
 The launcher searches the user's .local/bin, Homebrew and /usr/local/bin for Claude Code. Set SECVELOPE_MAC_CLAUDE to an absolute executable path for a custom installation. The default isolated home is under ~/.secvelope-macos, outside the project. SECVELOPE_MAC_STORAGE can select another private directory. Agent traffic uses the restricted HTTPS proxy. The process receives a separate home and a limited tool environment. Files under the isolated home are accessible to the process.
