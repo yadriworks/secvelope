@@ -110,6 +110,28 @@ function editWorkspace(root, dir) {
       target.hash = permit.expected;
     });
   }
-  return { view, stage, prepare, complete };
+  function failed(payload) {
+    if (!['Read','Edit','Write'].includes(payload.tool_name)) return '';
+    if (payload.tool_name !== 'Read') pending.delete(binding(payload).key);
+    // An OS error is not proof of which layer denied the action. Never forward
+    // paths, tool arguments or untrusted error text as instructions to the model.
+    if (payload.is_interrupt || typeof payload.error !== 'string') return '';
+    const code = /^(?:Error: )?(EPERM|EACCES)\b/.exec(payload.error)?.[1];
+    if (!code) return '';
+    const action = payload.tool_name === 'Read' ? 'read' : 'save';
+    const scope = action === 'save'
+      ? 'This Mac preview can update permitted existing text files only. A policy change alone cannot enable new files.'
+      : 'The protected workspace includes only files available at launch under the read policy.';
+    const message = 'Secvelope · The operating system refused the ' + action + ' (' + code + '). ' + scope +
+      ' Check Trust View for a matching denial.';
+    const guidance = 'Tell the user what failed. Keep the original error. Do not retry, work around the denial or change settings. ' +
+      'Continue independent permitted work. If this step is essential, ask whether the user wants to review the active policy ' +
+      'with secvelope policy explain in their own terminal. Do not assume that the policy caused this error.';
+    return JSON.stringify({
+      systemMessage: message,
+      hookSpecificOutput: {hookEventName: 'PostToolUseFailure', additionalContext: message + ' ' + guidance}
+    }) + '\n';
+  }
+  return { view, stage, prepare, complete, failed };
 }
 module.exports = { editWorkspace };

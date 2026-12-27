@@ -70,3 +70,13 @@ The handoff uses Claude Code's file descriptor support, checked locally with ver
 The launcher searches the user's .local/bin, Homebrew and /usr/local/bin for Claude Code. Set SECVELOPE_MAC_CLAUDE to an absolute executable path for a custom installation. The default isolated home is under ~/.secvelope-macos, outside the project. SECVELOPE_MAC_STORAGE can select another private directory. Agent traffic uses the restricted HTTPS proxy. The process receives a separate home and a limited tool environment. Files under the isolated home are accessible to the process.
 
 `secvelope run --hook claude` explicitly selects host hooks without confinement. Linux workloads use [Landlock](kernel.md). Their workload output provides unverified hints and can miss silent denials. Codex and other tool executors do not inherit the native Claude sandbox.
+
+## When a tool reports a permission error
+
+In the protected Mac session, a failed Read, Edit or Write with EPERM or EACCES
+keeps its original OS error. Secvelope adds a plain-language hint and asks
+Claude to continue other permitted work. If the denied step is essential,
+review the matching Trust View event and run `secvelope policy explain` from
+your own terminal in the original project. A permission error alone cannot
+identify the denying layer. Changing a hook rule cannot enable new files in
+this preview. The hint grants no permissions and performs no automatic retry.

@@ -150,10 +150,13 @@ async function hookBridge({ root, dir, cli, fail, check, linux, workspace, recor
       if (linux) translateWorkspace(root, payload);
       if (workspace) translateWorkspace(root, payload, workspace.view);
       const post = workspace && payload.hook_event_name === 'PostToolUse';
-      const result = post ? { code: 0, out: '', err: '' } : await gate(root, cli, payload);
+      const failed = workspace && payload.hook_event_name === 'PostToolUseFailure';
+      const result = post || failed ? { code: 0, out: '', err: '' } : await gate(root, cli, payload);
       if (!(await check())) return reject();
       if (workspace && result.code === 0) {
-        if (post) {
+        if (failed) {
+          result.out = workspace.failed(payload);
+        } else if (post) {
           try {
             workspace.complete(payload);
             record('kernel.macos.edit', { code: 'SAVED' });
@@ -168,7 +171,7 @@ async function hookBridge({ root, dir, cli, fail, check, linux, workspace, recor
           const output = JSON.parse(result.out);
           output.systemMessage = output.systemMessage.replace('not kernel-confined · hooks are bypassable',
             'macOS kernel sandbox active · existing-file edits only');
-          output.hookSpecificOutput.additionalContext += ' Work in the private project copy. Only Edit and Write to existing text files sync back. Shell changes are discarded.';
+          output.hookSpecificOutput.additionalContext += ' Work in the private project copy. Only Edit and Write to existing text files sync back. Shell changes are discarded. After a denial, continue independent work. If blocked work is essential, ask the user to review the active policy in their own terminal. Never change it yourself.';
           result.out = JSON.stringify(output) + '\n';
         }
       }
@@ -199,7 +202,11 @@ async function hookBridge({ root, dir, cli, fail, check, linux, workspace, recor
         [{ hooks: [{ type: 'command', command, timeout: 12 }] }]
       ])
     );
-    if (workspace) hooks.PostToolUse = [{ matcher: '^(Edit|Write)$', hooks: [{ type: 'command', command, timeout: 12 }] }];
+    if (workspace) {
+      const handler = { type: 'command', command, timeout: 12 };
+      hooks.PostToolUse = [{ matcher: '^(Edit|Write)$', hooks: [handler] }];
+      hooks.PostToolUseFailure = [{ matcher: '^(Read|Edit|Write)$', hooks: [handler] }];
+    }
     fs.writeFileSync(
       config,
       JSON.stringify(linux ? { socketPath: '/opt/secvelope/gate.sock', token } : { port, token }),
