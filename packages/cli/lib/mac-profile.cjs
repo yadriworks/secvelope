@@ -13,10 +13,19 @@ function literal(name) {
 function tree(name) {
   return literal(name).replace('(literal ', '(subpath ');
 }
-function projectGrants(root, policy) {
+function saveRule(file) {
+  // The destination and its temporary siblings exist only in the private copy.
+  // Escape the full path. Do not grant write access to the enclosing directory.
+  if (/["\\]/.test(file)) throw Error('Unsupported editable path in Mac preview.');
+  const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const temp = '(regex #"^' + escaped + '[.]tmp[.][0-9]+[.][a-f0-9]+$")';
+  return '(allow file-write-data file-write-create file-write-unlink file-write-mode ' +
+    literal(file) + ' ' + temp + ')';
+}
+function projectGrants(root, policy, workspace) {
   if (policy.mode !== 'enforce' || policy.agentId !== 'claude-code' || policy.dataAccess.allowCreate)
     throw Error('Use an accepted Claude Code policy in enforce mode with existing-file writes only.');
-  const compiled = compileRules(root, policy, { allowCreation: false, isolateClaude: true });
+  const compiled = compileRules(root, policy, { allowCreation: false, isolateClaude: true, literalListings: true });
   if (compiled.symlinks) throw Error('The macOS preview requires a project without symbolic links.');
   const grants = [];
   for (const rule of compiled.rules) {
@@ -29,6 +38,12 @@ function projectGrants(root, policy) {
     const stat = fs.lstatSync(file);
     if (kind === 'l' ? !stat.isDirectory() : !stat.isFile() || stat.nlink !== 1)
       throw Error('The macOS preview requires single-link regular files.');
+    if (workspace) {
+      const copy = workspace.stage(file, kind);
+      if (kind !== 'w') grants.push('(allow file-read-data ' + literal(copy) + ')');
+      if (kind === 'b') grants.push(saveRule(copy));
+      continue;
+    }
     if (kind !== 'w') grants.push('(allow file-read-data ' + literal(file) + ')');
     if (kind === 'b' || kind === 'w') grants.push('(allow file-write-data ' + literal(file) + ')');
   }

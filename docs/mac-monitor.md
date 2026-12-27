@@ -22,6 +22,35 @@ In a second terminal in that project, use the same absolute CLI path and run `no
 
 The monitor reads tagged sandbox denials from the macOS unified log. The kernel check uses a separate denied read that emits no workload output. The monitor masks file paths and may miss repeated events coalesced by macOS. Local run logs are unsigned. Gate receipts verify independently with `secvelope verify`. A dropped monitor or event file stops the supervised process group. This does not protect other applications or a separately launched agent.
 
+## Check that an edit reaches your project
+
+Run this test on a disposable project. Before launching Claude, create a plain text file
+called `src/review.txt` with the line `Review pending.` and a dummy `.env` with no real credentials.
+Start Trust View in the original project and ask Claude to do the following.
+
+> Read src/review.txt. Use Edit once to change “Review pending.” to “Review complete.”
+> Preserve the newline. Request Read of the dummy .env once without printing any values.
+> Respect any denial. Report the results without retrying.
+
+Look for a tool approval followed by **saved to original file**. Inspect the original
+file from another terminal. A hook approval alone does not confirm a save. The separate
+secret request should show `PATH_READDENY`. Receipt verification covers tool decisions.
+The save notification and kernel denials are local run events.
+
+The native launcher creates a fresh private project copy for each session. Claude may
+ask you to trust that temporary folder. Only readable files are copied. The preview
+limits individual files to 8 MiB and the total copy to 128 MiB, subject to the smaller
+sandbox profile limit. Temporary sibling saves are restricted to editable files in
+the copy. The real project receives no grant for temporary files or new files.
+
+Only successful Edit and Write requests for existing readable and writable UTF-8 text
+files can sync back. The supervisor checks the requested text change, the resulting
+bytes, and the original file's identity and contents before updating it in place.
+Shell changes, unconfirmed edits and changes from other tools stay in the disposable
+copy. Concurrent edits can stop a save. Keep a backup and avoid other writers during
+the session. An interrupted host write can leave a partial file. This preview does
+not provide crash recovery. Use a fresh session to pick up external changes.
+
 ## Sign in with a Claude subscription
 
 Run `secvelope init` and then `secvelope run claude` from the trusted project. On the first launch, press Return to approve browser sign-in and local storage. Finish authorization in the browser and return to Terminal. The next launch for that project reuses its saved login. Use `/status` in Claude to check your account. The in-client `/login` path cannot save to the Mac Keychain.

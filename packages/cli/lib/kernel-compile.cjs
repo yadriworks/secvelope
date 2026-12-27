@@ -33,7 +33,7 @@ function intersects(prefix, pattern) {
   if (/[?*]/.test(pattern)) return true; // Unknown overlap is a refusal, never a grant.
   return beneath(pattern,prefix) || pattern === prefix;
 }
-function compileRules(root, rawPolicy, {allowCreation = false, isolateClaude = false} = {}) {
+function compileRules(root, rawPolicy, {allowCreation = false, isolateClaude = false, literalListings = false} = {}) {
   const policy = loadPolicy(rawPolicy);
   if (policy.mode !== 'enforce') refuse('KERNEL_ENFORCE_MODE_REQUIRED');
   // Exact-match exceptions are decided per call by the tool-call gate. The kernel compiles deny
@@ -278,7 +278,27 @@ function compileRules(root, rawPolicy, {allowCreation = false, isolateClaude = f
   // The grant covers every folder beneath; file contents stay per-file grants.
   const listingRoots = collapse(access.readAllow.map(literalPrefix).filter(prefix => prefix !== null && directories.has(prefix) &&
     !prefix.split('/').some(isPrivateDir) && !matches(context(prefix),readDeny,true)));
-  for (const prefix of listingRoots) rules.push(`l\t/workspace${prefix ? '/' + prefix : ''}`);
+  let listings = listingRoots;
+  if (literalListings) {
+    // macOS literal grants cover one directory. Expand only explicit recursive
+    // scopes, never file globs. The walk visits parents before their children.
+    const recursive = new Set(access.readAllow.map(p => p === '**' ? '' : literalSubtree(p)).filter(p => p !== null));
+    const roots = new Set(listingRoots), active = new Set(), blocked = new Set();
+    const deniedTrees = readDeny.filter(p => p.endsWith('/**')).map(p => p.slice(0,-3));
+    listings = [];
+    for (const dir of directories) {
+      const parent = dir.slice(0, Math.max(0,dir.lastIndexOf('/')));
+      const ctx = context(dir);
+      if (blocked.has(parent) || matches(ctx,readDeny,true) || matches(ctx,deniedTrees,true)) {
+        blocked.add(dir);
+        continue;
+      }
+      if (recursive.has(dir) || active.has(parent)) active.add(dir);
+      // Avoid exposing names in additional directories with unreadable files or private state.
+      if (roots.has(dir) || (active.has(dir) && folderStats.get(dir).clean)) listings.push(dir);
+    }
+  }
+  for (const prefix of listings) rules.push(`l\t/workspace${prefix ? '/' + prefix : ''}`);
   // Runtime masks: every denied file under every one of its in-project names (a denied name taints the
   // whole hard-link group above), and private state at every depth. Both come from the walk, which never
   // follows a symlink; the planner validates the names and drops directories it already masks.

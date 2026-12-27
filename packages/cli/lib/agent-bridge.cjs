@@ -101,14 +101,14 @@ function gate(root, cli, payload) {
     proc.stdin.end(JSON.stringify(payload));
   });
 }
-function translateWorkspace(root, payload) {
-  if (payload.cwd !== '/workspace') throw Error('Invalid guest working directory');
+function translateWorkspace(root, payload, base = '/workspace') {
+  if (payload.cwd !== base) throw Error('Invalid guest working directory');
   payload.cwd = root;
   function translated(value) {
     if (typeof value !== 'string' || !path.posix.isAbsolute(value)) return value;
-    if (path.posix.normalize(value) !== value || !(value === '/workspace' || value.startsWith('/workspace/')))
+    if (path.posix.normalize(value) !== value || !(value === base || value.startsWith(base + '/')))
       throw Error('Path outside guest workspace');
-    return root + value.slice('/workspace'.length);
+    return root + value.slice(base.length);
   }
   const input = payload.tool_input;
   if (input && typeof input === 'object') {
@@ -117,7 +117,7 @@ function translateWorkspace(root, payload) {
     if (Object.hasOwn(input, 'notebook_path')) input.notebook_path = translated(input.notebook_path);
   }
 }
-async function hookBridge({ root, dir, cli, fail, check, linux }) {
+async function hookBridge({ root, dir, cli, fail, check, linux, workspace, record }) {
   const token = crypto.randomBytes(32).toString('hex');
   const hook = path.join(__dirname, 'agent-hook.cjs');
   const settings = path.join(dir, 'settings.json');
@@ -148,8 +148,30 @@ async function hookBridge({ root, dir, cli, fail, check, linux }) {
         return res.end();
       }
       if (linux) translateWorkspace(root, payload);
-      const result = await gate(root, cli, payload);
+      if (workspace) translateWorkspace(root, payload, workspace.view);
+      const post = workspace && payload.hook_event_name === 'PostToolUse';
+      const result = post ? { code: 0, out: '', err: '' } : await gate(root, cli, payload);
       if (!(await check())) return reject();
+      if (workspace && result.code === 0) {
+        if (post) {
+          try {
+            workspace.complete(payload);
+            record('kernel.macos.edit', { code: 'SAVED' });
+          } catch {
+            record('kernel.macos.edit', { code: 'REJECTED' });
+            fail('Could not verify the edit. Check the original project file before continuing.');
+            return reject();
+          }
+        } else if (payload.hook_event_name === 'PreToolUse') {
+          workspace.prepare(payload);
+        } else if (payload.hook_event_name === 'SessionStart') {
+          const output = JSON.parse(result.out);
+          output.systemMessage = output.systemMessage.replace('not kernel-confined · hooks are bypassable',
+            'macOS kernel sandbox active · existing-file edits only');
+          output.hookSpecificOutput.additionalContext += ' Work in the private project copy. Only Edit and Write to existing text files sync back. Shell changes are discarded.';
+          result.out = JSON.stringify(output) + '\n';
+        }
+      }
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(result));
     } catch {
@@ -177,6 +199,7 @@ async function hookBridge({ root, dir, cli, fail, check, linux }) {
         [{ hooks: [{ type: 'command', command, timeout: 12 }] }]
       ])
     );
+    if (workspace) hooks.PostToolUse = [{ matcher: '^(Edit|Write)$', hooks: [{ type: 'command', command, timeout: 12 }] }];
     fs.writeFileSync(
       config,
       JSON.stringify(linux ? { socketPath: '/opt/secvelope/gate.sock', token } : { port, token }),

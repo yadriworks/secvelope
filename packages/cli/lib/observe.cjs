@@ -248,6 +248,8 @@ function runEvent(raw, runId, run) {
   }
   if (type === 'kernel.linux.ready' && entries.get('code') === 'HOOK_VERIFIED')
     return { ...base, decision:null, target:'Landlock', detail:'seccomp and hook checked · partial visibility' };
+  if (type === 'kernel.macos.edit' && ['SAVED','REJECTED'].includes(entries.get('code')))
+    return { ...base, decision:null, target:'project edit', detail:entries.get('code') === 'SAVED' ? 'saved to original file' : 'save failed' };
   if (type === 'kernel.macos.ready' && entries.get('code') === 'MONITOR_VERIFIED')
     return { ...base, decision:null, target:'macOS sandbox', detail:'denial monitor and hook checked' };
   if (type === 'proxy.blocked' && entries.get('code') === 'HOST_POLICY' && entries.get('decision') === 'deny')

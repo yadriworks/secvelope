@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const state = require('./state.cjs');
+const { editWorkspace } = require('./mac-edits.cjs');
 const { projectGrants, profile } = require('./mac-profile.cjs');
 const { readSubscription, subscriptionOptions } = require('./mac-subscription.cjs');
 const { browserSubscription, verifyClient, keychain } = require('./mac-broker.cjs');
@@ -23,7 +24,7 @@ function ttyPath() {
   }).stdout.trim();
 }
 async function session(
-  { root, executable, storage, approved, cli = path.resolve(__dirname, '../bin/secvelope.cjs') },
+  { root, executable, storage, approved, protectEdits = false, cli = path.resolve(__dirname, '../bin/secvelope.cjs') },
   task
 ) {
   if (process.platform !== 'darwin') throw Error('macOS kernel required');
@@ -33,7 +34,6 @@ async function session(
   const managed = require('./managed-settings.cjs').inspectManaged({ project: root });
   if (managed.blocksProjectHooks || managed.allowManagedHooksOnly || managed.unreadable.length)
     throw Error('Cannot verify managed hooks. Refusing to launch.');
-  const grants = projectGrants(root, loaded.policy);
   const id = crypto.randomBytes(16).toString('hex');
   const marker = 'sv-' + id;
   const node = fs.realpathSync.native(process.execPath);
@@ -66,6 +66,7 @@ async function session(
     fs.rmdirSync(dir);
     throw error;
   }
+  let workspace;
   const canary = path.join(dir, 'health');
   const sandbox = path.join(dir, 'runtime.sb');
   // A private process group lets the supervisor stop ordinary descendants too.
@@ -120,10 +121,13 @@ async function session(
   const interrupt = () => fail('Launch interrupted');
   for (const signal of signals) process.on(signal, interrupt);
   try {
+    if (protectEdits) workspace = editWorkspace(root, dir);
+    const grants = projectGrants(root, loaded.policy, workspace);
+    const cwd = workspace ? workspace.view : root;
     fs.writeFileSync(canary, 'test', { flag: 'wx', mode: 0o600 });
-    log = await monitor({ marker, root, canary, record, fail });
+    log = await monitor({ marker, root: cwd, canary, record, fail });
     proxy = await proxyBridge(record, fail);
-    bridge = await hookBridge({ root, dir, cli, fail, check });
+    bridge = await hookBridge({ root, dir, cli, fail, check, workspace, record });
     const sb = profile({
       root,
       grants,
@@ -159,7 +163,7 @@ async function session(
       if (subscription && (program !== executable || !interactive)) throw Error('Invalid sign-in target.');
       return new Promise((resolve, reject) => {
         const proc = spawn('/usr/bin/sandbox-exec', ['-f', sandbox, program, ...args], {
-          cwd: root,
+          cwd,
           ...(subscription ? subscriptionOptions(env) : { env, stdio: interactive ? 'inherit' : 'pipe' }),
           detached: true,
           timeout: interactive ? 0 : timeout,
@@ -220,11 +224,11 @@ async function session(
     const probe = await runHook({
       session_id: 'secvelope-init-self-test',
       transcript_path: '',
-      cwd: root,
+      cwd,
       permission_mode: 'default',
       hook_event_name: 'PreToolUse',
       tool_name: 'Read',
-      tool_input: { file_path: path.join(root, '.env') },
+      tool_input: { file_path: path.join(cwd, '.env') },
       tool_use_id: 'toolu-init-selftest-' + crypto.randomBytes(6).toString('hex')
     });
     let denied = false;
@@ -293,7 +297,7 @@ async function launch(selection, { executable, storage, auth }) {
   const manual = auth === 'subscription';
   let subscription = manual ? await readSubscription() : undefined;
   try {
-    return await session({ root, executable, storage, approved }, async ({ run, args, id, dir, signal }) => {
+    return await session({ root, executable, storage, approved, protectEdits: true }, async ({ run, args, id, dir, signal }) => {
       if (!manual) {
         subscription = await browserSubscription({
           root, enrollmentId: approved.config.enrollmentId, executable, dir, signal, renew: auth === 'renew', check
@@ -304,6 +308,7 @@ async function launch(selection, { executable, storage, auth }) {
         return run(executable, args, { interactive: true, subscription });
       });
       console.error('Secvelope preview · macOS kernel + Claude tool hook · run ' + id.slice(0, 8));
+      console.error('Private project copy. Only verified Edit and Write changes to existing text files sync back.');
       console.error('Separate Claude home. Only approved provider HTTPS endpoints. Follow with secvelope trustview.');
       if (!manual) console.error('If Claude reports an expired login, exit and run SECVELOPE_MAC_AUTH=renew secvelope run claude.');
       const result = await child;
