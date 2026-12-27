@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const fs = require('node:fs');
+const {setTimeout:delay} = require('node:timers/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { receipts } = require('@yadriworks/secvelope-core');
@@ -11,6 +12,8 @@ const state = require('./state.cjs');
 const { privateMode } = require('./private-fs.cjs');
 
 const HELP = [
+  'secvelope workflow guide [--local-model NAME] [--project EMPTY_DIR]   (guided refund exercise)',
+  'secvelope workflow run [--project DIR]   (one synthetic refund, requires kernel support)',
   'secvelope workflow draft [JOB] --local-model NAME [--template NAME | --policy SPEC.json] [--bundle agent.json | --out draft.json | --brief review.json] [--project DIR] [--json]',
   'secvelope workflow draft --template appointments|coding|voice|support|data-pipeline',
   'The optional local Ollama model receives your description and the catalogue. Use synthetic data.',
@@ -161,10 +164,12 @@ async function manage(project, operation, input, confirm) {
 // Host-only integration. start and observe must never be exposed to the agent.
 // Every call reloads the active revision. External dispatch needs an allow
 // response and a durable signed receipt, with the commit id for idempotency.
-async function apply(project, operation, principal, input) {
+async function apply(project, operation, principal, input, expectedDigest) {
   const ctx = await open(project);
   try {
     const row = current(ctx,true);
+    if (expectedDigest !== undefined && expectedDigest !== row.digest)
+      return {decision:'deny',code:'POLICY_CHANGED'};
     // A database acknowledgement can outlive a restored receipt store.
     // Check both sides before each operation. The in-lock predicate below
     // also detects concurrent commits after this verification snapshot.
@@ -244,9 +249,47 @@ async function verifyHistory(ctx,expectedCut) {
       stats, pendingReceipts, cut:check.cut, coverageVerified:false };
   } catch { return hold; }
 }
-async function trust(project,expectedCut) {
+async function trust(project,expectedCut,observe) {
   const ctx = await open(project);
-  try { return await verifyHistory(ctx,expectedCut); }
+  try {
+    ctx.db.exec('BEGIN');
+    const report = await verifyHistory(ctx,expectedCut);
+    if (observe && report.verified && report.active) {
+      const sample = observe(ctx,report.active.digest);
+      if (sample) report.sample = sample;
+    }
+    return report;
+  }
   finally { ctx.db.close(); }
 }
-module.exports = { HELP, manage, describe, apply, trust };
+// Host-only synchronous delivery transaction. Share the workflow write lock
+// and check the signed history before touching any local effect.
+async function withActive(project, expectedDigest, visit) {
+  const ctx = await open(project);
+  const {db,loaded} = ctx;
+  try {
+    // A competing local reader of the signed history needs the event loop
+    // to release its transaction. Only retry acquiring the lock, never an effect.
+    db.exec('PRAGMA busy_timeout=0');
+    for (let attempt=0; ; attempt++) {
+      try { db.exec('BEGIN IMMEDIATE'); break; }
+      catch (error) {
+        if (error.errcode!==5 || attempt>=40) throw error;
+        await delay(25);
+      }
+    }
+    const row = current(ctx,true);
+    requireThat(!expectedDigest || expectedDigest === row.digest,'Active workflow changed. Stop dispatch.');
+    const history = await verifyHistory(ctx);
+    requireThat(history.verified && history.active?.digest === row.digest,'Workflow history requires reconciliation.');
+    return state.withPolicyLock(loaded,()=>{
+      requireThat(crypto.createHash('sha256').update(fs.readFileSync(path.join(loaded.stateDir,'policy.json')))
+        .digest('hex') === loaded.policyDigest,'Base policy changed. Stop dispatch.');
+      const result = visit({db,loaded,digest:row.digest,spec:JSON.parse(row.spec),version:row.version});
+      requireThat(!result?.then,'Delivery must finish within the local transaction.');
+      db.exec('COMMIT');
+      return result;
+    });
+  } finally { db.close(); }
+}
+module.exports = { HELP, manage, describe, apply, trust, withActive };

@@ -158,7 +158,7 @@ function parse(argv) {
   if(command==='workflow'){
     options.sub=args.shift();
     if(options.sub==='draft'&&args.length&&!args[0].startsWith('-'))options.sentence=args.shift();
-    if(!['draft','plan','show','confirm','audit','simulate','enforce'].includes(options.sub))
+    if(!['guide','run','draft','plan','show','confirm','audit','simulate','enforce'].includes(options.sub))
       usage('Choose a workflow stage.', 'Run secvelope workflow --help for the stages in order.');
   }
   if(command==='keys'){
@@ -344,6 +344,7 @@ function parse(argv) {
   if(command==='init'&&options.bundleFile&&(options.mode||options.forImage))
     usage('Initialise the base policy separately from the workflow bundle.', 'Run secvelope init --bundle agent.json.');
   if(command==='workflow'){
+    if(['guide','run'].includes(options.sub)&&options.json)usage('This exercise is interactive.', 'Use trust-view --workflow --json after running.');
     if(options.brief && (options.sub!=='draft'||!options.localModel||options.bundleFile||options.out||
         !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}\.json$/.test(options.brief)))
       usage('Use --brief review.json only with workflow draft --local-model NAME.','Choose a new review filename without --bundle or --out.');
@@ -353,7 +354,7 @@ function parse(argv) {
       if(!options.localModel&&(!options.template||options.sentence||options.policyFile))
         usage('Choose an installed --local-model NAME for a description or --template coding for an offline example.', 'Run secvelope workflow --help.');
       if(options.template&&options.policyFile)usage('Choose one catalogue source.', 'Use --template or --policy.');
-    }else if(options.template||options.localModel||options.out)usage('These options belong to workflow draft.', 'Run secvelope workflow --help.');
+    }else if(options.template||(options.localModel&&options.sub!=='guide')||options.out)usage('These options belong to workflow draft.', 'Run secvelope workflow --help.');
     if(options.sub==='plan'&&!options.policyFile)usage('A plan needs a workflow specification.', 'Run secvelope workflow plan --policy SPEC.json.');
     if(options.policyFile&&!['draft','plan','audit'].includes(options.sub))usage('Only workflow draft, plan and audit accept --policy.', 'Run secvelope workflow --help.');
   }
@@ -795,9 +796,13 @@ async function workflowCommand(options) {
   }
   let refused=false;
   try {
+    if(['guide','run'].includes(options.sub))return await require('../lib/guided/command.cjs').execute(options,async (command,text)=>{
+      refused=await needsHuman(command,options,text);
+      return !refused;
+    });
     if(options.workflow){
       const cut=options.expectedCut!==undefined?expectedCutFromFile(options.expectedCut,true):undefined;
-      const report=await workflow.trust(options.project,cut);
+      const report=await workflow.trust(options.project,cut,require('../lib/guided/ledger.cjs').observations);
       if(options.json)output(options,report);
       else console.log(workflowTrustText(report,cut));
       if(!report.verified)process.exitCode=1;
@@ -840,6 +845,7 @@ function workflowTrustText(report,cut) {
       'Offline audit replay recorded '+stats.audit+' decisions. '+stats.wouldBlock+' would have been blocked.',
       'The workflow gate allowed '+stats.allowed+' and blocked '+stats.blocked+'.');
   }
+  if(report.sample)lines.push(require('../lib/guided/command.cjs').describe(report.sample));
   if(report.pendingReceipts)lines.push('Pending signed receipts: '+report.pendingReceipts+'.');
   lines.push('Replay runs no external actions. Signed decisions cannot prove execution or its outcome.');
   return lines.join('\n');

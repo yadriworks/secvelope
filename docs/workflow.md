@@ -162,3 +162,5 @@ The application must bind evidence to the correct request and build, enforce
 the service role, and authenticate event sources. The role alone cannot prove
 that two different services supplied the evidence. A standard coding hook
 cannot infer a workflow state from free text or give itself MCP access.
+
+For a guided example with a local ledger and confined workers, see [the disputed delivery fee](guided-refund.md).
