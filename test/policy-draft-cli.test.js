@@ -182,6 +182,17 @@ test('protections lists the configured rules and distinguishes factory settings'
 });
 
 const {prepare:prepareLaunch}=require('../packages/cli/lib/policy-launch.cjs');
+test('an enforce policy edited outside the CLI cannot launch a supported runtime',async t=>{
+  const {project}=await setup(t,'enforce');
+  const file=path.join(project,'.secvelope','policy.json');
+  const policy=JSON.parse(fs.readFileSync(file,'utf8'));
+  policy.dataAccess.readDeny.push('private-fixture/**');
+  fs.writeFileSync(file,JSON.stringify(policy));
+  const result=spawnSync(process.execPath,[cli,'run','--json','--','node','-v'],{cwd:project,encoding:'utf8'});
+  assert.notEqual(result.status,0);
+  assert.equal(JSON.parse(result.stderr).error,'POLICY_LAUNCH_HELD');
+});
+
 test('drafts pause launch, including noninteractive requests and empty replies',async t=>{
   const {project,json}=await setup(t,'enforce');
   const before=await state.loadState(project);

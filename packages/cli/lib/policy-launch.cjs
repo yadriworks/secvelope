@@ -88,11 +88,13 @@ async function prepare(loaded,{chooseAction=choose,confirm,edit}={}) {
 }
 // A kernel command cannot silently switch the policy or opt into hook mode.
 async function projectPolicy(project) {
-  const loaded=await state.loadState(project);
+  return assertProjectPolicy(await state.loadState(project));
+}
+function assertProjectPolicy(loaded) {
   return snapshot(loaded,head=>{
     if (head && head.stage!=='applied')
       stop('Draft v'+head.version+' is inactive. Review it before starting this workload.','POLICY_DRAFT_PENDING');
     return loaded;
   });
 }
-module.exports={prepare,projectPolicy};
+module.exports={prepare,projectPolicy,assertProjectPolicy};

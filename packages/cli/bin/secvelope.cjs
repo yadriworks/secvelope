@@ -1843,7 +1843,7 @@ async function main() {
       'secvelope run is a preview. HTTPS is limited to approved hosts through the proxy. Direct networking stays disabled.' :
       RUN_PREVIEW_NOTICE)+'\n');
     // The policy is always the local one: a connection only uploads decisions (it is never a policy source).
-    const loaded=await require('../lib/policy-launch.cjs').projectPolicy(options.project);const policy=loaded.policy,policySource='local';
+    const loaded=await state.loadState(options.project);const policy=loaded.policy,policySource='local';
     const directory=path.join(loaded.stateDir,'runs');if(!fs.existsSync(directory))fs.mkdirSync(directory,{mode:0o700});
     const runId=crypto.randomBytes(16).toString('hex');
     // A run refused before launch (the policy is not in enforce mode) is recorded like a kernel refusal.
@@ -1870,6 +1870,10 @@ async function main() {
     const kernelReceipts=require('../lib/receipts.cjs');
     let launchedKernel=null;
     try{
+      // Report an unsupported command before policy drift. Both checks run
+      // before any backend discovery and use the same inputs as the launch.
+      require('../lib/kernel-launch.cjs').runtimeFor(commandName);
+      require('../lib/policy-launch.cjs').assertProjectPolicy(loaded);
       result=await kernel.runKernel({root:loaded.project,policy,command:commandName,args,
         ...(options.egressRaw?{egress:{allow:options.egressRaw}}:{}),allowCreation:policy.dataAccess.allowCreate===true,
         // The signed kernel.launch is written as soon as the launcher report is validated; if it cannot be written the run fails closed.
