@@ -1539,8 +1539,8 @@ async function main() {
       let result;
       try { result=require('../lib/codex-hook.cjs').install(project); }
       catch(error){
-        if(error.code==='EEXIST')fail('E_CODEX_HOOK_EXISTS','.codex/hooks.json already exists. No changes made.','Review the existing hooks and add the Secvelope entry manually. See docs/agent-launch.md.');
-        fail('E_CODEX_HOOK_INSTALL','Cannot install the Codex hook.','Use a writable project with a real .codex directory and a POSIX shell.');
+        if(error.code==='EEXIST')fail('E_CODEX_HOOK_EXISTS');
+        fail('E_CODEX_HOOK_INSTALL');
       }
       if(options.json)output(options,result);else console.log('Installed '+result.file+'\n'+result.next);
       return;

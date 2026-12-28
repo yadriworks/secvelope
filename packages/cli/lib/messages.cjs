@@ -70,6 +70,8 @@ function loosenMessage(detail, message, next) {
 }
 const MESSAGES = new Map([
   // Command line and CLI-local state (bin/secvelope.cjs, lib/events.cjs)
+  ['E_CODEX_HOOK_EXISTS', ['.codex/hooks.json already exists. No changes made.','Review the existing hooks and add the Secvelope entry manually. See docs/agent-launch.md.']],
+  ['E_CODEX_HOOK_INSTALL', ['Cannot install the Codex hook.','Use a writable project with a real .codex directory and a POSIX shell.']],
   ['E_HOOK_POLICY', ['The host hook requires an accepted coding policy in enforce mode.', 'Run secvelope policy check and review the project mode with secvelope status.']],
   ['E_HOOK_UNAVAILABLE', ['The host tool hook is missing, disabled, stale or failed its self-test.', 'Run secvelope init in this project and check the hook with secvelope status.']],
   ['E_CLAUDE_START', ['Claude Code could not start.', 'Install Claude Code and check that claude is on PATH.']],
