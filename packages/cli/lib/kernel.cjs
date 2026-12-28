@@ -246,9 +246,17 @@ async function runDelegated({selection,options,root,args,timeoutMs,allowCreation
   if (options.egress !== undefined && options.egress !== null && options.egress !== false) refuse('KERNEL_EGRESS_UNSUPPORTED');
   if (options.credentials !== undefined && options.credentials !== null) refuse('KERNEL_CREDENTIALS_UNSUPPORTED');
   const compiled = compileRules(root,options.policy,{allowCreation});
+  const native = selection.descriptor.backend === 'linux-native-landlock';
+  if (native && options.onPlan) {
+    const masks = require('./kernel-backend-native.cjs').checkMounts(compiled.mounts);
+    options.onPlan({rules:compiled.rules,entriesExamined:compiled.entriesExamined,notApplied:compiled.hookOnly,
+      creation:compiled.creation,writableFiles:compiled.writableFiles.length,creationRoots:compiled.creationRoots.length,mounts:masks.count});
+  }
   const result = await selection.helper.run({projectRoot:root,rules:compiled.rules,mounts:compiled.mounts,policy:options.policy,command:options.command,args,timeoutMs,allowCreation,
     onStdout:options.onStdout,onStderr:options.onStderr,onPlan:options.onPlan,signal:options.signal});
-  const accepted = acceptDelegated(result,selection.descriptor);
+  const validated = acceptDelegated(result,selection.descriptor);
+  const accepted = native ? {...validated, kernel:{...validated.kernel, policySha256:require('./remote.cjs').policyDigest(compiled.policy),
+    creation:compiled.creation, entriesExamined:compiled.entriesExamined}} : validated;
   if (typeof options.onLaunchReport === 'function') await options.onLaunchReport(accepted.kernel);
   return accepted;
 }

@@ -60,6 +60,8 @@ const RUN_PREVIEW_HELP=['secvelope run -- COMMAND [ARGS...] is a preview. It sta
   '  Start with secvelope init in a trusted project. No host fallback. See docs/agent-launch.md.',
   '  macOS uses browser sign-in and a per-project Keychain item. For a new login use SECVELOPE_MAC_AUTH=renew secvelope run claude.',
   '  secvelope run --hook claude starts Claude Code on the host with routed tool checks only.',
+  '  For workloads, use --backend auto|native|container before --. This overrides SECVELOPE_BACKEND.',
+  '  Example: secvelope run --backend container -- sh -c "cat README.md"',
   '  secvelope run node app.js also works. Pass Secvelope options before the command.',
   '  - no network inside the run by default. Use --egress-allow HOST for HTTPS on port 443.',
   '    Use a client that reads HTTPS_PROXY, or CONNECT through SECVELOPE_PROXY_SOCKET.',
@@ -100,10 +102,10 @@ const SCOPES=new Map([
   ['hook',['--project','--remove','--json','--help']],
   ['check',['--project','--session','--agent','--approval-token','--json','--help']],
   ['approve',['--project','--json','--help']],
-  ['run',['--hook','--project','--events','--no-events','--json','--egress-allow','--help']],
-  ['wrap',['--project','--policy','--timeout-ms','--memory','--cpus','--pids-limit','--tty','--no-tty','--egress-allow','--json','--help']],
-  ['setup',['--json','--help']],
-  ['doctor',['--json','--help']],
+  ['run',['--backend','--hook','--project','--events','--no-events','--json','--egress-allow','--help']],
+  ['wrap',['--backend','--project','--policy','--timeout-ms','--memory','--cpus','--pids-limit','--tty','--no-tty','--egress-allow','--json','--help']],
+  ['setup',['--backend','--json','--help']],
+  ['doctor',['--backend','--json','--help']],
   ['protections',['--defaults','--template','--project','--json','--help']],
   ['status',['--project','--json','--preflight','--help']],
   ['verify',['--project','--expected-cut','--json','--help']],
@@ -122,7 +124,7 @@ const SCOPES=new Map([
   ['local',localLib.OPTIONS],
 ]);
 const DEFAULT_SCOPE=['--project','--json','--help'];
-const VALUE_HINT=new Map([['--provider','NAME'],['--model','NAME'],['--base-url','URL'],['--local-model','NAME'],['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|daily-developer|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--approval-token','TOKEN'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--brief','FILE'],['--bundle','FILE'],['--app-image','IMAGE'],['--policy','FILE'],['--key-dir','DIR'],['--port','PORT'],['--host','HOST'],['--tenants-dir','DIR'],['--store-file','FILE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR'],['--timeout-ms','MS'],['--memory','SIZE'],['--cpus','N'],['--pids-limit','N'],['--egress-allow','HOST[:PORT]']]);
+const VALUE_HINT=new Map([['--backend','auto|native|container'],['--provider','NAME'],['--model','NAME'],['--base-url','URL'],['--local-model','NAME'],['--project','DIR'],['--session','ID'],['--mode','audit|enforce'],['--template','default|claude-code|daily-developer|owasp-baseline'],['--url','URL'],['--tenant','TENANT'],['--agent','ID'],['--token-env','NAME'],['--developer','LABEL'],['--device','LABEL'],['--project-label','LABEL'],['--events','TARGET'],['--expected-cut','FILE'],['--since','DURATION|ISO'],['--for','DURATION'],['--approval-token','TOKEN'],['--agent-id','ID'],['--environment','ENV'],['--out','FILE'],['--brief','FILE'],['--bundle','FILE'],['--app-image','IMAGE'],['--policy','FILE'],['--key-dir','DIR'],['--port','PORT'],['--host','HOST'],['--tenants-dir','DIR'],['--store-file','FILE'],['--max-age-days','DAYS'],['--max-log-mb','MB'],['--max-log-files','N'],['--archive-dir','DIR'],['--timeout-ms','MS'],['--memory','SIZE'],['--cpus','N'],['--pids-limit','N'],['--egress-allow','HOST[:PORT]']]);
 const ALL_OPTIONS=new Set([...DEFAULT_SCOPE,...Array.from(SCOPES.values()).flat()]);
 const TOP_LEVEL=['--help','-h','--version'];
 // Only option-shaped or word-shaped tokens are ever echoed back: any other value could be a credential.
@@ -300,6 +302,10 @@ function parse(argv) {
     if(token==='--no-tty') {options.noTtyFlag=true;continue;}
     const value=args.shift(); if(!value || value.startsWith('--')) usage(`${token} needs a value: secvelope ${command} ${form(token)}`,forms);
     if(token==='--project'){options.project=path.resolve(value);options.projectExplicit=true;}
+    if(token==='--backend'){
+      if(!['auto','native','container'].includes(value)||options.backend!==undefined)usage('Choose one backend with --backend auto|native|container.',forms);
+      options.backend=value;
+    }
     if(token==='--mode')options.mode=value;
     if(token==='--template'){if(command!=='workflow'&&!INIT_TEMPLATES.includes(value))usage(`${wordName(value)||'That'} is not a policy template; the templates are default, claude-code, daily-developer and owasp-baseline.`,'secvelope init --template default|claude-code|daily-developer|owasp-baseline');options.template=value;}
     if(token==='--url')options.url=value;
@@ -486,9 +492,11 @@ async function wrapCommand(options){
     if(options.memoryRaw!==undefined)budgets.memory=wrap.memoryBytes;
     if(options.cpusRaw!==undefined)budgets.cpus=wrap.cpus;
     if(options.pidsRaw!==undefined)budgets.pidsLimit=wrap.pidsLimit;
-    result=await kernelWrap.wrapKernel({project:options.project,policy,runKernel:kernel.runKernel,argv:[wrap.command,...wrap.args],...budgets,
+    result=await kernelWrap.wrapKernel({backend:options.backend,project:options.project,policy,runKernel:kernel.runKernel,argv:[wrap.command,...wrap.args],...budgets,
+      onStdout:chunk=>process.stdout.write(chunk),onStderr:chunk=>process.stderr.write(chunk),
       tty:wrap.tty===true,egress:wrap.egressAllow.length?{allow:wrap.egressAllow}:undefined});
   }catch(error){return wrapReportFailure(error);}
+  if(result?.refused && /^KERNEL_[A-Z0-9_]+$/.test(result.refused.code))return wrapReportFailure(result.refused);
   // Fail closed on a result that does not prove confinement: the code is reported as a setup failure.
   if(!result||typeof result!=='object'||result.kernel===null||typeof result.kernel!=='object')
     return wrapReportFailure(Object.assign(new Error('WRAP_NOT_CONFINED'),{code:'WRAP_NOT_CONFINED',publicMessage:'The kernel layer did not report confinement for this command, so its result is not trusted.',publicNext:'Run secvelope doctor, then run the command again.'}));
@@ -1439,7 +1447,10 @@ async function main() {
       initialized=await state.setMode(options.project,options.mode);
       modeChange={from:priorPolicy.mode,to:options.mode};
     }
-    await ensureService(options.project,{probeTimeoutMs:2000});
+    // Linux cold starts on constrained CPUs can exceed eight seconds.
+    // Extend only init. Hook decision budgets and health checks stay unchanged.
+    await ensureService(options.project,process.platform==='linux'
+      ? {deadlineMs:20000,probeTimeoutMs:5000} : {probeTimeoutMs:2000});
     let hooks;
     if(options.noHooks)hooks={action:'skipped'};
     else if(!detected)hooks={action:'not-detected'};
@@ -1653,11 +1664,11 @@ async function main() {
   if(command==='doctor'){
     const managedView=managedSettings.inspectManaged();
     let probe;
-    try{probe=await kernel.probeKernel();}
+    try{probe=await kernel.probeKernel({backend:options.backend});}
     catch(error){if(managedView.blocksProjectHooks||managedView.unreadable.length)console.error(managedSettings.managedLine(managedView));throw error;}
     output(options,{...probe,claudeManagedSettings:managedView});return;
   }
-  if(command==='setup'){output(options,await kernel.setupKernel());return;}
+  if(command==='setup'){output(options,await kernel.setupKernel({backend:options.backend}));return;}
   if(command==='connect') {
     const loaded=await state.loadState(options.project);
     const missing=[['--url',options.url],['--tenant',options.tenant],['--agent',options.agentId]].filter(entry=>!entry[1]).map(entry=>entry[0]);
@@ -1816,6 +1827,7 @@ async function main() {
   if(command==='wrap'){await wrapCommand(options);return;}
   if(command==='run') {
     if(options.hookRun||options.rest[0]==='claude'){
+      if(options.backend!==undefined)usage('The backend option applies only to workload commands.','Run secvelope run claude.');
       if(!options.hookRun&&(options.rest.length!==1||options.egressRaw||options.json||options.events!==undefined||options.noEvents))
         usage('Protected Claude Code requires an interactive terminal and local events.','Run secvelope run claude.');
       if(options.hookRun&&(options.rest.length!==1 || options.rest[0]!=='claude'||options.egressRaw||options.json||options.events!==undefined||options.noEvents))
@@ -1904,7 +1916,7 @@ async function main() {
       // before any backend discovery and use the same inputs as the launch.
       require('../lib/kernel-launch.cjs').runtimeFor(commandName);
       require('../lib/policy-launch.cjs').assertProjectPolicy(loaded);
-      result=await kernel.runKernel({root:loaded.project,policy,command:commandName,args,
+      result=await kernel.runKernel({backend:options.backend,root:loaded.project,policy,command:commandName,args,
         ...(options.egressRaw?{egress:{allow:options.egressRaw}}:{}),allowCreation:policy.dataAccess.allowCreate===true,
         // The signed kernel.launch is written as soon as the launcher report is validated; if it cannot be written the run fails closed.
         onLaunchReport:async summary=>{await kernelReceipts.appendKernelLaunchReceipt({project:loaded.project,runId,kernel:summary});launchedKernel=summary;},

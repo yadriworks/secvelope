@@ -45,6 +45,14 @@ npx --yes secvelope@0.5.1 run --hook claude
 Open `npx --yes secvelope@0.5.1 trustview` in another terminal in the same folder.
 For Codex and third-party agents, connect a [trusted executor](docs/any-agent.md)
 that runs only explicitly allowed requests. Tools outside that route are outside the gate.
+A Claude hook can block a direct `Read .env` request. An allowed script can open files
+without another hook check. Use a separate sandbox for process-level restrictions.
+
+**Linux workloads** · npm 0.5.1 can refuse even a fresh project on the native backend.
+With a configured Docker runtime and the pinned images available, use
+`SECVELOPE_BACKEND=container secvelope run -- sh -c 'cat README.md'`.
+The `--backend` flag requires the newer CLI in this checkout.
+See [Linux backend selection and a live test](docs/kernel.md#linux-backend-selection).
 
 [Secvelope Cloud](https://secvelope.yadriworks.ai/#start) requires a
 commercial agreement for managed hosting or private cloud deployment. Security

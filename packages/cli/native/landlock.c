@@ -425,15 +425,17 @@ static int seal_metadata(void) {
 // Either way every record is checked, and the launch ends on any gap. When
 // seal is set a metadata folder is still writable, and the same namespace
 // must make it read-only; a host that refuses the namespace ends the launch.
-static const char *enforce_masks(const char *path, int seal) {
+static const char *enforce_masks(const char *path, int seal, int native) {
     if (path) load_manifest(path);
     if (!mask_count && !seal) return "none";
-    int root = -1;
-    if (mask_count && (root = open(WORKSPACE_ROOT, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)) < 0)
-        fail("WORKSPACE_UNAVAILABLE");
     struct stat sentinel;
     memset(&sentinel, 0, sizeof(sentinel));
     int applied = 0, sealed = 0, have_sentinel = 0, private_ns = enter_private_namespace();
+    // A directory fd opened before unshare points into the old mount
+    // namespace and cannot be the target of a private bind mount.
+    int root = -1;
+    if (mask_count && (root = open(native ? "." : WORKSPACE_ROOT, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)) < 0)
+        fail("WORKSPACE_UNAVAILABLE");
     if (private_ns) {
         if (!mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL)) {
             if (mask_count) applied = stage_and_mask(root, &sentinel);
@@ -448,7 +450,7 @@ static const char *enforce_masks(const char *path, int seal) {
     if (applied) {
         have_sentinel = 1;
     } else {
-        if (mask_count > RUNTIME_MASK_LIMIT) fail("USERNS_REQUIRED");
+        if (native || mask_count > RUNTIME_MASK_LIMIT) fail("USERNS_REQUIRED");
         int fd = open(RUNTIME_MASK_SENTINEL, O_PATH | O_NOFOLLOW | O_CLOEXEC);
         if (fd >= 0) {
             have_sentinel = !fstat(fd, &sentinel) && S_ISREG(sentinel.st_mode) && sentinel.st_size == 0 &&
@@ -694,7 +696,18 @@ int main(int argc, char **argv) {
     // --report-fd is the private channel; --report is kept for compatibility.
     // --allow-tty accepts one pseudo-terminal on 0..2 instead of /dev/null and pipes.
     const char *manifest = NULL;
-    if (argc > 3 && !strcmp(argv[1], "--mask-manifest")) {
+    // The native backend starts in the validated project directory. Never
+    // accept a pre-existing runtime mask in place of a private namespace.
+    int native_masks = argc > 3 && !strcmp(argv[1], "--native-mask-manifest");
+    char cwd[4097];
+    const char *workspace = WORKSPACE_ROOT;
+    if (native_masks) {
+        struct stat project;
+        if (!getcwd(cwd, sizeof(cwd)) || !relative_path_valid(cwd + 1) ||
+            stat(".", &project) || project.st_uid != getuid()) fail("WORKSPACE_UNAVAILABLE");
+        workspace = cwd;
+    }
+    if (argc > 3 && (native_masks || !strcmp(argv[1], "--mask-manifest"))) {
         if (argv[2][0] != '/') fail("ARGUMENTS_INVALID");
         manifest = argv[2];
         argv += 2;
@@ -736,7 +749,7 @@ int main(int argc, char **argv) {
     // read-only: already so from the runtime, or sealed in a private namespace.
     int report = report_fd >= 0 ? report_fd : open_report_path(argv[4]);
     // Masks go in before the plan is read, so grants name what stays visible.
-    const char *mask_mode = enforce_masks(manifest, !metadata_all_read_only());
+    const char *mask_mode = enforce_masks(manifest, !metadata_all_read_only(), native_masks);
     if (!metadata_all_read_only()) fail("METADATA_MOUNT_WRITABLE");
     if (report != channel.fd) fail("REPORT_CHANNEL_CHANGED");
     verify_channel();
@@ -780,9 +793,11 @@ int main(int argc, char **argv) {
             verify_scratch(name, fd);
             rights = SCRATCH_RIGHTS;
             scratch |= scratch_bit;
-        } else if (covers(SCRATCH_TMP, name) || covers(SCRATCH_HOME, name)) {
+        } else if ((covers(SCRATCH_TMP, name) || covers(SCRATCH_HOME, name)) &&
+                   !(native_masks && covers(workspace, name))) {
             fail("SCRATCH_RULE_INVALID");
-        } else if (line[0] == 'c' && !covers(WORKSPACE_ROOT, name)) {
+        } else if (line[0] == 'c' && (!covers(workspace, name) ||
+                   (native_masks && (!strcmp(workspace, name) || !S_ISDIR(info.st_mode))))) {
             fail("CREATION_RULE_INVALID");
         }
         struct landlock_path_beneath_attr rule = { .allowed_access = rights, .parent_fd = fd };
@@ -820,8 +835,8 @@ int main(int argc, char **argv) {
     if (fcntl(report, F_GETFD) != -1 || errno != EBADF) fail("REPORT_DESCRIPTOR_LEAK");
     if (syscall(SYS_close_range, 3u, ~0u, 0u)) fail("DESCRIPTOR_SANITIZE");
     if (clearenv() || setenv("PATH","/usr/local/bin:/usr/bin:/bin",1) || setenv("LANG","C",1) ||
-        setenv("LC_ALL","C",1) || setenv("HOME",scratch ? SCRATCH_HOME : WORKSPACE_ROOT,1) ||
-        setenv("TMPDIR",scratch ? SCRATCH_TMP : WORKSPACE_ROOT,1)) fail("ENVIRONMENT");
+        setenv("LC_ALL","C",1) || setenv("HOME",scratch ? SCRATCH_HOME : workspace,1) ||
+        setenv("TMPDIR",scratch ? SCRATCH_TMP : workspace,1)) fail("ENVIRONMENT");
     for (unsigned i = 0; i < env_count; i++)
         if (setenv(env_entries[i].name, env_entries[i].value, 0)) fail("ENVIRONMENT");
     umask(0077);

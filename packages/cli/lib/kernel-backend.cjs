@@ -270,7 +270,7 @@ const BACKEND_CHOICES = new Set(['native', 'container', 'auto']);
 const BACKEND_NAMES = new Map([['native', 'linux-native-landlock'], ['wsl2', 'wsl2-landlock'], ['linux-container', 'linux-container-landlock'], ['colima-container', 'colima-container-landlock']]);
 const DELEGATED_TIERS = new Map([['wsl2', 'delegated-vm-wsl2'], ['colima-container', 'delegated-vm-macos']]);
 // Probe outcomes the selector passes through as their own refusal; anything else becomes the generic unavailable code.
-const PASS_THROUGH_CODES = new Set(['KERNEL_USERNS_RESTRICTED', 'KERNEL_ABI3_REQUIRED', 'KERNEL_LANDLOCK_UNAVAILABLE', 'KERNEL_WSL2_UNAVAILABLE', 'KERNEL_PLATFORM_UNSUPPORTED']);
+const PASS_THROUGH_CODES = new Set(['KERNEL_UNPRIVILEGED_CALLER_REQUIRED', 'KERNEL_BACKEND_UNAVAILABLE', 'KERNEL_BINARY_MANIFEST_MISMATCH', 'KERNEL_NATIVE_RELEASE_ARTIFACT_MISSING', 'KERNEL_USERNS_RESTRICTED', 'KERNEL_ABI3_REQUIRED', 'KERNEL_LANDLOCK_UNAVAILABLE', 'KERNEL_WSL2_UNAVAILABLE', 'KERNEL_PLATFORM_UNSUPPORTED']);
 function describeBackend(kind, extra = {}) {
   const name = BACKEND_NAMES.get(kind);
   if (name === undefined) refuse('KERNEL_BACKEND_UNAVAILABLE');
