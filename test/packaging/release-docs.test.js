@@ -33,7 +33,7 @@ function section(text, heading) {
 }
 
 test('both packages carry one version, the CLI pins core to it exactly, and only explicit release runs accept publishable manifests', () => {
-  assert.equal(VERSION, '0.5.1');
+  assert.equal(VERSION, '0.6.0');
   assert.equal(core.version, VERSION);
   assert.deepEqual(cli.dependencies, { '@yadriworks/secvelope-core': VERSION });
   assert.deepEqual(cli.bundledDependencies, ['@yadriworks/secvelope-core']);

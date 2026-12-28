@@ -7,20 +7,20 @@
 ### One command to try Developer Edition
 
 With Node.js 22.14+ and npm, pick a local example. Each command uses a temporary
-project with synthetic files, checks two requests and verifies signed receipts.
+project with synthetic files, checks six requests and verifies signed receipts.
 No agent login or API key is needed.
 
 ```sh
-npx --yes secvelope@0.5.1 demo claude
-npx --yes secvelope@0.5.1 demo codex
-npx --yes secvelope@0.5.1 demo third-party
+npx --yes secvelope@0.6.0 demo claude
+npx --yes secvelope@0.6.0 demo codex
+npx --yes secvelope@0.6.0 demo third-party
 ```
 
 The names label sample requests. These demos do not launch a model or sandbox
 an agent. To connect Claude Code in a trusted project, use
-`npx --yes secvelope@0.5.1 init --template claude-code --mode enforce` and then
-`npx --yes secvelope@0.5.1 run --hook claude`. Use
-`npx --yes secvelope@0.5.1 trustview` in another terminal.
+`npx --yes secvelope@0.6.0 init --template claude-code --mode enforce` and then
+`npx --yes secvelope@0.6.0 run --hook claude`. Use
+`npx --yes secvelope@0.6.0 trustview` in another terminal.
 For Codex and third-party agents, connect a [trusted executor](docs/any-agent.md)
 that runs only explicitly allowed requests. Tools outside that route are outside the gate.
 

@@ -263,16 +263,16 @@ npm i -g @yadriworks/secvelope-cli
 
 or, without installing, `npx @yadriworks/secvelope-cli --version`. Then: [MVP-1 quick start](#mvp-1-quick-start).
 
-For a local 0.5.1 build, use Node 22.14 or newer. The optional kernel preview requires verified native artifacts. Linux Docker needs a [registered runtime](docs/proc-isolation.md) for container workloads. Set `NATIVE_DIR` to their staging directory.
+For a local 0.6.0 build, use Node 22.14 or newer. The optional kernel preview requires verified native artifacts. Linux Docker needs a [registered runtime](docs/proc-isolation.md) for container workloads. Set `NATIVE_DIR` to their staging directory.
 
 ```sh
 npm ci --ignore-scripts
 node scripts/pack-cli.js ./dist --native-dir "${NATIVE_DIR:?set NATIVE_DIR}"
-npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.5.1.tgz
+npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.6.0.tgz
 secvelope --version
 ```
 
-To try the tarball without a global install: `npm exec --package ./dist/yadriworks-secvelope-cli-0.5.1.tgz -- secvelope --version`.
+To try the tarball without a global install: `npm exec --package ./dist/yadriworks-secvelope-cli-0.6.0.tgz -- secvelope --version`.
 To check it end to end, `npm run release:check` installs the packed CLI offline into a temporary prefix and runs it ([publishing](docs/publishing.md)).
 
 `secvelope --version` prints the version, plus the commit when the tarball was built
@@ -1728,7 +1728,7 @@ the separate confined launcher establishes the kernel filesystem boundary.
 
 ## MVP-1 quick start
 
-Secvelope 0.5.1 carries the MVP-1 set first released as 0.2.0: the `secvelope` CLI checks Claude Code's tool calls on your
+Secvelope 0.6.0 carries the MVP-1 set first released as 0.2.0: the `secvelope` CLI checks Claude Code's tool calls on your
 machine. For source and offline installation, see
 [Install and start](#install-and-start).
 
@@ -1741,7 +1741,7 @@ npm i -g @yadriworks/secvelope-cli
 secvelope --version
 ```
 
-To pin a version (for CI, or a team that upgrades together): `npm i -g @yadriworks/secvelope-cli@0.5.1`.
+To pin a version (for CI, or a team that upgrades together): `npm i -g @yadriworks/secvelope-cli@0.6.0`.
 The short command `npm install --global secvelope` installs a launcher for the same CLI. Choose one installation method to avoid a command name conflict.
 
 ### First run in 60 seconds
@@ -1817,7 +1817,7 @@ workaround for each, and the [recovery guide](docs/recovery.md) has the recovery
 ### CI: OWASP policy test in GitHub Actions
 
 Run the OWASP probes on every push with a pinned Secvelope version, so an upgrade is a reviewed change.
-Until 0.5.1 is on the npm registry, the job installs the tarball you were given by its path (commit it
+Until 0.6.0 is on the npm registry, the job installs the tarball you were given by its path (commit it
 next to the workflow, or fetch it into the job and check its SHA-256 first):
 
 ```yaml
@@ -1833,8 +1833,8 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-      # Registry alternative: npm install --global @yadriworks/secvelope-cli@0.5.1
-      - run: npm install --global ./yadriworks-secvelope-cli-0.5.1.tgz
+      # Registry alternative: npm install --global @yadriworks/secvelope-cli@0.6.0
+      - run: npm install --global ./yadriworks-secvelope-cli-0.6.0.tgz
       - run: secvelope init --no-hooks --template claude-code
       - run: secvelope policy test --owasp
 ```

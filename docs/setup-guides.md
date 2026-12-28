@@ -37,7 +37,7 @@ From a clone of this repository, with Node.js 22.14 or newer:
 ```sh
 npm ci --ignore-scripts
 node scripts/pack-cli.js ./dist
-npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.5.1.tgz
+npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.6.0.tgz
 secvelope --version
 ```
 

@@ -52,6 +52,7 @@ what it only records, and the known bypasses.
 
 | Version | Supported |
 |---|---|
+| `0.6.x` | Release candidate. Report issues through the same private channel. |
 | `0.5.x` | Yes. Kernel confinement remains a preview. |
 | `0.4.x` | Preview only. Please report security issues privately. |
 | `0.3.x` | Superseded. Upgrade to 0.5.x. |

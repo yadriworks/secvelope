@@ -2,7 +2,27 @@
 
 Secvelope 0.3.0 is the first npm release. Earlier entries describe development milestones.
 
-## [0.5.1] - Unreleased kernel preview
+## [0.6.0] - Unreleased kernel preview
+
+The Linux native launcher now masks private project state and denied paths
+in a private mount namespace. The CLI accepts an explicit backend for workload
+commands and reports the reason when a wrapped launch fails. The release adds
+guided policy review, a daily developer profile and a sandboxed Claude Code
+preview. A separate hook-only session checks routed tool calls. An allowed
+script can still open files directly outside a sandbox.
+
+Procfs isolation depends on the runtime. The local build has no npm provenance
+and makes no qualification claim. Linux denial counts can miss errors caught
+by the workload.
+
+The audit regression suite reports every benign denial. It now checks the
+48 required self-protection denials separately and limits other benign
+denials to 12. Previously that limit included self-protection. The current
+replay blocks 50 of 2,397 benign requests in total, including two invalid
+inputs. This change affects test criteria only. Runtime protections remain
+unchanged.
+
+## [0.5.1] - Developer Edition
 
 The CLI demo links to https://secvelope.yadriworks.ai/ and prints setup steps
 for the selected agent. The offline demo verifies six signed decisions across

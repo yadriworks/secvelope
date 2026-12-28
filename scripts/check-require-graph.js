@@ -117,9 +117,9 @@ function checkGraph(root) {
       for (const [field, deps] of Object.entries(pkg)) {
         if (['dependencies', 'optionalDependencies', 'peerDependencies'].includes(field) && Object.keys(deps || {}).length) {
           const cliCore = rel === 'packages/cli/package.json' && field === 'dependencies' &&
-            JSON.stringify(deps) === JSON.stringify({ '@yadriworks/secvelope-core': '0.5.1' });
+            JSON.stringify(deps) === JSON.stringify({ '@yadriworks/secvelope-core': '0.6.0' });
           const launcherCli = rel === 'launcher/package.json' && field === 'dependencies' &&
-            JSON.stringify(deps) === JSON.stringify({ '@yadriworks/secvelope-cli': '0.5.1' });
+            JSON.stringify(deps) === JSON.stringify({ '@yadriworks/secvelope-cli': '0.6.0' });
           if (!cliCore && !launcherCli) add(rel, 'external-runtime-dependency');
         }
       }

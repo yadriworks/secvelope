@@ -1,6 +1,6 @@
 {
   "name": "secvelope",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": false,
   "description": "Try Secvelope Developer Edition locally and verify signed tool decisions",
   "license": "AGPL-3.0-only",
@@ -8,7 +8,7 @@
     "secvelope": "secvelope.cjs"
   },
   "dependencies": {
-    "@yadriworks/secvelope-cli": "0.5.1"
+    "@yadriworks/secvelope-cli": "0.6.0"
   },
   "files": [
     "secvelope.cjs",
