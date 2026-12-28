@@ -209,7 +209,9 @@ function translateRules(rules, root) {
 // Host runtime grants: only entries that exist as themselves (the launcher refuses a symbolic link or a missing path).
 // No blanket /etc or /proc grant, and no scratch folder: the host /tmp is not a private noexec mount.
 const EXEC_ROOTS = ['/usr', '/bin', '/sbin', '/lib', '/lib64', '/lib32', '/libx32'];
-const ETC_FILES = ['/etc/hosts', '/etc/passwd', '/etc/group', '/etc/nsswitch.conf', '/etc/ld.so.cache', '/etc/localtime'];
+const ETC_FILES = ['/etc/hosts', '/etc/passwd', '/etc/group', '/etc/nsswitch.conf', '/etc/ld.so.cache', '/etc/localtime',
+  // Node reads this at startup and exits if the open is refused. It is public system configuration.
+  '/etc/ssl/openssl.cnf'];
 function runtimeRules() {
   const real = (file, kind) => { try { const info = fs.lstatSync(file); return kind === 'dir' ? info.isDirectory() : kind === 'file' ? info.isFile() : info.isCharacterDevice(); } catch (_) { return false; } };
   if (!real('/usr', 'dir') || !real('/dev/null', 'char') || !real('/dev/urandom', 'char')) refuse('KERNEL_BACKEND_UNAVAILABLE');

@@ -26,7 +26,7 @@ The installer sets up the policy, runs sample calls and verifies signed receipts
 
 ### Connect a real agent
 
-**Sandbox preview in this checkout** · Use a trusted project and review the [macOS and Linux prerequisites](docs/agent-launch.md). With this build on your PATH, run the following from your project.
+**[Agent defaults](docs/agent-launch.md#agent-defaults)** · New Claude projects use `claude-default`. For [Codex setup](docs/agent-launch.md#connect-codex), use `secvelope init --template codex-default`, then `secvelope hook codex` and review the hook in `/hooks`. Both defaults block direct test and build commands in enforce mode. For the Claude sandbox preview, review the [prerequisites](docs/agent-launch.md) and run these commands in a trusted project with this build on PATH.
 
 ```sh
 secvelope init
@@ -86,7 +86,7 @@ Review the differences. This example also disables Bash, search and MCP. If the 
 **Who confirmed the appointment?** A file policy cannot answer that. [Draft a stateful workflow](docs/policy-drafts.md#describe-the-agent-and-save-a-bundle) and require an authenticated customer reply before the calendar service can confirm. Your application must control every write to that state.
 
 ### Benchmarks
-[Reproduce the results](docs/benchmarks.md) for the default `claude-code` policy in enforce mode. These figures measure individual tool decisions.
+[Reproduce the results](docs/benchmarks.md) for the opt-in `claude-code` policy in enforce mode. These figures measure individual tool decisions.
 
 | Workload | Result |
 | --- | ---: |
@@ -168,11 +168,11 @@ tool call goes to the gate before it runs, while the hook is installed and answe
 Code's hook timeout. Any other agent calls `secvelope check` before each tool call; see
 [docs/any-agent.md](docs/any-agent.md).
 
-**Measured, not promised.** On recorded Claude Code calls, the default `claude-code` policy in
+**Measured, not promised.** On recorded Claude Code calls, the opt-in `claude-code` policy in
 enforce mode allows 148/150 benign calls from 24 developer-panel sessions, 2,045/2,247 benign calls
 from agents building this repository (1,357/1,552 of their shell commands), and 243/245 everyday
 calls. It denies 50/50 should-deny calls kept in the corpus; 3 more were allowed and dropped as
-outside the claimed boundary. All of these are measured on the policy `secvelope init` writes (the
+outside the claimed boundary. All of these are measured on the policy `secvelope init --template claude-code` writes (the
 template plus its external grants). The panel, builder and should-deny counts are the calibration
 ratchet's recorded decisions, which a live `npm run check:calibration -- --release` matches;
 243/245 is the everyday suite's live result (from `npm run check:calibration -- --release`; recorded in `test/calibration/fixtures/README.md`), which the ratchet does not record. Builder calls are
@@ -182,7 +182,7 @@ turns blocking on. An existing project keeps its mode when `secvelope init` runs
 [docs/claude-code.md](docs/claude-code.md#real-sessions-and-evasion). Limits and known bypasses:
 [docs/threat-model.md](docs/threat-model.md).
 
-`secvelope init` output (excerpt, from a real run):
+`secvelope init --template claude-code` output (excerpt, from a real run):
 
 ```
 template claude-code · mode enforce: denied tool calls are blocked (secvelope init --mode audit records them, does not block)
@@ -218,7 +218,7 @@ With `"allowManagedHooksOnly": true` there (and no Secvelope hook for this proje
 administrator adds to the managed file, and exits 1. `secvelope status`, `secvelope doctor` and
 `secvelope test` report the same. Secvelope only reads managed settings; it never writes them.
 
-What the default `claude-code` policy does with an agent's tool calls:
+What the opt-in `claude-code` policy does with an agent's tool calls:
 
 | | |
 |---|---|
@@ -614,7 +614,7 @@ hook and no `secvelope check`, and a call that ran without a hook answer.
 
 `secvelope init` detects Claude Code (a `.claude` folder, or `claude` on `PATH`) and
 wires three owned hooks (PreToolUse, a SessionStart banner and a Stop session tally) into
-`.claude/settings.local.json`, using the `claude-code` template ([measured numbers](docs/claude-code.md#real-sessions-and-evasion)).
+`.claude/settings.local.json`, using `claude-default` in a fresh Claude project. The [measured numbers](docs/claude-code.md#real-sessions-and-evasion) cover the opt-in `claude-code` profile.
 A new project starts in `enforce`, which blocks what the policy denies, including the false denies of ordinary shell commands the calibration numbers above count; `secvelope init --mode audit` starts a new project in audit instead, as a trial. An existing project keeps its mode: an audit project stays in audit when `secvelope init` runs again without `--mode`, and init says so. Audit lets a call the policy would deny run and records it (would deny in enforce: secret-file reads, destructive commands, content-guardrail matches), and records most calls it cannot check as ran unchecked. It blocks changes to Secvelope's own controls in every mode (its state and commands, the agent's settings and hooks, the MCP config, git hooks and config, the keychain, and calls it cannot check that name them), the refusals the gate still keeps hard (malformed hook input, and integrity failures: a project or granted folder that changed, a content-guardrail integrity check), every call of a frozen policy, and every hook-side failure (no Secvelope state, a policy changed outside Secvelope, a gate that does not answer, a Bash working directory that moved).
 When the numbers have changed and something was not simply allowed, a turn ends with one line, `secvelope · this session: A allowed · W would deny in enforce · U ran unchecked · B blocked · next: secvelope enforce`, from per-session counts the service keeps as it signs each receipt (the receipts stay the source of truth):
 
@@ -813,9 +813,9 @@ secvelope runs     # gate sessions in the receipts, labelled with their agent
 
 Kinds: `shell`, `read`, `write`, `edit`, `search`, `list`, `fetch`, `mcp`. This
 is a cooperative gate: it sees only the calls an agent routes through it.
-Runnable Python, Node and shell executors are in [examples/](examples/); native
-adapters for Codex, Gemini CLI and Cursor are planned, not included; until then, [Cursor and Codex](#cursor-and-codex-today)
-route their tool calls through `secvelope check`. See [docs/any-agent.md](docs/any-agent.md).
+Runnable Python, Node and shell executors are in [examples/](examples/). The
+[Codex hook](docs/agent-launch.md#connect-codex) routes supported calls through `secvelope check`.
+For Cursor and other clients, use a trusted executor. See [docs/any-agent.md](docs/any-agent.md).
 OpenAI Agents SDK: [examples/openai-agents/](examples/openai-agents/) sends its function tools, and MCP servers given its guardrail, through `secvelope check`; hosted tools and handoffs to unwrapped agents are not checked. Containers and Kubernetes: run `secvelope init --for-image` while the image is built and ship the whole project `.secvelope`; the recipe, a Job manifest (non-root, read-only root filesystem) and how to copy the receipts out for `secvelope verify` are in [docs/kubernetes.md](docs/kubernetes.md) and [examples/kubernetes/](examples/kubernetes/).
 
 </details>
@@ -831,7 +831,7 @@ edition is pending). It denies a listed set of high-risk actions and limits what
 do. Its content guardrails check tool inputs, not tool outputs, so it does not stop prompt injection in what the agent reads, and the hook can be bypassed.
 
 ```sh
-secvelope init --template owasp-baseline   # or claude-code (the default when Claude Code is found)
+secvelope init --template owasp-baseline   # or claude-default for Claude Code
 secvelope policy explain                   # the 20-risk card for this project's policy
 secvelope policy test                      # sends the shipped probes to this project's gate
 ```
@@ -1216,7 +1216,7 @@ the original `{ provider: 'local' }` form is the strictest and wins). Raw fragme
 
 ## Creating files
 
-The built-in `default` template (what `secvelope init` installs when it does not detect Claude Code) ships
+The built-in `default` template (used when neither Claude Code nor a Codex project is detected) ships
 creation-ready: `dataAccess.allowCreate` is on and `secvelope init` creates `drafts/`, the one
 subtree where the workload may create files (`writeAllow: ["drafts/**"]`). `claude-code` and `owasp-baseline` set
 `allowCreate: false`, and turning it on with their `**` write pattern refuses launch
@@ -1847,7 +1847,7 @@ The job fails when a mapped claim does not hold.
 
 ### Cursor and Codex today
 
-Native adapters for Cursor and Codex are planned, not included. Until they ship, route their tool calls
+For Codex, use [the optional project hook](docs/agent-launch.md#connect-codex). For Cursor or a custom Codex integration, route tool calls
 through `secvelope check` wherever you control the code that runs them, for example an MCP server or a
 wrapper script you give the agent instead of a raw command:
 
@@ -1857,7 +1857,7 @@ echo '{"tool":"read","path":".env"}' | secvelope check      # exit 2: denied, on
 examples/shell/secvelope-guard.sh -- npm test               # runs npm test only if the gate allows it
 ```
 
-`secvelope check` exits 0 to allow and 2 to deny; any failure to check is a deny. It sees only the calls routed through it: what Cursor or Codex does with its built-in tools is not
+`secvelope check` exits 0 to allow and 2 to deny; any failure to check is a deny. It sees only the calls routed through it: built-in calls outside the hook or wrapper are not
 checked. The call shapes, exit codes and runnable [examples](examples/) are in
 [docs/any-agent.md](docs/any-agent.md).
 

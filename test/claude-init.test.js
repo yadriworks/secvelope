@@ -51,11 +51,11 @@ test('detected via .claude/ starts in enforce by default, wires the hook and rep
   const body = JSON.parse(result.stdout);
   assert.equal(body.mode, 'enforce');
   assert.equal(body.modeSource, 'default');
-  assert.equal(body.template, 'daily-developer');
+  assert.equal(body.template, 'claude-default');
   const installed = JSON.parse(fs.readFileSync(path.join(project, '.secvelope/policy.json')));
-  assert.equal(installed.version, 'daily-developer@1');
+  assert.equal(installed.version, 'claude-default@1');
   assert.equal(installed.unknownTools, 'deny');
-  assert.ok(installed.toolActions.bash.allow.includes('npm test'));
+  assert.ok(!installed.toolActions.bash.allow.includes('npm test'));
   assert.ok(!installed.toolActions.bash.allow.includes('*'));
   assert.equal(body.hooks.action, 'installed');
   assert.equal(body.tier1, 'requested');
@@ -66,7 +66,7 @@ test('detected via PATH only creates the settings file', async t => {
   const project = tmp(t);
   const result = await run(['init', '--project', project, '--json'], { env: { PATH: `${fakebin(t)}${path.delimiter}${process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin'}` } });
   const body = JSON.parse(result.stdout);
-  assert.equal(body.template, 'daily-developer');
+  assert.equal(body.template, 'claude-default');
   assert.equal(body.hooks.action, 'installed');
   assert.equal(fs.existsSync(path.join(project, '.claude', 'settings.local.json')), true);
 });
@@ -386,15 +386,70 @@ test('no output from init, status, hook claude or the gate deny/banner paths eve
   assert.doesNotMatch(banner.stdout, banned); assert.doesNotMatch(banner.stderr, banned);
 });
 
-test('Codex project defaults to daily developer for routed tools without installing Claude hooks', async t => {
+test('Codex project defaults to the Codex policy without installing Claude hooks', async t => {
   const project = tmp(t);
   fs.mkdirSync(path.join(project, '.codex'));
   const result = await run(['init', '--project', project, '--json'], { env: { PATH: '/usr/bin:/bin' } });
   assert.equal(result.code, 0, result.stderr);
   const body = JSON.parse(result.stdout);
-  assert.equal(body.template, 'daily-developer');
+  assert.equal(body.template, 'codex-default');
   assert.equal(body.mode, 'enforce');
   assert.equal(body.hooks.action, 'not-detected');
   assert.equal(fs.existsSync(path.join(project, '.claude')), false);
   assert.match(body.next, /secvelope check/);
+});
+
+test('Codex project takes precedence over Claude on PATH and retains its policy on re-init', async t => {
+  const project = tmp(t);
+  fs.mkdirSync(path.join(project, '.codex'));
+  const env = { PATH: fakebin(t) + path.delimiter + process.env.PATH };
+  const preview = await run(['protections', '--project', project, '--defaults', '--json'], { env });
+  assert.equal(preview.code, 0, preview.stderr);
+  const { policy } = JSON.parse(preview.stdout);
+  assert.equal(policy.agentId, 'codex');
+  assert.equal(policy.version, 'codex-default@1');
+  for (const args of [[], ['--template', 'claude-default']]) {
+    const result = await run(['init', '--project', project, '--json', ...args], { env });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).template, 'codex-default');
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(project, '.secvelope/policy.json'))), policy);
+    assert.equal(fs.existsSync(path.join(project, '.claude')), false);
+    assert.equal(fs.existsSync(path.join(project, '.codex/hooks.json')), false);
+  }
+});
+
+test('Codex hook checks routed commands and patch targets, preserving existing hook files', { skip: process.platform === 'win32' }, async t => {
+  const project = tmp(t, "secvelope's codex-");
+  const env = { PATH: fakebin(t) + path.delimiter + process.env.PATH };
+  const init = await run(['init', '--project', project, '--template', 'codex-default'], { env });
+  assert.equal(init.code, 0, init.stderr);
+  assert.match(init.stdout, /secvelope hook codex/);
+  assert.doesNotMatch(init.stdout, /no Claude Code found|block rate /);
+  assert.equal(fs.existsSync(path.join(project, '.claude')), false);
+  const args = ['hook', 'codex', '--project', project, '--json'];
+  const installed = await run(args);
+  assert.equal(installed.code, 0, installed.stderr);
+  const { file, next } = JSON.parse(installed.stdout);
+  assert.match(next, /\/hooks/);
+  const original = fs.readFileSync(file, 'utf8');
+  const repeated = await run(args);
+  assert.notEqual(repeated.code, 0);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  const hook = JSON.parse(original).hooks.PreToolUse[0].hooks[0];
+  fs.mkdirSync(path.join(project, 'src'));
+  fs.writeFileSync(path.join(project, 'src/app.js'), 'example\n');
+  function check(tool_name, command) {
+    const input = JSON.stringify({ hook_event_name: 'PreToolUse', cwd: project, tool_name, tool_input: { command } });
+    const result = require('node:child_process').spawnSync('/bin/sh', ['-c', hook.command], { cwd: project, input, encoding: 'utf8', timeout: 30000 });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout ? JSON.parse(result.stdout).hookSpecificOutput.permissionDecision : 'allow';
+  }
+  assert.equal(check('Bash', 'rg -n example src'), 'allow');
+  assert.equal(check('Bash', 'cat .env'), 'deny');
+  assert.equal(check('Bash', 'npm test'), 'deny');
+  assert.equal(check('apply_patch', '*** Begin Patch\n*** Update File: src/app.js\n@@\n+text\n*** End Patch'), 'allow');
+  assert.equal(check('apply_patch', '*** Begin Patch\n*** Update File: src/app.js\n*** Move to: .env\n@@\n+text\n*** End Patch'), 'deny');
+  const verified = await run(['verify', '--project', project, '--json']);
+  assert.equal(verified.code, 0, verified.stderr);
+  assert.equal(JSON.parse(verified.stdout).signaturesVerified, true);
 });

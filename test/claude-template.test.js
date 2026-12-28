@@ -218,7 +218,7 @@ test('former known limits that the everyday gate now allows', t => {
 
 test('every policy secvelope init can install has content guardrails on, with the calibrated actions', async t => {
   const expected = { provider: 'local', injection: 'deny', unsafe: 'deny', pii: 'egress' };
-  const versions = new Map([['daily-developer', 'daily-developer@1'], ['claude-code', 'claude-code@3'], ['owasp-baseline', 'owasp-baseline@rc3'], ['default', undefined]]);
+  const versions = new Map([['claude-default', 'claude-default@1'], ['codex-default', 'codex-default@1'], ['daily-developer', 'daily-developer@1'], ['claude-code', 'claude-code@3'], ['owasp-baseline', 'owasp-baseline@rc3'], ['default', undefined]]);
   for (const [name, version] of versions) {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `secvelope-guard-${name}-`)));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));

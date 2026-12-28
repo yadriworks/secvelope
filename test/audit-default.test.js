@@ -58,7 +58,7 @@ test('a new project with no --mode starts in enforce and blocks a .env read', as
   const human = await run(['init', '--project', project], { env: PATH_ONLY });
   assert.equal(human.code, 0, human.stdout + human.stderr);
   const lines = human.stdout.trimEnd().split('\n');
-  assert.ok(lines.includes('template daily-developer · mode enforce: denied tool calls are blocked (secvelope init --mode audit records them, does not block)'), human.stdout);
+  assert.ok(lines.includes('template claude-default · mode enforce: denied tool calls are blocked (secvelope init --mode audit records them, does not block)'), human.stdout);
   assert.match(human.stdout, /^ok first block {2}Read \.env → denied in \d+ ms/m);
   assert.ok(!lines.includes(KEPT_AUDIT), human.stdout);
   assert.equal(policyMode(project), 'enforce');
@@ -106,7 +106,7 @@ test('a new project with --mode audit needs no person, records the would-deny, a
   const human = await run(['init', '--project', project], { env: PATH_ONLY });
   assert.equal(human.code, 0, human.stdout + human.stderr);
   const lines = human.stdout.trimEnd().split('\n');
-  assert.ok(lines.includes('template daily-developer · mode audit: policy denies are recorded, not blocked (secvelope enforce blocks them)'), human.stdout);
+  assert.ok(lines.includes('template claude-default · mode audit: policy denies are recorded, not blocked (secvelope enforce blocks them)'), human.stdout);
   assert.ok(lines.includes(KEPT_AUDIT), human.stdout);
   assert.equal(policyMode(project), 'audit');
   assert.ok(lines.some(line => /^audit {4}blocked in every mode: changes to Secvelope's own controls \(/.test(line)), human.stdout);

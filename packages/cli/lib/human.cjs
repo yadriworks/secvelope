@@ -390,7 +390,8 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
   // stays in audit, even though new projects now start in enforce.
   if (result.modeSource === 'kept' && mode === 'audit') lines.push(KEPT_AUDIT_LINE);
   if (Array.isArray(result.weakerThanTemplate) && result.weakerThanTemplate.length) lines.push(weakerLine(result.weakerThanTemplate));
-  const mapped = result.template === 'claude-code' || result.template === 'owasp-baseline';
+  const hookDefault = policy.version === 'claude-default@1' || policy.version === 'codex-default@1';
+  const mapped = !hookDefault && (result.template === 'claude-code' || result.template === 'owasp-baseline');
   const rate = mapped ? blockRateLine(mode) : null;
   if (rate) lines.push(rate);
   if (mode === 'audit') lines.push(...AUDIT_LINES);
@@ -403,6 +404,7 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
   lines.push('ok gate      loopback, this project');
   const wired = result.hooks && ['installed', 'updated', 'unchanged'].includes(result.hooks.action);
   if (result.hooks && result.hooks.action === 'skipped') lines.push('no claude    not wired (--no-hooks)');
+  else if (policy.version === 'codex-default@1' && !wired) lines.push('codex        Policy selected. Check hook trust in Codex with /hooks.');
   else if (result.hooks && result.hooks.action === 'not-detected') lines.push('no claude    no Claude Code found (no .claude folder here and no claude on PATH)');
   // Render the action Secvelope actually took (a rerun prints "unchanged") instead of always claiming a
   // fresh "installed".
@@ -468,7 +470,10 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
     lines.push('developer    Review active rules with secvelope policy explain. Only use build and test commands in trusted projects.');
     lines.push('sandbox      The Mac preview saves existing-file edits only. Shell tools and network access are restricted.');
   }
-  if (policy.version === 'daily-developer@1' || result.template === 'claude-code' || result.template === 'owasp-baseline') {
+  if (hookDefault) lines.push(mode === 'audit'
+    ? 'hook only    Audit records test and build commands without blocking them.'
+    : 'hook only    Project test and build commands are blocked. Run tests yourself or use secvelope run with a supported sandbox.');
+  if (policy.version === 'daily-developer@1' || hookDefault || result.template === 'claude-code' || result.template === 'owasp-baseline') {
     const shape = templateShape(policy);
     // In audit only self-protection blocks; the rest of this list is what enforce denies.
     lines.push('denies        ' + (mode === 'audit' ? 'in every mode: changes to Secvelope\'s own controls; in enforce: ' : '') + shape.denies);

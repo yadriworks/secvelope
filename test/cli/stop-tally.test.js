@@ -347,7 +347,7 @@ test('daily developer explains its scope without inheriting a different profileâ
   for (const mode of ['enforce', 'audit']) {
     const project = tmp(t, 'secvelope-daily-summary-');
     fs.mkdirSync(path.join(project, '.claude'));
-    const result = await run(['init', '--project', project, '--mode', mode], { env: PATH_ONLY });
+    const result = await run(['init', '--project', project, '--template', 'daily-developer', '--mode', mode], { env: PATH_ONLY });
     assert.equal(result.code, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /^template daily-developer /m);
     assert.match(result.stdout, /^developer +Review active rules/m);

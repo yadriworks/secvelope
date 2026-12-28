@@ -6,7 +6,9 @@
 `secvelope init` detects Claude Code (a `.claude` folder inside the project, or a
 `claude` executable on `PATH`) and, unless `--no-hooks` is given, wires three
 owned hooks (PreToolUse, SessionStart and Stop) into
-`.claude/settings.local.json` using the `claude-code` policy template. A new
+`.claude/settings.local.json` using the `claude-default` policy template. A project
+with only a `.codex/` marker selects [the Codex policy](agent-launch.md#agent-defaults)
+even when Claude is on PATH. The broader `claude-code` template is opt-in. A new
 project starts in enforce mode (`--mode audit` starts it in audit, as a trial); an existing project keeps its mode. This document describes the installed hook's
 shape, the fail-closed contract each call makes, what audit mode does and does
 not block, the session tally, the init self-test, and the corpus behind the

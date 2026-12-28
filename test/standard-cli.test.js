@@ -59,7 +59,7 @@ test('init --template rejects an unknown template and --json reports the MCP ser
   const project = tmp(t);
   const bad = await run(['init', '--project', project, '--template', 'strict']);
   assert.equal(bad.code, 1);
-  assert.match(JSON.parse(bad.stderr).message, /strict is not a policy template; the templates are default, claude-code, daily-developer and owasp-baseline/);
+  assert.match(JSON.parse(bad.stderr).message, /strict is not a policy template; the templates are default, claude-code, daily-developer, claude-default, codex-default and owasp-baseline/);
   fs.writeFileSync(path.join(project, '.mcp.json'), JSON.stringify({ mcpServers: { notes: {}, docs: {} } }));
   const result = await run(['init', '--project', project, '--template', 'owasp-baseline', '--no-hooks', '--json']);
   assert.equal(result.code, 0, result.stderr);

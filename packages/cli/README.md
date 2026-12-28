@@ -19,6 +19,17 @@ To install the CLI from npm, run
 npm install --global @yadriworks/secvelope-cli
 ```
 
+## Agent defaults
+
+Use `secvelope protections --defaults` to preview settings. Fresh Claude Code projects
+use `claude-default`. A project with `.codex/` and no `.claude/` selects `codex-default`.
+Both allow source inspection and scoped edits. In enforce mode, run project tests
+yourself or with a supported sandbox. Existing projects keep their policy.
+
+For a fresh Codex project on macOS or Linux, run `secvelope init --template codex-default`,
+then `secvelope hook codex`. Review and trust the project hook in Codex with `/hooks`.
+Only routed requests are checked. Verify the signed decisions with `secvelope verify`.
+
 ## Local bundle: `secvelope local`
 
 ```sh

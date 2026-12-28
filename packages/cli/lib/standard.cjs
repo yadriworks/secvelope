@@ -14,7 +14,7 @@ const decisionClass = require('./decision-class.cjs');
 const MAPPING = JSON.parse(fs.readFileSync(path.join(__dirname, 'standards', 'owasp.json'), 'utf8'));
 const PROBES = JSON.parse(fs.readFileSync(path.join(__dirname, 'standards', 'owasp-probes.json'), 'utf8'));
 const LEVELS = ['limits-impact', 'limits-impact-narrow', 'not-addressed', 'out-of-scope'];
-const TEMPLATE_VERSIONS = new Map([['daily-developer@1', 'claude-code'], ['claude-code@1', 'claude-code'], ['claude-code@2', 'claude-code'], ['claude-code@3', 'claude-code'],
+const TEMPLATE_VERSIONS = new Map([['daily-developer@1', 'claude-code'], ['claude-default@1', 'claude-code'], ['codex-default@1', 'claude-code'], ['claude-code@1', 'claude-code'], ['claude-code@2', 'claude-code'], ['claude-code@3', 'claude-code'],
   ['owasp-baseline@rc1', 'owasp-baseline'], ['owasp-baseline@rc2', 'owasp-baseline'], ['owasp-baseline@rc3', 'owasp-baseline']]);
 // The template versions that shipped before the MCP gateway rules (MCP tools denied unless named, the
 // profile decisions, the MCP-config and Keychain commands). secvelope init never rewrites an existing

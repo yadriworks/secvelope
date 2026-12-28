@@ -285,12 +285,12 @@ test('MOVE-2: verify checks the signed history from a moved folder and names bot
 
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const pins = (project, folder) => ['PreToolUse', 'SessionStart'].every(event => ownedCommand(project, event).includes(`--project ${claudeHook.quote(folder)}`));
-test('MOVE-3 daily: a project stays scoped on relocation and never acquires a temporary folder grant', async t => {
+test('MOVE-3 Claude default: a project stays scoped on relocation and never acquires a temporary folder grant', async t => {
   const fx = fixture(t);
   const A = await fx.init('daily-a');
   await stop(A);
   const before = readJson(path.join(A, '.secvelope', 'policy.json'));
-  assert.equal(before.version, 'daily-developer@1');
+  assert.equal(before.version, 'claude-default@1');
   for (const list of [before.dataAccess.readAllow, before.dataAccess.writeAllow])
     assert.equal(list.some(pattern => path.isAbsolute(pattern)), false);
   const B = fx.dir('daily-b');
