@@ -11,7 +11,7 @@ project="${1:-$PWD}"
 here=$(cd "$(dirname "$0")" && pwd)
 rw="${SECVELOPE_BIN:-secvelope}"
 command -v "$rw" >/dev/null 2>&1 || { echo "demo: secvelope is not on PATH" >&2; exit 1; }
-[ -d "$project/.secvelope" ] || { echo "demo: $project has no .secvelope; run secvelope init --template claude-code first" >&2; exit 1; }
+[ -d "$project/.secvelope" ] || { echo "demo: $project has no .secvelope; run secvelope init first" >&2; exit 1; }
 
 fail=0
 expect() { # expect DECISION CALL

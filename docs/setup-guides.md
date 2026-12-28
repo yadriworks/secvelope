@@ -37,12 +37,12 @@ From a clone of this repository, with Node.js 22.14 or newer:
 ```sh
 npm ci --ignore-scripts
 node scripts/pack-cli.js ./dist
-npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.6.0.tgz
+npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.6.1.tgz
 secvelope --version
 ```
 
 Or use the one-line installer, which installs the CLI and sets up a starter profile:
-`curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer`
+`curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/v0.6.1+secvelope/scripts/install.sh | sh -s -- --ref v0.6.1+secvelope --profile developer`
 (profiles: `developer`, `team`, `enterprise`). Use the scoped package `@yadriworks/secvelope-cli` for npm installs.
 
 ## Track 1: Claude Code

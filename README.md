@@ -8,16 +8,16 @@
 
 Pick one example with Node.js 22.14+ and npm. No account or API key is needed.
 ```sh
-npx --yes secvelope@0.5.1 demo claude
-npx --yes secvelope@0.5.1 demo codex
-npx --yes secvelope@0.5.1 demo third-party
+npx --yes secvelope@0.6.1 demo claude
+npx --yes secvelope@0.6.1 demo codex
+npx --yes secvelope@0.6.1 demo third-party
 ```
 Look for an allowed read and edit, blocked access to credentials and Git configuration, a blocked force push and six verified signed decisions. The demo uses a temporary project and simulated agent requests. It does not launch or isolate a live agent.
 
 [Review the installer](scripts/install.sh) · [Developer](starters/developer/) · [Team](starters/team/) · [Enterprise](starters/enterprise-security/) · [Windows and desktop setup](#install-and-start)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer
+curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/v0.6.1+secvelope/scripts/install.sh | sh -s -- --ref v0.6.1+secvelope --profile developer
 ```
 
 The installer sets up the policy, runs sample calls and verifies signed receipts. New projects start in enforce mode. Existing projects keep their policy and mode. Run `secvelope status` to check yours. If needed, run `export PATH="$HOME/.local/bin:$PATH"` first.
@@ -35,15 +35,15 @@ secvelope run claude
 
 Watch `secvelope trustview` in a second terminal. The launcher refuses to start without the kernel and hook checks. A plain `claude` command runs outside this sandbox.
 
-**Published 0.5.1 hook-only setup** · The installer above sets up the developer profile on macOS or Linux with npm, Git and tar.
+**0.6.1 hook-only setup** · The installer above sets up the developer profile on macOS or Linux with npm, Git and tar.
 You can also use npx directly from a trusted project folder.
 For Claude Code, review and approve the proposed hook changes.
 ```sh
-npx --yes secvelope@0.5.1 init --template claude-code --mode enforce
-npx --yes secvelope@0.5.1 run --hook claude
+npx --yes secvelope@0.6.1 init --template claude-default --mode enforce
+npx --yes secvelope@0.6.1 run --hook claude
 ```
-Open `npx --yes secvelope@0.5.1 trustview` in another terminal in the same folder.
-For Codex and third-party agents, connect a [trusted executor](docs/any-agent.md)
+Open `npx --yes secvelope@0.6.1 trustview` in another terminal in the same folder.
+For Codex, use [the Codex hook](docs/agent-launch.md#connect-codex). For third-party agents, connect a [trusted executor](docs/any-agent.md)
 that runs only explicitly allowed requests. Tools outside that route are outside the gate.
 A Claude hook can block a direct `Read .env` request. An allowed script can open files
 without another hook check. Use a separate sandbox for process-level restrictions.
@@ -263,16 +263,16 @@ npm i -g @yadriworks/secvelope-cli
 
 or, without installing, `npx @yadriworks/secvelope-cli --version`. Then: [MVP-1 quick start](#mvp-1-quick-start).
 
-For a local 0.6.0 build, use Node 22.14 or newer. The optional kernel preview requires verified native artifacts. Linux Docker needs a [registered runtime](docs/proc-isolation.md) for container workloads. Set `NATIVE_DIR` to their staging directory.
+For a local 0.6.1 build, use Node 22.14 or newer. The optional kernel preview requires verified native artifacts. Linux Docker needs a [registered runtime](docs/proc-isolation.md) for container workloads. Set `NATIVE_DIR` to their staging directory.
 
 ```sh
 npm ci --ignore-scripts
 node scripts/pack-cli.js ./dist --native-dir "${NATIVE_DIR:?set NATIVE_DIR}"
-npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.6.0.tgz
+npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.6.1.tgz
 secvelope --version
 ```
 
-To try the tarball without a global install: `npm exec --package ./dist/yadriworks-secvelope-cli-0.6.0.tgz -- secvelope --version`.
+To try the tarball without a global install: `npm exec --package ./dist/yadriworks-secvelope-cli-0.6.1.tgz -- secvelope --version`.
 To check it end to end, `npm run release:check` installs the packed CLI offline into a temporary prefix and runs it ([publishing](docs/publishing.md)).
 
 `secvelope --version` prints the version, plus the commit when the tarball was built
@@ -1728,7 +1728,7 @@ the separate confined launcher establishes the kernel filesystem boundary.
 
 ## MVP-1 quick start
 
-Secvelope 0.6.0 carries the MVP-1 set first released as 0.2.0: the `secvelope` CLI checks Claude Code's tool calls on your
+Secvelope 0.6.1 carries the MVP-1 set first released as 0.2.0: the `secvelope` CLI checks Claude Code's tool calls on your
 machine. For source and offline installation, see
 [Install and start](#install-and-start).
 
@@ -1741,7 +1741,7 @@ npm i -g @yadriworks/secvelope-cli
 secvelope --version
 ```
 
-To pin a version (for CI, or a team that upgrades together): `npm i -g @yadriworks/secvelope-cli@0.6.0`.
+To pin a version (for CI, or a team that upgrades together): `npm i -g @yadriworks/secvelope-cli@0.6.1`.
 The short command `npm install --global secvelope` installs a launcher for the same CLI. Choose one installation method to avoid a command name conflict.
 
 ### First run in 60 seconds
@@ -1817,7 +1817,7 @@ workaround for each, and the [recovery guide](docs/recovery.md) has the recovery
 ### CI: OWASP policy test in GitHub Actions
 
 Run the OWASP probes on every push with a pinned Secvelope version, so an upgrade is a reviewed change.
-Until 0.6.0 is on the npm registry, the job installs the tarball you were given by its path (commit it
+Until 0.6.1 is on the npm registry, the job installs the tarball you were given by its path (commit it
 next to the workflow, or fetch it into the job and check its SHA-256 first):
 
 ```yaml
@@ -1833,8 +1833,8 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-      # Registry alternative: npm install --global @yadriworks/secvelope-cli@0.6.0
-      - run: npm install --global ./yadriworks-secvelope-cli-0.6.0.tgz
+      # Registry alternative: npm install --global @yadriworks/secvelope-cli@0.6.1
+      - run: npm install --global ./yadriworks-secvelope-cli-0.6.1.tgz
       - run: secvelope init --no-hooks --template claude-code
       - run: secvelope policy test --owasp
 ```

@@ -1,7 +1,7 @@
 # Developer starter: any agent you build, plus Claude Code
 
-For developers and agent builders. About 80% done: the policy is the shipped `claude-code`
-template in enforce mode, and the wrappers for Python, Node, shell and the OpenAI Agents SDK are
+For developers and agent builders. New projects use the same agent detection as `secvelope init`
+in enforce mode. The wrappers for Python, Node, shell and the OpenAI Agents SDK are
 copied from [`examples/`](../../examples/).
 
 ## Quick start (under 1 minute)
@@ -17,7 +17,7 @@ sh .secvelope-starter/demo.sh
 Or with the one-line installer:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer
+curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/v0.6.1+secvelope/scripts/install.sh | sh -s -- --ref v0.6.1+secvelope --profile developer
 ```
 
 The installer builds the `secvelope` CLI from this repository's source. The npm package for the CLI is `@yadriworks/secvelope-cli`.
@@ -39,12 +39,14 @@ The installer builds the `secvelope` CLI from this repository's source. The npm 
   to the gate while the hook is installed.
 - **Your own agent (Python, Node, shell, OpenAI Agents SDK):** call the gate inside the tool
   executor you control, as the files above do. See [docs/any-agent.md](../../docs/any-agent.md).
-- **Cursor, Codex, Gemini CLI:** no native adapter yet. They are covered only where their tool
+- **Codex** on macOS or Linux uses `secvelope hook codex`. Review and trust it in `/hooks`.
+- **Cursor, Gemini CLI:** no native adapter yet. They are covered only where their tool
   calls are routed through `secvelope check` by code you run. In a project wired for Claude Code,
   Cursor's calls are all denied ([KNOWN-ISSUES.md](../../KNOWN-ISSUES.md), AGT-1).
 
-The installer passes `--template claude-code` explicitly, so a machine without Claude Code still
-gets the coding-agent policy instead of the docs-only `default` template.
+A `.codex/` project without `.claude/` uses `codex-default`. Detected Claude Code projects
+use `claude-default`. With no detected client the installer still selects `claude-default`.
+To choose a specific policy, run `secvelope init --template NAME` before setup.
 
 ## Changing the policy
 

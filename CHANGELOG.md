@@ -2,7 +2,19 @@
 
 Secvelope 0.3.0 is the first npm release. Earlier entries describe development milestones.
 
-## [0.6.0] - Unreleased kernel preview
+## [0.6.1] - Agent policy defaults
+
+New Claude Code and Codex projects start with scoped tool policies. The developer
+and team installers honor project detection. Existing projects keep their policy.
+Use `secvelope hook codex` and review the hook in Codex with `/hooks`. In enforce
+mode, the new defaults block direct test and build commands. Tool checks alone
+cannot confine a running process. The Linux native launcher permits Node to read
+the system OpenSSL configuration at startup.
+
+Procfs isolation depends on the runtime. This local build has no npm provenance
+and makes no qualification claim.
+
+## [0.6.0] - Kernel preview
 
 The Linux native launcher now masks private project state and denied paths
 in a private mount namespace. The CLI accepts an explicit backend for workload

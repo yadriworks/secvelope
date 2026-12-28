@@ -4,7 +4,7 @@
 # Secvelope one-line installer: installs the secvelope CLI from this repository
 # and sets up one of the three starter profiles.
 #
-#   curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer
+#   curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/v0.6.1+secvelope/scripts/install.sh | sh -s -- --ref v0.6.1+secvelope --profile developer
 #
 #   --profile developer|team|enterprise   which starter to set up (default: developer)
 #   --project DIR                          project to set up (default: the current folder)
@@ -73,8 +73,8 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$profile" in
-  developer|dev) profile=developer; template=claude-code; starter=developer ;;
-  team|platform) profile=team; template=claude-code; starter=team ;;
+  developer|dev) profile=developer; template=; starter=developer ;;
+  team|platform) profile=team; template=; starter=team ;;
   enterprise|enterprise-security|security) profile=enterprise; template=owasp-baseline; starter=enterprise-security ;;
   *) die "unknown profile: $profile (use developer, team or enterprise)" ;;
 esac
@@ -255,7 +255,19 @@ fi
 
 [ "$setup" -eq 1 ] || exit 0
 
-# 4. Set up the project with the profile's template, in enforce mode, keeping any existing policy.
+# Keep the CLI's agent detection for developer and team projects. Only
+# enterprise pins its own baseline. Existing projects keep policy and mode.
+initialize_project() {
+  init_dir=$1
+  set -- init --project "$init_dir" --mode enforce
+  if [ -n "$template" ]; then
+    set -- "$@" --template "$template"
+  elif [ ! -d "$init_dir/.codex" ] || [ -L "$init_dir/.codex" ]; then
+    # Keep a scoped coding policy even if the client is installed later.
+    set -- "$@" --template claude-default
+  fi
+  "$bin" "$@"
+}
 [ -d "$project" ] || die "--project $project is not a folder"
 project=$(cd "$project" && pwd -P)
 home_real=$(canonical "$HOME" 2>/dev/null || printf '%s' "$HOME")
@@ -299,7 +311,7 @@ if [ "$project" = "$home_real" ] || [ "$project" = / ]; then
   mkdir -p "$sample"
   git -C "$sample" init -q
   printf '# Sample project\n' > "$sample/README.md"
-  if ! "$bin" init --project "$sample" --template "$template" --mode enforce > "$work/sample-init.txt" 2>&1; then
+  if ! initialize_project "$sample" > "$work/sample-init.txt" 2>&1; then
     echo "secvelope install: the CLI is installed, but the sample project for the demo could not be set up:" >&2
     cat "$work/sample-init.txt" >&2
     exit 1
@@ -315,7 +327,7 @@ if [ "$project" = "$home_real" ] || [ "$project" = / ]; then
   elapsed=$(( $(date +%s) - started ))
   echo
   echo "$version is installed in ${elapsed}s. The $profile profile is ready to use in a project."
-  echo "Next: cd into a project folder and run:  secvelope init --template $template --mode enforce"
+  echo "Next: cd into a project folder and run:  secvelope init${template:+ --template $template} --mode enforce"
   echo "      Starter packs are in $share/starters."
   exit 0
 fi
@@ -326,7 +338,7 @@ fi
 if [ -d "$project/.secvelope" ]; then
   echo "Project $project already has .secvelope; keeping its policy and mode."
 else
-  "$bin" init --project "$project" --template "$template" --mode enforce
+  initialize_project "$project"
 fi
 
 # Copy the starter pack into the project (never over an existing copy).
@@ -351,7 +363,7 @@ elapsed=$(( $(date +%s) - started ))
 echo
 echo "Secvelope is set up for the $profile profile in ${elapsed}s."
 case "$profile" in
-  developer) echo "Next: start Claude Code in this project, or route your own agent's tool calls through 'secvelope check' (docs/any-agent.md)." ;;
+  developer) echo "Next: for Codex, run secvelope hook codex and review /hooks. For Claude Code, check secvelope status. Route other agents through 'secvelope check' (docs/any-agent.md)." ;;
   team) echo "Next: see .secvelope-starter/README.md for the shared policy, the manual CI workflow and the action-log collector." ;;
   enterprise) echo "Next: see .secvelope-starter/README.md for offline setup and the one-command receipt verification and export." ;;
 esac

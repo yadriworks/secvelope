@@ -17,7 +17,7 @@ sh .secvelope-starter/setup-team.sh
 Or with the one-line installer:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile team
+curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/v0.6.1+secvelope/scripts/install.sh | sh -s -- --ref v0.6.1+secvelope --profile team
 ```
 
 The installer builds the CLI from this repository. The npm package for the CLI is `@yadriworks/secvelope-cli`.

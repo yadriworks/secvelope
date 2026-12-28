@@ -11,17 +11,20 @@ project with synthetic files, checks six requests and verifies signed receipts.
 No agent login or API key is needed.
 
 ```sh
-npx --yes secvelope@0.6.0 demo claude
-npx --yes secvelope@0.6.0 demo codex
-npx --yes secvelope@0.6.0 demo third-party
+npx --yes secvelope@0.6.1 demo claude
+npx --yes secvelope@0.6.1 demo codex
+npx --yes secvelope@0.6.1 demo third-party
 ```
 
 The names label sample requests. These demos do not launch a model or sandbox
 an agent. To connect Claude Code in a trusted project, use
-`npx --yes secvelope@0.6.0 init --template claude-code --mode enforce` and then
-`npx --yes secvelope@0.6.0 run --hook claude`. Use
-`npx --yes secvelope@0.6.0 trustview` in another terminal.
-For Codex and third-party agents, connect a [trusted executor](docs/any-agent.md)
+`npx --yes secvelope@0.6.1 init --template claude-default --mode enforce` and then
+`npx --yes secvelope@0.6.1 run --hook claude`. Use
+`npx --yes secvelope@0.6.1 trustview` in another terminal.
+For a new Codex project on macOS or Linux, run `npx --yes secvelope@0.6.1 init --template codex-default`,
+then `npx --yes secvelope@0.6.1 hook codex`. Review and trust the hook in Codex with `/hooks`.
+For persistent hooks, install the CLI globally so that clearing the npm cache cannot break the hook.
+For third-party agents, connect a [trusted executor](https://github.com/yadriworks/secvelope/blob/main/docs/any-agent.md)
 that runs only explicitly allowed requests. Tools outside that route are outside the gate.
 
 [Secvelope Cloud](https://secvelope.yadriworks.ai/#start) requires a

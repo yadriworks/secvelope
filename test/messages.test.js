@@ -235,25 +235,29 @@ for (const preexisting of [true, false]) {
     assert.match(out, /"command":"rm -rf \/"\}\s+deny/);
     assert.match(out, /ok \d+ receipts verified offline/);
     assert.doesNotMatch(out, /SECVELOPE_STATE_/);
-    assert.match(out, /cd into a project folder and run:\s+secvelope init --template claude-code --mode enforce/);
+    assert.match(out, /cd into a project folder and run:\s+secvelope init --mode enforce/);
     assert.doesNotMatch(out, /Secvelope is set up for the/);
   });
 }
 
-test('installer run in a project folder initializes it and the demo shows allow, deny and verify ok', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
+for (const agent of ['claude', 'codex']) {
+test(agent + ' installer run in a project folder initializes it and the demo shows allow, deny and verify ok', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
   const home = tmp(t, 'secvelope-home-');
   const project = tmp(t, 'secvelope-proj-');
+  fs.mkdirSync(path.join(project, '.' + agent));
   fs.writeFileSync(path.join(project, 'README.md'), '# app\n');
   const result = install(project, home, path.join(home, '.local'));
   const out = result.stdout + result.stderr;
   assert.equal(result.status, 0, out);
-  assert.ok(fs.existsSync(path.join(project, '.secvelope/policy.json')));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(project, '.secvelope/policy.json'))).version, agent + '-default@1');
   assert.match(out, /Demo \(developer profile\):/);
   assert.match(out, /"path":"README\.md"\}\s+allow/);
   assert.match(out, /"path":"\.env"\}\s+deny/);
   assert.match(out, /ok \d+ receipts verified offline/);
   assert.match(out, /Secvelope is set up for the developer profile/);
 });
+
+}
 
 test('installer in a project whose .secvelope cannot be read reports the state error and exits non-zero', { skip: process.platform === 'win32' && 'POSIX installer. PowerShell installation is exercised in platform-windows.' }, t => {
   const home = tmp(t, 'secvelope-home-');

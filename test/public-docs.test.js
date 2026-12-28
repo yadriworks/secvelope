@@ -538,7 +538,7 @@ test('PD-13: docs/qualification.md states the bar and claims no qualification', 
 test('the README keeps installation, starter profiles, benchmark evidence and the comparison visible', () => {
   const intro = firstScreen(mustRead('README.md'));
   const top = intro.split('\n').slice(0, 20).join('\n');
-  assert.ok(top.includes('curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/main/scripts/install.sh | sh -s -- --profile developer'));
+  assert.ok(top.includes('curl -fsSL https://raw.githubusercontent.com/yadriworks/secvelope/v0.6.1+secvelope/scripts/install.sh | sh -s -- --ref v0.6.1+secvelope --profile developer'));
   for (const link of ['https://codespaces.new/yadriworks/secvelope?quickstart=1', 'starters/developer/', 'starters/team/', 'starters/enterprise-security/', 'docs/benchmarks.md', '#how-secvelope-compares']) {
     assert.ok(top.includes('(' + link + ')'), link);
   }

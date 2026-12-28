@@ -39,7 +39,7 @@ Secvelope follows Semantic Versioning (`MAJOR.MINOR.PATCH`):
    ```
 2. **CycloneDX 1.5 SBOM:** Every release generates a CycloneDX 1.5 JSON SBOM (`sbom.cdx.json`) via:
    ```sh
-   node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball dist/yadriworks-secvelope-cli-0.6.0.tgz
+   node scripts/generate-sbom.js --out dist/sbom.cdx.json --tarball dist/yadriworks-secvelope-cli-0.6.1.tgz
    ```
    The shipped CLI has **zero third-party runtime dependencies** (only the bundled `@yadriworks/secvelope-core` package).
 3. **Offline Verification:** Every tarball is assembled solely from tracked repository files by `scripts/pack-cli.js` and verified against forbidden paths and private-key patterns before release.

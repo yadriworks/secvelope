@@ -33,7 +33,7 @@ function section(text, heading) {
 }
 
 test('both packages carry one version, the CLI pins core to it exactly, and only explicit release runs accept publishable manifests', () => {
-  assert.equal(VERSION, '0.6.0');
+  assert.equal(VERSION, '0.6.1');
   assert.equal(core.version, VERSION);
   assert.deepEqual(cli.dependencies, { '@yadriworks/secvelope-core': VERSION });
   assert.deepEqual(cli.bundledDependencies, ['@yadriworks/secvelope-core']);
@@ -149,9 +149,9 @@ test('the CHANGELOG has a 0.2.0 entry that names the MVP-1 set and the missing p
   assert.ok(changelog.indexOf('## [0.2.0]') < changelog.indexOf('## [Unreleased]'));
 });
 
-test('the pending preview precedes MVP-2 and states the qualification limits', () => {
+test('the current release precedes MVP-2 and states the qualification limits', () => {
   const changelog = read('CHANGELOG.md');
-  const entry = section(changelog, `## [${VERSION}] - Unreleased kernel preview`);
+  const entry = section(changelog, `## [${VERSION}] - Agent policy defaults`);
   assert.match(entry, /Procfs isolation/);
   assert.match(entry, /no npm provenance/);
   assert.match(entry, /no qualification claim/);
