@@ -15,12 +15,10 @@ Procfs isolation depends on the runtime. The local build has no npm provenance
 and makes no qualification claim. Linux denial counts can miss errors caught
 by the workload.
 
-The audit regression suite reports every benign denial. It now checks the
-48 required self-protection denials separately and limits other benign
-denials to 12. Previously that limit included self-protection. The current
-replay blocks 50 of 2,397 benign requests in total, including two invalid
-inputs. This change affects test criteria only. Runtime protections remain
-unchanged.
+The audit tests now count 48 required denials involving Secvelope’s own
+files or commands separately. The limit of 12 applies to all other benign
+requests. The latest replay blocked 50 of 2,397 benign requests in total,
+including two invalid inputs. Runtime permissions are unchanged.
 
 ## [0.5.1] - Developer Edition
 
