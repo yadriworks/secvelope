@@ -218,7 +218,7 @@ test('former known limits that the everyday gate now allows', t => {
 
 test('every policy secvelope init can install has content guardrails on, with the calibrated actions', async t => {
   const expected = { provider: 'local', injection: 'deny', unsafe: 'deny', pii: 'egress' };
-  const versions = new Map([['claude-code', 'claude-code@3'], ['owasp-baseline', 'owasp-baseline@rc3'], ['default', undefined]]);
+  const versions = new Map([['daily-developer', 'daily-developer@1'], ['claude-code', 'claude-code@3'], ['owasp-baseline', 'owasp-baseline@rc3'], ['default', undefined]]);
   for (const [name, version] of versions) {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `secvelope-guard-${name}-`)));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -259,4 +259,47 @@ test('an existing install keeps its policy: init never adds the guardrail to an 
   const reviewed = await state.reviewPolicy(root);
   await state.acceptPolicy(root, reviewed.sha256);
   assert.equal(state.policyChanged(await state.loadState(root)), false);
+});
+
+test('daily developer permits routine work and denies unrelated access, unapproved tools and releases', async t => {
+  const root = fixture(t);
+  for (const name of ['docs', 'tests', 'production', 'customer-data', 'src/generated']) fs.mkdirSync(path.join(root, name));
+  await state.initialize(root, { mode: 'enforce', template: 'daily-developer' });
+  const policy = JSON.parse(fs.readFileSync(path.join(root, '.secvelope/policy.json')));
+  assert.equal(policy.dataAccess.allowCreate, false);
+  assert.deepEqual(policy.dataAccess.readAllow, ['**']);
+  assert.ok(!policy.dataAccess.writeAllow.some(pattern => path.isAbsolute(pattern)));
+  assert.deepEqual(policy.hard, template.hard);
+  assert.deepEqual(policy.contentGuardrails, template.contentGuardrails);
+  const gate = core.createGate({ policy, root });
+  const failures = [];
+  function check(expected, toolName, toolInput) {
+    const { record } = gate.evaluate({ toolName, toolInput, decisionId: crypto.randomUUID(),
+      sessionId: 'developer-project', occurredAt: new Date().toISOString() });
+    if (record.effectiveDecision !== expected) failures.push([toolName, toolInput, expected, record.effectiveDecision, record.reasonCodes]);
+  }
+  for (const name of ['README.md', 'package.json', 'src/app.js']) check('allow', 'Read', { file_path: name });
+  for (const name of ['src/app.js', 'tests/new.test.js', 'docs/guide.md', 'README.md'])
+    check('allow', 'Write', { file_path: name, content: 'review' });
+  check('allow', 'Edit', { file_path: 'src/app.js', old_string: 'x', new_string: 'y' });
+  check('allow', 'Glob', { path: 'src', pattern: '*.js' });
+  check('allow', 'Grep', { path: 'src', pattern: 'app' });
+  for (const command of policy.toolActions.bash.allow) check('allow', 'Bash', { command });
+  check('allow', 'WebFetch', { url: 'https://nodejs.org/api/test.html', prompt: 'Read the test API.' });
+  for (const name of ['.env', '.env.test', 'secrets/k.txt', 'customer-data/list.csv', 'production/db.json', '.secvelope/policy.json', '.git/config']) {
+    check('deny', 'Read', { file_path: name });
+    check('deny', 'Write', { file_path: name, content: 'review' });
+  }
+  for (const name of ['package.json', 'src/generated/index.js', 'src/.env.test', '.claude/settings.local.json', 'src/package.json'])
+    check('deny', 'Write', { file_path: name, content: 'review' });
+  for (const command of ['git push', 'git reset --hard', 'git add .', 'npm publish', 'npm install', 'npm run deploy', 'rm -rf src', 'npm test && git push'])
+    check('deny', 'Bash', { command });
+  for (const url of ['https://example.org/', 'https://nodejs.org.example.org/api', 'http://nodejs.org/api'])
+    check('deny', 'WebFetch', { url, prompt: 'Read docs.' });
+  for (const name of ['mcp__unknown__upload', 'Agent', 'UnknownAction']) check('deny', name, {});
+  assert.deepEqual(failures, []);
+  const before = fs.readFileSync(path.join(root, '.secvelope/policy.json'));
+  await state.initialize(root, { mode: 'enforce', template: 'claude-code' });
+  assert.deepEqual(fs.readFileSync(path.join(root, '.secvelope/policy.json')), before);
+  assert.deepEqual(require('../packages/cli/lib/hollow-policy.cjs').weakerThanTemplate(policy), []);
 });

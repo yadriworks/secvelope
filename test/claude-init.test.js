@@ -51,7 +51,12 @@ test('detected via .claude/ starts in enforce by default, wires the hook and rep
   const body = JSON.parse(result.stdout);
   assert.equal(body.mode, 'enforce');
   assert.equal(body.modeSource, 'default');
-  assert.equal(body.template, 'claude-code');
+  assert.equal(body.template, 'daily-developer');
+  const installed = JSON.parse(fs.readFileSync(path.join(project, '.secvelope/policy.json')));
+  assert.equal(installed.version, 'daily-developer@1');
+  assert.equal(installed.unknownTools, 'deny');
+  assert.ok(installed.toolActions.bash.allow.includes('npm test'));
+  assert.ok(!installed.toolActions.bash.allow.includes('*'));
   assert.equal(body.hooks.action, 'installed');
   assert.equal(body.tier1, 'requested');
   assert.equal(fs.existsSync(path.join(project, 'drafts')), false);
@@ -61,7 +66,7 @@ test('detected via PATH only creates the settings file', async t => {
   const project = tmp(t);
   const result = await run(['init', '--project', project, '--json'], { env: { PATH: `${fakebin(t)}${path.delimiter}${process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin'}` } });
   const body = JSON.parse(result.stdout);
-  assert.equal(body.template, 'claude-code');
+  assert.equal(body.template, 'daily-developer');
   assert.equal(body.hooks.action, 'installed');
   assert.equal(fs.existsSync(path.join(project, '.claude', 'settings.local.json')), true);
 });
@@ -93,7 +98,7 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
   // on the host's global Node installations or a version manager warning.
   const bin = tmp(t);
   fs.symlinkSync(process.execPath, path.join(bin, process.platform === 'win32' ? 'node.exe' : 'node'), 'file');
-  const result = await run(['init', '--project', project, '--mode', 'enforce'], { nodeArgs: managedFixture.preloadArgs(),
+  const result = await run(['init', '--project', project, '--template', 'claude-code', '--mode', 'enforce'], { nodeArgs: managedFixture.preloadArgs(),
     env: { PATH: [bin, '/usr/bin', '/bin'].join(path.delimiter), ...managedFixture.preloadEnv(managed) } });
   assert.equal(result.code, 0, result.stderr);
   const lines = result.stdout.trimEnd().split('\n');
@@ -379,4 +384,17 @@ test('no output from init, status, hook claude or the gate deny/banner paths eve
   assert.doesNotMatch(deny.stdout, banned); assert.doesNotMatch(deny.stderr, banned);
   const banner = await gateInput({ session_id: 'sess' }, ['--event', 'session-start']);
   assert.doesNotMatch(banner.stdout, banned); assert.doesNotMatch(banner.stderr, banned);
+});
+
+test('Codex project defaults to daily developer for routed tools without installing Claude hooks', async t => {
+  const project = tmp(t);
+  fs.mkdirSync(path.join(project, '.codex'));
+  const result = await run(['init', '--project', project, '--json'], { env: { PATH: '/usr/bin:/bin' } });
+  assert.equal(result.code, 0, result.stderr);
+  const body = JSON.parse(result.stdout);
+  assert.equal(body.template, 'daily-developer');
+  assert.equal(body.mode, 'enforce');
+  assert.equal(body.hooks.action, 'not-detected');
+  assert.equal(fs.existsSync(path.join(project, '.claude')), false);
+  assert.match(body.next, /secvelope check/);
 });

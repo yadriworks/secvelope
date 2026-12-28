@@ -464,7 +464,11 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
   if (wired && !failed) lines.push('policy   Describe Claude permissions with secvelope policy draft, or an agent job with secvelope workflow draft --help');
   lines.push('other agents  call `secvelope check` before each tool call · docs/any-agent.md');
   lines.push('scripts      tier 2 kernel confinement is separate and per command (secvelope run -- COMMAND)');
-  if (result.template === 'claude-code' || result.template === 'owasp-baseline') {
+  if (policy.version === 'daily-developer@1') {
+    lines.push('developer    Review active rules with secvelope policy explain. Only use build and test commands in trusted projects.');
+    lines.push('sandbox      The Mac preview saves existing-file edits only. Shell tools and network access are restricted.');
+  }
+  if (policy.version === 'daily-developer@1' || result.template === 'claude-code' || result.template === 'owasp-baseline') {
     const shape = templateShape(policy);
     // In audit only self-protection blocks; the rest of this list is what enforce denies.
     lines.push('denies        ' + (mode === 'audit' ? 'in every mode: changes to Secvelope\'s own controls; in enforce: ' : '') + shape.denies);
