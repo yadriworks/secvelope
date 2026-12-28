@@ -27,7 +27,12 @@ function dailyDeveloper(policy) {
   policy.unknownTools = 'deny';
   // Match individual commands. Do not grant an open-ended shell, package
   // runner or arbitrary script arguments. Repository scripts must be trusted.
+  const sourceDirs = ['src', 'lib', 'app', 'components', 'pages', 'test', 'tests', '__tests__', 'spec', 'docs'];
   tools.bash.allow = [
+    'cat package.json', 'cat README.md', 'tail -10', 'tail -20', 'tail -50',
+    'git status -s', 'git branch --show-current', 'git log -1', 'git diff --name-only',
+    ...sourceDirs.flatMap(dir => ['ls ' + dir, 'ls ' + dir + '/', 'cat ' + dir + '/*',
+      'grep -n * ' + dir + '/*', 'git diff -- ' + dir + '/*']),
     'pwd', 'ls', 'ls -a', 'ls -la', 'git status', 'git status --short', 'git diff',
     'git diff --stat', 'git diff --check', 'git diff --cached', 'git log --oneline -5',
     'node --version', 'node --test', 'npm --version', 'npm ci --ignore-scripts',

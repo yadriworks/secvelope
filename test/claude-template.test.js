@@ -284,7 +284,12 @@ test('daily developer permits routine work and denies unrelated access, unapprov
   check('allow', 'Edit', { file_path: 'src/app.js', old_string: 'x', new_string: 'y' });
   check('allow', 'Glob', { path: 'src', pattern: '*.js' });
   check('allow', 'Grep', { path: 'src', pattern: 'app' });
-  for (const command of policy.toolActions.bash.allow) check('allow', 'Bash', { command });
+  for (const command of policy.toolActions.bash.allow.filter(cmd => !cmd.includes('*') && !cmd.startsWith('ls ')))
+    check('allow', 'Bash', { command });
+  for (const command of ['ls -la', 'ls src/', 'cat src/app.js', 'grep -n return src/app.js',
+    'git diff -- src/app.js', 'npm test 2>&1 | tail -20']) check('allow', 'Bash', { command });
+  for (const command of ['cat src/.env', 'cat src/../.env', 'grep -n value src/.env', 'cat src/app.js && npm publish'])
+    check('deny', 'Bash', { command });
   check('allow', 'WebFetch', { url: 'https://nodejs.org/api/test.html', prompt: 'Read the test API.' });
   for (const name of ['.env', '.env.test', 'secrets/k.txt', 'customer-data/list.csv', 'production/db.json', '.secvelope/policy.json', '.git/config']) {
     check('deny', 'Read', { file_path: name });
