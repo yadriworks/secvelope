@@ -15,7 +15,7 @@ const WORKFLOWS = Object.fromEntries([
   ],
   [
     "ci.yml",
-    "50f5a4efb6c7eff5d08829c69bb14b90d131934e3772742b40ced268031b91c9"
+    "ce62c108f7560a82eae48f17901495a6a75c913215f13f09ba110dcbe3ba1462"
   ],
   [
     "license-header.yml",

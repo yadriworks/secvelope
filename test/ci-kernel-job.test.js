@@ -135,6 +135,8 @@ test('CIK-1: the kernel job runs the library, CLI events and self-test live test
   const prepare = stepScript(lines, PREPARE);
   assert.ok(prepare, 'the prepare step has a run script');
   assert.equal(prepare.split(/\r?\n/).at(0), 'uname -r');
+  assert.equal(prepare.split(/\r?\n/).at(1), 'bash scripts/stage-ci-native.sh');
+  assert.ok(lines.includes('      SECVELOPE_BACKEND: container'));
   assert.ok(prepare.split(/\r?\n/).includes('node packages/cli/bin/secvelope.cjs setup --json > "$RUNNER_TEMP/kernel-setup.json"'));
 
   const run = stepScript(lines, RUN);

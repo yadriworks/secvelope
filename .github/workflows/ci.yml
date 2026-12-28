@@ -101,6 +101,10 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      - name: Stage verified kernel binaries for offline tests
+        if: runner.os != 'Windows'
+        run: bash scripts/stage-ci-native.sh
+
       - name: Check the developer quickstart in a disposable project
         id: preview
         run: node scripts/preview-check.js
@@ -124,6 +128,8 @@ jobs:
 
   kernel:
     name: kernel (${{ matrix.arch }})
+    env:
+      SECVELOPE_BACKEND: container
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -159,6 +165,8 @@ jobs:
       - name: Prepare kernel compiler and workload images
         run: |
           uname -r
+          bash scripts/stage-ci-native.sh
+          SECVELOPE_BACKEND=auto node packages/cli/bin/secvelope.cjs setup --json
           node packages/cli/bin/secvelope.cjs setup --json > "$RUNNER_TEMP/kernel-setup.json"
           cat "$RUNNER_TEMP/kernel-setup.json"
           node -e "const r=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8'));if(!Number.isInteger(r.abi))process.exit(1);console.log('kernel '+r.kernel+' '+r.architecture+', Landlock ABI '+r.abi)" "$RUNNER_TEMP/kernel-setup.json"
