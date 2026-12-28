@@ -14,33 +14,9 @@ const { refuse, beneath, insistSuccess } = require('./kernel-common.cjs');
 const { IMAGES, stripBackendFatalLine, backendStderrRelay, execute, guest, nerdctl, removeOwned, runtimeInfo, imageIdentity, setupBackend, pullImages, selectBackend } = require('./kernel-backend.cjs');
 const { compileRules, literalSubtree } = require('./kernel-compile.cjs');
 const { prepareNative, cleanupNative, assertBinaryUnchanged, assertSeccompProfileUnchanged } = require('./kernel-native.cjs');
-const { runtimeFor, opensslConfigFor, planText, probeArgs, runArgs, ttyOption, maskPlan, scratchRules, MASK_SENTINEL, REPORT_FIFO, EGRESS_BRIDGE, egressRules } = require('./kernel-launch.cjs');
-const { execFileSync } = require('node:child_process');
-const { createGuestReport, supervisedRunArgs, collectGuestReport, removeGuestReport, REPORT_LIMIT } = require('./kernel-guest.cjs');
-// The private report pipe. On Linux the supervisor creates it (mode 0600) inside the state folder the container sees
-// read-only, and holds it open for reading and writing so the launcher's open never blocks. Only the launcher writes to
-// it, once, before it confines itself; the bytes that arrive go straight to the strict report check, never to a file.
-function openReportPipe(state) {
-  if (process.platform !== 'linux') refuse('KERNEL_REPORT_CHANNEL_UNSUPPORTED');
-  const fifo = path.join(state,REPORT_FIFO);
-  try { execFileSync('mkfifo',['-m','600',fifo],{stdio:'ignore',timeout:5000}); } catch (_) { refuse('KERNEL_REPORT_CHANNEL_UNSUPPORTED'); }
-  const stat = fs.lstatSync(fifo);
-  if (!stat.isFIFO() || stat.uid !== process.getuid()) refuse('KERNEL_REPORT_CHANNEL_UNSUPPORTED');
-  return fs.openSync(fifo,fs.constants.O_RDWR | fs.constants.O_NONBLOCK);
-}
-// Reads at most one byte past the limit, so an oversized report reaches the check and is refused there. Nothing read
-// means no report, so the run is not treated as confined.
-function collectReport(fd) {
-  const chunks = []; let total = 0;
-  const buffer = Buffer.alloc(REPORT_LIMIT + 1);
-  while (total <= REPORT_LIMIT) {
-    let count;
-    try { count = fs.readSync(fd,buffer,0,REPORT_LIMIT + 1 - total,null); } catch (error) { if (error && error.code === 'EAGAIN') break; throw error; }
-    if (count <= 0) break;
-    chunks.push(Buffer.from(buffer.subarray(0,count))); total += count;
-  }
-  return total === 0 ? undefined : Buffer.concat(chunks);
-}
+const { runtimeFor, opensslConfigFor, planText, probeArgs, runArgs, ttyOption, maskPlan, scratchRules, MASK_SENTINEL, EGRESS_BRIDGE, egressRules } = require('./kernel-launch.cjs');
+const { openReportPipe, collectReport, ensureMaskSentinel } = require('./kernel-channel.cjs');
+const { guestOpenCount, createGuestReport, supervisedRunArgs, collectGuestReport, removeGuestReport } = require('./kernel-guest.cjs');
 const { readProbe, readReport, runResult } = require('./kernel-report.cjs');
 const { resolveCredentials } = require('./kernel-credentials.cjs');
 function assertSharedRoot(root) {
@@ -51,14 +27,6 @@ function assertSharedRoot(root) {
   const stats = fs.statSync(canonical);
   if (!stats.isDirectory() || stats.uid !== process.getuid()) refuse('KERNEL_PROJECT_OWNER_REQUIRED');
   return canonical;
-}
-// The empty, mode 0000 file bound over denied files. It is created once in the private state folder and
-// re-checked on every run; anything other than an empty, unreadable regular file of ours is refused.
-function ensureMaskSentinel(state) {
-  const file = path.join(state,MASK_SENTINEL);
-  if (!fs.existsSync(file)) { fs.writeFileSync(file,'',{mode:0o000,flag:'wx'}); fs.chmodSync(file,0o000); }
-  const stat = fs.lstatSync(file);
-  if (!stat.isFile() || stat.size !== 0 || (stat.mode & 0o7777) !== 0 || stat.uid !== process.getuid() || stat.nlink !== 1) refuse('KERNEL_MASK_INVALID');
 }
 // On macOS the shared folder (virtiofs) cannot be stat'ed at mode 0000 by the container runtime, so the same
 // empty, mode 0000 file is created inside the Linux guest, in a private directory of its own. Fixed commands only;
@@ -278,9 +246,17 @@ async function runDelegated({selection,options,root,args,timeoutMs,allowCreation
   if (options.egress !== undefined && options.egress !== null && options.egress !== false) refuse('KERNEL_EGRESS_UNSUPPORTED');
   if (options.credentials !== undefined && options.credentials !== null) refuse('KERNEL_CREDENTIALS_UNSUPPORTED');
   const compiled = compileRules(root,options.policy,{allowCreation});
+  const native = selection.descriptor.backend === 'linux-native-landlock';
+  if (native && options.onPlan) {
+    const masks = require('./kernel-backend-native.cjs').checkMounts(compiled.mounts);
+    options.onPlan({rules:compiled.rules,entriesExamined:compiled.entriesExamined,notApplied:compiled.hookOnly,
+      creation:compiled.creation,writableFiles:compiled.writableFiles.length,creationRoots:compiled.creationRoots.length,mounts:masks.count});
+  }
   const result = await selection.helper.run({projectRoot:root,rules:compiled.rules,mounts:compiled.mounts,policy:options.policy,command:options.command,args,timeoutMs,allowCreation,
     onStdout:options.onStdout,onStderr:options.onStderr,onPlan:options.onPlan,signal:options.signal});
-  const accepted = acceptDelegated(result,selection.descriptor);
+  const validated = acceptDelegated(result,selection.descriptor);
+  const accepted = native ? {...validated, kernel:{...validated.kernel, policySha256:require('./remote.cjs').policyDigest(compiled.policy),
+    creation:compiled.creation, entriesExamined:compiled.entriesExamined}} : validated;
   if (typeof options.onLaunchReport === 'function') await options.onLaunchReport(accepted.kernel);
   return accepted;
 }
@@ -342,7 +318,7 @@ async function runPrepared({options,root,selected,compiled,info,built,proxy = nu
   const mac = process.platform === 'darwin';
   // The report always travels over the private pipe; the run result names that transport explicitly.
   const channelBuilt = {...built,reportChannel:'fd'};
-  let result, made = null, pipe = null, guestReport = null, reportBytes;
+  let result, made = null, pipe = null, guestReport = null, reportBytes, openDenials = null;
   const abort = watchAbort(options.signal);
   try {
     if (mac) guestReport = await createGuestReport(); else pipe = openReportPipe(built.state);
@@ -362,7 +338,7 @@ async function runPrepared({options,root,selected,compiled,info,built,proxy = nu
     try { await removeOwned(name); } finally {
       try { await removeGuestMask(made); } finally {
         try { if (pipe !== null) { try { reportBytes = collectReport(pipe); } finally { fs.closeSync(pipe); } } } finally {
-          if (guestReport !== null) { try { if (result) reportBytes = await collectGuestReport(guestReport); } finally { await removeGuestReport(guestReport); } }
+          if (guestReport !== null) { try { if (result) { reportBytes = await collectGuestReport(guestReport); openDenials = await guestOpenCount(guestReport); } } finally { await removeGuestReport(guestReport); } }
         }
       }
     }
@@ -376,7 +352,7 @@ async function runPrepared({options,root,selected,compiled,info,built,proxy = nu
   if (typeof options.onLaunchReport === 'function') await options.onLaunchReport(finished.kernel);
   // A run ended on the host's request is reported as stopped, so its exit receipt records a killed run.
   const requested = abort.aborted() && !finished.stopped ? {stopped:'aborted'} : {};
-  return {...finished,...requested,denialTelemetry:telemetry};
+  return {...finished,...requested,openDenials,denialTelemetry:telemetry};
 }
 // The project setup shares with the VM. An explicit root must pass every check. Started from a folder that cannot be
 // shared (the home folder itself, the filesystem root, or outside home), setup shares no project at all rather than

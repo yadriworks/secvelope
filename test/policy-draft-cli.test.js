@@ -12,10 +12,10 @@ const state = require('../packages/cli/lib/state.cjs');
 const cli = path.resolve(__dirname, '../packages/cli/bin/secvelope.cjs');
 const request = 'Claude may read the project, edit only src/, and never read secrets';
 
-async function setup(t) {
+async function setup(t,mode='audit') {
   const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope draft cli ')));
   t.after(() => fs.rmSync(project, { recursive: true, force: true, maxRetries: 5 }));
-  await state.initialize(project, { mode: 'audit', template: 'claude-code' });
+  await state.initialize(project, { mode, template: 'claude-code' });
   const run = (args, input = '') => spawnSync(process.execPath, [cli, 'policy', ...args], {
     cwd: project, input, encoding: 'utf8', timeout: 60000,
     env: { ...process.env, SECVELOPE_TOKEN: '', NO_COLOR: '1' },
@@ -179,4 +179,72 @@ test('protections lists the configured rules and distinguishes factory settings'
   assert.equal(starter.source, 'starter');
   assert.equal(starter.mode, 'enforce');
   assert.ok(starter.policy.dataAccess.readDeny.includes('**/.env'));
+});
+
+const {prepare:prepareLaunch}=require('../packages/cli/lib/policy-launch.cjs');
+test('an enforce policy edited outside the CLI cannot launch a supported runtime',async t=>{
+  const {project}=await setup(t,'enforce');
+  const file=path.join(project,'.secvelope','policy.json');
+  const policy=JSON.parse(fs.readFileSync(file,'utf8'));
+  policy.dataAccess.readDeny.push('private-fixture/**');
+  fs.writeFileSync(file,JSON.stringify(policy));
+  const result=spawnSync(process.execPath,[cli,'run','--json','--','node','-v'],{cwd:project,encoding:'utf8'});
+  assert.notEqual(result.status,0);
+  assert.equal(JSON.parse(result.stderr).error,'POLICY_LAUNCH_HELD');
+});
+
+test('drafts pause launch, including noninteractive requests and empty replies',async t=>{
+  const {project,json}=await setup(t,'enforce');
+  const before=await state.loadState(project);
+  const selection=await prepareLaunch(before);
+  json(['draft',request]);
+  const unexpected=()=>assert.fail('unexpected dispatch');
+  assert.throws(()=>selection.start(unexpected),/draft changed/);
+  for (const choice of [null,'','no','yes','active-now']) {
+    await assert.rejects(prepareLaunch(before,{chooseAction:()=>choice,confirm:unexpected}),{code:'POLICY_DRAFT_PENDING'});
+  }
+  for(const step of ['audit','simulate']) json([step]);
+  for(const cmd of [['run','--hook','claude'],['run','--json','--','node','-v'],['wrap','--','node','-v']]) {
+    const result=spawnSync(process.execPath,[cli,...cmd],{cwd:project,input:'active\n',encoding:'utf8'});
+    assert.notEqual(result.status,0);
+    assert.equal(JSON.parse(result.stderr).error,'POLICY_DRAFT_PENDING');
+  }
+  assert.equal((await state.loadState(project)).policyDigest,before.policyDigest);
+});
+test('review binds launch to the exact applied draft and refuses later changes',async t=>{
+  const {project,json}=await setup(t,'enforce');
+  const active=await state.loadState(project);
+  const head=json(['draft',request]);
+  const chooseAction=()=> 'review';
+  assert.equal(await prepareLaunch(active,{chooseAction,confirm:()=>false}),null);
+  assert.equal((await state.loadState(project)).policyDigest,active.policyDigest);
+  const ready=await prepareLaunch(active,{chooseAction,confirm:(command,text)=>{
+    assert.equal(command,'policy apply');
+    assert.ok(text.includes(head.digest));
+    return true;
+  }});
+  assert.notEqual(ready.loaded.policyDigest,active.policyDigest);
+  assert.equal(ready.start(()=>1),1);
+  assert.equal(json(['show']).stage,'applied');
+  json(['draft','Read only README.md']);
+  assert.throws(()=>ready.start(()=>assert.fail('unexpected launch')),/already used/);
+});
+test('using the active version requires separate consent and cannot follow a changed draft',async t=>{
+  const {project,json}=await setup(t,'enforce');
+  const active=await state.loadState(project);
+  json(['draft',request]);
+  const chooseAction=()=> 'active';
+  assert.equal(await prepareLaunch(active,{chooseAction,confirm:()=>false}),null);
+  const ready=await prepareLaunch(active,{chooseAction,confirm:(command,text)=>{
+    assert.equal(command,'run active');
+    assert.ok(text.includes(active.policyDigest));
+    return true;
+  }});
+  const second=await prepareLaunch(active,{chooseAction,confirm:()=>true});
+  assert.equal(ready.start(()=>42),42);
+  assert.equal(json(['show']).stage,'draft');
+  json(['audit']);
+  assert.throws(()=>second.start(()=>assert.fail('unexpected launch')),/draft changed/);
+  fs.writeFileSync(path.join(project,'.secvelope','workflows','policy-drafts','current.json'),'{}');
+  await assert.rejects(prepareLaunch(active),{code:'POLICY_LAUNCH_HELD'});
 });

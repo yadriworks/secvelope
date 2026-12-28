@@ -128,3 +128,39 @@ Save `secvelope trust-view --workflow --json` outside the project and supply it
 later with `--expected-cut FILE` to check continuity. This does not attest to
 the sender, provider delivery, completeness of observations or a live outcome.
 Compare dispatch and provider logs before claiming success.
+
+## Review a problem and its dependencies
+
+Use a local Ollama model and a synthetic description. Run this example from
+the checkout root. The optional `--brief` flag writes your description and the
+compiled state policies to a new private JSON file. Keep it out of source control.
+Without this flag the CLI does not add the problem statement to a saved bundle.
+
+```sh
+node packages/cli/bin/secvelope.cjs workflow draft \
+  "Fix a checkout display bug. The agent must inspect the issue, propose a patch and submit that exact build for testing. Only the test service may record independent passing tests for that build. Only the review service may accept the tested build after a human approves it. Stop at acceptance without deploying." \
+  --local-model qwen3:1.7b --policy examples/workflows/reviewed-patch.json \
+  --brief review.json
+```
+
+The agent can inspect the issue, propose a patch and submit a build. A service
+can record passing tests only after receiving independent evidence. Acceptance
+requires a separate service action with approval evidence. The example uses
+a ten-minute lifetime for each event and stops at acceptance.
+
+Each state denies unlisted actions. Each entry in `enterViaAny` describes one
+incoming transition, its actor and any evidence. Multiple entries represent
+alternative paths. The initial state has no predecessor. A terminal state has
+no outgoing action. The preview digest covers the compiled proposal and excludes
+the problem text. Check that every requested constraint is actually represented
+before considering an independent plan.
+
+A brief has no authority to change a project. To simulate, produce a separate
+`--bundle` from a reviewed catalogue and compare its transitions and policies
+with the brief. A model may produce a different proposal on a later run.
+The application must bind evidence to the correct request and build, enforce
+the service role, and authenticate event sources. The role alone cannot prove
+that two different services supplied the evidence. A standard coding hook
+cannot infer a workflow state from free text or give itself MCP access.
+
+For a guided example with a local ledger and confined workers, see [the disputed delivery fee](guided-refund.md).

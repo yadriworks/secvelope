@@ -243,3 +243,19 @@ test('backend metadata cannot override identity, delegation or qualification', (
   }
   assert.throws(() => backend.describeBackend('unknown'), refusedWith('KERNEL_BACKEND_UNAVAILABLE'));
 });
+
+test('native masks include initialized project state and denied files', () => {
+  const masks = native.checkMounts({privateMasks:['.secvelope'], fileMasks:['.env'], directoryMasks:['restricted']});
+  assert.deepEqual(masks, {count:3, text:'f\t.env\nd\t.secvelope\nd\trestricted\n'});
+  assert.throws(() => native.checkMounts({privateMasks:['../state']}), {code:'KERNEL_MASK_INVALID'});
+  assert.throws(() => native.checkMounts({fileMasks:['.env\nother']}), {code:'KERNEL_MASK_INVALID'});
+  assert.throws(() => native.checkMounts({droppedMasks:1}), {code:'KERNEL_MASK_INVALID'});
+  assert.throws(() => native.checkMounts({masks:['unsupported']}), {code:'KERNEL_MASK_INVALID'});
+  assert.throws(() => native.checkMounts({directoryMasks:['restricted'],writeFiles:['restricted/file']}), {code:'KERNEL_MASK_INVALID'});
+});
+
+test('native creation rules must be confined to project subdirectories', () => {
+  assert.deepEqual(native.translateRules(['c\t/workspace/drafts'],'/project'),['c\t/project/drafts']);
+  for (const name of ['', '/..', '/../outside', '/dir/../other'])
+    assert.throws(() => native.translateRules(['c\t/workspace' + name],'/project'), {code:'KERNEL_PATH_INVALID'});
+});

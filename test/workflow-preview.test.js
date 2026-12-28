@@ -133,3 +133,37 @@ test('scope checks refuse open goals and vague tasks, and a mismatched domain ca
   choice.features.pop();
   await assert.rejects(preview({...opts,text:'Accept the build',choice},{}),{code:'WORKFLOW_DRAFT_INVALID'});
 });
+
+test('review brief traces every transition and separate evidence without changing a bound machine',async()=>{
+  const {reviewBrief,renderBrief}=require('../packages/cli/lib/workflow-brief.cjs');
+  const choice=require('../examples/workflows/reviewed-patch.json');
+  const result=await preview({model:'sample',text:'Inspect a bug and submit for testing',choice},{
+    proposeWorkflow:async()=>({autonomy:'bounded',selections:[0,1,2,3,4]})
+  });
+  const before=structuredClone(result);
+  const brief=reviewBrief(result,'Test the build\u001b[2J');
+  assert.deepEqual(result,before);
+  assert.equal(brief.active,false);
+  assert.equal(brief.states.length,6);
+  assert.deepEqual(brief.states[0].enterViaAny,[]);
+  assert.equal(brief.states.every(s=>s.policy.default==='deny'),true);
+  assert.equal(brief.states.at(-1).terminal,true);
+  assert.deepEqual(brief.states.at(-1).policy.actions,[]);
+  assert.equal(brief.states[4].enterViaAny[0].requires.event,'independent-tests-passed');
+  assert.equal(brief.states[5].enterViaAny[0].requires.event,'human-approved-build');
+  assert.equal(brief.states[5].enterViaAny[0].actor,'service');
+  assert.doesNotMatch(renderBrief(brief),/\x1b/);
+  assert.throws(()=>reviewBrief({...result,active:true},'bad'));
+  assert.throws(()=>reviewBrief({...result,stage:'needs-review'},'bad'));
+  assert.throws(()=>require('../packages/cli/lib/workflow-bundle.cjs').rebuild(brief));
+});
+
+test('incoming paths are alternatives, not a synthetic requirement to execute all branches',async()=>{
+  const {reviewBrief,renderBrief}=require('../packages/cli/lib/workflow-brief.cjs');
+  const result=structuredClone(await preview({template:'coding'}));
+  const rows=result.policiesByState;
+  rows[0].actions.push({...rows[0].actions[0],action:'alternative'});
+  const brief=reviewBrief(result,'Test a change');
+  assert.deepEqual(brief.states[1].enterViaAny.map(x=>x.action),['mcp__coding__submit','alternative']);
+  assert.match(renderBrief(brief),/ OR /);
+});

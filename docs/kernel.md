@@ -21,6 +21,44 @@ The agent itself is not kernel-confined: `secvelope run` confines only the
 commands started with it, and both coding templates (`claude-code` and
 `owasp-baseline`) deny the agent's shell the `secvelope` command.
 
+## Linux backend selection
+
+Run the CLI as an ordinary user in an initialized test project. In this checkout,
+`run`, `wrap`, `doctor` and `setup` accept `--backend auto|native|container` before
+the command separator. An explicit flag overrides `SECVELOPE_BACKEND`.
+The native path requires Landlock ABI 3+, user, mount and network namespaces,
+util-linux and a system-owned runtime. It loads a verified launcher, masks private
+project state and denied paths, and permits creation only in approved subdirectories.
+It has no private scratch space, interactive terminal or network egress. The host
+runtime directories are readable. Use a private, quiescent project outside them.
+
+`doctor` checks prerequisites. Only a successful workload checks a specific project.
+For a real check of both allowed and denied operations, run the following from a
+checkout with the matching release launchers installed in `packages/cli/native/bin`.
+The test creates a disposable project, exercises `run` and `wrap`, checks permission
+errors on synthetic files and verifies signed launch and exit pairs. Missing
+prerequisites fail the test.
+
+```sh
+node --test test/kernel-native-live.test.js
+```
+
+**npm 0.5.1** can refuse a newly initialized project on Linux. Its suggestion to use
+`--backend container` requires the newer CLI. For 0.5.1 use the environment variable
+on every invocation. The following requires a Docker daemon and access to the pinned
+images. The [offline guide](kernel-offline.md) covers preloading images.
+Use a test project with a readable `README.md`.
+
+```sh
+SECVELOPE_BACKEND=container secvelope setup
+SECVELOPE_BACKEND=container secvelope doctor
+SECVELOPE_BACKEND=container secvelope run -- sh -c 'cat README.md'
+SECVELOPE_BACKEND=container secvelope wrap -- sh -c 'cat README.md'
+```
+
+Stop if any step fails. A refused launch provides no evidence of workload confinement.
+These workload options do not activate a sandbox for a separate Claude hook session.
+
 ## Prerequisites and setup
 
 - Node.js 22.14 or newer runs the CLI.
@@ -33,7 +71,7 @@ commands started with it, and both coding templates (`claude-code` and
   container into the VM reaches every file in your home folder. The
   repository's continuous integration exercises the macOS backend only against
   a fake runtime.
-- On Linux, run as an ordinary nonroot user with access to a local Docker daemon.
+- For the Linux container backend, run as an ordinary nonroot user with access to a local Docker daemon.
   Secvelope drives the `docker` command only and has been tested with rootful
   Docker only; rootless Docker and Podman are untested. The Docker daemon runs
   as root, so a kernel or container-runtime escape is not contained.
@@ -237,15 +275,15 @@ carries `refused: {code, message, next}` in place of an exit status, and
 
 ### Refused file accesses (the denial count)
 
-Secvelope reads no kernel denial record on any kernel: the launcher does not ask
+For Linux workload summaries, the launcher does not ask
 Landlock to log the workload's denials, and it sees nothing after `execve`, so
 there is no audit stream to count from. The signal used is the **workload's own output**: while the run streams,
-each stdout or stderr line that reports `EACCES` (a Landlock denial), `EROFS`
+each stdout or stderr line that reports `EACCES` (several possible causes), `EROFS`
 (the read-only project mount), `EPERM`, "Permission denied", "Operation not
 permitted" or "Read-only file system" is counted once, and the first path named
 is kept. The report stores `denials: {count, first, signal: "workload-output",
 complete: false}`, and the summary line reads, for example,
-`exit 0 · 14 file accesses were refused by the sandbox (first: /workspace/node_modules) — check the output; a test runner may have run nothing`.
+`exit 0 · 14 permission error hints in workload output (first: /workspace/node_modules) — check the output; a test runner may have run nothing`.
 A workload that swallows the error is not counted, and `ENOENT` is never counted
 (the sandbox does not hide paths that way; an ordinary missing file prints the
 same text). Landlock audit records (Linux 6.15 and newer) are not used.
@@ -372,3 +410,25 @@ widen them:
   launch refuses with an actionable diagnostic and never retries silently.
 - If a writable directory holds an unmasked secret and masks cannot be applied,
   the launch refuses.
+
+### Optional guest observation experiment
+
+A dedicated Linux test guest can run the one-shot observer in
+`scripts/guest-open-counter.py`. Review it with the guest administrator before
+use. It requires guest root, available syscall tracepoints and perf counters.
+It is a source-only diagnostic for an isolated test machine. The CLI does
+not install the helper or request privileges to start it. Avoid shared hosts.
+
+From a trusted guest console, an administrator can run
+`/usr/bin/python3 -ISB /trusted/path/guest-open-counter.py UID` as guest root,
+using the numeric non-root UID of the guest runtime operator. Use a reviewed,
+administrator-owned script. Wait for the readiness message. Submit one
+controlled run and let the helper exit. Check that the observer socket is gone.
+
+The run summary reports `observedOpenFailures` separately from the output
+estimate `inferredKernelBlocks`. The counter observes permission errors from
+openat calls in the measured workload, including startup. It records no
+paths. It cannot identify the responsible policy or observe all other calls.
+A zero or missing counter never establishes that every operation succeeded.
+Run reports and Trust View observations are local diagnostics. Receipt chain
+verification covers signed events and does not authenticate an entire report.

@@ -175,7 +175,7 @@ test('help labels secvelope run a preview and lists its known limits', () => {
   assert.match(topic.stdout, /many writable files, or with symbolic links that point outside the project, may refuse to launch/);
   assert.match(topic.stdout, /links inside the project are followed/);
   assert.match(topic.stdout, /a run can report success after running zero tests/);
-  assert.match(topic.stdout, /counts file accesses the sandbox refused, from the workload's own EACCES\/EPERM\/EROFS output/);
+  assert.match(topic.stdout, /counts permission error hints from the workload's own EACCES\/EPERM\/EROFS output/);
   assert.doesNotMatch(topic.stdout, /refused or not/);
   assert.match(topic.stdout, /every run that starts, and every launch the kernel refused, writes \.secvelope\/runs\/<runId>\.json; secvelope runs lists refused launches as refused \(CODE\)/);
   assert.match(topic.stdout, /secvelope test launches a tiny workload in this project/);

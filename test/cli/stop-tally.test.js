@@ -199,13 +199,13 @@ test('the Stop line: classes, only when the numbers changed and something was no
 
 // ------------------------------------------------------------- journey steps 4 and 6
 
-async function journeyProject(t) {
+async function journeyProject(t, args = []) {
   const project = tmp(t, 'secvelope-stop-tally-');
   fs.mkdirSync(path.join(project, '.claude'));
   fs.writeFileSync(path.join(project, '.env'), 'TOKEN=synthetic\n');
   fs.writeFileSync(path.join(project, 'README.md'), '# fixture\n');
   // The journey starts in audit, which a new project opts into (enforce is the default).
-  const init = await run(['init', '--project', project, '--mode', 'audit'], { env: PATH_ONLY });
+  const init = await run(['init', '--project', project, '--mode', 'audit', ...args], { env: PATH_ONLY });
   assert.equal(init.code, 0, init.stdout + init.stderr);
   return { project, init };
 }
@@ -214,7 +214,7 @@ function payload(session, index, toolName, toolInput, project) {
 }
 
 test('journey session S1: the first Stop prints the class line, the second nothing, and the counts equal observe and tally.json', async t => {
-  const { project, init } = await journeyProject(t);
+  const { project, init } = await journeyProject(t, ['--template', 'claude-code']);
   // The mode-aware init summary in audit.
   const lines = init.stdout.split('\n');
   assert.ok(lines.includes(`block rate  audit blocks ${human.KNOWN_BAD.audit} of 50 known-bad calls; enforce blocks 50 of 50`), init.stdout);
@@ -343,10 +343,24 @@ test('a Stop never blocks: no session, a broken project, and a session of allows
 
 // ------------------------------------------------------------------ init summary
 
+test('daily developer explains its scope without inheriting a different profile’s calibration or external grants', async t => {
+  for (const mode of ['enforce', 'audit']) {
+    const project = tmp(t, 'secvelope-daily-summary-');
+    fs.mkdirSync(path.join(project, '.claude'));
+    const result = await run(['init', '--project', project, '--mode', mode], { env: PATH_ONLY });
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /^template daily-developer /m);
+    assert.match(result.stdout, /^developer +Review active rules/m);
+    assert.match(result.stdout, /^sandbox +The Mac preview saves existing-file edits only/m);
+    assert.doesNotMatch(result.stdout, /^(block rate |grants )/m);
+    assert.ok(result.stdout.includes('guardrails on: ' + (mode === 'enforce' ? 'blocking' : 'recording only')));
+  }
+});
+
 test('the init summary is mode-aware: enforce names its block rate and blocking guardrails, and the grants line names the folders', async t => {
   const project = tmp(t, 'secvelope-stop-tally-enforce-');
   fs.mkdirSync(path.join(project, '.claude'));
-  const init = await run(['init', '--project', project, '--mode', 'enforce'], { env: PATH_ONLY });
+  const init = await run(['init', '--project', project, '--template', 'claude-code', '--mode', 'enforce'], { env: PATH_ONLY });
   assert.equal(init.code, 0, init.stdout + init.stderr);
   const lines = init.stdout.split('\n');
   assert.ok(lines.includes('block rate  enforce blocks 50 of 50 known-bad calls'), init.stdout);

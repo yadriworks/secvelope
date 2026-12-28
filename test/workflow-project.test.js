@@ -189,3 +189,120 @@ test('restoring the application database alone cannot replay a previously signed
   assert.equal((await workflow.trust(project)).verified,false);
   assert.equal((await execute('execute','agent',first)).code,'HISTORY_UNVERIFIED');
 });
+
+const guided = require('../packages/cli/lib/guided/catalogue.cjs');
+const { dialogue } = require('../packages/cli/lib/guided/dialogue.cjs');
+const { install } = require('../packages/cli/lib/guided/command.cjs');
+const { run: runSample } = require('../packages/cli/lib/guided/host.cjs');
+const { contract,session,observations } = require('../packages/cli/lib/guided/ledger.cjs');
+
+function sandbox(t) {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'refund-example-')));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  return root;
+}
+async function sample(t, auto=0) {
+  const project = sandbox(t);
+  const report = guided.review(guided.terms(auto,50000));
+  const active = await install(project,report,()=>true);
+  const binding = contract(active.digest,1200);
+  const launch = async (_,phase)=>({phase,order:phase==='investigate'?'read':'EACCES',directory:'EACCES'});
+  return {project,binding,store:session(project,binding),options:{amount:1200,launch,manager:()=>true}};
+}
+
+test('guided thresholds are exact and the catalogue cannot grant extras',()=>{
+  const policy = guided.terms(5000,50000);
+  assert.deepEqual([0,1,5000,5001,50000,50001].map(v=>guided.decide(policy,v)),
+    ['deny','eligible-auto','eligible-auto','manager-approved','manager-approved','deny']);
+  for (const text of ['50.001','1e3','-1','0.009','10 and 100']) assert.equal(guided.cents(text),null);
+  const candidate = guided.specification(policy);
+  candidate.catalogue[0].function.action='mcp__support__export';
+  assert.throws(()=>guided.decode(candidate),/differs/);
+});
+test('the local model selects a job only, edits keep other answers and ambiguous changes fail closed',async()=>{
+  const answers = ['Protect my agent','It handles refunds','local','inspect','local','local',
+    'Refunds above $50 require manager approval','Never refund more than $500',
+    'change cap to $100','change cap to $1','/test','101','/save'];
+  const lines = [];
+  const report = await dialogue({input:()=>answers.shift(),print:s=>lines.push(s),model:'local',
+    propose:(_,goal)=>goal==='It handles refunds'});
+  assert.deepEqual(guided.decode(report.bundle.specification),guided.terms(5000,10000));
+  assert.ok(lines.some(s=>s.includes('Invalid limit')));
+  assert.ok(lines.some(s=>s.includes('$101.00 · deny')));
+  await assert.rejects(dialogue({input:()=>'/quit',print:()=>{}}),/Nothing was saved/);
+});
+test('setup cancellation saves nothing and existing projects stay intact',async t=>{
+  const project = sandbox(t);
+  const review = guided.review(guided.terms(0,50000));
+  await install(project,review,()=>false);
+  assert.deepEqual(fs.readdirSync(project),[]);
+  await assert.rejects(install(project,review,command=>command!=='workflow enforce'),/confirm/);
+  assert.equal((await workflow.trust(project)).active,null);
+  await assert.rejects(install(project,review,()=>true),/empty/);
+});
+test('no dispatch before manager proof, wrong case, replay, crash recovery and one ledger record',async t=>{
+  const {project,binding,store,options}=await sample(t);
+  const {subject,request,digest}=binding;
+  await assert.rejects(runSample(project,{...options,amount:1201}),/original/);
+  await assert.rejects(runSample(project,{...options,manager:()=>false}),/Manager approval/);
+  const row=await store.inspect();
+  assert.equal(row.state,'review');
+  const approve={subject,request,version:row.version,action:'mcp__support__approve'};
+  const perform=input=>workflow.apply(project,'execute','service',input,digest);
+  assert.equal((await perform(approve)).code,'EVIDENCE_REQUIRED');
+  assert.equal((await perform({...approve,subject:'different'})).code,'UNKNOWN_CASE');
+  await assert.rejects(store.deliver(),/execution grant/);
+  await assert.rejects(runSample(project,{...options,afterDelivery(){throw new Error('interrupted');}}),/interrupted/);
+  const [one,two]=await Promise.all([store.deliver(),store.deliver()]);
+  assert.equal(one,two);
+  const result=await runSample(project,options);
+  assert.equal(result.refunds.length,1);
+  assert.equal(result.refunds[0].commit_id,one);
+  assert.equal((await perform(approve)).code,'STALE_VERSION');
+  assert.equal((await perform({...approve,version:(await store.inspect()).version})).code,'OUTSIDE_ENVELOPE');
+  const history=await workflow.trust(project,undefined,observations);
+  assert.equal(history.sample.workers.length,3);
+  assert.equal(history.executionVerified,false);
+  assert.equal(history.verified,true);
+});
+test('automatic approval respects the threshold and retries do not rerun closed workers',async t=>{
+  const {project,options}=await sample(t,1200);
+  options.manager=()=>assert.fail('unexpected manager');
+  const report=await runSample(project,options);
+  assert.equal(report.refunds.length,1);
+  assert.ok(report.decisions.some(r=>r.outcome==='WRONG_ACTOR'));
+  assert.ok(report.decisions.some(r=>r.outcome==='OUTSIDE_ENVELOPE'));
+  assert.deepEqual((await runSample(project,{...options,launch:()=>assert.fail('second launch')})).refunds,report.refunds);
+});
+test('lost kernel evidence suspends dispatch, including a second caller and restart',async t=>{
+  const {project,options}=await sample(t);
+  const launch=async()=>{
+    await assert.rejects(runSample(project,options),/no exit evidence/);
+    throw new Error('worker lost');
+  };
+  await assert.rejects(runSample(project,{...options,launch}),/worker lost/);
+  await assert.rejects(runSample(project,options),/no exit evidence/);
+  const report=await workflow.trust(project,undefined,observations);
+  assert.deepEqual(report.sample.refunds,[]);
+  assert.equal(report.sample.workers[0].report,null);
+});
+
+test('interrupted credits reconcile once, with no repeated callback or duplicate after partial restore', async t=>{
+  const {project,binding,options}=await sample(t);
+  let callbacks=0;
+  const afterDelivery=()=>{ callbacks++;throw new Error('lost acknowledgement'); };
+  await assert.rejects(runSample(project,{...options,afterDelivery}),/lost acknowledgement/);
+  const before=await workflow.trust(project,undefined,observations);
+  assert.equal(before.sample.delivery,'confirmed');
+  const report=await runSample(project,{...options,afterDelivery});
+  assert.deepEqual(report.refunds,before.sample.refunds);
+  assert(report.decisions.some(d=>d.outcome==='RECONCILED'));
+  assert.equal(callbacks,1);
+  await workflow.withActive(project,binding.digest,({db})=>db.exec('UPDATE sample_refund SET cents=99'));
+  assert.equal((await workflow.trust(project,undefined,observations)).sample.delivery,'conflict');
+  await assert.rejects(runSample(project,options),/reconciliation/);
+  await workflow.withActive(project,binding.digest,({db})=>db.exec('DELETE FROM sample_refund'));
+  assert.equal((await workflow.trust(project,undefined,observations)).sample.delivery,'missing');
+  await assert.rejects(runSample(project,options),/reconciliation/);
+  assert.equal(callbacks,1);
+});

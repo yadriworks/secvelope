@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "sourceSha256": "7484899acbe73518f740a2a93e7d5798b7b1d97eb03d7f622dffe975b0f0d837",
+  "sourceSha256": "d666940bdde6e8f42cffd0776314d74e6810e5592b66b93826a5a562459ff76a",
   "seccompProfileSha256": "144e5c2906cfad7cd34415f0660e3125728ad252c9ac41584f164f0b8e31c5c4",
   "binaries": {
     "linux-x64": {
       "path": "bin/landlock-linux-x64",
-      "sha256": "b66d781b64766fb5dd32c90ffadb34b830ba13a9891122a4f60fc3ef3989c6be",
-      "size": 68912
+      "sha256": "2af56693e38548080e504c6be0611831ccdc83ad7992e6c15c8f3d34021ad156",
+      "size": 79944
     },
     "linux-arm64": {
       "path": "bin/landlock-linux-arm64",
-      "sha256": "e529efb12934f0cb54bdc73ba6542bf1ba18ad61cc1706d1d9860d244511acc0",
-      "size": 75224
+      "sha256": "2ecf86dd2273f4df03019b7b385430315951c6f1e397e172b51532eddb5c422b",
+      "size": 133112
     }
   },
   "bridge": {

@@ -428,10 +428,11 @@ async function status(project, { check } = {}) {
 // project keeps its mode, audit included; only an explicit --mode changes it. The library default of
 // initialize() stays 'audit': the CLI always passes a mode, so only direct library callers see it.
 const DEFAULT_INIT_MODE = 'enforce';
-const TEMPLATES = new Set(['default', 'claude-code', 'owasp-baseline']);
+const TEMPLATES = new Set(['default', 'claude-code', 'daily-developer', 'owasp-baseline']);
 function templatePolicy(template, mode) {
   if (template === 'default') return defaultPolicy(mode);
   const policy = JSON.parse(fs.readFileSync(path.join(__dirname, 'templates', template === 'owasp-baseline' ? 'owasp-baseline.json' : 'claude-code.json'), 'utf8'));
+  if (template === 'daily-developer') return require('./daily-developer.cjs').dailyDeveloper({ ...policy, mode });
   return { ...policy, mode };
 }
 function templateVersion(template) { return TEMPLATES.has(template) ? templatePolicy(template, 'audit').version : null; }

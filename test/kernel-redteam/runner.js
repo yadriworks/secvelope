@@ -35,6 +35,7 @@ const TEST_LIST = Object.freeze([
   'kernel-mounts',
   'kernel-native',
   'kernel-native-backend',
+  'kernel-native-live',
   'kernel-overmount',
   'kernel-path-filter',
   'kernel-qualification',

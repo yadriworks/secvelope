@@ -119,12 +119,12 @@ function runSummary(report, { plan, mode, events, cwd, color }) {
   const count = rules ? rules.length + ' project rule' + (rules.length === 1 ? '' : 's') : 'unknown project rules';
   const creation = kernel.creation === 'safe-subtrees' ? 'new files only in ' + (roots.length ? roots.join(', ') : 'granted subtrees') : 'no new files';
   const exit = Number.isInteger(report.exitCode) ? 'exit ' + report.exitCode : 'exit signal ' + (report.signal || 'unknown');
-  // Landlock reports no denials. The count comes from the workload's own
-  // EACCES/EPERM/EROFS output (report.denials); a report without it (older
-  // runs) says the denials were not observable.
+  // Separate the optional guest counter from output-derived estimates.
+  const { openObservation, openPhrase } = require('./runs.cjs');
   const denials = report.denials && Number.isInteger(report.denials.count) ? report.denials : null;
-  const denialsBit = !denials ? 'denials not observable' : denials.count === 0 ? 'no refused file access in the output' : null;
-  const refused = denials && denials.count > 0;
+  const measured = openObservation(denials);
+  const denialsBit = measured ? openPhrase(denials.count) : !denials ? 'denials not observable' : denials.count === 0 ? 'no refused file access in the output · incomplete coverage' : null;
+  const refused = !measured && denials && denials.count > 0;
   const parts = [
     'tier 2 kernel ' + (kernel.restricted === true ? 'restricted' : 'not restricted') + ' (Landlock ABI ' + kernel.abi + (kernel.qualified === false ? ', not release-qualified' : '') + ')',
     'mode ' + mode,
@@ -133,9 +133,9 @@ function runSummary(report, { plan, mode, events, cwd, color }) {
     paint(color, report.exitCode === 0 ? (refused ? '33' : '32') : '31', exit),
   ];
   if (refused) {
-    const noun = denials.count === 1 ? ' file access was' : ' file accesses were';
+    const noun = denials.count === 1 ? ' permission error hint' : ' permission error hints';
     const first = typeof denials.first === 'string' ? ' (first: ' + denials.first.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ') + ')' : '';
-    parts.push(paint(color, '33', denials.count + noun + ' refused by the sandbox' + first + ' — check the output; a test runner may have run nothing'));
+    parts.push(paint(color, '33', denials.count + noun + ' in workload output' + first + ' — check the output; a test runner may have run nothing'));
   }
   if (report.stopped) parts.push('stopped ' + report.stopped);
   // Content guardrails are an agent-hook control; a run with them is never shown as if they applied.
@@ -464,7 +464,11 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
   if (wired && !failed) lines.push('policy   Describe Claude permissions with secvelope policy draft, or an agent job with secvelope workflow draft --help');
   lines.push('other agents  call `secvelope check` before each tool call · docs/any-agent.md');
   lines.push('scripts      tier 2 kernel confinement is separate and per command (secvelope run -- COMMAND)');
-  if (result.template === 'claude-code' || result.template === 'owasp-baseline') {
+  if (policy.version === 'daily-developer@1') {
+    lines.push('developer    Review active rules with secvelope policy explain. Only use build and test commands in trusted projects.');
+    lines.push('sandbox      The Mac preview saves existing-file edits only. Shell tools and network access are restricted.');
+  }
+  if (policy.version === 'daily-developer@1' || result.template === 'claude-code' || result.template === 'owasp-baseline') {
     const shape = templateShape(policy);
     // In audit only self-protection blocks; the rest of this list is what enforce denies.
     lines.push('denies        ' + (mode === 'audit' ? 'in every mode: changes to Secvelope\'s own controls; in enforce: ' : '') + shape.denies);
@@ -483,7 +487,10 @@ function initSummary(result, { mode, policy, policyHold, projectType, gitRoot, a
   const fix = 'fix the hook (' + (hookNode ? 'check that ' + hookNode + ' --version prints v20 or newer, or put a working node first on PATH; ' : '') +
     'secvelope status checks the gate), then run secvelope init again';
   const admin = blocked ? 'ask an admin to ' + (managed.view.reason === 'managed-disable-all-hooks' ? 'remove "disableAllHooks" from ' : 'add the entries above to ') + managedSource(managed.view) + ', then run secvelope init again' : null;
-  lines.push('next: ' + (admin || (failed ? fix : result.workflow ? result.next : cursorShown ? 'claude; ' + CURSOR_INIT_NEXT : wired ? 'claude' : result.next)));
+  const agentNext = result.next?.startsWith('secvelope run claude') ? 'secvelope run claude' : 'secvelope status';
+  if(wired && !blocked && !failed && !result.workflow && agentNext==='secvelope run claude')
+    lines.push('sandbox  starts with secvelope run claude · watch in a second terminal with secvelope trustview');
+  lines.push('next: ' + (admin || (failed ? fix : result.workflow ? result.next : cursorShown ? agentNext + '; ' + CURSOR_INIT_NEXT : wired ? agentNext : result.next)));
   return lines.join('\n');
 }
 // secvelope policy accept: what changed since the policy was last recorded, one line per setting or rule list.

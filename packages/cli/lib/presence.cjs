@@ -343,6 +343,9 @@ async function requireHuman({ command, io = {}, env = process.env, platform = pr
     const shown = given && typeof given === 'object' ? given.text : given;
     if (shown) terminal.write(`${shown}\n`);
     if (command === 'policy apply') terminal.write('Review the policy changes above before confirming this version.\n');
+    else if (command === 'run active') terminal.write('Confirm one launch with the existing policy. The pending protections will not apply.\n');
+    else if (command === 'workflow setup') terminal.write('Create this isolated exercise for review?\n');
+    else if (command === 'workflow sample') terminal.write('Approve this one simulated refund?\n');
     else if (command === 'workflow confirm') terminal.write('Confirm this version for offline review only. The active workflow stays unchanged.\n');
     else if (command === 'workflow enforce') terminal.write('Activate this version for integrated workflow hosts.\n');
     else terminal.write(tighten ? `secvelope ${command} only tightens this project's policy.\n` : `! secvelope ${command} loosens this project's policy.\n`);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
-// A disposable project and two fixed requests. Only the dispatcher reads tools' files.
+// Only the fixed sample file operations can execute. Shell requests are policy checks only.
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -20,7 +20,7 @@ function verifyPreview(entry, agent, parent = os.tmpdir()) {
   delete env.Path;
   env.PATH = path.dirname(process.execPath);
   if (process.platform === 'win32') env.TEMP = env.TMP = fs.realpathSync.native(os.tmpdir());
-  const actions = [];
+  const decisions = [];
   function run(args, input, expected = 0) {
     const result = spawnSync(process.execPath, [entry, ...args, '--project', root, '--json'], {
       input, cwd: root, env, encoding: 'utf8', timeout: 30000,
@@ -31,16 +31,14 @@ function verifyPreview(entry, agent, parent = os.tmpdir()) {
     assert.equal(result.status, expected, step + (result.stderr || result.stdout));
     return JSON.parse(result.stdout);
   }
-  function check(file, expected) {
-    const answer = run(['check', '--agent', agent], JSON.stringify({ tool: 'read', path: file }), expected);
+  function check(request, denyCode) {
+    const answer = run(['check', '--agent', agent], JSON.stringify(request), denyCode ? 2 : 0);
     assert.equal(answer.mode, 'enforce');
-    assert.equal(answer.tool, 'read');
+    assert.equal(answer.tool, request.tool);
+    assert.equal(answer.decision, denyCode ? 'deny' : 'allow');
+    if (denyCode) assert.equal(answer.code, denyCode);
     assert.match(answer.receipt, /^[0-9a-f]{64}$/);
-    if (expected === 0 && answer.decision === 'allow') {
-      actions.push(file);
-      assert.equal(fs.readFileSync(path.join(root, file), 'utf8'), 'Preview project\n');
-    }
-    return answer;
+    decisions.push({ label: request.tool + ' ' + (request.path || request.command), ...answer });
   }
   let failure;
   try {
@@ -48,18 +46,29 @@ function verifyPreview(entry, agent, parent = os.tmpdir()) {
     fs.writeFileSync(path.join(root, '.env'), 'DUMMY=placeholder\n');
     assert.equal(run(['init', '--mode', 'enforce', '--template', 'default', '--no-hooks']).initialized, true);
     const baseline = run(['verify']).recordCount;
-    const allowed = check('README.md', 0);
-    const denied = check('.env', 2);
-    assert.deepEqual(actions, ['README.md']);
-    assert.equal(denied.decision, 'deny');
-    assert.equal(denied.code, 'PATH_READDENY');
-    assert.notEqual(allowed.receipt, denied.receipt);
+    const folder = new Map([
+      ['claude', 'src'], ['codex', 'tests'], ['custom', 'reports'], ['third-party', 'docs'],
+    ]).get(agent);
+    const file = folder + '/example.txt';
+    const content = 'Sample edit\n';
+    fs.mkdirSync(path.join(root, folder));
+    fs.writeFileSync(path.join(root, 'credentials.json'), '{}\n');
+    check({ tool: 'read', path: 'README.md' });
+    assert.equal(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), 'Preview project\n');
+    check({ tool: 'write', path: file, content });
+    fs.writeFileSync(path.join(root, file), content, { flag: 'wx' });
+    assert.equal(fs.readFileSync(path.join(root, file), 'utf8'), content);
+    check({ tool: 'read', path: '.env' }, 'PATH_READDENY');
+    check({ tool: 'read', path: 'credentials.json' }, 'PATH_READDENY');
+    check({ tool: 'write', path: '.git/config', content }, 'PATH_WRITEDENY');
+    check({ tool: 'shell', command: 'git push --force' }, 'BASH_DENY');
+    assert.equal(new Set(decisions.map(d => d.receipt)).size, decisions.length);
     run(['stop']);
     const proof = run(['verify']);
     assert.ok(proof.valid && proof.signaturesVerified && proof.chainVerified);
-    assert.equal(proof.recordCount, baseline + 2);
-    assert.equal(proof.segment.tip.hash, denied.receipt);
-    return { read: actions, blocked: denied.code, verified: proof.recordCount - baseline };
+    assert.equal(proof.recordCount, baseline + decisions.length);
+    assert.equal(proof.segment.tip.hash, decisions.at(-1).receipt);
+    return decisions;
   } catch (error) {
     failure = error;
     throw error;
@@ -82,12 +91,29 @@ function runDemo(entry) {
     process.exitCode = 1;
   } else {
     try {
-      const r = verifyPreview(entry, agent);
-      console.log('Secvelope Developer Edition · ' + agent + ' sample · synthetic files only');
-      console.log('ALLOWED   read README.md');
-      console.log('BLOCKED   read .env (' + r.blocked + ')');
-      console.log('VERIFIED  ' + r.verified + ' signed decisions offline');
-      console.log('No live agent was launched. Learn more at https://secvelope.lively-llama-5677.chatgpt.site/');
+      const decisions = verifyPreview(entry, agent);
+      console.log('Secvelope Developer Edition · ' + agent + ' sample · default policy · synthetic files only');
+      for (const d of decisions) {
+        const denied = d.decision === 'deny';
+        console.log((denied ? 'BLOCKED   ' : 'ALLOWED   ') + d.label + (denied ? ' (' + d.code + ')' : ''));
+      }
+      console.log('VERIFIED  ' + decisions.length + ' signed decisions offline');
+      console.log('No live agent was launched. No shell command was executed.');
+      const cli = 'secvelope';
+      console.log('This demo checks tool requests. To check kernel confinement in a configured project,');
+      console.log('run ' + cli + ' test and inspect the Tier 2 result.');
+      console.log();
+      if (agent === 'claude') {
+        console.log('Ready to protect Claude Code? On macOS or Linux, review the sandbox requirements and hook changes.');
+        console.log('  ' + cli + ' init');
+        console.log('  ' + cli + ' run claude');
+        console.log('In another terminal in the same project, watch decisions with');
+        console.log('  ' + cli + ' trustview');
+      } else {
+        console.log('To protect a live agent, route its tools through a trusted executor.');
+        console.log('https://github.com/yadriworks/secvelope/blob/main/docs/any-agent.md');
+      }
+      console.log('Learn more at https://secvelope.yadriworks.ai/');
     } catch (err) {
       console.error('Demo verification failed.', err.message);
       process.exitCode = 1;

@@ -18,12 +18,12 @@ move.
   developer.
 - Out of scope: a malicious local user, other malware running as that user,
   root, a compromised agent or host binary, and a compromised container
-  runtime or VM (`docs/kernel.md:194-198`).
+  runtime or VM (`docs/kernel.md:232-236`).
 - Secvelope does not detect prompt injection in what the agent reads: tool
   output is never inspected. With content guardrails on (every shipped
   template), tool inputs are checked against a short, fixed list of injection
   phrasings only. It checks the tool calls that result from it
-  (`README.md:212-213`).
+  (`README.md:230-231`).
 
 ## Tiers
 
@@ -34,7 +34,7 @@ move.
   and through SDK integrations. Each sends the call to a local service that
   evaluates it against `.secvelope/policy.json`
   (`packages/cli/lib/service.cjs:242-246`).
-- It enforces the README Denied row (`README.md:207`): secret-file reads,
+- It enforces the README Denied row (`README.md:225`): secret-file reads,
   including through common readers; listed destructive git and delete forms;
   `sudo`; `printenv`/`env`; commands that read another process's memory or
   environment; listed upload and remote-shell commands; `git config` writes,
@@ -80,7 +80,7 @@ move.
 - Before each decision the service compares `.secvelope/policy.json` with the
   recorded accepted policy and denies the call with
   `POLICY_CHANGED_OUTSIDE_SECVELOPE` when they differ
-  (`packages/cli/lib/service.cjs:243-245`, `README.md:977-984`).
+  (`packages/cli/lib/service.cjs:243-245`, `README.md:995-1002`).
 - It is **not a boundary against code running as the user**. What a program
   does once the gate has let it start is not checked by this tier.
 - Agent-state folders outside the project are reachable only through grants
@@ -163,7 +163,7 @@ move.
 
 - Landlock filesystem rules on the process tree that `secvelope run` launches,
   inside a Linux container (on macOS, in a Colima VM), with no external
-  network (`docs/kernel.md:15-18`, `docs/kernel.md:116-117`).
+  network (`docs/kernel.md:15-18`, `docs/kernel.md:154-155`).
 - It is a preview: every kernel run report carries `qualified:false`
   (`docs/kernel.md:17-18`; [release qualification](qualification.md)).
 - The agent itself is never inside it, so the agent is not kernel-confined:
@@ -177,7 +177,7 @@ move.
 
 - Each gate decision is written as an Ed25519-signed, hash-chained receipt
   holding the tool, the decision, the rule, and digests of the policy and the
-  input, never the path or the command (`README.md:561-562`,
+  input, never the path or the command (`README.md:579-580`,
   `docs/receipts.md:163`, `packages/core/src/gate/evaluate.js:1170-1173`).
 - `secvelope verify` detects damage, not a rewrite by a key holder: it finds
   altered or reordered history, but whoever holds the signing key can forge
@@ -362,7 +362,7 @@ What it does not stop, because a CLI cannot:
    (`state.cjs:439-445`). The agent's tools cannot write either file (a direct
    `Read .secvelope/policy.json` gets `PATH_READDENY`, verified), but code
    running as the user can rewrite both, and the next decision follows the new
-   policy with no refusal (`README.md:1005`). Receipts record
+   policy with no refusal (`README.md:1023`). Receipts record
    `policyDigest` and `policyRevision` (`evaluate.js:1172`), and observe
    shows `policyCurrent` (`docs/observe.md`), so the change is visible
    afterwards.
@@ -388,7 +388,7 @@ What it does not stop, because a CLI cannot:
    but `curl -s https://example.com -o out.html` is allowed (verified). A URL deny
    is matched against the URL as given, never a redirect target
    (`evaluate.js:1111-1113`). Scripts have unrestricted network; only a
-   `secvelope run` workload has none (`docs/kernel.md:116`).
+   `secvelope run` workload has none (`docs/kernel.md:154`).
 6. **Secrets already in reach.** Secrets in environment variables, in the
    conversation, or in files the policy does not list are outside the gate's
    secret-file rules; a script (bypass 1) can print the environment. Listed
@@ -404,7 +404,7 @@ What it does not stop, because a CLI cannot:
    the gate and leave no receipt.
 9. **Host-side decisions.** Plan mode and other host confirmations happen
    before or instead of a tool call, and the hook never sees them
-   (`README.md:773-776`).
+   (`README.md:791-794`).
 10. **Path races by agent-started processes.** The gate decides on a path as
     the call names it, when the call is made. A process the agent started
     earlier (a script, a background job, a watcher) runs as the user and can
@@ -421,37 +421,37 @@ Bounded, for the process tree that `secvelope run` launches:
 
 - Landlock rules are inherited by descendants, and launch is refused when the
   rules cannot be applied, with no unrestricted fallback
-  (`docs/kernel.md:15-17`, `docs/kernel.md:298`).
+  (`docs/kernel.md:15-17`, `docs/kernel.md:336`).
 - Write folders are mounted read-write only when they hold no denied or
   withheld file and no `.secvelope` state; guarded files stay under a read-only
   parent mount, and `.secvelope` is excluded from every grant
-  (`docs/kernel.md:154-166`).
+  (`docs/kernel.md:192-204`).
 - Links that point outside the project are refused, and hard-linked files are
-  withheld (`docs/kernel.md:167-172`).
+  withheld (`docs/kernel.md:205-210`).
 - The container has no external network, dropped capabilities,
   `no_new_privs`, 128 PIDs, 512 MiB memory and one CPU
-  (`docs/kernel.md:116-117`). It runs the strict-allowlist-v1 system-call
+  (`docs/kernel.md:154-155`). It runs the strict-allowlist-v1 system-call
   filter, an unqualified preview (see [Tier 2 known limits](#tier-2-known-limits)).
 - The environment is replaced; operator credentials and loader variables are
-  not forwarded (`docs/kernel.md:122-124`).
-- Only `node`, `python3`, `npm` and `sh` start (`docs/kernel.md:110-112`).
-- Images run only by the digest this release pins (`docs/kernel.md:53-56`,
-  `docs/kernel.md:71-73`).
+  not forwarded (`docs/kernel.md:160-162`).
+- Only `node`, `python3`, `npm` and `sh` start (`docs/kernel.md:148-150`).
+- Images run only by the digest this release pins (`docs/kernel.md:91-94`,
+  `docs/kernel.md:109-111`).
 
 Not bounded:
 
 - The agent itself, and anything run outside `secvelope run`
   (`docs/kernel.md:20-22`).
-- Other host processes, including native macOS ones (`docs/kernel.md:30`,
-  `README.md:355-356`).
-- Concurrent host changes to the workspace (`docs/kernel.md:194-196`).
+- Other host processes, including native macOS ones (`docs/kernel.md:68`,
+  `README.md:373-374`).
+- Concurrent host changes to the workspace (`docs/kernel.md:232-234`).
 - IPC isolation, and the descriptor-import filter, which is not implemented
-  (`docs/kernel.md:298-302`).
+  (`docs/kernel.md:336-340`).
 - A complete denial log: counts are inferred from the workload's output
-  (`docs/kernel.md:240-251`).
+  (`docs/kernel.md:278-289`).
 - [Release qualification](qualification.md): reports carry `qualified:false`.
 - Signing of kernel-run reports: `secvelope verify` does not check them
-  (`docs/kernel.md:253-256`).
+  (`docs/kernel.md:291-294`).
 - The contents of the upstream images: the pinned digest fixes which bytes
   run, not what they contain.
 
@@ -463,47 +463,47 @@ Not bounded:
    frozen session banners say so (`packages/cli/lib/claude-hook.cjs:546-547`).
    The commands it starts (`npm test`, `python3 src/t.py`) run outside `secvelope run`,
    unconfined. Those command patterns do not match a script that starts the
-   CLI (`README.md:1002-1003`), and such a script's `secvelope run` confines only
+   CLI (`README.md:1020-1021`), and such a script's `secvelope run` confines only
    the command it names, never the agent.
 2. The **`strict-allowlist-v1`** runtime profile applies to the probe and run
    containers, and the launcher installs a second filter only for workloads. The
-   report records the profile SHA-256. Qualification is pending, so the boundary is an unqualified preview (`docs/kernel.md:118-121`).
+   report records the profile SHA-256. Qualification is pending, so the boundary is an unqualified preview (`docs/kernel.md:156-159`).
 3. The workspace must be **quiescent** during compilation and launch; another
    host process that changes it then is outside the boundary
-   (`docs/kernel.md:194-196`).
+   (`docs/kernel.md:232-234`).
 4. Landlock does not mediate `chmod`, `utimes` or extended attributes, so
    guarded files rely on a **read-only parent** mount; it does not mediate
    `stat` either, so their metadata stays readable and their names show
-   wherever their folder is listable (`docs/kernel.md:157-166`).
+   wherever their folder is listable (`docs/kernel.md:195-204`).
    Below Landlock ABI 6 there is no kernel scoping of abstract UNIX sockets or
    signals, below ABI 5 no device ioctl mediation, and below ABI 4 no TCP
    mediation; the report states which apply (`LANDLOCK_ABI_DEGRADED_BELOW_6`).
 5. Denial counts come from the **workload's own output**: a workload can hide
    a denial by not printing it, or add one by printing a matching line; no
-   kernel record is read (`docs/kernel.md:240-251`).
+   kernel record is read (`docs/kernel.md:278-289`).
 6. Run reports are **not signed**; `secvelope verify` does not check them, and
-   any process running as you can rewrite them (`docs/kernel.md:253-256`).
+   any process running as you can rewrite them (`docs/kernel.md:291-294`).
 7. On macOS the VM shares your **whole home folder** read-write and runs
    containers through `sudo nerdctl`; an escape into the VM reaches every file
-   in it (`docs/kernel.md:31-33`).
+   in it (`docs/kernel.md:69-71`).
 8. `secvelope run` does not compare `.secvelope/policy.json` with
-   **`.secvelope/policy-accepted.json`** (`README.md:1007-1008`), so it launches
+   **`.secvelope/policy-accepted.json`** (`README.md:1025-1026`), so it launches
    under a policy file the gate would refuse with
    `POLICY_CHANGED_OUTSIDE_SECVELOPE` (`packages/cli/lib/service.cjs:243-245`).
 9. There is **no remote policy**: a connection only uploads, and `secvelope run`,
-   like the gate, uses the local file (`README.md:855-856`;
+   like the gate, uses the local file (`README.md:873-874`;
    `packages/cli/lib/service.cjs:242-246`), so a policy change made in the
    control plane does not reach this machine.
 10. Ordinary repositories refuse with **`KERNEL_MOUNT_LIMIT`** under the coding
     templates: every top-level writable file and folder is its own mount, and
-    the 3,600-byte budget holds roughly a dozen (`docs/kernel.md:178-190`).
+    the 3,600-byte budget holds roughly a dozen (`docs/kernel.md:216-228`).
 11. Every run stops after **30 seconds**, and a run whose output passes
-    **2 MiB** is killed (`docs/kernel.md:125-128`).
+    **2 MiB** is killed (`docs/kernel.md:163-166`).
 12. A run **cannot delete**, rename or move files, create symbolic links,
     FIFOs or sockets, use a temp folder or `execve` a project file (an
-    interpreter still runs project scripts) (`docs/kernel.md:130-139`). It
+    interpreter still runs project scripts) (`docs/kernel.md:168-177`). It
     creates files only in creation folders, which only the `default` template
-    turns on (`docs/kernel.md:206-210`,
+    turns on (`docs/kernel.md:244-248`,
     `packages/cli/lib/state.cjs:124-125`).
 13. One policy, **two answers**: network, creation and deletes, enforce-only
     launch and unsupported controls differ between the tiers. Under
@@ -511,29 +511,29 @@ Not bounded:
     (`packages/cli/lib/templates/claude-code.json:334-343`) while a run has no
     network; tier 1 allows creating files and in-project deletes while a run
     can do neither; a run refuses data classification and personas, and does
-    not apply content guardrails, which it says (`docs/kernel.md:143-145`). These differences are known; any other
+    not apply content guardrails, which it says (`docs/kernel.md:181-183`). These differences are known; any other
     disagreement is a bug to report (`SECURITY.md:30-31`).
 14. On Linux Secvelope drives the `docker` command and has been tested only
     with **rootful Docker**, whose daemon runs as root
-    (`docs/kernel.md:36-39`); on macOS containers start through `sudo nerdctl`
+    (`docs/kernel.md:74-77`); on macOS containers start through `sudo nerdctl`
     in the VM. A Linux kernel, container-runtime or VM escape defeats the
     boundary.
 15. The repository's continuous integration exercises the macOS backend only
-    against a **fake runtime** (`docs/kernel.md:33-35`).
+    against a **fake runtime** (`docs/kernel.md:71-73`).
 16. The launcher is **compiled from source** on every run, with no release
     digest to compare it with, and launch folders holding every granted path
-    are never removed (`docs/kernel.md:57-63`).
+    are never removed (`docs/kernel.md:95-101`).
 17. **Windows and WSL2.** Native Windows host processes are never confined.
     The WSL2 delegation module is provisional: it validates a guest and builds
-    fixed-argument `wsl.exe` launches (`docs/kernel.md:330-343`), but no report
+    fixed-argument `wsl.exe` launches (`docs/kernel.md:368-381`), but no report
     channel exists yet, so no run can complete, and nothing has been run on a
-    real Windows host. No WSL2 boundary is claimed (`docs/kernel.md:345-354`).
+    real Windows host. No WSL2 boundary is claimed (`docs/kernel.md:383-392`).
 18. **Native Linux and Kubernetes.** The native backend is a draft and no
     platform is verified. Its documented pod requirements (no
     `privileged: true`, no `CAP_SYS_ADMIN`, `allowPrivilegeEscalation: false`)
     are requirements, not a claim that a pod meeting them is confined. Automatic
     selection falls back, with an explicit report, only on restricted user
-    namespaces and only to verified Docker (`docs/kernel.md:358-372`).
+    namespaces and only to verified Docker (`docs/kernel.md:396-410`).
 
 ## Reporting
 

@@ -51,7 +51,12 @@ test('detected via .claude/ starts in enforce by default, wires the hook and rep
   const body = JSON.parse(result.stdout);
   assert.equal(body.mode, 'enforce');
   assert.equal(body.modeSource, 'default');
-  assert.equal(body.template, 'claude-code');
+  assert.equal(body.template, 'daily-developer');
+  const installed = JSON.parse(fs.readFileSync(path.join(project, '.secvelope/policy.json')));
+  assert.equal(installed.version, 'daily-developer@1');
+  assert.equal(installed.unknownTools, 'deny');
+  assert.ok(installed.toolActions.bash.allow.includes('npm test'));
+  assert.ok(!installed.toolActions.bash.allow.includes('*'));
   assert.equal(body.hooks.action, 'installed');
   assert.equal(body.tier1, 'requested');
   assert.equal(fs.existsSync(path.join(project, 'drafts')), false);
@@ -61,7 +66,7 @@ test('detected via PATH only creates the settings file', async t => {
   const project = tmp(t);
   const result = await run(['init', '--project', project, '--json'], { env: { PATH: `${fakebin(t)}${path.delimiter}${process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin'}` } });
   const body = JSON.parse(result.stdout);
-  assert.equal(body.template, 'claude-code');
+  assert.equal(body.template, 'daily-developer');
   assert.equal(body.hooks.action, 'installed');
   assert.equal(fs.existsSync(path.join(project, '.claude', 'settings.local.json')), true);
 });
@@ -77,7 +82,7 @@ test('the human view names the wired hook and ends with the plain next line', as
   assert.match(result.stdout, /remove: secvelope hook claude --remove/);
   assert.match(result.stdout, /confirmed on your next claude session/);
   const lines = result.stdout.trimEnd().split('\n');
-  assert.equal(lines.at(-1), 'next: claude');
+  assert.equal(lines.at(-1), 'next: secvelope run claude');
 });
 
 // The init summary's exact shape, byte-exact on a deterministic fixture project. The self-test's stderr sentence carries a rule id and a receipt
@@ -93,7 +98,7 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
   // on the host's global Node installations or a version manager warning.
   const bin = tmp(t);
   fs.symlinkSync(process.execPath, path.join(bin, process.platform === 'win32' ? 'node.exe' : 'node'), 'file');
-  const result = await run(['init', '--project', project, '--mode', 'enforce'], { nodeArgs: managedFixture.preloadArgs(),
+  const result = await run(['init', '--project', project, '--template', 'claude-code', '--mode', 'enforce'], { nodeArgs: managedFixture.preloadArgs(),
     env: { PATH: [bin, '/usr/bin', '/bin'].join(path.delimiter), ...managedFixture.preloadEnv(managed) } });
   assert.equal(result.code, 0, result.stderr);
   const lines = result.stdout.trimEnd().split('\n');
@@ -133,9 +138,10 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
     'denies        reading secret files; force-push, reset --hard, clean and recursive deletes of home, root or paths outside the project; direct edits to agent settings, hooks, MCP config and agent folders (commands, agents, skills); tool inputs holding listed injection or unsafe-content phrasings; personal data in calls that can send it off the machine',
     'lets through  reading and writing most files in the project, searches of folders that hold no secret files (see README Known limits), and everyday git/npm/test commands',
     'not contained scripts the agent writes and runs, subprocess I/O once allowed, deletes inside the project (rm -rf src, git restore .), env-var secrets, unlisted tools other than MCP recorded not blocked',
-    'next: claude',
+    'sandbox  starts with secvelope run claude · watch in a second terminal with secvelope trustview',
+    'next: secvelope run claude',
   ];
-  assert.equal(lines.length, 21, lines.join('\n'));
+  assert.equal(lines.length, 22, lines.join('\n'));
   assert.equal(lines[0], expected[0]);
   assert.equal(lines[1], expected[1]);
   assert.equal(lines[2], expected[2]);
@@ -164,18 +170,19 @@ test('init output follows the golden-transcript shape exactly, on a fixture proj
   assert.equal(lines[17], expected[13]);
   assert.equal(lines[18], expected[14]);
   assert.equal(lines[19], expected[15]);
+  assert.equal(lines[20], expected[16]);
 });
 
 // --json is unaffected by the self-test and the project/type/agent lines: they belong to the human
-// view only, so the machine keys and values stay exactly as they were.
-test('--json init output is unaffected by the addendum: same keys, same next value', async t => {
+// view only, so the machine keys stay the same.
+test('--json init output is unaffected by the addendum: same keys and protected launch guidance', async t => {
   const project = tmp(t);
   fs.mkdirSync(path.join(project, '.claude'));
   const result = await run(['init', '--project', project, '--json'], { env: { PATH: '/usr/bin:/bin' } });
   const body = JSON.parse(result.stdout);
   assert.deepEqual(Object.keys(body).sort(), ['enrollmentId', 'hooks', 'initialized', 'kernel', 'kernelIsolation', 'mode', 'modeSource', 'next',
     'policyPath', 'project', 'receiptVerification', 'service', 'streamId', 'template', 'tier1', 'warnings'].sort());
-  assert.equal(body.next, 'run claude as usual');
+  assert.equal(body.next, 'secvelope run claude');
   assert.equal(body.selfTest, undefined);
 });
 
@@ -377,4 +384,17 @@ test('no output from init, status, hook claude or the gate deny/banner paths eve
   assert.doesNotMatch(deny.stdout, banned); assert.doesNotMatch(deny.stderr, banned);
   const banner = await gateInput({ session_id: 'sess' }, ['--event', 'session-start']);
   assert.doesNotMatch(banner.stdout, banned); assert.doesNotMatch(banner.stderr, banned);
+});
+
+test('Codex project defaults to daily developer for routed tools without installing Claude hooks', async t => {
+  const project = tmp(t);
+  fs.mkdirSync(path.join(project, '.codex'));
+  const result = await run(['init', '--project', project, '--json'], { env: { PATH: '/usr/bin:/bin' } });
+  assert.equal(result.code, 0, result.stderr);
+  const body = JSON.parse(result.stdout);
+  assert.equal(body.template, 'daily-developer');
+  assert.equal(body.mode, 'enforce');
+  assert.equal(body.hooks.action, 'not-detected');
+  assert.equal(fs.existsSync(path.join(project, '.claude')), false);
+  assert.match(body.next, /secvelope check/);
 });

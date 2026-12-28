@@ -2,7 +2,15 @@
 
 Secvelope 0.3.0 is the first npm release. Earlier entries describe development milestones.
 
-## [0.5.0] - Unreleased kernel preview
+## [0.5.1] - Unreleased kernel preview
+
+The CLI demo links to https://secvelope.yadriworks.ai/ and prints setup steps
+for the selected agent. The offline demo verifies six signed decisions across
+file reads, edits and a shell request. It never runs the shell command.
+Procfs isolation still requires a configured Linux runtime. This release has
+no npm provenance and makes no qualification claim.
+
+## [0.5.0] - Developer Edition with kernel preview
 
 Developer Edition adds a disposable local demo and improves terminal confirmation.
 The loopback listener now accepts a single policy. Managed enrollment, baseline

@@ -129,3 +129,161 @@ test('host launch refuses missing setup, extra arguments and unsupported agents'
     assert.match(result.stderr, /init|hook|Claude|Codex/i);
   }
 });
+
+test('run claude requires a terminal, mandatory events and a fixed network policy', async t => {
+  const cwd=tmp(t);
+  await state.initialize(cwd,{template:'claude-code',mode:'enforce'});
+  const help=secvelope(['help','run'],{cwd});
+  assert.match(help.stdout,/kernel confinement, a verified hook and filtered HTTPS/);
+  for(const args of [['claude'],['--no-events','claude'],['--json','claude'],['--egress-allow','example.org','claude'],['claude','extra']]){
+    const r=secvelope(['run',...args],{cwd});
+    assert.ok(r.status>0,JSON.stringify(args));
+    assert.match(r.stderr,/terminal|kernel|interactive|E_PROTECTED_LAUNCH/i);
+    assert.doesNotMatch(r.stderr,/host process|--hook claude/);
+  }
+});
+
+test('Linux hook maps workspace paths and refuses mismatched directories',()=>{
+  const {translateWorkspace}=require('../packages/cli/lib/agent-bridge.cjs');
+  const event={cwd:'/workspace',tool_input:{file_path:'/workspace/src/main.js'}};
+  translateWorkspace('/project',event);
+  assert.equal(event.cwd,'/project');
+  assert.equal(event.tool_input.file_path,'/project/src/main.js');
+  for(const file_path of ['/other','/workspace/../other','/workspace-other/README']){
+    assert.throws(()=>translateWorkspace('/project',{cwd:'/workspace',tool_input:{file_path}}));
+  }
+  assert.throws(()=>translateWorkspace('/project',{cwd:'/other'}));
+});
+
+test('native Claude configuration rejects relative paths and unknown runtimes', {skip:process.platform==='win32'},t=>{
+  const cwd=tmp(t);
+  const mac=require('../packages/cli/lib/mac-claude.cjs');
+  const linux=require('../packages/cli/lib/linux-claude.cjs');
+  assert.throws(()=>mac.defaults(cwd,{SECVELOPE_MAC_CLAUDE:'./claude'}),/absolute/);
+  assert.throws(()=>linux.defaults(cwd,{SECVELOPE_LINUX_CLAUDE:'./claude'}),/absolute/);
+  const executable=path.join(cwd,'client');
+  fs.writeFileSync(executable,'fixture',{mode:0o700});
+  assert.throws(()=>linux.defaults(cwd,{SECVELOPE_LINUX_CLAUDE:executable,SECVELOPE_LINUX_RUNTIME:'other'}),/Unsupported/);
+  fs.chmodSync(executable,0o777);
+  assert.throws(()=>mac.defaults(cwd,{SECVELOPE_MAC_CLAUDE:executable}),/trusted/);
+  assert.throws(()=>linux.defaults(cwd,{SECVELOPE_LINUX_CLAUDE:executable}),/trusted/);
+});
+
+test('rootless launch maps only the caller and required runtime IDs without changing the project', {
+  skip: process.platform === 'win32'
+}, () => {
+  const adapter=path.join(__dirname,'../packages/cli/lib/secvelope-runc.py');
+  const result=spawnSync('python3',['-IB','-c',`
+import io,runpy,sys
+from unittest.mock import patch
+adapter=runpy.run_path(sys.argv[1])
+def mapping(name,**kwargs):
+    return io.StringIO('0 %d 1\\n' % (501 if name.endswith('uid_map') else 1000))
+def configure(uid=501,caps=None):
+    spec={'annotations':{'ai.secvelope.proc':adapter['REQUIRED'],'ai.secvelope.rootless':'map-caller'},
+          'process':{'user':{'uid':uid,'gid':1000},'noNewPrivileges':True,'capabilities':caps or {}},
+          'linux':{'namespaces':[{'type':'mount'},{'type':'pid'}]},
+          'mounts':[{'destination':'/proc','type':'proc','options':[]}]}
+    with patch('builtins.open',mapping):
+        adapter['configure'](spec)
+    return spec
+spec=configure()
+assert 'hidepid=2' in spec['mounts'][0]['options']
+assert {'type':'user'} in spec['linux']['namespaces']
+for kind,ids in [('uid',{0:1,501:0}),('gid',{0:1,1000:0,5:2})]:
+    mappings=spec['linux'][kind+'Mappings']
+    assert all(item['size']==1 for item in mappings)
+    assert {item['containerID']:item['hostID'] for item in mappings}==ids
+for args in [{'uid':0},{'uid':502},{'caps':{'effective':['CAP_SETUID']}}]:
+    try: configure(**args)
+    except ValueError: continue
+    raise AssertionError('unexpected mapping accepted')
+`,adapter],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+});
+
+test('macOS subscription handoff hides input, restores terminal mode and rejects other credentials', async () => {
+  const {PassThrough}=require('node:stream');
+  const {readSubscription,subscriptionOptions}=require('../packages/cli/lib/mac-subscription.cjs');
+  const env={HOME:'/private/client'};
+  const options=subscriptionOptions(env);
+  assert.deepEqual(options.stdio,['inherit','inherit','inherit','pipe']);
+  assert.deepEqual(options.env,{HOME:env.HOME,CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR:'3'});
+  assert.deepEqual(Object.keys(env),['HOME']);
+  await assert.rejects(readSubscription({},{}),/interactive/);
+  const token=['sk','ant','oat01',require('node:crypto').randomBytes(32).toString('hex')].join('-');
+  for(const value of [token,'example-invalid-secret','', '\x03']){
+    const input=new PassThrough(),output=new PassThrough();
+    input.isTTY=output.isTTY=true;
+    input.setRawMode=enabled=>{input.isRaw=enabled;};
+    let text='';
+    output.on('data',chunk=>{text+=chunk;});
+    const result=readSubscription(input,output);
+    assert.equal(input.isRaw,true);
+    input.write(value+'\r');
+    if(value===token)assert.equal((await result).toString(),token);
+    else await assert.rejects(result,/Expected a subscription|cancelled/);
+    assert.equal(!!input.isRaw,false);
+    if(value)assert.equal(text.includes(value),false);
+    input.destroy();output.destroy();
+  }
+});
+
+test('macOS broker asks once per login, reuses it, renews on expiry and honors cancellation', async () => {
+  const {authorize,extractSubscription}=require('../packages/cli/lib/mac-broker.cjs');
+  const token=()=>['sk','ant','oat01',require('node:crypto').randomUUID()].join('-');
+  const first=token(),other=token();
+  let saved,now=Date.now(),prompts=0,logins=0;
+  const controller=new AbortController();
+  const options={
+    store:{read:()=>saved,save:item=>{saved=item;}},now:()=>now,signal:controller.signal,
+    confirm:()=>{prompts++;return true;},login:()=>++logins===1?first:other,check:()=>{}
+  };
+  assert.equal((await authorize(options)).toString(),first);
+  assert.equal((await authorize(options)).toString(),first);
+  assert.deepEqual([prompts,logins],[1,1]);
+  await assert.rejects(authorize({...options,renew:true,confirm:()=>false}),/cancelled/);
+  assert.equal(saved.value,first);
+  now=saved.expires;
+  assert.equal((await authorize(options)).toString(),other);
+  assert.deepEqual([prompts,logins],[2,2]);
+  await assert.rejects(authorize({...options,renew:true,login:()=>{controller.abort();return first;}}),/did not complete/);
+  assert.equal(saved.value,other);
+  assert.equal(extractSubscription('Approved\n\x1b[1m'+first+'\x1b[0m\n'),first);
+  assert.equal(extractSubscription(first.slice(0,29)+'\r\n'+first.slice(29)+'\n\n'),first);
+  assert.equal(extractSubscription(first+'\n'+first),first);
+  for(const bad of [first+'\n'+other,'missing','no login','sk-example-invalid']) {
+    assert.throws(()=>extractSubscription(bad),/usable subscription/);
+  }
+});
+
+test('macOS broker refuses to launch after storage or identity failure and keeps secrets out of errors',async()=>{
+  const {authorize}=require('../packages/cli/lib/mac-broker.cjs');
+  const value=['sk','ant','oat01',require('node:crypto').randomUUID()].join('-');
+  const options={signal:new AbortController().signal,confirm:()=>true,check:()=>{},login:()=>value,
+    store:{read:()=>null,save:()=>{throw Error('locked');}}};
+  await assert.rejects(authorize(options),/locked/);
+  await assert.rejects(authorize({...options,login:()=>value+' invalid'}),err=>!err.message.includes(value));
+  await assert.rejects(authorize({...options,check:()=>{throw Error('changed');}}),/changed/);
+  await assert.rejects(authorize({...options,store:{read:()=>{throw Error('unavailable');}}}),/unavailable/);
+});
+
+test('browser authentication runs only the subscription command with fresh config, no inherited secrets and cancellation', {skip:process.platform!=='darwin'},async t=>{
+  const {browserLogin,verifyClient}=require('../packages/cli/lib/mac-broker.cjs');
+  const dir=tmp(t),file=path.join(dir,'client');
+  const value=['sk','ant','oat01',require('node:crypto').randomUUID()].join('-');
+  fs.writeFileSync(file,[
+    '#!/bin/sh','set -eu','test "$PWD" = "$HOME"','test "$CLAUDE_CONFIG_DIR" = "$HOME/.claude"',
+    'test "$1" = "--setting-sources"','test "$2" = ""','test "$3" = "--strict-mcp-config"','test "$4" = "setup-token"',
+    'test -z "$'+'{ANTHROPIC_API_KEY-}$'+'{CLAUDE_CODE_OAUTH_TOKEN-}$'+'{NODE_OPTIONS-}"','echo '+value
+  ].join('\n'),{mode:0o700});
+  const controller=new AbortController();
+  assert.equal(await browserLogin(file,dir,controller.signal),value);
+  assert.throws(()=>verifyClient(file),/signed native/);
+  fs.writeFileSync(file,'#!/bin/sh\necho '+value+' >&2\nexit 1\n');
+  await assert.rejects(browserLogin(file,dir,controller.signal),err=>!err.message.includes(value));
+  fs.writeFileSync(file,'#!/bin/sh\nexec /bin/sleep 15\n');
+  const waiting=browserLogin(file,dir,controller.signal);
+  controller.abort();
+  await assert.rejects(waiting,/cancelled/);
+});

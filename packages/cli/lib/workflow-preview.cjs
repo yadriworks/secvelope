@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
+const { explainRequirement } = require('./envelope/compiler.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
@@ -97,7 +98,7 @@ function render(report, out, bundle = false) {
     for (const row of report.policiesByState) {
       if (!row.actions.length) lines.push('  ' + row.state + ' · STOP · no actions');
       for (const edge of row.actions) {
-        const proof = edge.requires ? ' · needs ' + edge.requires.event + ' within ' + edge.requires.maxAgeMs / 1000 + 's' : '';
+        const proof = edge.requires ? ' · needs ' + explainRequirement(edge.requires) + ' within ' + edge.requires.maxAgeMs / 1000 + 's' : '';
         lines.push('  ' + row.state + ' → ' + edge.to + '   ' + edge.actor + ' only · ' + edge.action + proof);
       }
     }

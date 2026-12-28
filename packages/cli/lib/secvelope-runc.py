@@ -5,7 +5,9 @@
 import ctypes
 import json
 import os
+import socket
 import stat
+import struct
 import subprocess
 import sys
 
@@ -25,6 +27,28 @@ def configure(spec):
     for kind in ("mount", "pid"):
         ns, = [item for item in linux["namespaces"] if item["type"] == kind]
         require("path" not in ns)
+    if spec["annotations"].get("ai.secvelope.rootless") == "map-caller":
+        # Only for the private rootless runtime. Map the host caller to the
+        # nonzero workload identity. The child has no additional host IDs.
+        require(not any(n["type"] == "user" for n in linux["namespaces"]))
+        require(not linux.get("uidMappings") and not linux.get("gidMappings"))
+        user = spec["process"]["user"]
+        require(spec["process"]["noNewPrivileges"])
+        require(not any(spec["process"].get("capabilities", {}).values()))
+        for kind in ("uid", "gid"):
+            value = user[kind]
+            require(0 < value < 65535)
+            with open("/proc/self/" + kind + "_map", encoding="ascii") as stream:
+                first = list(map(int, stream.readline().split()))
+            require(first == [0, value, 1])
+            linux[kind + "Mappings"] = [
+                {"containerID": 0, "hostID": 1, "size": 1},
+                {"containerID": value, "hostID": 0, "size": 1},
+            ]
+            # devpts assigns the terminal to the image's tty group.
+            if kind == "gid" and value != 5:
+                linux["gidMappings"].append({"containerID": 5, "hostID": 2, "size": 1})
+        linux["namespaces"].append({"type": "user"})
     proc, = [m for m in spec["mounts"] if m["destination"] == "/proc"]
     require(proc["type"] == "proc" and not any(opt.startswith("hidepid") for opt in proc["options"]))
     proc["options"].append("hidepid=2")
@@ -64,6 +88,27 @@ def mount_sys(namespace):
     require(os.waitpid(child, 0)[1] == 0)
 
 
+def observe(pid):
+    # Only an operator-provisioned, local guest observer can attest a count.
+    # Without one the normal launch still enforces the policy.
+    address = "/var/tmp/secvelope-observer/count.sock"
+    directory = os.path.dirname(os.path.abspath(__file__))
+    if not os.path.exists(address):
+        return
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as conn:
+            conn.settimeout(2)
+            conn.connect(address)
+            if struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1] not in (0, 65534):
+                return
+            conn.sendall(("%d %s" % (pid, os.path.basename(directory))).encode("ascii"))
+            if conn.recv(16) == b"ready":
+                with open(os.path.join(directory, "count.enabled"), "xb"):
+                    pass
+    except OSError:
+        return
+
+
 def seal(args):
     # Resolve the stopped init via the runtime's own state, never a PID
     # supplied by the project. Pin the namespace before changing it.
@@ -94,6 +139,7 @@ def seal(args):
     top = os.stat(sys_path, follow_symlinks=False)
     require(stat.S_ISDIR(top.st_mode) and stat.S_IMODE(top.st_mode) == 0)
     require(os.statvfs(sys_path).f_flag & os.ST_RDONLY)
+    observe(pid)
 
 
 def main(args):

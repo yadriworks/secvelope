@@ -1,5 +1,7 @@
 # Review a coding policy before applying it
 
+For interactive setup, see [Design a policy before an agent starts](policy-designer.md).
+
 ## What you can try today
 
 In a disposable, initialised Claude Code project with a `src/` directory, try the built-in English grammar. The [drafting guide](policy-drafts.md) also covers optional local model assistance.
@@ -26,7 +28,7 @@ The [kernel preview](kernel.md) covers selected workloads started through Secvel
 
 ## Verify the result
 
-Start with the [browser demo](https://secvelope.lively-llama-5677.chatgpt.site/) to see signed examples without installing anything. It uses fictional requests. It cannot inspect your agent.
+Start with the [browser demo](https://secvelope.yadriworks.ai/) to see signed examples without installing anything. It uses fictional requests. It cannot inspect your agent.
 
 In a disposable project, check the folder, allowed tools and changed paths before approving the draft. Keep the draft inactive if any permission is unexpected. After approval, run `secvelope status` and check for enforce mode. In a second terminal in the same project, run `secvelope trustview`.
 

@@ -10,7 +10,7 @@
 // network namespace. The launcher then enters its own private user and mount namespace to seal its metadata folder.
 // Every unmet prerequisite refuses; nothing falls back to a weaker mode or to another backend. Reports are
 // qualified:false. Not supported here, and refused rather than approximated: egress, an interactive terminal, a
-// sandbox environment file, creation rules, denied-path masks, a local launcher build, and a host where unprivileged
+// sandbox environment file, a local launcher build, and a host where unprivileged
 // user namespaces are restricted (the launcher could not seal its metadata folder there).
 const fs = require('node:fs');
 const os = require('node:os');
@@ -174,19 +174,24 @@ function projectRootOf(value) {
   if (info.uid !== process.getuid()) refuse('KERNEL_PROJECT_OWNER_REQUIRED');
   const home = path.resolve(os.homedir()), state = path.join(home, '.secvelope');
   const inside = (child, parent) => child === parent || child.startsWith(parent + '/');
-  if (path.dirname(real) === real || real === home || inside(state, real) || inside(real, state))
-    refuse('KERNEL_PATH_INVALID', undefined, 'The native backend runs only in a project folder: never the filesystem root, the home folder itself, a folder that contains Secvelope\'s private state, or a folder inside it.',
+  if (EXEC_ROOTS.some(dir => inside(real, dir)) || path.dirname(real) === real || real === home || inside(state, real) || inside(real, state))
+    refuse('KERNEL_PATH_INVALID', undefined, 'The native backend runs only in a project folder: never the filesystem root, system runtime folders, the home folder itself, a folder that contains Secvelope\'s private state, or a folder inside it.',
       'Run from the project directory itself (cd into it, or pass --project DIR).');
   return real;
 }
 const unsupported = (what, next) => refuse('KERNEL_BACKEND_UNSUPPORTED', {feature: what},
   `The native Linux backend does not support ${what}, so the run was refused instead of running with weaker confinement.`, next);
-// Denied paths inside granted folders need mount masks, which this backend does not apply; any mask fails closed.
+// Native runs have no runtime-provided mounts. The launcher must install and
+// verify every mask, including the private state normally covered by Docker.
 function checkMounts(mounts) {
-  if (!mounts || typeof mounts !== 'object') refuse('KERNEL_ARGUMENTS_INVALID');
-  const nonEmpty = value => value !== undefined && value !== null && (!Array.isArray(value) || value.length > 0);
-  for (const value of [mounts.masks, mounts.privateMasks, mounts.fileMasks, mounts.directoryMasks, mounts.maskManifest])
-    if (nonEmpty(value)) unsupported('denied files or private state inside a granted folder (they need mount masks)', 'Move the denied files out of the granted folders, or choose --backend container explicitly.');
+  if (!mounts || typeof mounts !== 'object' || Array.isArray(mounts)) refuse('KERNEL_ARGUMENTS_INVALID');
+  if (mounts.droppedMasks || (mounts.masks !== undefined && (!Array.isArray(mounts.masks) || mounts.masks.length)))
+    refuse('KERNEL_MASK_INVALID');
+  const { privateMasks = [], directoryMasks = [] } = mounts;
+  if (!Array.isArray(privateMasks) || !Array.isArray(directoryMasks)) refuse('KERNEL_MASK_INVALID');
+  const {files, dirs} = require('./kernel-launch.cjs').maskPlan({...mounts, privateMasks: [], directoryMasks: [...directoryMasks, ...privateMasks]});
+  const records = [...files.map(file => 'f\t' + file + '\n'), ...dirs.map(dir => 'd\t' + dir + '\n')];
+  return {count: records.length, text: records.join('')};
 }
 // The compiled rules name the project as /workspace; here they name the real project folder.
 const RULE = /^([rwblxdc])\t\/workspace((?:\/[^\t\n\r]+)?)$/;
@@ -195,7 +200,7 @@ function translateRules(rules, root) {
   return rules.map(rule => {
     const match = typeof rule === 'string' ? RULE.exec(rule) : null;
     if (!match) refuse('KERNEL_ARGUMENTS_INVALID');
-    if (match.at(1) === 'c') unsupported('creating new files (creation rules)', 'Grant only existing files, or choose --backend container explicitly.');
+    if (match.at(1) === 'c' && !match.at(2)) refuse('KERNEL_PATH_INVALID');
     const rel = match.at(2).slice(1);
     if (rel !== '' && (CONTROL.test(rel) || rel.split('/').some(part => part === '' || part === '.' || part === '..'))) refuse('KERNEL_PATH_INVALID');
     return `${match.at(1)}\t${rel ? path.posix.join(root, rel) : root}`;
@@ -215,10 +220,15 @@ function runtimeRules() {
 function commandOf(command, args) {
   if (!Array.isArray(args) || args.length > 1024 || args.some(item => typeof item !== 'string' || item.includes('\0') || item.length > 32768) ||
       args.reduce((total, item) => total + item.length, 0) > 131072) refuse('KERNEL_ARGUMENTS_INVALID');
+  // Never search the caller's PATH or resolve a project-local executable.
+  if (['sh', 'python3', 'node', 'npm'].includes(command)) {
+    const candidates = ['/usr/bin/', '/usr/local/bin/', '/bin/'];
+    command = candidates.map(prefix => prefix + command).find(file => fs.existsSync(file));
+  }
   if (typeof command !== 'string' || !path.isAbsolute(command) || CONTROL.test(command)) refuse('KERNEL_NAMED_RUNTIME_REQUIRED');
   let real, info;
   try { real = fs.realpathSync(command); info = fs.statSync(real); } catch (_) { refuse('KERNEL_NAMED_RUNTIME_REQUIRED'); }
-  if (!info.isFile() || (info.mode & 0o111) === 0 || !EXEC_ROOTS.some(root => real.startsWith(root + '/'))) refuse('KERNEL_NAMED_RUNTIME_REQUIRED');
+  if (!info.isFile() || info.uid !== 0 || !rootOwnedTree(real) || (info.mode & 0o6022) || (info.mode & 0o111) === 0 || !EXEC_ROOTS.some(root => real.startsWith(root + '/'))) refuse('KERNEL_NAMED_RUNTIME_REQUIRED');
   return real;
 }
 function checkRequest(request) {
@@ -240,9 +250,9 @@ function checkRequest(request) {
 const WRAPPER = 'c=$1; shift; exec 5>&1 6>&2 7>&3 8>&4 3>&- 4>&-; ' +
   '{ { { "$@" 5>&- 6>&- 7>&- 8>&-; echo "$?" >&8; } | "$c" >&5 3>&- 6>&- 7>&- 8>&-; } 2>&1 1>&5 | "$c" >&6 3>&- 5>&- 7>&- 8>&-; } 3>&1 1>&5 | "$c" >&7 5>&- 6>&- 8>&-';
 // The complete argv for one launch. Pure: nothing is executed here.
-function nativeLaunchArgs({ tools, limits, binary, planPath, command, args }) {
+function nativeLaunchArgs({ tools, limits, binary, planPath, manifestPath, command, args }) {
   return [tools.get('sh'), ['-c', WRAPPER, 'sh', tools.get('cat'), tools.get('prlimit'), ...limitArgs(limits), '--',
-    tools.get('unshare'), ...NAMESPACE_ARGS, '--', binary, '--plan', planPath, '--report-fd', '3', '--', command, ...args]];
+    tools.get('unshare'), ...NAMESPACE_ARGS, '--', binary, ...(manifestPath ? ['--native-mask-manifest', manifestPath] : []), '--plan', planPath, '--report-fd', '3', '--', command, ...args]];
 }
 const OUTPUT_LIMIT = 2 * 1024 * 1024, REPORT_LIMIT = 4097, STATUS_LIMIT = 16;
 function launch(start, program, argv, { cwd, timeoutMs, onStdout, onStderr }) {
@@ -323,31 +333,41 @@ function nativeBackend(options = {}) {
     const timeoutMs = checkRequest(request);
     const info = identity(), tools = trustedTools();
     const root = projectRootOf(request.projectRoot);
-    checkMounts(request.mounts);
+    const masks = checkMounts(request.mounts);
+    if (!Array.isArray(request.rules) || (request.allowCreation !== true && request.rules.some(rule => typeof rule === 'string' && rule.startsWith('c\t'))))
+      refuse('KERNEL_ARGUMENTS_INVALID');
     const plan = [...runtimeRules(), ...translateRules(request.rules, root)].join('\n') + '\n';
     const command = commandOf(request.command, request.args === undefined ? [] : request.args);
     const native = stage();
     const built = await prepared(info);
     try {
       const descriptor = await check(built, tools);
+      const manifestPath = path.join(built.state, 'masks.txt');
+      fs.writeFileSync(manifestPath, masks.text, {mode: 0o400, flag: 'wx'});
       const planPath = path.join(built.state, 'plan.txt');
       fs.writeFileSync(planPath, plan, {mode: 0o400, flag: 'wx'});
       native.assertBinaryUnchanged(built);
-      const [program, argv] = nativeLaunchArgs({tools, limits, binary: built.binary, planPath, command, args: request.args || []});
+      const [program, argv] = nativeLaunchArgs({tools, limits, binary: built.binary, planPath, manifestPath, command, args: request.args || []});
       const result = await launch(start, program, argv, {cwd: root, timeoutMs, onStdout: request.onStdout, onStderr: request.onStderr});
       const outcome = {exitCode: result.exitCode, signal: result.signal, stdout: result.stdout, stderr: result.stderr, ...(result.stopped ? {stopped: result.stopped} : {})};
       // No report, or no proof the launcher's own namespace sealed its metadata, means no confinement was established.
-      if (result.report.length === 0) refuse('KERNEL_ENFORCEMENT_NOT_ESTABLISHED', Number.isInteger(result.exitCode) ? {exitCode: result.exitCode} : undefined);
+      if (result.report.length === 0) {
+        const stage = /^SECVELOPE_KERNEL_ERROR ([A-Z_]{2,60}) errno=\d+$/m.exec(result.stderr);
+        refuse('KERNEL_ENFORCEMENT_NOT_ESTABLISHED', undefined,
+          'The native Linux launcher did not confirm confinement' + (stage ? ' (' + stage[1] + ')' : '') + '. The result is untrusted.',
+          'Check user and mount namespace availability. With a configured Docker runtime, retry with --backend container before --.');
+      }
       const { readReport } = require('./kernel-report.cjs');
       const report = readReport({state: built.state, result: outcome, info, built: {...built, reportChannel: 'fd'}, reportBytes: result.report});
-      if (report.enforcementTier !== descriptor.enforcementTier || report.abi !== descriptor.landlockAbi || report.masks !== 0 || report.tty !== false || report.scratch !== false)
+      if (report.enforcementTier !== descriptor.enforcementTier || report.abi !== descriptor.landlockAbi || report.masks !== masks.count ||
+          report.maskMode !== (masks.count ? 'private-namespace' : 'none') || report.tty !== false || report.scratch !== false)
         refuse('KERNEL_REPORT_INVALID');
       return {...outcome, kernel: {...report, ...info, backend: BACKEND, enforcementTier: report.enforcementTier, qualified: false,
         binarySha256: built.binarySha256, sourceSha256: built.sourceSha256, seccompProfileSha256: built.seccompProfileSha256,
         rulesetFingerprint: sha(plan), reportChannel: 'fd', reportPath: null, network: 'namespace-empty', capabilities: 'none',
         userNamespace: 'private-own-ids', resourceLimits: limitsReport(limits),
         caveats: ['NATIVE_HOST_FILESYSTEM_VIEW_LANDLOCK_ONLY', 'NATIVE_NO_SCRATCH_FOLDER', 'NATIVE_PROCESS_LIMIT_PER_USER', 'NATIVE_NO_CGROUP_LIMITS',
-          'EXISTING_LEAVES_ONLY_NO_FUTURE_CREATION', ...(report.abi < 6 ? ['LANDLOCK_ABI_DEGRADED_BELOW_6'] : [])]}};
+          ...(request.allowCreation ? [] : ['EXISTING_LEAVES_ONLY_NO_FUTURE_CREATION']), ...(report.abi < 6 ? ['LANDLOCK_ABI_DEGRADED_BELOW_6'] : [])]}};
     } finally { native.cleanupNative(built); }
   }
   return Object.freeze({backend: BACKEND, qualified: false, limits: limitsReport(limits), preflight, probe, run});

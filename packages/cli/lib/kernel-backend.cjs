@@ -199,7 +199,11 @@ async function imageIdentity(image) {
   // bare index digest instead. Either way the lookup key is the pinned digest.
   const result = await nerdctl(['image','inspect',process.platform === 'linux' ? image.ref : pinned]);
   if (result.exitCode !== 0) refuse('KERNEL_CACHED_IMAGE_REQUIRED', imageDetail(image));
-  const info = JSON.parse(result.stdout.trim());
+  return verifiedImage(image,result.stdout,process.platform === 'linux');
+}
+function verifiedImage(image,raw,docker) {
+  const pinned=image.ref.slice(image.ref.indexOf('@')+1);
+  const info = JSON.parse(raw.trim());
   // The cached image must carry the pinned digest under the pinned repository;
   // any other digest or repository, or none, is refused before anything runs.
   const repository = image.ref.slice(0, image.ref.indexOf('@'));
@@ -210,7 +214,7 @@ async function imageIdentity(image) {
     refuse('KERNEL_IMAGE_ID_INVALID', {image: image.tag});
   // nerdctl resolves a cached image by its manifest/index ID; Docker resolves
   // by the configuration ID. Neither path executes a mutable tag.
-  const executionId = process.platform === 'linux' ? info.at(0).Id : pinned;
+  const executionId = docker ? info.at(0).Id : pinned;
   if (!/^sha256:[a-f0-9]{64}$/.test(executionId)) refuse('KERNEL_IMAGE_ID_INVALID');
   return executionId;
 }
@@ -266,7 +270,7 @@ const BACKEND_CHOICES = new Set(['native', 'container', 'auto']);
 const BACKEND_NAMES = new Map([['native', 'linux-native-landlock'], ['wsl2', 'wsl2-landlock'], ['linux-container', 'linux-container-landlock'], ['colima-container', 'colima-container-landlock']]);
 const DELEGATED_TIERS = new Map([['wsl2', 'delegated-vm-wsl2'], ['colima-container', 'delegated-vm-macos']]);
 // Probe outcomes the selector passes through as their own refusal; anything else becomes the generic unavailable code.
-const PASS_THROUGH_CODES = new Set(['KERNEL_USERNS_RESTRICTED', 'KERNEL_ABI3_REQUIRED', 'KERNEL_LANDLOCK_UNAVAILABLE', 'KERNEL_WSL2_UNAVAILABLE', 'KERNEL_PLATFORM_UNSUPPORTED']);
+const PASS_THROUGH_CODES = new Set(['KERNEL_UNPRIVILEGED_CALLER_REQUIRED', 'KERNEL_BACKEND_UNAVAILABLE', 'KERNEL_BINARY_MANIFEST_MISMATCH', 'KERNEL_NATIVE_RELEASE_ARTIFACT_MISSING', 'KERNEL_USERNS_RESTRICTED', 'KERNEL_ABI3_REQUIRED', 'KERNEL_LANDLOCK_UNAVAILABLE', 'KERNEL_WSL2_UNAVAILABLE', 'KERNEL_PLATFORM_UNSUPPORTED']);
 function describeBackend(kind, extra = {}) {
   const name = BACKEND_NAMES.get(kind);
   if (name === undefined) refuse('KERNEL_BACKEND_UNAVAILABLE');
@@ -356,4 +360,4 @@ async function selectBackend(options = {}, deps = {}) {
   }
   return {descriptor: describeBackend('native'), helper, probe, fallback: null};
 }
-module.exports = { IMAGES, profile, namespace, stripBackendFatalLine, backendStderrRelay, execute, guest, nerdctl, removeOwned, colimaMountArgs, runtimeInfo, imageIdentity, setupBackend, pullImages, selectBackend, describeBackend, requestedBackend };
+module.exports = { verifiedImage, IMAGES, profile, namespace, stripBackendFatalLine, backendStderrRelay, execute, guest, nerdctl, removeOwned, colimaMountArgs, runtimeInfo, imageIdentity, setupBackend, pullImages, selectBackend, describeBackend, requestedBackend };

@@ -117,6 +117,7 @@ const MESSAGES = new Map([
   ['E_REMOVE_CONFIRM', ['The folder name typed did not match this project, so nothing was removed or deleted.', 'Run secvelope remove --purge again and type the project folder name exactly, or run secvelope remove to keep .secvelope.']],
   ['E_REMOVE_ARCHIVE', ['The receipt archive could not be written or did not verify, so .secvelope was not deleted.', 'Check free disk space, that tar is installed and that ~/.secvelope/archive is a folder you own, then run secvelope remove --purge again; .secvelope is unchanged.']],
   ['E_REMOVE_SERVICE', ['The local Secvelope service for this project could not be stopped, so .secvelope was not deleted.', 'Run secvelope stop, then run secvelope remove --purge again.']],
+  ['E_PROTECTED_LAUNCH', ['Claude Code could not start with the required kernel and hook checks.', 'Run secvelope status and check the platform requirements in docs/agent-launch.md.']],
   ['E_KERNEL_RECEIPT_INPUT', ['The kernel event does not have the required receipt fields.', 'Check the event type, run identifier and confinement report before recording it.']],
   ['E_KERNEL_RECEIPT_UNSUPPORTED', ['This receipt store cannot record the requested kernel event.', 'Check the store format and use a compatible receipt writer.']],
   ['E_KERNEL_RECEIPT_NOT_COMMITTED', ['The kernel event could not be committed to the local receipt store.', 'Verify the receipt store and confirm the last recorded event before retrying.']],

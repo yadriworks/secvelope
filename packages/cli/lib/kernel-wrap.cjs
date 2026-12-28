@@ -58,7 +58,7 @@ async function wrapKernel(options = {}) {
     const run = options.runKernel;
     if (typeof run !== 'function') refuse('KERNEL_LAUNCH_FAILED');
     const receipts = options.receipts || require('./receipts.cjs');
-    const result = await run({ root: options.project, policy, command: argv[0], args: argv.slice(1), timeoutMs,
+    const result = await run({ backend: options.backend, root: options.project, policy, command: argv[0], args: argv.slice(1), timeoutMs,
       allowCreation: policy.dataAccess ? policy.dataAccess.allowCreate === true : false,
       egress: options.egress, credentials: options.credentials, signal: options.signal,
       onStdout: options.onStdout, onStderr: options.onStderr, onPlan: options.onPlan,
@@ -79,6 +79,10 @@ async function wrapKernel(options = {}) {
     }
   } catch (error) {
     outcome.refused = { code: error && typeof error.code === 'string' ? error.code : 'KERNEL_LAUNCH_FAILED' };
+    if (/^KERNEL_[A-Z0-9_]+$/.test(outcome.refused.code)) {
+      if (typeof error.publicMessage === 'string') outcome.refused.publicMessage = error.publicMessage;
+      if (typeof error.publicNext === 'string') outcome.refused.publicNext = error.publicNext;
+    }
     outcome.exitCode = exitCodeForRefusal(error);
     // A recorded launch is always followed by an exit, even when the run ended abnormally.
     if (launched && options.receipts !== null) {

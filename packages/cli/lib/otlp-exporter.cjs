@@ -89,7 +89,7 @@ function resolveOtlpConfig({ env = process.env, config = null } = {}) {
     retryBaseMs: Math.max(5, intOr(cfg.retryBaseMs, DEFAULT_RETRY_BASE_MS)),
     timeoutMs: Math.max(200, intOr(cfg.timeoutMs, DEFAULT_TIMEOUT_MS)),
     serviceName: typeof cfg.serviceName === 'string' && cfg.serviceName.trim() ? cfg.serviceName.trim() : 'secvelope-gate',
-    serviceVersion: typeof cfg.serviceVersion === 'string' && cfg.serviceVersion.trim() ? cfg.serviceVersion.trim() : '0.5.0',
+    serviceVersion: typeof cfg.serviceVersion === 'string' && cfg.serviceVersion.trim() ? cfg.serviceVersion.trim() : '0.5.1',
   };
 }
 
@@ -142,7 +142,7 @@ function toLogRecord(event) {
   };
 }
 
-function buildOtlpPayload(events, { serviceName = 'secvelope-gate', serviceVersion = '0.5.0' } = {}) {
+function buildOtlpPayload(events, { serviceName = 'secvelope-gate', serviceVersion = '0.5.1' } = {}) {
   return {
     resourceLogs: [
       {

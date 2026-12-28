@@ -1,18 +1,18 @@
 # Secvelope
 
-**[Try the signed demo in your browser](https://secvelope.lively-llama-5677.chatgpt.site/)** · See Secvelope allow a project read and block a request for `.env`. No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
+**[Try the signed demo in your browser](https://secvelope.yadriworks.ai/)** · Control what AI agents can read, write and run through connected tools. Explore [kernel enforcement for supported workloads](https://secvelope.yadriworks.ai/#kernel). No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
 
-[Run locally](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Watch the examples](https://secvelope.lively-llama-5677.chatgpt.site/#videos)
+[Run locally](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Watch the examples](https://secvelope.yadriworks.ai/#videos)
 
 ### Try Developer Edition in one command
 
 Pick one example with Node.js 22.14+ and npm. No account or API key is needed.
 ```sh
-npx --yes secvelope@0.5.0 demo claude
-npx --yes secvelope@0.5.0 demo codex
-npx --yes secvelope@0.5.0 demo third-party
+npx --yes secvelope@0.5.1 demo claude
+npx --yes secvelope@0.5.1 demo codex
+npx --yes secvelope@0.5.1 demo third-party
 ```
-Look for **ALLOWED** on README.md, **BLOCKED** on .env and **VERIFIED** on two signed decisions. The demo uses a temporary project and simulated agent requests. It does not launch or isolate a live agent.
+Look for an allowed read and edit, blocked access to credentials and Git configuration, a blocked force push and six verified signed decisions. The demo uses a temporary project and simulated agent requests. It does not launch or isolate a live agent.
 
 [Review the installer](scripts/install.sh) · [Developer](starters/developer/) · [Team](starters/team/) · [Enterprise](starters/enterprise-security/) · [Windows and desktop setup](#install-and-start)
 
@@ -26,18 +26,35 @@ The installer sets up the policy, runs sample calls and verifies signed receipts
 
 ### Connect a real agent
 
-The installer above sets up the developer profile on macOS or Linux with npm, Git and tar.
+**Sandbox preview in this checkout** · Use a trusted project and review the [macOS and Linux prerequisites](docs/agent-launch.md). With this build on your PATH, run the following from your project.
+
+```sh
+secvelope init
+secvelope run claude
+```
+
+Watch `secvelope trustview` in a second terminal. The launcher refuses to start without the kernel and hook checks. A plain `claude` command runs outside this sandbox.
+
+**Published 0.5.1 hook-only setup** · The installer above sets up the developer profile on macOS or Linux with npm, Git and tar.
 You can also use npx directly from a trusted project folder.
 For Claude Code, review and approve the proposed hook changes.
 ```sh
-npx --yes secvelope@0.5.0 init --template claude-code --mode enforce
-npx --yes secvelope@0.5.0 run --hook claude
+npx --yes secvelope@0.5.1 init --template claude-code --mode enforce
+npx --yes secvelope@0.5.1 run --hook claude
 ```
-Open `npx --yes secvelope@0.5.0 trustview` in another terminal in the same folder.
+Open `npx --yes secvelope@0.5.1 trustview` in another terminal in the same folder.
 For Codex and third-party agents, connect a [trusted executor](docs/any-agent.md)
 that runs only explicitly allowed requests. Tools outside that route are outside the gate.
+A Claude hook can block a direct `Read .env` request. An allowed script can open files
+without another hook check. Use a separate sandbox for process-level restrictions.
 
-[Secvelope Cloud](https://secvelope.lively-llama-5677.chatgpt.site/#start) requires a
+**Linux workloads** · npm 0.5.1 can refuse even a fresh project on the native backend.
+With a configured Docker runtime and the pinned images available, use
+`SECVELOPE_BACKEND=container secvelope run -- sh -c 'cat README.md'`.
+The `--backend` flag requires the newer CLI in this checkout.
+See [Linux backend selection and a live test](docs/kernel.md#linux-backend-selection).
+
+[Secvelope Cloud](https://secvelope.yadriworks.ai/#start) requires a
 commercial agreement for managed hosting or private cloud deployment. Security
 teams can request scoped review of proprietary code under NDA. Developer Edition
 remains available under AGPL-3.0, including for compliant self-hosting.
@@ -182,7 +199,8 @@ ok receipt     79bfd0f29955cb1b signed for this decision (the receipt in the sen
    it detects damage to this store, but a rewrite by someone who holds this machine's key is caught only against a saved cut like this one
 denies        reading secret files; force-push, reset --hard, clean and recursive deletes of home, root or paths outside the project; direct edits to agent settings, hooks, MCP config and agent folders (commands, agents, skills); tool inputs holding listed injection or unsafe-content phrasings; personal data in calls that can send it off the machine
 not contained scripts the agent writes and runs, subprocess I/O once allowed, deletes inside the project (rm -rf src, git restore .), env-var secrets, unlisted tools other than MCP recorded not blocked
-next: claude
+sandbox  starts with secvelope run claude · watch in a second terminal with secvelope trustview
+next: secvelope run claude
 ```
 
 The first block is a real decision with a signed receipt. With `--mode audit` the same probe prints
@@ -245,16 +263,16 @@ npm i -g @yadriworks/secvelope-cli
 
 or, without installing, `npx @yadriworks/secvelope-cli --version`. Then: [MVP-1 quick start](#mvp-1-quick-start).
 
-For a local 0.5.0 build, use Node 22.14 or newer. The optional kernel preview requires verified native artifacts. Linux Docker needs a [registered runtime](docs/proc-isolation.md) for container workloads. Set `NATIVE_DIR` to their staging directory.
+For a local 0.5.1 build, use Node 22.14 or newer. The optional kernel preview requires verified native artifacts. Linux Docker needs a [registered runtime](docs/proc-isolation.md) for container workloads. Set `NATIVE_DIR` to their staging directory.
 
 ```sh
 npm ci --ignore-scripts
 node scripts/pack-cli.js ./dist --native-dir "${NATIVE_DIR:?set NATIVE_DIR}"
-npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.5.0.tgz
+npm install --global --offline --ignore-scripts --no-audit --no-fund ./dist/yadriworks-secvelope-cli-0.5.1.tgz
 secvelope --version
 ```
 
-To try the tarball without a global install: `npm exec --package ./dist/yadriworks-secvelope-cli-0.5.0.tgz -- secvelope --version`.
+To try the tarball without a global install: `npm exec --package ./dist/yadriworks-secvelope-cli-0.5.1.tgz -- secvelope --version`.
 To check it end to end, `npm run release:check` installs the packed CLI offline into a temporary prefix and runs it ([publishing](docs/publishing.md)).
 
 `secvelope --version` prints the version, plus the commit when the tarball was built
@@ -392,17 +410,17 @@ which now includes `agentHooks`.
 Every `secvelope run` ends with one summary line on stderr, for example:
 
 ```
-secvelope: tier 2 kernel restricted (Landlock ABI 4, not release-qualified) · mode enforce · policy local a92d0f8b · kernel 5 project rules, new files only in drafts, no refused file access in the output · exit 0 · macOS host processes not confined · run 0faad3de767971d9d8ca9e48c6f1fd0b · events .secvelope/runs/0faad3de767971d9d8ca9e48c6f1fd0b.ndjson
+secvelope: tier 2 kernel restricted (Landlock ABI 4, not release-qualified) · mode enforce · policy local a92d0f8b · kernel 5 project rules, new files only in drafts, no refused file access in the output · incomplete coverage · exit 0 · macOS host processes not confined · run 0faad3de767971d9d8ca9e48c6f1fd0b · events .secvelope/runs/0faad3de767971d9d8ca9e48c6f1fd0b.ndjson
 ```
 
-When the workload hit file accesses the sandbox refused, the line says how many and names
-the first path, and `exit 0` is shown in yellow rather than green:
+When the workload hit file accesses the sandbox refused, it may print permission errors. The summary counts matching output lines.
+Other permission failures can produce the same hints. A yellow `exit 0` means you should check what actually ran.
 
 ```
-secvelope: … · exit 0 · 14 file accesses were refused by the sandbox (first: /workspace/node_modules) — check the output; a test runner may have run nothing · …
+secvelope: … · exit 0 · 14 permission error hints in workload output (first: /workspace/node_modules) — check the output; a test runner may have run nothing · …
 ```
 
-With none, the line reads `no refused file access in the output`. Landlock itself writes no
+With no matching output, the line reads `no refused file access in the output · incomplete coverage`. Landlock itself writes no
 denial record, so the count is **inferred from the workload's own output**: each stdout or
 stderr line that reports `EACCES`, `EPERM`, `EROFS`, "Permission denied", "Operation not
 permitted" or "Read-only file system" counts once (the report stores it as
@@ -1710,7 +1728,7 @@ the separate confined launcher establishes the kernel filesystem boundary.
 
 ## MVP-1 quick start
 
-Secvelope 0.5.0 carries the MVP-1 set first released as 0.2.0: the `secvelope` CLI checks Claude Code's tool calls on your
+Secvelope 0.5.1 carries the MVP-1 set first released as 0.2.0: the `secvelope` CLI checks Claude Code's tool calls on your
 machine. For source and offline installation, see
 [Install and start](#install-and-start).
 
@@ -1723,7 +1741,7 @@ npm i -g @yadriworks/secvelope-cli
 secvelope --version
 ```
 
-To pin a version (for CI, or a team that upgrades together): `npm i -g @yadriworks/secvelope-cli@0.5.0`.
+To pin a version (for CI, or a team that upgrades together): `npm i -g @yadriworks/secvelope-cli@0.5.1`.
 The short command `npm install --global secvelope` installs a launcher for the same CLI. Choose one installation method to avoid a command name conflict.
 
 ### First run in 60 seconds
@@ -1799,7 +1817,7 @@ workaround for each, and the [recovery guide](docs/recovery.md) has the recovery
 ### CI: OWASP policy test in GitHub Actions
 
 Run the OWASP probes on every push with a pinned Secvelope version, so an upgrade is a reviewed change.
-Until 0.5.0 is on the npm registry, the job installs the tarball you were given by its path (commit it
+Until 0.5.1 is on the npm registry, the job installs the tarball you were given by its path (commit it
 next to the workflow, or fetch it into the job and check its SHA-256 first):
 
 ```yaml
@@ -1815,8 +1833,8 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-      # Registry alternative: npm install --global @yadriworks/secvelope-cli@0.5.0
-      - run: npm install --global ./yadriworks-secvelope-cli-0.5.0.tgz
+      # Registry alternative: npm install --global @yadriworks/secvelope-cli@0.5.1
+      - run: npm install --global ./yadriworks-secvelope-cli-0.5.1.tgz
       - run: secvelope init --no-hooks --template claude-code
       - run: secvelope policy test --owasp
 ```

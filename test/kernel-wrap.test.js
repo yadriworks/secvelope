@@ -135,3 +135,17 @@ test('WRAP-11: wrap refuses an unknown flag instead of passing it through', () =
     assert.equal(fs.existsSync(marker), false);
   } finally { cleanup(dir); }
 });
+
+test('wrap passes the selected backend and preserves a safe refusal without raw stderr', async () => {
+  const {wrapKernel} = require('../packages/cli/lib/kernel-wrap.cjs');
+  let selected;
+  const result = await wrapKernel({project:'/project',policy:{mode:'enforce'},argv:['sh'],backend:'native',
+    runKernel:async options => {
+      selected = options.backend;
+      throw Object.assign(new Error('private diagnostic'),{code:'KERNEL_BACKEND_UNAVAILABLE',publicNext:'Check the selected backend.'});
+    }});
+  assert.equal(selected, 'native');
+  assert.deepEqual(result.refused, {code:'KERNEL_BACKEND_UNAVAILABLE',publicNext:'Check the selected backend.'});
+  assert.equal(result.kernel,null);
+  assert.notEqual(result.exitCode,0);
+});

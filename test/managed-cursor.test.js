@@ -188,7 +188,7 @@ test('a fresh init shows the liveness line until one hook decision from a real C
   const tier = lines.findIndex(line => line.startsWith('claude code  tier 1 requested'));
   assert.equal(lines.at(tier + 1), NO_LIVE);
   assert.equal(lines.includes(CURSOR_LINE), false);
-  assert.equal(lastLine(init.stdout), 'next: claude');
+  assert.equal(lastLine(init.stdout), 'next: secvelope run claude');
 
   let status = await fx.run(['status', '--project', fx.project]);
   assert.match(status.stdout, /^ {2}live {8}! hook installed, no live decision seen yet$/m);
@@ -244,7 +244,7 @@ test('Cursor: the disclosure appears only with .cursor/ in the project or its gi
   const init = await fx.run(['init', '--project', fx.project]);
   assert.equal(init.code, 0, init.stdout + init.stderr);
   assert.ok(init.stdout.split('\n').includes(CURSOR_LINE), init.stdout);
-  assert.equal(lastLine(init.stdout), 'next: claude; Cursor tool calls are blocked here, so to use Cursor, route its tool calls through the secvelope check wrapper (docs/any-agent.md)');
+  assert.equal(lastLine(init.stdout), 'next: secvelope run claude; Cursor tool calls are blocked here, so to use Cursor, route its tool calls through the secvelope check wrapper (docs/any-agent.md)');
   const json = JSON.parse((await fx.run(['init', '--project', fx.project, '--json'])).stdout);
   assert.deepEqual(json.cursor, { present: true, dirs: [path.join(fx.top, '.cursor')] });
   assert.match(json.next, /use Claude Code, or route Cursor's tool calls through the secvelope check wrapper \(docs\/any-agent\.md\)$/);
@@ -268,7 +268,7 @@ test('Cursor: the disclosure appears only with .cursor/ in the project or its gi
   assert.doesNotMatch(plain.stdout, /! cursor|Cursor/);
   const rerun = await fx.run(['init', '--project', fx.project]);
   assert.doesNotMatch(rerun.stdout, /! cursor/);
-  assert.equal(lastLine(rerun.stdout), 'next: claude');
+  assert.equal(lastLine(rerun.stdout), 'next: secvelope run claude');
 });
 
 test('Cursor: no line when the Claude hook is not wired, since Cursor then has nothing of Secvelope\'s to run', async t => {

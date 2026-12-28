@@ -285,9 +285,29 @@ test('MOVE-2: verify checks the signed history from a moved folder and names bot
 
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const pins = (project, folder) => ['PreToolUse', 'SessionStart'].every(event => ownedCommand(project, event).includes(`--project ${claudeHook.quote(folder)}`));
+test('MOVE-3 daily: a project stays scoped on relocation and never acquires a temporary folder grant', async t => {
+  const fx = fixture(t);
+  const A = await fx.init('daily-a');
+  await stop(A);
+  const before = readJson(path.join(A, '.secvelope', 'policy.json'));
+  assert.equal(before.version, 'daily-developer@1');
+  for (const list of [before.dataAccess.readAllow, before.dataAccess.writeAllow])
+    assert.equal(list.some(pattern => path.isAbsolute(pattern)), false);
+  const B = fx.dir('daily-b');
+  await renameStopped(A, B);
+  const result = json(await fx.relocate(B));
+  assert.equal(result.relocated, true);
+  assert.equal(result.policy.changed, false);
+  assert.deepEqual(readJson(path.join(B, '.secvelope', 'policy.json')), before);
+  assert.ok(pins(B, B));
+  const command = ownedCommand(B, 'PreToolUse');
+  hookAllowed(await runHook(command, payload(B, 'Read', { file_path: path.join(B, 'README.md') }), { cwd: B, projectDir: B }));
+  assert.match(hookDenied(await runHook(command, payload(B, 'Read', { file_path: path.join(B, '.env') }), { cwd: B, projectDir: B })), /PATH_READDENY/);
+});
+
 test('MOVE-3: relocate rebinds a moved project and re-pins its hooks; a rerun changes nothing', async t => {
   const fx = fixture(t);
-  const A = await fx.init('proj-a');
+  const A = await fx.init('proj-a', { args: ['--template', 'claude-code'] });
   await stop(A);
   const before = configOf(A);
   // init wrote Claude Code's task folder for A (under the fixture's CLAUDE_CODE_TMPDIR) into both lists.
@@ -775,6 +795,7 @@ function editPolicy(project, change) {
 const hasTaskOwner = typeof process.getuid === 'function';
 const tempEnv = dir => ({ TMPDIR: dir, TEMP: dir, TMP: dir });
 const tempGrant = dir => dir.split(path.sep).join('/') + '/**';
+// Exercise the template with external task grants explicitly. Daily projects have none.
 test('MOVE-13: rewritePolicy re-records an accepted policy and never accepts one nobody accepted', async t => {
   const { fx, uid, tmp, task } = grantFixture(t);
   // The grants init would write at `project` with this fixture's task base: only the task folder (the
@@ -795,7 +816,7 @@ test('MOVE-13: rewritePolicy re-records an accepted policy and never accepts one
 
   // An accepted policy whose grant now holds the project: rewritten and still accepted. init (through the
   // CLI, with the fixture's task base) wrote the task-folder grant, which moves too.
-  const P = await fx.init('out/P', { args: ['--no-hooks'] });
+  const P = await fx.init('out/P', { args: ['--template', 'claude-code', '--no-hooks'] });
   await stop(P);
   editPolicy(P, access => { access.readAllow.push(tempGrant(tmp)); access.writeAllow.push(tempGrant(tmp)); });
   await state.acceptPolicy(P);
@@ -817,7 +838,7 @@ test('MOVE-13: rewritePolicy re-records an accepted policy and never accepts one
 
   // A policy edited by hand and never accepted: the grant still moves, the file stays unaccepted, the gate
   // keeps denying, and policy review shows the hand edit next to the grant swap.
-  const Q = await fx.init('out/Q', { args: ['--no-hooks'], env: hasTaskOwner ? {} : tempEnv(tmp) });
+  const Q = await fx.init('out/Q', { args: ['--template', 'claude-code', '--no-hooks'], env: hasTaskOwner ? {} : tempEnv(tmp) });
   const R = hasTaskOwner ? path.join(fx.root, 'out', 'R') : path.join(tmp, 'R');
   await stop(Q);
   editPolicy(Q, access => { access.readDeny.push('**/private-notes/**'); });
@@ -838,7 +859,7 @@ test('MOVE-13: rewritePolicy re-records an accepted policy and never accepts one
 test('MOVE-13: relocate drops a temp-folder grant that init wrote and that now holds the moved project', async t => {
   const { fx, tmp, task } = grantFixture(t);
   // init with TMPDIR inside the fixture writes that temp folder as a grant: it holds neither the project nor home.
-  const P = await fx.init('out/P', { env: tempEnv(tmp) });
+  const P = await fx.init('out/P', { args: ['--template', 'claude-code'], env: tempEnv(tmp) });
   await stop(P);
   const initial = new Map(Object.entries(readJson(path.join(P, '.secvelope', 'policy.json')).dataAccess));
   for (const list of ['readAllow', 'writeAllow']) assert.ok(initial.get(list).includes(tempGrant(tmp)), list);
@@ -861,7 +882,7 @@ test('MOVE-13: relocate drops a temp-folder grant that init wrote and that now h
 
 test('MOVE-13: relocate rewrites a policy nobody accepted and leaves it for review', async t => {
   const { fx, task, tmp } = grantFixture(t);
-  const A = await fx.init('proj-a', { env: hasTaskOwner ? {} : tempEnv(tmp) });
+  const A = await fx.init('proj-a', { args: ['--template', 'claude-code'], env: hasTaskOwner ? {} : tempEnv(tmp) });
   await stop(A);
   // A hand edit (the template already denies **/*.pem, so a rule it does not hold).
   editPolicy(A, access => { access.readDeny.push('**/*.p12.bak'); });
@@ -890,7 +911,7 @@ test('MOVE-13: relocate rewrites a policy nobody accepted and leaves it for revi
 
 test('MOVE-13: after relocate the installed hook reads Claude Code task output in the new task folder, not the old one', async t => {
   const { fx, uid } = grantFixture(t);
-  const A = await fx.init('proj-a');
+  const A = await fx.init('proj-a', { args: ['--template', 'claude-code'] });
   await stop(A);
   const B = fx.dir('proj-b');
   await renameStopped(A, B);

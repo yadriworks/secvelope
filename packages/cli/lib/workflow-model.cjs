@@ -178,7 +178,10 @@ function design({ result }) {
   for (const fn of result.functions) {
     names.push(fn.action, fn.from, fn.to);
     if ((fn.actor === 'service' && !fn.requires) || fn.requires?.maxAgeMs > 86400000) throw invalidResponse();
-    if (fn.requires) names.push(fn.requires.event);
+    if (fn.requires) {
+      if (!fn.requires.event) throw invalidResponse();
+      names.push(fn.requires.event);
+    }
     if (/^(?:bash|powershell|read|edit|write|multiedit|notebookedit|webfetch|websearch|glob|grep|agent)$/i.test(fn.action))
       throw invalidResponse();
   }
