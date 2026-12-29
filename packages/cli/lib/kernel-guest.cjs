@@ -30,7 +30,14 @@ function guestSupervisor() {
     `exec 3<>"$dir/${REPORT_FIFO}" || exit 125`,
     `containerd-rootless-setuptool.sh nsenter -- chown "$uid:$gid" "$dir/${REPORT_FIFO}" 3<&- || exit 125`,
     'nerdctl --namespace "$ns" "$@" 3<&-','status=$?',
-    `dd iflag=nonblock bs=${REPORT_LIMIT + 1} count=1 of="$dir/${GUEST_REPORT_OUT}" <&3 2>/dev/null || :`,
+    // The supervisor holds both ends, so an empty pipe never reaches EOF.
+    // Set O_NONBLOCK on the inherited descriptor explicitly across dd variants.
+    `/usr/bin/python3 -ISB -c 'import os
+os.set_blocking(3, False)
+try:
+    os.write(1, os.read(3, ${REPORT_LIMIT + 1}))
+except BlockingIOError:
+    pass' > "$dir/${GUEST_REPORT_OUT}" || exit 125`,
     'exec 3<&-','exit "$status"'].join('\n');
 }
 async function createGuestReport() {

@@ -147,7 +147,7 @@ function supervisorArgv(dir) {
   const { supervisedRunArgs } = require('../packages/cli/lib/kernel-guest.cjs');
   return supervisedRunArgs({ dir }, FIXED_INFO, ['run', 'sh', '-c', 'echo ok']);
 }
-function runSupervisor(t, { chownFails = false } = {}) {
+function runSupervisor(t, { chownFails = false, report = '' } = {}) {
   const { spawnSync } = require('node:child_process');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secvelope-supervisor-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -156,10 +156,10 @@ function runSupervisor(t, { chownFails = false } = {}) {
   const script = supervisorArgv('/var/tmp/secvelope-report.ABCDEF1234').at(2);
   // Stub bodies are fixed text; the call log path reaches them only through the CALLS environment variable.
   const stub = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  stub('nerdctl', `echo "nerdctl $*" >> "$CALLS"\ncase "$3" in unshare) echo 'unknown subcommand' >&2; exit 125;; esac\nexit 0`);
+  stub('nerdctl', `echo "nerdctl $*" >> "$CALLS"\ncase "$3" in unshare) echo 'unknown subcommand' >&2; exit 125;; esac\nif [ -n "$REPORT" ]; then printf '%s' "$REPORT" > "$PIPE"; fi\nexit 0`);
   stub('containerd-rootless-setuptool.sh', `echo "setuptool $*" >> "$CALLS"\n${chownFails ? 'exit 1' : 'exit 0'}`);
   const result = spawnSync('/bin/sh', ['-c', script, 'sh', work, '1000', '1000', 'default', 'run', 'sh', '-c', 'echo ok'],
-    { env: { PATH: `${bin}:/usr/bin:/bin`, CALLS: calls }, encoding: 'utf8', timeout: 15000 });
+    { env: { PATH: `${bin}:/usr/bin:/bin`, CALLS: calls, REPORT: report, PIPE: path.join(work, 'report.fifo') }, encoding: 'utf8', timeout: 15000 });
   const log = fs.existsSync(calls) ? read(calls).split('\n').filter(Boolean) : [];
   return { result, log, work };
 }
@@ -182,6 +182,11 @@ test('HARDEN-15: the macOS supervisor hands only the private pipe to the run use
   assert.ok(ok.log.some(line => line.startsWith('nerdctl ') && /run sh -c echo ok$/.test(line)), 'the benign workload runs');
   assert.ok(ok.log.indexOf(chowns[0]) < ok.log.findIndex(line => line.startsWith('nerdctl ')), 'ownership is handed over before the workload');
   assert.equal(ok.result.status, 0, ok.result.stderr);
+  assert.equal(read(path.join(ok.work, 'report.out')), '');
+  const report = '{"restricted":true}\n';
+  const populated = runSupervisor(t, { report });
+  assert.equal(populated.result.status, 0, populated.result.stderr);
+  assert.equal(read(path.join(populated.work, 'report.out')), report);
 
   const failed = runSupervisor(t, { chownFails: true });
   assert.equal(failed.result.status, 125, 'a failed hand-over ends setup with the setup-failure status');
