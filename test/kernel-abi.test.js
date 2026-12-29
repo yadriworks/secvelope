@@ -118,15 +118,29 @@ test('ABI-6: on a Linux kernel with ABI 4 or newer, loopback TCP bind and connec
   assert.equal(kernelSeen.get('netMediated'), true);
   assert.equal(kernelSeen.get('qualified'), false);
 });
-test('ABI-7: lower ABIs record scopeMediated false with the actual ABI', { skip: !live && 'live kernel checks need Linux and SECVELOPE_KERNEL_TEST=1', timeout: 120000 }, async t => {
+test('ABI-7: scope mediation and degradation match the actual ABI', { skip: !live, timeout: 120000 }, async () => {
   const probe = await probeKernel({});
-  if (probe.abi >= 6) return t.skip(`SKIPPED: kernel Landlock ABI ${probe.abi} is 6 or newer; the below-6 expectation does not apply`);
-  assert.strictEqual(probe.scopeMediated, false, `actual ABI ${probe.abi}`);
-  assert.ok(probe.caveats.includes('LANDLOCK_ABI_DEGRADED_BELOW_6'), `actual ABI ${probe.abi}`);
+  assert.strictEqual(probe.scopeMediated, probe.abi >= 6, `actual ABI ${probe.abi}`);
+  assert.strictEqual(probe.caveats.includes('LANDLOCK_ABI_DEGRADED_BELOW_6'), probe.abi < 6);
 });
-// OUTSTANDING: live proof that ABI 6 scoping is enforced on a kernel that provides it is not
-// done here; no cross-process probing is performed. Mocked reporting above is not that evidence.
-test('ABI-8: live ABI 6 scope enforcement', { skip: 'OUTSTANDING: no live scope check performed; scopeMediated is attested only by launcher report' }, () => {});
+test('ABI-8: live signal scope separates the workload from its same-user supervisor on ABI 6+', { skip: !live, timeout: 120000 }, async t => {
+  const root = fixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  // Signal zero checks permission without delivering a signal. The wrapper
+  // starts outside the domain, while a workload child inherits the domain.
+  const script = `
+    const check = () => {
+      if (process.ppid < 1) throw new Error('missing supervisor');
+      try { process.kill(process.ppid, 0); return 'allowed'; }
+      catch (err) { return err.code; }
+    };
+    const child = require('node:child_process').execFileSync(process.execPath,
+      ['-e', 'process.stdout.write((' + check.toString() + ')())'], { encoding: 'utf8' });
+    console.log(JSON.stringify({ child, supervisor: check() }));`;
+  const result = await runKernel({ root, policy: policy(), command: 'node', args: ['-e', script] });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), { child: 'allowed', supervisor: result.kernel.abi >= 6 ? 'EPERM' : 'allowed' });
+});
 
 test('ABI-9: only opt-in runs can reach the authenticated loopback bridge, with other TCP still denied', {
   skip: !live && 'live kernel checks need Linux and SECVELOPE_KERNEL_TEST=1', timeout: 120000,

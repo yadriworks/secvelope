@@ -152,15 +152,44 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
       - name: Verify native Linux runner and Docker backend
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
           node -e "if (process.platform !== 'linux' || process.arch !== process.env.EXPECTED_ARCH || process.getuid() === 0) process.exit(1)"
           docker info
+
+      # Only on disposable hosted VMs. Docker must never execute the adapter
+      # from a writable checkout. Keep its default runtime for control tests.
+      - name: Register the pinned procfs adapter with Docker
+        run: |
+          set -euo pipefail
+          test "${{ runner.environment }}" = github-hosted
+          test -x /usr/bin/python3
+          test -x /usr/local/bin/runc || test -x /usr/bin/runc
+          adapter=/usr/libexec/secvelope-runc
+          digest=e47f49a859cf663432b8fee8972786e70c0331342048263d95e49d221cfcc1ff
+          sudo install -D -o root -g root -m 0755 packages/cli/lib/secvelope-runc.py "$adapter"
+          echo "$digest  $adapter" | sha256sum --check -
+          config=/etc/docker/daemon.json
+          candidate=$(mktemp)
+          trap 'rm -f "$candidate"' EXIT
+          if sudo test -f "$config"; then sudo cat "$config"; else echo '{}'; fi |
+            jq -e --arg path "$adapter" '.runtimes["secvelope-runc"] = {path: $path}' > "$candidate"
+          sudo dockerd --validate --config-file "$candidate"
+          sudo install -D -o root -g root -m 0600 "$candidate" "$config"
+          sudo systemctl reload docker
+          for attempt in {1..20}; do
+            if docker info --format '{{json .Runtimes}}' | jq -e --arg path "$adapter" '.["secvelope-runc"].path == $path'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Docker did not register the pinned secvelope-runc adapter"
+          exit 1
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
 
       - name: Prepare kernel compiler and workload images
         run: |

@@ -15,6 +15,7 @@ const { spawnSync } = require('node:child_process');
 // never leave the job green.
 const ROOT = path.resolve(__dirname, '..');
 const WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+const REGISTER = 'Register the pinned procfs adapter with Docker';
 const PREPARE = 'Prepare kernel compiler and workload images';
 const RUN = 'Run real kernel syscall, CLI run and self-test tests';
 const GUARD = 'Fail on any skipped, cancelled or failing test';
@@ -107,7 +108,7 @@ test('CIK-1: the kernel job runs the library, CLI events and self-test live test
   const lines = jobLines(WORKFLOW, 'kernel');
   assert.ok(lines.length > 0, 'the workflow has a kernel job');
   const steps = lines.filter(line => line.startsWith('      - name: ')).map(line => line.slice('      - name: '.length));
-  assert.deepEqual(steps, ['Checkout', 'Setup Node', 'Install dependencies', 'Verify native Linux runner and Docker backend', PREPARE, RUN, GUARD, SCORECARD]);
+  assert.deepEqual(steps, ['Checkout', 'Setup Node', 'Verify native Linux runner and Docker backend', REGISTER, 'Install dependencies', PREPARE, RUN, GUARD, SCORECARD]);
   assert.ok(lines.includes('    timeout-minutes: 20'));
   const strategy = lines.slice(lines.indexOf('    strategy:'), lines.indexOf('    steps:'));
   assert.deepEqual(strategy, [
@@ -128,9 +129,25 @@ test('CIK-1: the kernel job runs the library, CLI events and self-test live test
   for (const line of lines) {
     assert.doesNotMatch(line, /^\s+(?:-\s+)?if:/);
     assert.doesNotMatch(line, /continue-on-error/);
-    assert.doesNotMatch(line, /\bsudo\b/);
     assert.doesNotMatch(line, /--privileged/);
   }
+  const registration = stepScript(lines, REGISTER);
+  assert.ok(registration);
+  const outside = lines.join('\n').replace(registration.trimEnd().split('\n').map(line => '          ' + line).join('\n'), '');
+  assert.doesNotMatch(outside, /\bsudo\b/);
+  assert.deepEqual(registration.split('\n').filter(line => /\bsudo\b/.test(line)), [
+    'sudo install -D -o root -g root -m 0755 packages/cli/lib/secvelope-runc.py "$adapter"',
+    'if sudo test -f "$config"; then sudo cat "$config"; else echo \'{}\'; fi |',
+    'sudo dockerd --validate --config-file "$candidate"',
+    'sudo install -D -o root -g root -m 0600 "$candidate" "$config"',
+    'sudo systemctl reload docker',
+  ]);
+  const digest = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'packages/cli/lib/secvelope-runc.py'))).digest('hex');
+  assert.ok(registration.includes('digest=' + digest + '\n'));
+  assert.match(registration, /^adapter=\/usr\/libexec\/secvelope-runc$/m);
+  assert.match(registration, /sha256sum --check -[\s\S]*dockerd --validate[\s\S]*systemctl reload docker[\s\S]*docker info/);
+  assert.match(registration, /\.\["secvelope-runc"\]\.path == \$path/);
+  assert.match(registration, /exit 1\n$/);
 
   const prepare = stepScript(lines, PREPARE);
   assert.ok(prepare, 'the prepare step has a run script');
