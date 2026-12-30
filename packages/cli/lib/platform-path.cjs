@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // Cross-platform path normalization and Windows portability helpers (drive letters,
@@ -85,7 +85,7 @@ function windowsCmdShim(cliEntryPath) {
 function windowsPs1Shim(cliEntryPath) {
   const escaped = String(cliEntryPath).replace(/'/g, "''");
   return [
-    '# SPDX-License-Identifier: AGPL-3.0-only',
+    '# SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0',
     '# SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.',
     `& node '${escaped}' @args`,
     'exit $LASTEXITCODE',

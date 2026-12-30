@@ -7,7 +7,7 @@ runtime dependencies and no agent-host integration of its own; for that, use
 which bundles this package.
 
 **Using Secvelope at work?** [Contact us about a pilot, deployment support or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20for%20our%20team).
-Tell us which agents you use and what calls you want to control. Unmodified internal use is free under the [published terms](https://github.com/yadriworks/secvelope/blob/main/COMMERCIAL-LICENSE.md).
+Tell us which agents you use and what calls you want to control. Internal use at work requires a commercial license under the [published terms](https://github.com/yadriworks/secvelope/blob/main/COMMERCIAL-LICENSE.md).
 
 ## Install
 
@@ -26,7 +26,7 @@ result describes command effects and does not grant permission to run the comman
 
 ## License
 
-AGPL-3.0-only. A commercial licence is available; see COMMERCIAL-LICENSE.md.
+Free for personal, noncommercial use only. Commercial and organizational use requires a separate written license. See LICENSE and COMMERCIAL-LICENSE.md.
 
 NOTICE and LICENSES/MIT-derived.txt name the portions that derive from MIT-licensed
 source.

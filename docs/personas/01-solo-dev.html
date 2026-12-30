@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0 -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Solo devs &amp;amp; indie hackers running coding agents · Secvelope + Sentinel · YadriWorks</title><style>
@@ -69,9 +69,7 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
 <section class="card"><h2>Why Secvelope / Sentinel, not Microsoft AGT</h2><ul><li>Zero-config for Claude Code: <code>secvelope init</code> detects it, writes the <code>claude-code</code> policy and wires the PreToolUse hook. Nothing to code.</li>
 <li>Every allow/deny gets a signed, hash-chained receipt, and the agent is told why in one sentence it can act on.</li>
 <li>Runs fully local, with no account and no cloud. AGT's Claude Code plugin governs too, but Secvelope ships a coding-agent policy ready to use, with an audit mode to try it first.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> you want a published <code>pip</code>/<code>npm</code> package today, or Windows (both on our list).</p></section>
-<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Secvelope OSS</h3><ul><li>Everything on this page for one developer</li>
-<li>Local gate, policy templates, signed receipts, <code>secvelope verify</code></li>
-<li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Not needed solo</li>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free for personal use only</h3><ul><li>Private learning, hobbies and personal projects</li><li>Examples and policies remain Apache-2.0</li></ul></div><div class="tier paid"><h3>Commercial use requires a license</h3><ul><li>For work, client projects or organizational deployment, contact support@yadriworks.ai.</li><li>Not needed solo</li>
 <li>Team dashboard via <code>secvelope connect</code> when you hire (Sentinel)</li></ul></div></div></section>
 <section class="card acc"><h2>Open-source accelerator</h2>
 <div class="name">secvelope-cursor-codex-hooks</div><p style="margin:2px 0 5px">Hook shims that translate Cursor and Codex tool events into Secvelope's <code>secvelope check</code> call shape, so non-Claude agents get the same gate and receipts.</p>

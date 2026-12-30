@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // The release as documented matches the release as built: one version across both manifests and

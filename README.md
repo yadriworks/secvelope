@@ -1,6 +1,6 @@
 # Secvelope
 
-**[Try the signed demo in your browser](https://secvelope.yadriworks.ai/)** · Control what AI agents can read, write and run through connected tools. Explore [kernel enforcement for supported workloads](https://secvelope.yadriworks.ai/#kernel). No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
+**Free for [personal, noncommercial use](LICENSE) only. Commercial and organizational use requires a [commercial license](COMMERCIAL-LICENSE.md), including unmodified internal use.** [Contact YadriWorks](mailto:support@yadriworks.ai).<br>**[Try the signed demo in your browser](https://secvelope.yadriworks.ai/)** · Control what AI agents can read, write and run through connected tools. Explore [kernel enforcement for supported workloads](https://secvelope.yadriworks.ai/#kernel). No installation, account or project access required. The demo replays recorded tool decisions. [Discuss a pilot or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20pilot).
 
 [Run locally](starters/developer/#quick-start-under-1-minute) · [Four agent examples](docs/four-agents.md) · [Benchmarks](docs/benchmarks.md) · [Compare Secvelope, NeMo, Lakera and more](#how-secvelope-compares) · [Open in Codespaces](https://codespaces.new/yadriworks/secvelope?quickstart=1) · [Watch the examples](https://secvelope.yadriworks.ai/#videos)
 
@@ -56,8 +56,8 @@ See [Linux backend selection and a live test](docs/kernel.md#linux-backend-selec
 
 [Secvelope Cloud](https://secvelope.yadriworks.ai/#start) requires a
 commercial agreement for managed hosting or private cloud deployment. Security
-teams can request scoped review of proprietary code under NDA. Developer Edition
-remains available under AGPL-3.0, including for compliant self-hosting.
+teams can request scoped review of proprietary code under NDA. Self-hosting for commercial or
+organizational purposes also requires a commercial license.
 
 ### Give an agent a job and a boundary
 | Agent | Let it do the work | Stop the shortcut |
@@ -136,8 +136,8 @@ For a desktop install, extract the source ZIP and double-click `Install.command`
 
 </details>
 
-### Open source and support
-[Secvelope is open source](#license-contributions-and-security). [Commercial support](COMMERCIAL-SUPPORT.md) includes weekly CVE fixes and security rule updates. Your agreement defines service levels for patches and mitigations.
+### Licensing and support
+[Review the licensing FAQ](docs/licensing-faq.md). [Commercial support](COMMERCIAL-SUPPORT.md) includes weekly CVE fixes and security rule updates. Your agreement defines service levels for patches and mitigations.
 
 [Measure time saved](docs/pilot-value.md) · [Report setup friction](https://github.com/yadriworks/secvelope/issues/new?template=quickstart.md) · [Report a security issue privately](SECURITY.md) · [Contribute](CONTRIBUTING.md)
 
@@ -1882,10 +1882,9 @@ with the shipped content guardrails on. Review them before reuse.
 
 Secvelope is licensed in two parts:
 
-- **Engine and CLI** (the repository root, `packages/core` and
-  `packages/cli`): AGPL-3.0-only, or a commercial license as an alternative.
-  See [LICENSE](LICENSE) for the AGPL-3.0-only terms and
-  [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) for the commercial option.
+- **Engine, CLI and launcher** are free for [personal, noncommercial use](LICENSE) only.
+  Work for an employer, client or organization requires a [commercial license](COMMERCIAL-LICENSE.md).
+  Earlier releases retain the terms shipped with them.
 - **Adapters and policies** (everything under `examples/` and everything
   under `policies/`): Apache-2.0. See [examples/LICENSE](examples/LICENSE),
   [policies/LICENSE](policies/LICENSE) and
@@ -1894,7 +1893,7 @@ Secvelope is licensed in two parts:
 Original MIT notices for derived portions are retained in
 [LICENSES/MIT-derived.txt](LICENSES/MIT-derived.txt) and the packed package.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute, including the
-[contributor license agreement](CLA.md) for the AGPL parts, and
+[contributor license agreement](CLA.md) for the engine, CLI and launcher, and
 [SECURITY.md](SECURITY.md) for vulnerability reporting, and
 [docs/threat-model.md](docs/threat-model.md) for what each tier enforces and the known bypasses.
 
@@ -1903,7 +1902,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute, including the
 their source transformations. [GATE-PROVENANCE.md](GATE-PROVENANCE.md) describes
 the gate adaptation and its remaining integration limits.
 
-Secvelope is open source under AGPL-3.0 (see [`LICENSE`](LICENSE)). Commercial licensing (including proprietary or closed-source integration) and commercial support require YadriWorks Inc. — reach out to `support@yadriworks.ai`.
+For [commercial licensing](COMMERCIAL-LICENSE.md), including internal deployment, contact [support@yadriworks.ai](mailto:support@yadriworks.ai).
 
 ## Guided workflows
 

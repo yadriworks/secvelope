@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0 -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Defense, government &amp;amp; critical infrastructure (air-gapped) · Secvelope + Sentinel · YadriWorks</title><style>
@@ -69,9 +69,7 @@ footer{margin-top:14px;font-size:11.5px;color:var(--mut);display:flex;justify-co
 <section class="card"><h2>Why Secvelope / Sentinel, not Microsoft AGT</h2><ul><li>Secvelope has no network dependency: the local gate decides and signs receipts on the box; it only talks to a control plane if you run <code>secvelope connect</code>.</li>
 <li>The offline install path is documented today: pack once, then <code>npm install --offline</code> from the tarball.</li>
 <li>Sentinel ships an air-gap bundle (images + Helm chart + policy definitions in one <code>.tar.gz</code>) with <code>configSource: configmap</code>, so there's no git sync or egress.</li></ul><p class="kv" style="margin-top:6px"><b>Pick AGT instead if</b> your accreditor already approved Microsoft's toolchain and you only need in-process policy checks.</p></section>
-<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free: Secvelope OSS</h3><ul><li>Offline CLI install, local gate, receipts</li>
-<li>Local gate, policy templates, signed receipts, <code>secvelope verify</code></li>
-<li>AGPL-3.0-only engine/CLI; adapters &amp; policy packs Apache-2.0 (planned split)</li></ul></div><div class="tier paid"><h3>Paid: Sentinel / commercial</h3><ul><li>Sentinel air-gap bundle + install script, Helm, compliance exports</li>
+<section class="card"><h2>Free vs paid</h2><div class="tiers"><div class="tier free"><h3>Free for personal use only</h3><ul><li>Private learning, hobbies and personal projects</li><li>Examples and policies remain Apache-2.0</li></ul></div><div class="tier paid"><h3>Commercial use requires a license</h3><ul><li>For work, client projects or organizational deployment, contact support@yadriworks.ai.</li><li>Sentinel air-gap bundle + install script, Helm, compliance exports</li>
 <li>Air-gapped license, no phone-home; enterprise support</li></ul></div></div></section>
 <section class="card acc"><h2>Open-source accelerator</h2>
 <div class="name">secvelope-offline-kit</div><p style="margin:2px 0 5px">One script that builds a sneakernet kit: packed CLI tarball, chosen policy template, SHA256SUMS and an install/verify script for the far side.</p>

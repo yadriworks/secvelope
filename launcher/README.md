@@ -26,5 +26,5 @@ that runs only explicitly allowed requests. Tools outside that route are outside
 
 [Secvelope Cloud](https://secvelope.yadriworks.ai/#start) requires a
 commercial agreement for managed hosting or private cloud deployment. Security
-teams can request scoped review of proprietary code under NDA. Developer Edition
-remains available under AGPL-3.0, including for compliant self-hosting.
+teams can request scoped review of proprietary code under NDA. Self-hosting for commercial or
+organizational purposes also requires a commercial license.

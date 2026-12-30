@@ -1,11 +1,11 @@
-<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0 -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 
 # Secvelope Commercial Support & Enterprise Offer
 
 YadriWorks Inc. provides commercial support, enterprise SLA guarantees, LTS maintenance, source-code escrow, and commercial licensing for organizations deploying Secvelope at scale.
 
-For licensing terms (including written confirmation that unmodified internal use under AGPL-3.0-only requires no commercial license), see [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) and [docs/licensing-faq.md](docs/licensing-faq.md).
+Commercial and organizational use, including unmodified internal deployment, requires a commercial license. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) and [docs/licensing-faq.md](docs/licensing-faq.md).
 
 > **Release Qualification Notice:** As noted in [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md), Secvelope is currently in pre-1.0 release qualification (`0.5.x`). Pilot-to-fleet commercial agreements include mutually agreed pre-production milestones (signed npm provenance packages, independent security review, and production GA readiness) prior to full fleet rollout billing.
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 # Developer starter demo: sends sample tool calls to this project's Secvelope gate, the way any
 # agent does with `secvelope check`, then runs the Python, Node, shell and OpenAI Agents SDK

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -ISB
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 """OCI runtime adapter for a private procfs. Only trusted runtime setup runs here."""
 import ctypes

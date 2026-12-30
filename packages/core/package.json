@@ -10,7 +10,7 @@
     ".": "./index.js",
     "./schema.json": "./src/policy/schema.json"
   },
-  "license": "AGPL-3.0-only",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {"type": "git", "url": "git+https://github.com/yadriworks/secvelope.git", "directory": "packages/core"},
   "homepage": "https://github.com/yadriworks/secvelope#readme",
   "bugs": {"url": "https://github.com/yadriworks/secvelope/issues"},

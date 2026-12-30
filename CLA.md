@@ -5,8 +5,8 @@
 
 This agreement is between you and YadriWorks Inc. ("YadriWorks"). It covers
 contributions you submit to the parts of Secvelope that YadriWorks licenses
-under AGPL-3.0-only and under a commercial license: the repository root,
-`packages/core` and `packages/cli`. Contributions only to `examples/` or
+under the Secvelope Personal Use License and under a commercial license,
+including the repository root, `packages/core`, `packages/cli` and `launcher`. Contributions only to `examples/` or
 `policies/` are taken under Apache-2.0 and do not need this agreement.
 
 You may sign it as an **individual**, for your own contributions, or as an
@@ -35,7 +35,7 @@ perform, sublicense and distribute your Contribution and derivative works of
 it.
 
 This includes the right to license your Contribution, as part of Secvelope,
-under AGPL-3.0-only, under YadriWorks' commercial license, and under other
+under the Secvelope Personal Use License, commercial terms and other
 license terms YadriWorks chooses. This is what lets YadriWorks keep offering
 both license paths on the combined code.
 

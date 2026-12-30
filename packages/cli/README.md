@@ -8,7 +8,7 @@ This package bundles its exact library, `@yadriworks/secvelope-core`, and needs 
 or newer.
 
 **Using Secvelope at work?** [Contact us about a pilot, deployment support or commercial licensing](mailto:support@yadriworks.ai?subject=Secvelope%20for%20our%20team).
-Tell us which agents you use and what calls you want to control. Unmodified internal use is free under the [published terms](https://github.com/yadriworks/secvelope/blob/main/COMMERCIAL-LICENSE.md).
+Tell us which agents you use and what calls you want to control. Internal use at work requires a commercial license under the [published terms](https://github.com/yadriworks/secvelope/blob/main/COMMERCIAL-LICENSE.md).
 
 ## Install
 
@@ -49,7 +49,7 @@ README: <https://github.com/yadriworks/secvelope#readme>
 
 ## License
 
-AGPL-3.0-only. A commercial licence is available; see COMMERCIAL-LICENSE.md.
+Free for personal, noncommercial use only. Commercial and organizational use requires a separate written license. See LICENSE and COMMERCIAL-LICENSE.md.
 
 For the supported local console bundle, retrieve the one-time owner setup code:
 

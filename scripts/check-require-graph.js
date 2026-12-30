@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // Static admission gate for the supported JavaScript module grammar. Dynamic
@@ -13,7 +13,7 @@ const { gateFiles, readTextOrFail, opaqueId, sha256Hex, runCli } = require('./li
 // Object.<method>(...) calls, and only after this exact reviewed byte
 // identity is authenticated below (never a basename/suffix/comment/boolean).
 const GATE_INPUT_HELPER_PATH = 'packages/core/src/gate/input.js';
-const GATE_INPUT_HELPER_SHA256 = '6755425c10c2cda8117fb208f67100f01d31cff00fe935f6a7c4354cbacd41ab';
+const GATE_INPUT_HELPER_SHA256 = '035f7b3cd5a51e94fc2b0dea6b2528213a16cff87741b7872e7032fc0887edb4';
 const ALLOWED_REFLECTION_MEMBERS = new Set(['getOwnPropertyDescriptors', 'getOwnPropertySymbols', 'getPrototypeOf']);
 let parser;
 function loadParser() {

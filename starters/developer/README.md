@@ -60,4 +60,4 @@ The known package-runner and exec-wrapper bypasses are closed; a few runners suc
 See [KNOWN-ISSUES.md](../../KNOWN-ISSUES.md) and the [threat model](../../docs/threat-model.md).
 
 The four example files here are copies of the ones under [`examples/`](../../examples/), with the
-license header changed to AGPL-3.0-only because `starters/` is outside the Apache-2.0 folders.
+license header changed to LicenseRef-Secvelope-Personal-1.0 because `starters/` is outside the Apache-2.0 folders.

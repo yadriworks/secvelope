@@ -88,7 +88,7 @@ def main():
             del os.environ[name]
     os.environ["PYTHONIOENCODING"] = "utf-8"
     print("SECVELOPE   Agent security · Verifiable trust")
-    print("Free for personal use · AGPL-3.0-only · No account or key needed")
+    print("Free for personal use only · Commercial use requires a license · No account or key needed")
     print("Local demo · Fictional data · " + ("Scripted models" if args.frameworks else "Tool replays"))
 
     def show(number, title, task, allow, deny, outcome):
@@ -112,7 +112,7 @@ def main():
          support_agent if args.frameworks else lambda: run(DESK[:-1]),
          "Read one case and draft a reply", "Export every customer", "One draft. Zero exports. Zero messages sent.")
     print("\n4/4 passed   Only calls routed through Secvelope were checked.")
-    print("Free for personal use. Commercial support includes weekly CVE fixes")
+    print("Free for personal use only. Commercial support includes weekly CVE fixes")
     print("and security rule updates. Your agreement sets the patch SLA for known threats.")
 
 

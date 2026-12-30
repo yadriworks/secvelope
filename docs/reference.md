@@ -1682,10 +1682,9 @@ with the shipped content guardrails on. Review them before reuse.
 
 Secvelope is licensed in two parts:
 
-- **Engine and CLI** (the repository root, `packages/core` and
-  `packages/cli`): AGPL-3.0-only, or a commercial license as an alternative.
-  See [LICENSE](../LICENSE) for the AGPL-3.0-only terms and
-  [COMMERCIAL-LICENSE.md](../COMMERCIAL-LICENSE.md) for the commercial option.
+- **Engine, CLI and launcher** are free for [personal, noncommercial use](../LICENSE) only.
+  Work for an employer, client or organization requires a [commercial license](../COMMERCIAL-LICENSE.md).
+  Earlier releases retain the terms shipped with them.
 - **Adapters and policies** (everything under `examples/` and everything
   under `policies/`): Apache-2.0. See [examples/LICENSE](../examples/LICENSE),
   [policies/LICENSE](../policies/LICENSE) and
@@ -1694,7 +1693,7 @@ Secvelope is licensed in two parts:
 Original MIT notices for derived portions are retained in
 [LICENSES/MIT-derived.txt](../LICENSES/MIT-derived.txt) and the packed package.
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for how to contribute, including the
-[contributor license agreement](../CLA.md) for the AGPL parts, and
+[contributor license agreement](../CLA.md) for the engine, CLI and launcher, and
 [SECURITY.md](../SECURITY.md) for vulnerability reporting, and
 [docs/threat-model.md](threat-model.md) for what each tier enforces and the known bypasses.
 
@@ -1703,7 +1702,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for how to contribute, including the
 their source transformations. [GATE-PROVENANCE.md](../GATE-PROVENANCE.md) describes
 the gate adaptation and its remaining integration limits.
 
-Secvelope is open source under AGPL-3.0 (see [`LICENSE`](../LICENSE)). Commercial licensing (including proprietary or closed-source integration) and commercial support require YadriWorks Inc. — reach out to `support@yadriworks.ai`.
+For [commercial licensing](../COMMERCIAL-LICENSE.md), including internal deployment, contact [support@yadriworks.ai](mailto:support@yadriworks.ai).
 
 ## Guided workflows
 

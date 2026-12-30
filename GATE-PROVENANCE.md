@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0 -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 
 # Gate provenance
@@ -7,7 +7,7 @@ The synchronous gate adapts MIT-derived command, file-permission, identity and
 local detector behavior into the policy package. The original MIT notice is
 retained in `LICENSES/MIT-derived.txt` and in the packed core package. New
 composition, descriptor-safe admission, record construction and observation
-validation are AGPL-3.0-only additions under the repository's existing terms.
+validation are YadriWorks additions covered by the root LICENSE.
 
 The package uses the existing canonical path implementation and NFA matcher.
 It removes ambient project discovery, environment bypasses, storage/backends,
