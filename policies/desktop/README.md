@@ -51,7 +51,7 @@ This is a guest-wide boundary. It does not distinguish individual processes,
 read intentions or prompts inside the VM. An approved file may contain personal
 information or embedded metadata. Filename rules cannot detect all such content.
 A grant allows repeated reads until shutdown. Removing a grant cannot recall
-data already read or transmitted. Deleting temporary files is not secure erasure.
+data already read or transmitted. Deleted temporary files may remain recoverable.
 
 Online mode permits only `claude.ai`, `api.claude.ai` and `api.anthropic.com`.
 Some sign-in providers, web tools, updates and connectors may fail. Encrypted
