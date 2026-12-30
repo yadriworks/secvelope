@@ -56,6 +56,9 @@ const RUN_PREVIEW_NOTICE='secvelope run is a preview: no network; node, npm, pyt
 // Content guardrails read an agent's tool-call input in the hook; the kernel tier only sees file access.
 const RUN_GUARDRAILS_NOTICE='Content guardrails (prompt-injection, unsafe-content and personal-data checks) apply to agent tool calls through the hook only; they are not applied inside secvelope run.';
 const RUN_PREVIEW_HELP=['secvelope run -- COMMAND [ARGS...] is a preview. It starts the command under Linux kernel file restrictions. Known limits:',
+  '  secvelope run claude-desktop [--check | --restore-url | --install FILE.ipsw | --test-reads | --online] [--pick-files] [--vm DIR]',
+  '  --pick-files opens the host picker for read-only copies on a disposable guest disk. --test-reads uses only samples.',
+  '  Desktop preview uses a separate Apple silicon VM, offline by default. See docs/claude-desktop.md.',
   '  secvelope run claude requires kernel confinement, a verified hook and filtered HTTPS on macOS or Linux.',
   '  Start with secvelope init in a trusted project. No host fallback. See docs/agent-launch.md.',
   '  macOS uses browser sign-in and a per-project Keychain item. For a new login use SECVELOPE_MAC_AUTH=renew secvelope run claude.',
@@ -1826,6 +1829,13 @@ async function main() {
   if(command==='relocate'){output(options,await relocateLib.relocate({project:options.project,binPath:__filename}));return;}
   if(command==='wrap'){await wrapCommand(options);return;}
   if(command==='run') {
+    if(options.rest[0]==='claude-desktop'){
+      const desktop=require('../lib/mac-desktop.cjs');
+      if(process.argv[3]!=='claude-desktop')usage('Desktop uses a dedicated VM and fixed policy.',desktop.forms);
+      try{await desktop.launch(options.rest.slice(1));}
+      catch(error){fail('E_DESKTOP_VM',error.message,'See docs/claude-desktop.md. No host fallback.');}
+      return;
+    }
     if(options.hookRun||options.rest[0]==='claude'){
       if(options.backend!==undefined)usage('The backend option applies only to workload commands.','Run secvelope run claude.');
       if(!options.hookRun&&(options.rest.length!==1||options.egressRaw||options.json||options.events!==undefined||options.noEvents))

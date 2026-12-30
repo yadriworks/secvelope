@@ -225,3 +225,21 @@ test('EGRESS-12: special-use destinations stay blocked in both address families'
   for (const ip of ['93.184.216.34', '2606:4700:4700::1111', '::ffff:93.184.216.34'])
     assert.equal(isBlockedAddress(ip), false, ip);
 });
+
+test('Desktop bridge routes approved CONNECT through the authenticated proxy, never resolves other names', {skip:process.platform==='win32'}, async () => {
+  const {bridge,sites} = require('../packages/cli/lib/mac-desktop.cjs');
+  const h = await harness({allow:[...sites]});
+  let adapter;
+  try {
+    adapter = await bridge(h.dir,h.proxy,assert.fail);
+    for(const target of ['example.test:443','claude.ai:8443','127.0.0.1:443','claude.ai.example.test:443'])
+      assert.equal(await connectStatus(adapter.socket,target),403);
+    assert.deepEqual(h.calls.lookup,[]);
+    assert.equal(await connectStatus(adapter.socket,'claude.ai:443','Basic ignored'),200);
+    assert.deepEqual(h.calls.lookup,['claude.ai']);
+    assert.deepEqual(h.calls.connect,[]);
+  } finally {
+    adapter?.close();
+    await h.cleanup();
+  }
+});
