@@ -235,42 +235,46 @@ final class Desktop: NSObject, NSApplicationDelegate, VZVirtualMachineDelegate, 
     func install(_ url: URL) {
         exclusive()
         VZMacOSRestoreImage.load(from: url) { result in
-            do {
-                let image = try result.get()
-                guard let req = image.mostFeaturefulSupportedConfiguration, image.isSupported else {
-                    stopWithError("This macOS restore image is incompatible with the host.")
-                }
-                let platform = VZMacPlatformConfiguration()
-                platform.hardwareModel = req.hardwareModel
-                platform.machineIdentifier = VZMacMachineIdentifier()
-                let cpu = max(req.minimumSupportedCPUCount, 4)
-                let memory = max(req.minimumSupportedMemorySize, 5 << 30)
-                let data: [String: Data] = ["Hardware": platform.hardwareModel.dataRepresentation,
-                                            "Machine": platform.machineIdentifier.dataRepresentation,
-                                            "Resources": try JSONEncoder().encode([UInt64(cpu), memory])]
-                for (name, bytes) in data { try bytes.write(to: self.file(name), options: .withoutOverwriting) }
-                platform.auxiliaryStorage = try VZMacAuxiliaryStorage(creatingStorageAt: self.file("Auxiliary"),
-                                                                     hardwareModel: platform.hardwareModel, options: [])
-                let fd = open(self.file("Disk.img").path, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
-                guard fd >= 0, ftruncate(fd, 48 << 30) == 0 else { stopWithError("Cannot create VM disk.") }
-                close(fd)
-                let config = try self.configuration(platform: platform, cpu: cpu, memory: memory, media: nil, link: nil)
-                self.vm = VZVirtualMachine(configuration: config)
-                let install = VZMacOSInstaller(virtualMachine: self.vm, restoringFromImageAt: url)
-                self.installer = install
-                self.progress = install.progress.observe(\.fractionCompleted, options: [.new]) { p, _ in
-                    print("Installing macOS \(Int(p.fractionCompleted * 100))%")
-                    fflush(stdout)
-                }
-                install.install { outcome in
-                    do {
-                        try outcome.get()
-                        try Data("1\n".utf8).write(to: self.file("Installed"), options: .withoutOverwriting)
-                        print("Guest installed. Boot offline and complete Setup Assistant inside the VM.")
-                        exit(0)
-                    } catch { stopWithError("Installation failed. \(error.localizedDescription)") }
-                }
-            } catch { stopWithError("Cannot prepare VM. \(error.localizedDescription)") }
+            // Restore metadata may arrive on a background queue. VZ requires
+            // installation and VM lifecycle calls on the VM's serial queue.
+            DispatchQueue.main.async {
+                do {
+                    let image = try result.get()
+                    guard let req = image.mostFeaturefulSupportedConfiguration, image.isSupported else {
+                        stopWithError("This macOS restore image is incompatible with the host.")
+                    }
+                    let platform = VZMacPlatformConfiguration()
+                    platform.hardwareModel = req.hardwareModel
+                    platform.machineIdentifier = VZMacMachineIdentifier()
+                    let cpu = max(req.minimumSupportedCPUCount, 4)
+                    let memory = max(req.minimumSupportedMemorySize, 5 << 30)
+                    let data: [String: Data] = ["Hardware": platform.hardwareModel.dataRepresentation,
+                                                "Machine": platform.machineIdentifier.dataRepresentation,
+                                                "Resources": try JSONEncoder().encode([UInt64(cpu), memory])]
+                    for (name, bytes) in data { try bytes.write(to: self.file(name), options: .withoutOverwriting) }
+                    platform.auxiliaryStorage = try VZMacAuxiliaryStorage(creatingStorageAt: self.file("Auxiliary"),
+                                                                         hardwareModel: platform.hardwareModel, options: [])
+                    let fd = open(self.file("Disk.img").path, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+                    guard fd >= 0, ftruncate(fd, 48 << 30) == 0 else { stopWithError("Cannot create VM disk.") }
+                    close(fd)
+                    let config = try self.configuration(platform: platform, cpu: cpu, memory: memory, media: nil, link: nil)
+                    self.vm = VZVirtualMachine(configuration: config)
+                    let install = VZMacOSInstaller(virtualMachine: self.vm, restoringFromImageAt: url)
+                    self.installer = install
+                    self.progress = install.progress.observe(\.fractionCompleted, options: [.new]) { p, _ in
+                        print("Installing macOS \(Int(p.fractionCompleted * 100))%")
+                        fflush(stdout)
+                    }
+                    install.install { outcome in
+                        do {
+                            try outcome.get()
+                            try Data("1\n".utf8).write(to: self.file("Installed"), options: .withoutOverwriting)
+                            print("Guest installed. Boot offline and complete Setup Assistant inside the VM.")
+                            exit(0)
+                        } catch { stopWithError("Installation failed. \(error.localizedDescription)") }
+                    }
+                } catch { stopWithError("Cannot prepare VM. \(error.localizedDescription)") }
+            }
         }
     }
 
@@ -381,7 +385,8 @@ let desktop = Desktop(args[2])
 let image = URL(fileURLWithPath: args[3])
 if args[1] == "install" {
     desktop.install(image)
-    dispatchMain()
+    CFRunLoopRun()
+    stopWithError("Installation ended without a completion result.")
 }
 guard args[1] == "boot" else { stopWithError("Unknown operation.") }
 let app = NSApplication.shared
