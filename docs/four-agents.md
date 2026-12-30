@@ -1,9 +1,9 @@
-<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0 -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 
 # Four agents. What can each one actually do?
 
-**Free for personal use.** Run all four checks locally without a login, model or API key.
+**Free for personal use only.** Run all four checks locally without a login, model or API key.
 The examples use fictional data and exercise real Secvelope decisions.
 
 | Agent | Allowed | Denied | What to check |
@@ -57,8 +57,8 @@ The model may stop early. Success requires the host to verify all six signed dec
 
 ## What costs money?
 
-Secvelope is [open source](../LICENSE) and free for personal use. You can also run the unmodified
-software internally under the [open-source terms](../COMMERCIAL-LICENSE.md).
+Secvelope is free for [personal, noncommercial use](../LICENSE) only. Commercial or organizational use,
+including internal deployment, requires a [commercial license](../COMMERCIAL-LICENSE.md).
 [Commercial support](../COMMERCIAL-SUPPORT.md) includes weekly fixes for applicable CVEs
 and security rule updates. Your agreement defines response and patch commitments for known threats.
 

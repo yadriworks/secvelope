@@ -2,6 +2,11 @@ Secvelope core library
 
 Copyright 2024-2026 YadriWorks Inc.
 
+Secvelope is free for personal, noncommercial use only under the Secvelope
+Personal Use License 1.0. Commercial and organizational use, including
+unmodified internal deployment, requires a separate written license from
+YadriWorks Inc. See LICENSE or contact support@yadriworks.ai.
+
 The canonical glob parser/program and path normalization derive from source
 licensed under MIT. The full original grant and copyright notice are retained
 in LICENSES/MIT-derived.txt. Policy validation and inheritance adapt the same

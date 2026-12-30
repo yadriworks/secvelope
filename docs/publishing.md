@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0 -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 # Publishing the npm packages
 
@@ -43,7 +43,7 @@ Linux.
 
 `node scripts/pack-cli.js DIR` writes both tarballs to `DIR`. Each one contains:
 
-- `LICENSE`: the AGPL-3.0 text, byte-identical to the root `LICENSE`.
+- `LICENSE`: the Secvelope Personal Use License text, byte-identical to the root `LICENSE`.
 - `NOTICE`: the CLI ships the root `NOTICE`; core ships `packages/core/NOTICE`.
 - `COMMERCIAL-LICENSE.md`: the dual-licensing terms, byte-identical to the root file.
 - `README.md`: the package's own short README (`packages/cli/README.md`,
@@ -259,7 +259,7 @@ npx --yes secvelope@0.5.1 --version
 ```
 
 The first line prints `secvelope 0.5.1 (commit <first 12 characters of the release
-commit>)` and never "plus uncommitted changes". Both licences print `AGPL-3.0-only`.
+commit>)` and never "plus uncommitted changes". Both licences print `SEE LICENSE IN LICENSE`.
 On npmjs.com, check that each package page shows its short README, and that the Code
 tab lists `LICENSE`, `NOTICE` and `COMMERCIAL-LICENSE.md`.
 

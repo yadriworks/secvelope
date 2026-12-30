@@ -1,61 +1,25 @@
-# Commercial License
+# Secvelope commercial licensing
 
-Secvelope is published under **AGPL-3.0-only** (see `LICENSE`). Policy definitions
-under `policies/` and example adapters under `examples/` are licensed under
-**Apache-2.0** (see `policies/LICENSE`, `examples/LICENSE`, and `NOTICE`).
+**Secvelope is free for personal, noncommercial use only. Commercial use requires a separate written commercial license from YadriWorks Inc.**
 
-## Written Confirmation: Unmodified Internal Use Under AGPL-3.0
+[Request a commercial license](mailto:support@yadriworks.ai?subject=Secvelope%20commercial%20license) before using Secvelope at work, for a client or on behalf of an organization. Send your intended use, deployment model and approximate number of users to **support@yadriworks.ai**.
 
-**YadriWorks Inc. confirms that internal, unmodified use of Secvelope under
-AGPL-3.0-only requires no commercial license.**
+## When a license is required
 
-Specifically, an organization may deploy and run unmodified Secvelope across any
-number of internal developer workstations, CI runners, build servers, or
-internal agent fleets (including 1,000+ employee deployments) at no license fee
-under AGPL-3.0-only, provided it complies with the standard license and
-copyright notice terms of AGPL-3.0-only.
+- A business runs the CLI on one employee laptop or across its entire fleet.
+- A contractor, consultant or sole proprietor uses the engine for client work.
+- A team evaluates Secvelope, runs it in CI or deploys it internally.
+- A company embeds or distributes Secvelope in a product or offers it as a service.
+- A nonprofit, school, government agency or other organization uses Secvelope.
 
-Running unmodified Secvelope internally does **not** trigger AGPL-3.0's source
-disclosure obligation for your own repositories, prompts, agent code, or
-internal applications that invoke the `secvelope` CLI over stdin/stdout or hooks.
-See [docs/licensing-faq.md](docs/licensing-faq.md) for detailed scenarios.
+Internal use, unmodified copies and trials are included. A separate agreement sets the fees, scope, redistribution rights and any support commitments. This page does not grant commercial rights. A support contract covers software use only if it expressly grants those rights.
 
-## Uses That Require a Commercial License
+## Which terms apply
 
-A separate commercial license from YadriWorks Inc. is required only if you want
-rights beyond AGPL-3.0-only, including:
+The [Secvelope Personal Use License](LICENSE) applies to versions distributed with it. Earlier versions keep their original terms, including any rights under AGPL-3.0-only. Existing written agreements continue to govern the uses they cover.
 
-- **Proprietary / closed-source distribution or OEM embedding:** Embedding,
-  bundling, or redistributing Secvelope (or derivative works) inside a
-  closed-source commercial product, appliance, or SDK without AGPL-3.0-only
-  copyleft obligations.
-- **Modified networked / SaaS offerings without AGPL source disclosure:**
-  Running a **modified** version of Secvelope as a network service or SaaS
-  offering for external users without making the modified corresponding source
-  code available under AGPL-3.0-only (AGPL-3.0 Section 13).
-- **Commercial warranties, indemnification, SLAs, and escrow:** Contractual
-  enterprise support SLAs, IP indemnification, LTS maintenance guarantees, and
-  source-code escrow (see [COMMERCIAL-SUPPORT.md](COMMERCIAL-SUPPORT.md)).
+The source repository's examples and policies remain under Apache-2.0. Third-party components retain their own licenses. See [NOTICE](NOTICE). Using those materials with the Secvelope engine, CLI or launcher still requires appropriate rights for that software.
 
-## What the commercial license covers
+## Release qualification
 
-- Use of Secvelope (or derivative works) in closed-source or proprietary
-  network services without AGPL-3.0-only's network source-disclosure
-  requirement.
-- Redistribution terms suited to OEM and embedded use.
-- Optional commercial support SLAs, LTS windows, and source-code escrow per
-  [COMMERCIAL-SUPPORT.md](COMMERCIAL-SUPPORT.md).
-
-## What is available to license today
-
-This repository contains the Secvelope enforcement engine, policy compiler and
-command-line interface under AGPL-3.0-only. A commercial licence for the same
-code is available on the terms above.
-
-No release has been qualified yet. Run reports carry `qualified: false`.
-Version 0.3.0 was built locally and published to npm. A
-commercial agreement made before release qualification should say so.
-
-## Contact
-
-Commercial licensing and support inquiries: `support@yadriworks.ai`
+A license grants usage rights. It does not establish release qualification or production readiness. Agree on qualification requirements and support terms separately.

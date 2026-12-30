@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 # Double-click Install.cmd in the extracted source folder, or use PowerShell:
 #   .\scripts\install.ps1 -Source . -Prefix "$env:LOCALAPPDATA\Secvelope"

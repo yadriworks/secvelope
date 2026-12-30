@@ -47,4 +47,4 @@ The installer builds the CLI from this repository. The npm package for the CLI i
 
 ## License and support
 
-Secvelope is open source under AGPL-3.0 (see [`LICENSE`](../../LICENSE)). Commercial licensing (including proprietary or closed-source integration) and commercial support require YadriWorks Inc. — reach out to `support@yadriworks.ai`.
+For [commercial licensing](../../COMMERCIAL-LICENSE.md), including internal deployment, contact [support@yadriworks.ai](mailto:support@yadriworks.ai).

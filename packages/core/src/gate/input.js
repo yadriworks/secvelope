@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // Only this private, byte-pinned helper may use the three direct reflection

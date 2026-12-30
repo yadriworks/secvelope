@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 # Enterprise security starter: sets up the strict OWASP baseline policy in enforce mode (when the
 # project has no Secvelope state yet), copies the offline setup guide, and runs verify-and-export.sh.

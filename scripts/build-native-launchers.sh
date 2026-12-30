@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 # Deterministic static musl build of the native launcher and the opt-in egress loopback bridge for linux-x64 and
 # linux-arm64, then an update of packages/cli/native/manifest.json with the digests of exactly what was built.

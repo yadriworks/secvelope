@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // Ordinary faults that are not tampering (a clock stepped back, a full disk, a

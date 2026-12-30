@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // A stand-in for `npm view` as the version pin calls it (packages/cli/lib/mcp-pin.cjs), put first on

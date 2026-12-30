@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sourceSha256": "d666940bdde6e8f42cffd0776314d74e6810e5592b66b93826a5a562459ff76a",
+  "sourceSha256": "e426c1f3512cb508dfde19d114f1bf94fcfa3194acf9b9d10e8c4a0ed1960533",
   "seccompProfileSha256": "144e5c2906cfad7cd34415f0660e3125728ad252c9ac41584f164f0b8e31c5c4",
   "binaries": {
     "linux-x64": {
@@ -15,7 +15,7 @@
     }
   },
   "bridge": {
-    "sourceSha256": "e250fe0c3c079da14349efa9b445d7869c63fc77315ca159f4cb0ccf03fa2676",
+    "sourceSha256": "e4cb9c5ef0df35c23d8feffd480cf82059f7d5faf8f5cc894fd9d205563f3003",
     "binaries": {
       "linux-x64": {
         "path": "bin/uds-loopback-bridge-linux-x64",

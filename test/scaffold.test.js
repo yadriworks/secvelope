@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 
@@ -61,7 +61,7 @@ test('package.json carries approved branding and no fake product surface', () =>
   assert.equal(pkg.name, '@yadriworks/secvelope-workspace');
   assert.equal(pkg.private, true);
   assert.equal(pkg.version, '0.0.0');
-  assert.equal(pkg.license, 'AGPL-3.0-only');
+  assert.equal(pkg.license, 'SEE LICENSE IN LICENSE');
   assert.equal(pkg.engines.node, '>=22.14.0');
   assert.equal(pkg.bin, undefined);
   assert.equal(pkg.exports, undefined);
@@ -164,7 +164,7 @@ test('license content and all active CI contracts are checked', () => {
   runCheck('scripts/check-scaffold.js');
 });
 
-// License split: engine and CLI are AGPL-3.0-only; examples/ and policies/ are Apache-2.0.
+// License split: engine and CLI are LicenseRef-Secvelope-Personal-1.0; examples/ and policies/ are Apache-2.0.
 const APACHE_TEXT_SHA256 = 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30';
 const sha256 = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
 function trackedFiles() {
@@ -180,11 +180,11 @@ test('LICENSE-SPLIT-1: examples/ and policies/ carry the verbatim Apache License
     assert.equal(sha256(readText(rel)), APACHE_TEXT_SHA256, `${rel} is the verbatim Apache-2.0 text`);
 });
 
-test('LICENSE-SPLIT-2: SPDX identifiers are Apache-2.0 exactly under examples/ and policies/, AGPL-3.0-only elsewhere', () => {
+test('LICENSE-SPLIT-2: SPDX identifiers are Apache-2.0 exactly under examples/ and policies/, LicenseRef-Secvelope-Personal-1.0 elsewhere', () => {
   let apache = 0;
   for (const rel of trackedFiles()) {
     if (/^test\/calibration\/fixtures\//.test(rel) || !fs.statSync(path.join(ROOT, rel)).isFile()) continue;
-    const want = /^(?:examples|policies)\//.test(rel) ? 'Apache-2.0' : 'AGPL-3.0-only';
+    const want = /^(?:examples|policies)\//.test(rel) ? 'Apache-2.0' : 'LicenseRef-Secvelope-Personal-1.0';
     for (const id of spdxIds(rel)) {
       assert.equal(id, want, `${rel} names ${want}`);
       if (want === 'Apache-2.0') apache += 1;
@@ -205,7 +205,7 @@ test('LICENSE-SPLIT-3: check-headers.js accepts Apache-2.0 only inside examples/
     write(rel, readText(rel));
   const header = (prefix, id) => `${prefix} SPDX-License-Identifier: ${id}\n${prefix} SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.\n`;
   const files = {
-    'packages/core/a.js': header('//', 'AGPL-3.0-only'),
+    'packages/core/a.js': header('//', 'LicenseRef-Secvelope-Personal-1.0'),
     'examples/python/a.py': '#!/usr/bin/env python3\n' + header('#', 'Apache-2.0'),
     'examples/kubernetes/Dockerfile': header('#', 'Apache-2.0') + 'FROM scratch\n',
     'policies/templates/a.json': '{}\n',
@@ -224,9 +224,9 @@ test('LICENSE-SPLIT-3: check-headers.js accepts Apache-2.0 only inside examples/
     assert.ok(found.some(v => v.rule === rule), `${rel}: ${rule} (got ${JSON.stringify(found)})`);
   };
   failsOn('packages/core/a.js', header('//', 'Apache-2.0'), 'missing-or-misplaced-spdx-header');
-  failsOn('examples/python/a.py', '#!/usr/bin/env python3\n' + header('#', 'AGPL-3.0-only'), 'missing-or-misplaced-spdx-header');
+  failsOn('examples/python/a.py', '#!/usr/bin/env python3\n' + header('#', 'LicenseRef-Secvelope-Personal-1.0'), 'missing-or-misplaced-spdx-header');
   failsOn('examples/python/a.py', '#!/usr/bin/env python3\n' + header('#', 'Apache-2.0 OR MIT'), 'missing-or-misplaced-spdx-header');
-  failsOn('examples/kubernetes/Dockerfile', header('#', 'AGPL-3.0-only') + 'FROM scratch\n', 'wrong-spdx-identifier');
+  failsOn('examples/kubernetes/Dockerfile', header('#', 'LicenseRef-Secvelope-Personal-1.0') + 'FROM scratch\n', 'wrong-spdx-identifier');
   failsOn('policies/LICENSE', readText('policies/LICENSE').replace('Version 2.0', 'Version 2.1'), 'unexpected-license-text');
   fs.rmSync(path.join(dir, 'examples/LICENSE')); stage();
   assert.ok(checkHeaders(dir).some(v => v.rule === 'missing-required-file'), 'a missing examples/LICENSE fails');

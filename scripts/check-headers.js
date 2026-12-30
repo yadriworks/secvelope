@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 
@@ -9,7 +9,7 @@
 // license field agree.
 //
 // License split: the engine and CLI (everything outside examples/ and
-// policies/) are AGPL-3.0-only. The adapters under examples/ and the policies
+// policies/) are LicenseRef-Secvelope-Personal-1.0. The adapters under examples/ and the policies
 // under policies/ are Apache-2.0, and each of those trees carries the verbatim
 // Apache License 2.0 text as its LICENSE.
 
@@ -18,7 +18,7 @@ const path = require('node:path');
 const { repoRoot, gateFiles, readTextOrFail, opaqueId, sha256Hex, runCli } = require('./lib/scan-utils');
 
 const SPDX_ID_PREFIX = 'SPDX-License-Identifier: ';
-const AGPL_ID = 'AGPL-3.0-only';
+const PERSONAL_ID = 'LicenseRef-Secvelope-Personal-1.0';
 const APACHE_ID = 'Apache-2.0';
 const APACHE_TREES = ['examples/', 'policies/'];
 // sha256 of https://www.apache.org/licenses/LICENSE-2.0.txt, byte for byte.
@@ -36,7 +36,7 @@ function commentPrefixFor(ext) {
 }
 
 function licenseIdFor(relPath) {
-  return APACHE_TREES.some(tree => relPath.startsWith(tree)) ? APACHE_ID : AGPL_ID;
+  return APACHE_TREES.some(tree => relPath.startsWith(tree)) ? APACHE_ID : PERSONAL_ID;
 }
 
 // A file of any type under examples/ or policies/ that names an SPDX identifier
@@ -73,11 +73,11 @@ function checkFileHeader(root, relPath) {
 function checkLicenseAgreement(root) {
   const violations = [];
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  if (pkg.license !== 'AGPL-3.0-only') {
+  if (pkg.license !== 'SEE LICENSE IN LICENSE') {
     violations.push({ relPath: 'package.json', reason: 'license-field-mismatch' });
   }
   const licenseText = fs.readFileSync(path.join(root, 'LICENSE'), 'utf8');
-  if (sha256Hex(licenseText) !== '0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0') {
+  if (sha256Hex(licenseText) !== '7c97dbb280c690bf3e69a19ecf69e504a01cde52382162c2e25b3328eed051e2') {
     violations.push({ relPath: 'LICENSE', reason: 'unexpected-license-text' });
   }
   for (const rel of APACHE_TEXT_FILES) {

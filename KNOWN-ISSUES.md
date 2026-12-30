@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0 -->
 <!-- SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc. -->
 
 # Known open issues and target state
@@ -536,10 +536,10 @@ and the target for each.
 
 ### ENT-8: licence terms and contributions
 
-- **Today:** The engine and CLI are AGPL-3.0-only, with commercial terms on request. The integration
+- **Today:** The engine, CLI and launcher are free for personal use only. Commercial and organizational use requires a license. The integration
   examples under `examples/` and the policies under `policies/` are Apache-2.0, as `NOTICE`,
   `examples/LICENSE`, `policies/LICENSE` and `CONTRIBUTING.md` state. External contributions are
-  closed, and the Contributor License Agreement for the AGPL parts ([CLA.md](CLA.md)) is still a
+  closed, and the Contributor License Agreement for the engine, CLI and launcher ([CLA.md](CLA.md)) is still a
   draft under owner and counsel review, not yet in effect.
 - **Affects:** companies embedding the examples in proprietary agents, and would-be contributors.
 - **Workaround:** ask for the commercial licence ([COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)).

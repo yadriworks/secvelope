@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 """A minimal tool executor for any Python agent loop, gated by `secvelope check`.
 

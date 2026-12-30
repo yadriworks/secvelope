@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 # GitHub Codespaces setup: installs the secvelope CLI from this checkout (no npm download of
 # Secvelope, never the unrelated `secvelope` npm package), sets up a demo project for the developer

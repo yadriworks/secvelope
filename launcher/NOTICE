@@ -1,16 +1,22 @@
 Secvelope
 Copyright 2024-2026 YadriWorks Inc.
 
-The Secvelope engine and command-line interface (the repository root,
-packages/core and packages/cli) are licensed under the GNU Affero General
-Public License, version 3 only (AGPL-3.0-only), or, as an alternative, under
-a commercial license from YadriWorks Inc. See LICENSE and
-COMMERCIAL-LICENSE.md.
+Secvelope is free for personal, noncommercial use only under the Secvelope
+Personal Use License 1.0. Commercial and organizational use, including
+unmodified internal deployment, requires a separate written license from
+YadriWorks Inc. See LICENSE or contact support@yadriworks.ai.
 
 The agent adapters under examples/ and the policies under policies/ of the
 Secvelope source repository are licensed under the Apache License, Version 2.0
-(Apache-2.0), not AGPL-3.0-only. The repository carries that license text in
+(Apache-2.0). The repository carries that license text in
 examples/LICENSE, policies/LICENSE and LICENSES/Apache-2.0.txt.
+
+YadriWorks includes the unchanged Linux container profile
+(packages/cli/lib/seccomp-profile.json) under the Secvelope license as
+part of this distribution. The profile retains its original AGPL-3.0-only
+identifier and remains separately available under that license. Its exact
+bytes are pinned by the Linux launcher. The standalone profile license
+does not cover the rest of this distribution.
 
 The policy glob parser and portable program, path normalization, policy
 vocabulary, canonical vectors and parity corpus derive from MIT-licensed

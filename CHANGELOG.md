@@ -2,6 +2,13 @@
 
 Secvelope 0.3.0 is the first npm release. Earlier entries describe development milestones.
 
+## Unreleased licensing change
+
+The engine, CLI and launcher are free for personal, noncommercial use only.
+Commercial and organizational use requires a separate written license.
+Prior releases keep the terms shipped with them. The Apache-2.0 examples
+and policies and third-party notices are unchanged.
+
 ## [0.5.1] - Unreleased kernel preview
 
 The CLI demo links to https://secvelope.yadriworks.ai/ and prints setup steps

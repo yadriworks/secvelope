@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -ISB
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 # SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 """One-shot observer for a dedicated Linux test guest. Only openat failures.
 No global trace settings, sampling, process memory, pathname or argument data.

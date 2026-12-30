@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 // Every npm tarball scripts/pack-cli.js builds carries Secvelope's licence terms and a
@@ -17,7 +17,7 @@ const { execFileSync, spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const RELEASE = process.env.SECVELOPE_RELEASE === '1';
-const LICENSE_LINE = 'AGPL-3.0-only. A commercial licence is available; see COMMERCIAL-LICENSE.md.';
+const LICENSE_LINE = 'Free for personal, noncommercial use only. Commercial and organizational use requires a separate written license. See LICENSE and COMMERCIAL-LICENSE.md.';
 const REQUIRED = ['LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'README.md'];
 const BUNDLED = 'node_modules/@yadriworks/secvelope-core/';
 const STAMP = 'lib/build-info.json';
@@ -88,7 +88,7 @@ test('the repo manifests carry the licence and publishing metadata', () => {
   for (const { dir, name } of PACKAGES) {
     const manifest = readJson(ROOT, dir, 'package.json');
     assert.equal(manifest.name, name);
-    assert.equal(manifest.license, 'AGPL-3.0-only');
+    assert.equal(manifest.license, 'SEE LICENSE IN LICENSE');
     if (RELEASE) assert.notEqual(manifest.private, true, `${dir} is still private in a release run`);
     else assert.equal(manifest.private, true, `${dir} must stay private until the release commit`);
     assert.deepEqual(manifest.repository, { type: 'git', url: 'git+https://github.com/yadriworks/secvelope.git', directory: dir });
@@ -155,7 +155,7 @@ test('each tarball holds the licence terms, a package README and only tracked fi
 
     const shipped = readJson(root, 'package.json');
     assert.deepEqual(shipped, readJson(ROOT, dir, 'package.json'));
-    assert.equal(shipped.license, 'AGPL-3.0-only');
+    assert.equal(shipped.license, 'SEE LICENSE IN LICENSE');
 
     // Nothing forbidden, and nothing that is not a tracked file of this package.
     const files = new Set(tracked(ROOT, dir));

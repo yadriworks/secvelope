@@ -18,7 +18,7 @@ which part it touches:
 
 | Part | License | What a contribution needs |
 |---|---|---|
-| Engine and CLI: the repository root, `packages/core`, `packages/cli` | AGPL-3.0-only, or the commercial option in `COMMERCIAL-LICENSE.md` | DCO sign-off **and** a signed [Contributor License Agreement](CLA.md) |
+| Engine, CLI and launcher | [Personal use](LICENSE) or [commercial license](COMMERCIAL-LICENSE.md) | DCO sign-off **and** a signed [Contributor License Agreement](CLA.md) |
 | Adapters under `examples/` and policies under `policies/` | Apache-2.0 | DCO sign-off; the contribution is taken under Apache-2.0 |
 
 - **DCO sign-off.** Every commit carries a `Signed-off-by:` trailer from its
@@ -26,13 +26,13 @@ which part it touches:
   [Developer Certificate of Origin](https://developercertificate.org/) that
   the author has the right to submit the work under the license of the part
   it changes.
-- **CLA for the AGPL parts.** YadriWorks offers the engine and CLI under both
-  AGPL-3.0-only and a commercial license. To keep offering both on the
+- **CLA for the engine, CLI and launcher.** YadriWorks offers the software under both
+  personal and commercial licenses. To keep offering both on the
   combined code, contributions to those parts need the
   [Contributor License Agreement](CLA.md). You keep ownership of your
   contribution; the CLA grants YadriWorks Inc. the copyright and patent
   licenses needed for dual licensing. The CLA is currently a draft under
-  owner and counsel review, so a pull request that changes the AGPL parts
+  owner and counsel review, so a pull request that changes those parts
   cannot be merged until it is approved and signed.
 - Nobody -- including YadriWorks -- will forge another person's authorship
   or sign-off, or strip a required third-party attribution to pass a check.

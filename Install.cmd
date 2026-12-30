@@ -1,4 +1,4 @@
-@rem SPDX-License-Identifier: AGPL-3.0-only
+@rem SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 @rem SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 @echo off
 setlocal DisableDelayedExpansion

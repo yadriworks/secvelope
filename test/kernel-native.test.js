@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1.0
 // SPDX-FileCopyrightText: 2024-2026 YadriWorks Inc.
 'use strict';
 const test = require('node:test');
@@ -70,7 +70,7 @@ test('NATIVE-6: a staged bridge that changed after staging is refused; a run wit
 });
 test('NATIVE-7: the bridge source keeps its fixed address and socket and has no route to a shell or another host', () => {
   const source = fs.readFileSync(path.join(__dirname, '../packages/cli/native/uds-loopback-bridge.c'), 'utf8');
-  assert.match(source, /^\/\/ SPDX-License-Identifier: AGPL-3\.0-only\n\/\/ SPDX-FileCopyrightText: /);
+  assert.match(source, /^\/\/ SPDX-License-Identifier: LicenseRef-Secvelope-Personal-1\.0\n\/\/ SPDX-FileCopyrightText: /);
   assert.match(source, /#define BRIDGE_SOCKET_DIR "\/run\/secvelope-egress"/);
   assert.match(source, /#define BRIDGE_LISTEN_PREFIX "127\.0\.0\.1:"/);
   assert.match(source, /#define BRIDGE_LOOPBACK 0x7f000001u/);
