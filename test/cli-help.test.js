@@ -308,6 +308,28 @@ test('Desktop requires its own command, rejects mixed modes, and defaults to an 
   assert.deepEqual(fs.readdirSync(cwd), []);
 });
 
+test('Desktop rechecks the image after a busy eject and never forces detachment', () => {
+  const { detachMedia } = require('../packages/cli/lib/mac-desktop.cjs');
+  const attempts = [];
+  function busy(program, args) {
+    if (program === '/bin/sleep') return;
+    assert.equal(program, '/usr/bin/hdiutil');
+    attempts.push(args);
+    throw Error('Resource busy');
+  }
+  const devices = ['/dev/disk123', null];
+  detachMedia('/inspect', '/sample.cdr', image => {
+    assert.equal(image, '/sample.cdr');
+    return devices.shift();
+  }, busy);
+  assert.deepEqual(attempts, [['detach','/inspect'], ['detach','/dev/disk123']]);
+  attempts.length = 0;
+  assert.throws(() => detachMedia('/inspect', '/sample.cdr', () => '/dev/disk123', busy), /busy/);
+  assert.equal(attempts.length, 5);
+  assert.throws(() => detachMedia('/inspect', '/sample.cdr', assert.fail,
+    () => { throw Error('permission denied'); }), /permission denied/);
+});
+
 test('Desktop rejects incomplete and linked VM storage', {skip:process.platform==='win32'}, t => {
   const { checkVM } = require('../packages/cli/lib/mac-desktop.cjs');
   const dir = tmp(t);

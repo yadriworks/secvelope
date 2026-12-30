@@ -116,6 +116,38 @@ function media(dir, online, files = false, sample = false) {
   return image;
 }
 
+// macOS can unmount the volume but still report a busy disk on eject.
+// Resolve our exact backing file again before each retry. Never force eject.
+function attachedDevice(image) {
+  const info = run('/usr/bin/hdiutil', ['info', '-plist']);
+  const json = execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '-'],
+    { input: info, encoding: 'utf8', stdio: ['pipe','pipe','ignore'] });
+  const { images } = JSON.parse(json);
+  const matches = images.filter(entry => entry['image-path'] === image);
+  if (matches.length === 0) return null;
+  if (matches.length === 1) {
+    const disks = matches[0]['system-entities'].map(e => e['dev-entry'])
+      .filter(name => /^\/dev\/disk[0-9]+$/.test(name));
+    if (disks.length === 1) return disks[0];
+  }
+  throw Error('Ambiguous test image. Cannot safely eject it.');
+}
+
+function detachMedia(mount, image, lookup = attachedDevice, execute = run) {
+  let target = mount;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      execute('/usr/bin/hdiutil', ['detach', target]);
+      return;
+    } catch (error) {
+      if (attempt >= 4 || !/resource busy/i.test(error.message)) throw error;
+      execute('/bin/sleep', [String(0.25 * (2 ** attempt))]);
+      target = lookup(image);
+      if (target === null) return;
+    }
+  }
+}
+
 // Inspect the actual image without executing the app on the host.
 function checkMedia(dir, image) {
   const mount = path.join(dir, 'inspect');
@@ -134,7 +166,7 @@ function checkMedia(dir, image) {
       throw Error('Test medium was writable.');
     } catch (e) { if (e.code !== 'EROFS') throw e; }
   } finally {
-    run('/usr/bin/hdiutil', ['detach', mount]);
+    detachMedia(mount, image);
   }
 }
 
@@ -226,4 +258,4 @@ async function launch(args) {
     if (!fs.existsSync(path.join(dir, 'inspect', 'Claude.app'))) fs.rmSync(dir, {recursive:true, force:true});
   }
 }
-module.exports = { launch, parse, forms, bridge, sites, checkVM, media, verify, bundle };
+module.exports = { launch, parse, forms, bridge, sites, detachMedia, checkVM, media, verify, bundle };
