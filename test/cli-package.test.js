@@ -260,7 +260,16 @@ test('the packed tarball is publish-ready and contains nothing else', { timeout:
       else { assert.ok(info.isFile(), `${full} must be a regular file`); files.push(path.relative(root, full).split(path.sep).join('/')); }
     }
   })(root);
-  for (const file of files) assert.match(file, allowed);
+  const desktopFiles = [
+    'lib/mac-desktop.cjs', 'native/desktop/Desktop.swift', 'native/desktop/virtualization.plist',
+    'native/desktop/claude-privacy-v1.json', 'native/desktop/network/go.mod',
+    'native/desktop/network/go.sum', 'native/desktop/network/main.go', 'native/desktop/network/main_test.go'
+  ];
+  for (const file of files) if (!desktopFiles.includes(file)) assert.match(file, allowed);
+  for (const file of desktopFiles) {
+    assert.ok(files.includes(file), file);
+    assert.equal(sha256(path.join(root, file)), sha256(path.join(REPOSITORY, 'packages', 'cli', file)), file);
+  }
   for (const name of ['catalogue','command','dialogue','host','ledger','worker']) {
     assert.ok(files.includes('lib/guided/' + name + '.cjs'), name);
   }
