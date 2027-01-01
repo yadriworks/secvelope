@@ -287,3 +287,102 @@ test('browser authentication runs only the subscription command with fresh confi
   controller.abort();
   await assert.rejects(waiting,/cancelled/);
 });
+
+test('Desktop requires its own command, rejects mixed modes, and defaults to an offline guest', t => {
+  const cwd = tmp(t);
+  const desktop = require('../packages/cli/lib/mac-desktop.cjs');
+  assert.match(secvelope(['run','--help'],{cwd}).stdout,/run claude-desktop/);
+  assert.equal(desktop.parse([]).mode, 'offline');
+  assert.equal(desktop.parse(['--vm',cwd,'--online']).mode, 'online');
+  assert.equal(desktop.parse(['--install','test.ipsw','--vm',cwd]).vm, cwd);
+  for (const args of [
+    ['--hook','claude-desktop'], ['--backend','native','claude-desktop'],
+    ['--egress-allow','example.org','claude-desktop'], ['claude-desktop','--vm'],
+    ['claude-desktop','--online','--check'], ['claude-desktop','--install','--online'],
+    ['claude-desktop','--online','--online'], ['claude-desktop','--extra-app-argument']
+  ]) {
+    const result = secvelope(['run', ...args],{cwd});
+    assert.notEqual(result.status,0);
+    assert.match(result.stderr,/Desktop|claude-desktop/);
+  }
+  assert.deepEqual(fs.readdirSync(cwd), []);
+});
+
+test('Desktop rechecks the image after a busy eject and never forces detachment', () => {
+  const { detachMedia } = require('../packages/cli/lib/mac-desktop.cjs');
+  const attempts = [];
+  function busy(program, args) {
+    if (program === '/bin/sleep') return;
+    assert.equal(program, '/usr/bin/hdiutil');
+    attempts.push(args);
+    throw Error('Resource busy');
+  }
+  const devices = ['/dev/disk123', null];
+  detachMedia('/inspect', '/sample.cdr', image => {
+    assert.equal(image, '/sample.cdr');
+    return devices.shift();
+  }, busy);
+  assert.deepEqual(attempts, [['detach','/inspect'], ['detach','/dev/disk123']]);
+  attempts.length = 0;
+  assert.throws(() => detachMedia('/inspect', '/sample.cdr', () => '/dev/disk123', busy), /busy/);
+  assert.equal(attempts.length, 5);
+  assert.throws(() => detachMedia('/inspect', '/sample.cdr', assert.fail,
+    () => { throw Error('permission denied'); }), /permission denied/);
+});
+
+test('Desktop rejects incomplete and linked VM storage', {skip:process.platform==='win32'}, t => {
+  const { checkVM } = require('../packages/cli/lib/mac-desktop.cjs');
+  const dir = tmp(t);
+  fs.chmodSync(dir,0o700);
+  for (const name of ['Hardware','Machine','Resources','Auxiliary','Disk.img'])
+    fs.writeFileSync(path.join(dir,name),'test',{mode:0o600});
+  assert.throws(() => checkVM(dir));
+  fs.writeFileSync(path.join(dir,'Installed'),'1\n',{mode:0o600});
+  checkVM(dir);
+  fs.linkSync(path.join(dir,'Disk.img'),path.join(dir,'other'));
+  assert.throws(() => checkVM(dir),/Unsafe VM/);
+  fs.unlinkSync(path.join(dir,'Disk.img'));
+  fs.symlinkSync('other',path.join(dir,'Disk.img'));
+  assert.throws(() => checkVM(dir),/Unsafe VM/);
+});
+
+test('Desktop uses the published read policy and requires explicit selection', () => {
+  const desktop = require('../packages/cli/lib/mac-desktop.cjs');
+  const published = require('../policies/desktop/claude-privacy-v1.json');
+  assert.deepEqual(require('../packages/cli/native/desktop/claude-privacy-v1.json'), published);
+  assert.deepEqual(desktop.sites, published.network.exactHosts);
+  assert.equal(published.hostReads.default,'deny');
+  assert.equal(published.hostReads.recursive,false);
+  assert.equal(published.hostReads.denyOverridesAllow,true);
+  assert.equal(desktop.parse(['--pick-files']).mode, 'offline');
+  assert.equal(desktop.parse(['--pick-files','--online']).pick, true);
+  assert.equal(desktop.parse(['--test-reads']).mode,'test-reads');
+  for (const args of [['--pick-files','file.txt'],['--pick-files','--check'],['--pick-files','--pick-files'],
+    ['--test-reads','--pick-files'], ['--test-reads','--online'],['--install','test.ipsw','--pick-files']]) {
+    assert.throws(() => desktop.parse(args));
+  }
+});
+
+test('Mac native picker policy stages one synthetic file and isolates guest disk edits', {
+  skip:process.platform!=='darwin'||process.arch!=='arm64'||!fs.existsSync('/usr/bin/swiftc')
+}, t => {
+  const source = path.resolve(__dirname,'../packages/cli/native/desktop');
+  const dir = tmp(t);
+  const binary = path.join(dir,'Desktop');
+  const policy = path.join(source,'claude-privacy-v1.json');
+  function checked(program,args) {
+    const result = spawnSync(program,args,{encoding:'utf8',timeout:90000});
+    assert.equal(result.status,0,result.stderr);
+  }
+  checked('/usr/bin/swiftc',[path.join(source,'Desktop.swift'),'-o',binary]);
+  checked('/usr/bin/codesign',['-f','-s','-','--entitlements',path.join(source,'virtualization.plist'),binary]);
+  checked(binary,['check']);
+  checked(binary,['sample',policy]);
+  assert.deepEqual(fs.readdirSync(path.join(dir,'Approved')),['report.txt']);
+  const contents = (where,file) => fs.readFileSync(path.join(dir,where,file),'utf8').trim();
+  assert.equal(contents('Approved','report.txt'),'approved sample');
+  assert.equal(contents('sample','report.txt'),'later edit');
+  assert.equal(contents('sample','payroll.txt'),'withheld sample');
+  assert.equal(contents('base','Disk.img'),'base');
+  assert.equal(contents('disposable','Disk.img'),'guest');
+});

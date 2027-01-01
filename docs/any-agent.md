@@ -3,6 +3,8 @@
 
 # Any agent: `secvelope check`
 
+For the full macOS app, see the [Claude Desktop VM preview](claude-desktop.md). The tool-call contract below requires cooperation from the app.
+
 Claude Code is wired natively (a PreToolUse hook, see [claude-code.md](claude-code.md)).
 Every other agent uses one generic contract: before it runs a tool call, the agent
 pipes that call as JSON to `secvelope check`, and runs the call only when the answer

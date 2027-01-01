@@ -18,6 +18,7 @@ uses synthetic files and identifies what each observation proves.
 | Your role | Your first task | Guide and completion check |
 | --- | --- | --- |
 | Developer | Protect one project and understand a denial. | [Developer guide](developer-guide.md): verify the installed revision, enforce mode, an allowed call, a denied call and its receipt. |
+| Claude Desktop user on Apple silicon | Start a separate offline Mac and verify the app inside the guest. | [Claude Desktop VM preview](claude-desktop.md) |
 | Agent or tool integrator | Put the check before every supported tool execution. | [Any agent](any-agent.md), [Node example](../examples/node/guarded-tools.mjs), [Python example](../examples/python/guarded_tools.py): test missing, timed-out, malformed and denied gate answers; none may execute the tool. |
 | Platform operator | Run the approved control plane and distribute the intended policy. | The separately supplied Sentinel operations guide (`docs/guides/agent-protection-operations.md`): verify target identity, effective policy, consumer loading, audit acknowledgements and recovery. |
 | Security reviewer | Decide whether the demonstrated boundary fits the workload. | [Threat model](threat-model.md), [receipts](receipts.md) and the [lifecycle acceptance record](agent-protection-lifecycle.md#acceptance-record): review bypasses, least privilege, saved verification cuts and unresolved failures. |

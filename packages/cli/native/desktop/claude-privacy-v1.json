@@ -1,0 +1,56 @@
+{
+  "policyId": "claude-desktop-privacy",
+  "version": 1,
+  "target": "com.anthropic.claudefordesktop",
+  "scope": "dedicated-macos-guest",
+  "hostReads": {
+    "default": "deny",
+    "authorization": "interactive-host-file-picker",
+    "grant": "read-only-snapshot",
+    "expires": "guest-shutdown",
+    "root": "current-user-home",
+    "recursive": false,
+    "denyOverridesAllow": true,
+    "maxFiles": 32,
+    "maxTotalBytes": 67108864,
+    "deny": [
+      "hidden-components", "aliases", "symlinks", "multiple-hard-links", "directories",
+      "special-files", "executables", "other-owners"
+    ],
+    "denyComponents": [
+      "library", "keychains", "credentials", "secrets", "backups", "passwords", "cookies",
+      "login data", "wallets", "messages", "mail", "browser profiles"
+    ],
+    "denyNameFragments": [
+      "password", "passwd", "secret", "credential", "token", "private_key", "private-key",
+      "id_rsa", "id_dsa", "id_ed25519", "id_ecdsa", "service-account", "service_account",
+      "keychain", "kubeconfig"
+    ],
+    "allowExtensions": [
+      "txt", "md", "rst", "csv", "tsv", "pdf", "docx", "pptx", "xlsx", "png", "jpg",
+      "jpeg", "webp", "json", "yaml", "yml", "xml", "html", "css", "sql", "js", "jsx",
+      "ts", "tsx", "py", "go", "rs", "java", "c", "h", "cpp", "swift"
+    ]
+  },
+  "hostWrites": "deny",
+  "hostDirectorySharing": false,
+  "hostClipboard": false,
+  "hostKeychain": false,
+  "hostAudio": false,
+  "hostCamera": false,
+  "guest": {
+    "app": "signed-read-only-media",
+    "localProcessing": "allow",
+    "fileSessionDisk": "disposable-clone"
+  },
+  "network": {
+    "default": "offline",
+    "optIn": "filtered-https",
+    "port": 443,
+    "exactHosts": [
+      "claude.ai", "api.claude.ai", "api.anthropic.com"
+    ],
+    "tlsServerNameMustMatch": true,
+    "allowDirectConnections": false
+  }
+}
